@@ -32,6 +32,8 @@ apply to the same data once it is part of a case.]
 | Payment records: amount, reference and receipt                                  | To record court fees                                             |
 | Technical data: device, browser, IP address and activity logs                   | To keep the platform secure and fix problems                     |
 
+[TO CONFIRM: what technical data is logged, and for how long.]
+
 [TO CONFIRM: whether the platform sees or keeps your Aadhaar number, or only the e-sign
 provider does.]
 
@@ -64,6 +66,8 @@ is the basis.]
 - Police and other authorities, to serve summons and warrants, or where the law requires.
 - Service providers who run parts of the platform for us.
 
+[TO CONFIRM: which authorities receive data, and for what.]
+
 [TO CONFIRM: the service providers by name and role: hosting, SMS, e-sign and payments.]
 
 [TO CONFIRM: whether personal data is ever sold, or shared for any purpose not listed
@@ -82,7 +86,16 @@ require.]
 If a personal data breach affects you, we will tell you and the Data Protection Board of
 India, as the law requires.
 
+[TO CONFIRM: whether this duty applies. Section 17(1)(b) of the Act exempts processing by a
+court, or a body with judicial functions, from the breach notice in section 8(6), and the
+DPDP Rules, 2025 bring these duties into force in phases.]
+
 ## Your rights
+
+[TO CONFIRM: whether these rights apply, and from when. Section 17(1)(b) of the Act exempts
+processing by a court, or a body with judicial functions, from these rights, and the DPDP
+Rules, 2025 bring them into force in phases. If they do not apply, replace this section with
+what people can ask for instead.]
 
 Under the Digital Personal Data Protection Act, 2023, you can ask us to:
 
@@ -107,14 +120,16 @@ We will reply within [TO CONFIRM: number of days].
 If you are not satisfied with our reply, you can complain to the Data Protection Board of
 India.
 
-[TO CONFIRM: how to reach the Board, with its web address.]
+[TO CONFIRM: that a complaint to the Board is open for this processing (see "Your
+rights"), and how to reach the Board, with its web address.]
 
 ## Cookies and storage
 
 We use cookies and your browser's storage to keep you signed in, protect forms from
 misuse, remember your language and keep drafts on your device.
 
-[TO CONFIRM: whether any analytics or third-party cookies are used.]
+[TO CONFIRM: the cookies and storage the production platform uses, including whether
+drafts are kept on the device and whether any analytics or third-party cookies are used.]
 
 ## Changes to this policy
 

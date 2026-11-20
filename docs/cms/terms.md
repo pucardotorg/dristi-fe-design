@@ -14,6 +14,9 @@ court's rules apply.
 
 [TO CONFIRM: who sets these terms, and who "we" refers to throughout.]
 
+[TO CONFIRM: how acceptance is recorded, for example a step at sign-up, rather than signing
+in alone.]
+
 ## Who can use the platform
 
 - Advocates enrolled with a State Bar Council, and their clerks.
@@ -45,7 +48,8 @@ Technology Act, 2000.]
 
 Court fees and other charges are paid online. You get a receipt for each payment; keep it.
 
-[TO CONFIRM: the payment gateway, and the refund rules for failed, duplicate or excess
+[TO CONFIRM: that every payment produces a receipt, the payment gateway, and the refund
+rules for failed, duplicate or excess
 payments.]
 
 ## Using the platform fairly
@@ -59,7 +63,7 @@ Do not:
 
 We may suspend access that breaks these rules.
 
-[TO CONFIRM: how suspension works, and the notice given.]
+[TO CONFIRM: whether access can be suspended, by whom, and the notice given.]
 
 ## When the platform is unavailable
 
@@ -88,7 +92,8 @@ These terms are governed by the laws of India.
 When we change these terms, we update the date at the top of this page. Using the platform
 after a change means you accept the new terms.
 
-[TO CONFIRM: whether people with an account are told about significant changes, and how.]
+[TO CONFIRM: whether continued use counts as acceptance, and whether people with an
+account are told about significant changes, and how.]
 
 ## Contact
 
