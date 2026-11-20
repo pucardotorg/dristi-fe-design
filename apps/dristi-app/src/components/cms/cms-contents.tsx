@@ -9,8 +9,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import type { CmsSection } from "@/lib/cms/types";
 import { cn } from "@/lib/utils";
 
-/** How far below the viewport's top a heading counts as the one being read. */
-const READING_LINE_PX = 96;
+/**
+ * How far down the screen a heading has to pass to count as the section being read: a
+ * third of the way, where the eye sits once a heading has scrolled into view. A fixed
+ * line near the top kept marking the previous section after its heading had gone.
+ */
+const READING_LINE = 1 / 3;
 
 /**
  * The section being read: the last heading that has scrolled above the reading line, or
@@ -31,7 +35,8 @@ function useCurrentSection(sections: CmsSection[]): string | null {
       let next: string | null = null;
       for (const section of sections) {
         const heading = document.getElementById(section.id);
-        if (heading && heading.getBoundingClientRect().top <= READING_LINE_PX) next = section.id;
+        if (heading && heading.getBoundingClientRect().top <= window.innerHeight * READING_LINE)
+          next = section.id;
       }
       setCurrent(atEnd ? sections[sections.length - 1].id : next);
     }
