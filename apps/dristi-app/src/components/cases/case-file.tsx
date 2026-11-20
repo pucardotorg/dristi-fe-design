@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useCaseRouter } from "@/components/cases/case-reader";
 import {
   ChevronDownIcon,
@@ -8,6 +8,7 @@ import {
   ChevronUpIcon,
   EllipsisVerticalIcon,
   PanelLeftOpenIcon,
+  UnplugIcon,
 } from "lucide-react";
 
 import { DigitalRecord } from "@/components/cases/digital-record";
@@ -19,7 +20,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
@@ -43,12 +43,15 @@ import {
 import { caseFileDigitalPane, caseFileRegisterDocumentId } from "@/lib/cases/case-file-digital";
 import { caseFileBaseId, caseFileTree, isMarkableCaseFileDoc } from "@/lib/cases/case-file-format";
 import { useSessionValue } from "@/lib/cases/demo-session";
-import { useCourt } from "@/components/court/court-provider";
 import { documentsFile } from "@/lib/cases/documents";
 import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
 import { MarkEvidenceDialog, useCanMarkEvidence } from "@/components/cases/mark-evidence-dialog";
 import { type ComplaintPane } from "@/lib/cases/complaint";
-import { type CaseRecord } from "@/lib/cases/types";
+import { type CaseFileDocument, type CaseRecord } from "@/lib/cases/types";
+import { useCaseFile } from "@/lib/cases/use-case-file";
+import { useCourt } from "@/components/court/court-provider";
+import { PageOutcome, StatusLine } from "@/components/feedback";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import {
@@ -69,6 +72,8 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 
 import { DOCUMENT_GROUND } from "./document-ground";
 import { COLLAPSE_MOTION, glideToTop } from "./motion";
+import { PdfViewer, parsePdfSrc } from "./pdf-viewer";
+import { useTranslations } from "next-intl";
 
 /**
  * One Case file region — index and document share a Card so they cannot
@@ -91,6 +96,53 @@ export function CaseFile({
   docId: string;
   view: CaseFileView;
 }) {
+  const t = useTranslations();
+  const state = useCaseFile(record.id);
+
+  if (state.status === "loading") {
+    return (
+      <Card variant="raised" className="flex flex-col gap-3 p-4" aria-busy>
+        <span className="sr-only" role="status">
+          {t("casesCaseFile_loadingCaseFile")}
+        </span>
+        {Array.from({ length: 8 }, (_, index) => (
+          <Skeleton key={index} className="h-8 w-full max-w-72 rounded-lg" />
+        ))}
+      </Card>
+    );
+  }
+  if (state.status === "not-connected") {
+    return (
+      <PageOutcome
+        tone="neutral"
+        icon={UnplugIcon}
+        title={t("casesCaseFile_caseFileIsntConnectedYet")}
+        body={t("casesPage_thisPartOfDristiIsntConnected")}
+      />
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <StatusLine tone="error" still title={t("casesCaseFile_caseFileCouldNotBeLoaded")}>
+        {t("casesCaseFile_refreshThePageToTryAgain")}
+      </StatusLine>
+    );
+  }
+  return <CaseFileReady record={record} docId={docId} view={view} documents={state.documents} />;
+}
+
+function CaseFileReady({
+  record,
+  docId,
+  view,
+  documents,
+}: {
+  record: CaseRecord;
+  docId: string;
+  view: CaseFileView;
+  documents: CaseFileDocument[];
+}) {
+  const t = useTranslations();
   const router = useCaseRouter();
   const { court } = useCourt();
 
@@ -111,32 +163,42 @@ export function CaseFile({
   }, [record, marks]);
   const [marking, setMarking] = useState<{ id: string; title: string } | null>(null);
   /**
-   * What marking a document marks, and the number it already has. One that
-   * is a Documents row is marked there, so both places show it; anything
-   * else is marked as the case file item itself. A copy (an exhibit shown
-   * again under Exhibits) resolves to the document it shows.
+   * What marking a document marks, and the number it already has. One that is a
+   * Documents row is marked there, so both places show it; anything else is marked as
+   * the case file item itself. A copy (CFL-04) resolves to the document it shows.
    */
-  const evidenceTarget = (nodeId: string, title?: string) => {
-    const baseId = caseFileBaseId(nodeId);
-    const id = caseFileRegisterDocumentId(baseId);
-    const document = id ? register.find((item) => item.id === id) : undefined;
-    if (document) {
-      return { key: document.id, title: title ?? document.title, number: document.evidenceNumber };
-    }
-    const key = `casefile:${baseId}`;
-    return { key, title: title ?? baseId, number: marks[key] ?? null };
-  };
-
-  /* The state's format (case-file.md §6.2), with each document's exhibit
-     number in its name and Exhibits built from the numbers given (CFL-09). */
-  const tree = useMemo(
-    () => caseFileTree(court, (id) => evidenceTarget(id).number ?? undefined),
-    // evidenceTarget reads register and marks, both listed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [court, register, marks],
+  const evidenceTarget = useCallback(
+    (nodeId: string, title?: string) => {
+      const baseId = caseFileBaseId(nodeId);
+      const id = caseFileRegisterDocumentId(baseId);
+      const document = id ? register.find((item) => item.id === id) : undefined;
+      if (document) {
+        return {
+          key: document.id,
+          title: title ?? document.title,
+          number: document.evidenceNumber,
+        };
+      }
+      const key = `casefile:${baseId}`;
+      return { key, title: title ?? baseId, number: marks[key] ?? null };
+    },
+    [register, marks],
   );
-  const docFound = findNode(tree, docId);
-  const shownId = docFound && !isCaseFileFolder(docFound) ? docId : (firstLeaf(tree)?.id ?? docId);
+
+  /* The state's format (case-file.md §6.2), with each document's exhibit number in its
+     name and Exhibits built from the numbers given (CFL-09, CFL-31). */
+  const tree = useMemo(
+    () =>
+      caseFileTree(
+        court,
+        documents,
+        (id) => evidenceTarget(id).number ?? undefined,
+        (key) => t(key),
+      ),
+    [court, documents, evidenceTarget, t],
+  );
+  const asked = findNode(tree, docId);
+  const shownId = asked && !isCaseFileFolder(asked) ? docId : (firstLeaf(tree)?.id ?? docId);
   const selected = findNode(tree, shownId);
   const pane = caseFileDigitalPane(record, caseFileBaseId(shownId));
   const isLeaf = Boolean(selected && !isCaseFileFolder(selected));
@@ -146,10 +208,8 @@ export function CaseFile({
   const leafSrc = leaf ? caseFilePdfSrc(leaf) : undefined;
   const leafLabel = leaf?.label;
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [openIds, setOpenIds] = useState(
-    // The open document shows what is linked to it, as it does when its row is clicked.
-    () => new Set([...ancestorIds(tree, shownId), shownId]),
-  );
+  // The open document shows what is linked to it, as it does when its row is clicked.
+  const [openIds, setOpenIds] = useState(() => new Set([...ancestorIds(tree, shownId), shownId]));
 
   function selectDoc(id: string) {
     setOpenIds((current) => {
@@ -179,10 +239,9 @@ export function CaseFile({
     evidence: {
       /* Only the categories in case-file.md §1.2 can be marked (CFL-22). */
       canMark: (nodeId: string) =>
-        canMark && isMarkableCaseFileDoc(nodeId) && !evidenceTarget(nodeId).number,
+        canMark && isMarkableCaseFileDoc(documents, nodeId) && !evidenceTarget(nodeId).number,
       onMark: (nodeId: string) => {
-        const node = findNode(tree, nodeId);
-        const target = evidenceTarget(nodeId, node?.label);
+        const target = evidenceTarget(nodeId, findNode(tree, nodeId)?.label);
         if (!target.number) setMarking({ id: target.key, title: target.title });
       },
     },
@@ -201,18 +260,20 @@ export function CaseFile({
                 from the left, not a page and not a menu (owner, Sept 21). */}
             <span className="flex items-center gap-2">
               <PanelLeftOpenIcon aria-hidden />
-              Browse case file
+              {t("casesCaseFile_browseCaseFile")}
             </span>
             <ChevronRightIcon aria-hidden className="text-muted-foreground" />
           </Button>
         </SheetTrigger>
         <SheetContent side="left" className="w-full overflow-y-auto p-0 sm:max-w-sm">
           <SheetHeader>
-            <SheetTitle className="text-title-s font-semibold">Case file</SheetTitle>
-            <SheetDescription>Choose a document to open.</SheetDescription>
+            <SheetTitle className="text-title-s font-semibold">
+              {t("casesCaseFile_caseFile")}
+            </SheetTitle>
+            <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-6">
-            <nav aria-label="Case file">
+            <nav aria-label={t("casesCaseFile_caseFile")}>
               <CaseFileIndex {...indexProps} />
             </nav>
           </div>
@@ -227,10 +288,10 @@ export function CaseFile({
           {/* The row height of the document's title bar beside it, so the two
               headings and the PDF/Digital switch share one centre line. */}
           <h2 className="flex min-h-10 shrink-0 items-center px-2 text-body font-semibold">
-            Case file
+            {t("casesCaseFile_caseFile")}
           </h2>
           <ScrollArea type="always" className="min-h-0 flex-1">
-            <nav aria-label="Case file">
+            <nav aria-label={t("casesCaseFile_caseFile")}>
               <CaseFileIndex {...indexProps} />
             </nav>
           </ScrollArea>
@@ -247,7 +308,9 @@ export function CaseFile({
           <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <h2 className="min-w-0 text-body font-semibold">
-                {selected && !isCaseFileFolder(selected) ? selected.label : "Case file"}
+                {selected && !isCaseFileFolder(selected)
+                  ? selected.label
+                  : t("casesCaseFile_caseFile")}
               </h2>
               {view === "digital" && pane?.badges && pane.badges.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
@@ -325,9 +388,9 @@ export function CaseFileIndex({
   onSelect: (id: string) => void;
   onFolderOpenChange: (id: string, open: boolean) => void;
   /**
-   * Marking a leaf as evidence, for a seat that marks evidence (DSB-12,
-   * DSB-20). A marked leaf carries its exhibit number in its name (CFL-31). Absent where the tree is
-   * only read (the order composer).
+   * Marking a leaf as evidence, for a seat that marks evidence (DSB-12, DSB-20).
+   * A marked leaf carries its exhibit number in its name (case-file.md CFL-31).
+   * Absent where the tree is only read (the order composer).
    */
   evidence?: {
     canMark: (id: string) => boolean;
@@ -335,6 +398,7 @@ export function CaseFileIndex({
   };
   depth?: number;
 }) {
+  const t = useTranslations();
   return (
     <ul className="flex flex-col">
       {nodes.map((node) => (
@@ -389,7 +453,7 @@ export function CaseFileIndex({
                       depthPad[Math.min(depth + 1, depthPad.length - 1)],
                     )}
                   >
-                    None in this file yet
+                    {t("casesCaseFile_noneInThisFileYet")}
                   </p>
                 )}
               </CollapsibleContent>
@@ -410,8 +474,8 @@ export function CaseFileIndex({
                       <button
                         type="button"
                         aria-current={selectedId === node.id ? "page" : undefined}
-                        /* CFL-03: a document with documents linked to it opens and
-                           shows them; clicked again while open, it hides them. */
+                        /* CFL-03: a document with documents linked to it opens and shows
+                           them; clicked again while open, it hides them. */
                         aria-expanded={node.children ? openIds.has(node.id) : undefined}
                         onClick={() => {
                           if (!node.children) return onSelect(node.id);
@@ -448,14 +512,14 @@ export function CaseFileIndex({
                       {evidence?.canMark(node.id) ? (
                         <>
                           <ContextMenuItem onSelect={() => evidence.onMark(node.id)}>
-                            Mark as evidence
+                            {t("casesCaseFile_markAsEvidence")}
                           </ContextMenuItem>
                           <ContextMenuSeparator />
                         </>
                       ) : null}
                       <ContextMenuItem asChild>
                         <a href={node.href} download>
-                          Download
+                          {t("casesCaseFile_download")}
                         </a>
                       </ContextMenuItem>
                     </ContextMenuContent>
@@ -467,7 +531,7 @@ export function CaseFileIndex({
                         variant="ghost"
                         size="icon-sm"
                         className="absolute top-1 right-1 text-muted-foreground md:pointer-fine:top-0.5 md:landscape:top-0.5"
-                        aria-label={`Actions for ${node.label}`}
+                        aria-label={t("casesCaseFile_actionsForLabel", { label: node.label })}
                       >
                         <EllipsisVerticalIcon aria-hidden />
                       </Button>
@@ -476,14 +540,14 @@ export function CaseFileIndex({
                       {evidence?.canMark(node.id) ? (
                         <>
                           <DropdownMenuItem onSelect={() => evidence.onMark(node.id)}>
-                            Mark as evidence
+                            {t("casesCaseFile_markAsEvidence")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                         </>
                       ) : null}
                       <DropdownMenuItem asChild>
                         <a href={node.href} download>
-                          Download
+                          {t("casesCaseFile_download")}
                         </a>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -542,6 +606,7 @@ function DocumentViewSwitch({
   view: CaseFileView;
   onViewChange: (view: CaseFileView) => void;
 }) {
+  const t = useTranslations();
   return (
     <SegmentedControl
       type="single"
@@ -551,11 +616,11 @@ function DocumentViewSwitch({
         if (next === "pdf" || next === "digital") onViewChange(next);
       }}
       className="shrink-0"
-      aria-label="Document view"
+      aria-label={t("casesCaseFile_documentView")}
       aria-controls="case-file-document"
     >
-      <SegmentedControlItem value="pdf">PDF</SegmentedControlItem>
-      <SegmentedControlItem value="digital">Digital</SegmentedControlItem>
+      <SegmentedControlItem value="pdf">{t("casesCaseFile_pdf")}</SegmentedControlItem>
+      <SegmentedControlItem value="digital">{t("casesCaseFile_digital")}</SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -579,6 +644,7 @@ function DocumentPane({
   pane: ComplaintPane | undefined;
   view: CaseFileView;
 }) {
+  const t = useTranslations();
   const leaf = node && !isCaseFileFolder(node) ? node : undefined;
   const src = leaf ? caseFilePdfSrc(leaf) : undefined;
 
@@ -609,10 +675,10 @@ function DocumentPane({
           ) : (
             <Empty className="min-h-0 flex-1 border border-dashed border-border bg-background">
               <EmptyHeader>
-                <EmptyTitle className="text-body font-semibold">No digital record</EmptyTitle>
-                <EmptyDescription>
-                  No digital record is filed for this paper. Open PDF to read the document.
-                </EmptyDescription>
+                <EmptyTitle className="text-body font-semibold">
+                  {t("casesCaseFile_noDigitalRecord")}
+                </EmptyTitle>
+                <EmptyDescription>{t("casesCaseFile_noDigitalRecordIsFiledFor")}</EmptyDescription>
               </EmptyHeader>
             </Empty>
           )}
@@ -622,56 +688,29 @@ function DocumentPane({
   );
 }
 
-/**
- * The PDF read shows a placeholder page, not the fixture PDF. A sample that
- * looks like a real filing draws review comments on its format and contents
- * (a court name, a district) instead of on the screen (owner, Nov 26). The
- * page names the document picked in the index and nothing else.
- */
-function CaseFilePdf({ title }: { src: string; title: string }) {
+/** A leaf with a page is one document inside its section's compiled file. */
+function CaseFilePdf({ src, title }: { src: string; title: string }) {
+  const { url, page } = parsePdfSrc(src);
   return (
-    <ScrollArea type="always" className="size-full">
-      <div className="flex justify-center p-4 md:pointer-fine:p-6 md:landscape:p-6">
-        <div className="relative flex aspect-[1/1.414] w-full max-w-3xl flex-col gap-8 overflow-hidden rounded-md bg-card p-8 shadow-raised md:pointer-fine:p-12 md:landscape:p-12">
-          <div aria-hidden className="flex flex-col items-center gap-3">
-            <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
-            <Skeleton className="h-3 w-1/3 motion-reduce:animate-none" />
-          </div>
-          <div aria-hidden className="flex flex-col gap-3">
-            {PLACEHOLDER_LINES.map((width, index) =>
-              width ? (
-                <Skeleton
-                  key={index}
-                  className="h-3 motion-reduce:animate-none"
-                  style={{ width: `${width}%` }}
-                />
-              ) : (
-                <div key={index} className="h-3" />
-              ),
-            )}
-          </div>
-          {/* High on the page, so it shows without scrolling the pane. */}
-          <p className="absolute inset-x-0 top-[18%] flex justify-center px-6 text-center text-body font-medium text-foreground">
-            <span className="rounded-lg bg-card px-4 py-2">{title} will appear here.</span>
-          </p>
-        </div>
-      </div>
-    </ScrollArea>
+    <PdfViewer
+      key={src}
+      src={url}
+      title={title}
+      pages={page ? { from: page, to: page } : undefined}
+      className="size-full"
+    />
   );
 }
 
-/** Line widths for the placeholder page; 0 is a paragraph break. */
-const PLACEHOLDER_LINES = [
-  40, 100, 96, 100, 92, 64, 0, 100, 94, 100, 88, 100, 72, 0, 100, 97, 100, 90, 55, 0, 100, 93, 100,
-  60,
-];
-
 function NoDocumentSelected() {
+  const t = useTranslations();
   return (
     <Empty id="case-file-document" className="min-h-0 flex-1 border border-dashed border-border">
       <EmptyHeader>
-        <EmptyTitle className="text-body font-semibold">No document selected</EmptyTitle>
-        <EmptyDescription>Choose an item from the case file to open it here.</EmptyDescription>
+        <EmptyTitle className="text-body font-semibold">
+          {t("casesCaseFile_noDocumentSelected")}
+        </EmptyTitle>
+        <EmptyDescription>{t("casesCaseFile_chooseAnItemFromTheCase")}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
