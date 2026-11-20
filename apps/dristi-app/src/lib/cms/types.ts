@@ -32,3 +32,10 @@ export type CmsPage = {
 
 /** Why a page could not be shown. */
 export type CmsLoadFailure = "not-found" | "failed";
+
+/** A top-level section of a page, for its "On this page" links. */
+export type CmsSection = {
+  /** The heading's `id`, the link's `#fragment`. */
+  id: string;
+  title: string;
+};
