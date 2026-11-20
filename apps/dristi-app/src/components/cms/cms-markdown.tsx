@@ -91,7 +91,7 @@ const COMPONENTS: Components = {
   table: ({ children }) => (
     // Wide tables scroll inside their own box so the page never scrolls sideways.
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-body-compact">{children}</table>
+      <table className="w-full border-collapse text-body">{children}</table>
     </div>
   ),
   th: ({ children }) => (

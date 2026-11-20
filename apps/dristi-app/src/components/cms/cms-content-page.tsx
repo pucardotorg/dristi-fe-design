@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -77,6 +77,15 @@ export function CmsContentPage({ slug }: CmsContentPageProps) {
     setAttempt((value) => value + 1);
   }
 
+  // "Try again" unmounts with the failure, which would drop keyboard focus to <body>.
+  // After a retry, focus lands on the heading of whatever loads next.
+  const focusTitle = useCallback(
+    (node: HTMLHeadingElement | null) => {
+      if (node && attempt > 0) node.focus();
+    },
+    [attempt],
+  );
+
   return (
     <div className={cn("flex min-h-dvh flex-col print:bg-background", PAGE_GROUND)}>
       <header className="border-b border-hairline bg-card print:hidden">
@@ -91,11 +100,15 @@ export function CmsContentPage({ slug }: CmsContentPageProps) {
         {state.status === "loading" ? (
           <CmsPageSkeleton />
         ) : state.status === "ready" ? (
-          <CmsPageBody page={state.page} />
+          <CmsPageBody page={state.page} titleRef={focusTitle} />
         ) : (
           // Without the page, its name still says where the reader is.
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-            <h1 className="text-title-l font-semibold tracking-tight text-balance">
+          <div className="flex w-full max-w-3xl flex-col gap-6">
+            <h1
+              ref={focusTitle}
+              tabIndex={-1}
+              className="text-title-l font-semibold tracking-tight text-balance outline-none"
+            >
               {t(PAGE_LABEL[slug])}
             </h1>
             {state.status === "not-found" ? (
@@ -145,7 +158,12 @@ export function CmsContentPage({ slug }: CmsContentPageProps) {
   );
 }
 
-function CmsPageBody({ page }: { page: CmsPage }) {
+type CmsPageBodyProps = {
+  page: CmsPage;
+  titleRef: (node: HTMLHeadingElement | null) => void;
+};
+
+function CmsPageBody({ page, titleRef }: CmsPageBodyProps) {
   const t = useTranslations();
   const locale = useLocale();
   const sections = useMemo(
@@ -160,16 +178,18 @@ function CmsPageBody({ page }: { page: CmsPage }) {
   // A shared link to a section (`/privacy#your-rights`) arrives before the content does,
   // so the browser finds nothing to scroll to. Go there once the headings exist.
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    let id = "";
+    try {
+      id = decodeURIComponent(window.location.hash.slice(1));
+    } catch {
+      return; // A malformed hash (`#%E0%A4`) points nowhere.
+    }
     if (id) document.getElementById(id)?.scrollIntoView();
   }, []);
 
   return (
     <article
-      className={cn(
-        "grid gap-6 lg:gap-x-8",
-        showContents ? "lg:grid-cols-4" : "mx-auto w-full max-w-3xl",
-      )}
+      className={cn("grid gap-6 lg:gap-x-8", showContents ? "lg:grid-cols-4" : "w-full max-w-3xl")}
     >
       <header
         className={cn(
@@ -177,7 +197,11 @@ function CmsPageBody({ page }: { page: CmsPage }) {
           showContents && "lg:col-span-3 lg:col-start-2 lg:row-start-1",
         )}
       >
-        <h1 className="text-title-l font-semibold tracking-tight text-balance break-words">
+        <h1
+          ref={titleRef}
+          tabIndex={-1}
+          className="text-title-l font-semibold tracking-tight text-balance break-words outline-none"
+        >
           {page.title}
         </h1>
         {page.subtitle ? (
@@ -200,19 +224,23 @@ function CmsPageBody({ page }: { page: CmsPage }) {
       <Card
         variant="raised"
         className={cn(
-          "gap-6 px-6 py-6 text-body md:px-8 md:py-8 print:border-0 print:px-0 print:py-0 print:shadow-none",
+          "gap-6 px-6 py-6 text-body print:border-0 print:px-0 print:py-0 print:shadow-none",
           showContents && "lg:col-span-3 lg:col-start-2 lg:row-start-2",
         )}
       >
         {page.imageUrl ? (
           // A plain <img>: the CMS image host is not in `images.remotePatterns`, so
           // next/image would refuse it. The image is decorative; the title carries the meaning.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={page.imageUrl}
-            alt=""
-            className="max-h-80 w-full rounded-lg border border-border object-contain"
-          />
+          // Wrapped so the Card's own "image first" rule (full-bleed top, no top
+          // padding) does not apply: this is a framed image inside the padding.
+          <div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={page.imageUrl}
+              alt=""
+              className="max-h-80 w-full rounded-lg border border-border object-contain"
+            />
+          </div>
         ) : null}
         <div className="max-w-prose">
           <CmsContentBody
@@ -233,13 +261,13 @@ function CmsPageSkeleton() {
     <div
       role="status"
       aria-label={t("spinner_loading")}
-      className="mx-auto flex w-full max-w-3xl flex-col gap-6"
+      className="flex w-full max-w-3xl flex-col gap-6"
     >
       <div className="flex flex-col gap-3">
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-4 w-40" />
       </div>
-      <Card variant="raised" className="gap-4 px-6 py-6 md:px-8 md:py-8">
+      <Card variant="raised" className="gap-4 px-6 py-6">
         <Skeleton className="h-6 w-1/2" />
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-full" />
