@@ -19,7 +19,7 @@ const LINK_CLASS =
  * `remarkCmsOutline` has already made the shallowest heading an `<h2>` (a section, with
  * the id its "On this page" link points at), so levels render as they arrive.
  *
- * `scroll-mt-8` keeps a section's heading clear of the viewport's edge when a link jumps
+ * `scroll-mt-20` keeps a section's heading clear of the sticky top bar when a link jumps
  * to it.
  *
  * react-markdown does not render raw HTML inside the markdown and drops unsafe link
@@ -27,12 +27,12 @@ const LINK_CLASS =
  */
 const COMPONENTS: Components = {
   h1: ({ children, id }) => (
-    <h2 id={id} className="mt-4 scroll-mt-8 first:mt-0 text-title-s font-semibold text-balance">
+    <h2 id={id} className="mt-4 scroll-mt-20 first:mt-0 text-title-s font-semibold text-balance">
       {children}
     </h2>
   ),
   h2: ({ children, id }) => (
-    <h2 id={id} className="mt-4 scroll-mt-8 first:mt-0 text-title-s font-semibold text-balance">
+    <h2 id={id} className="mt-4 scroll-mt-20 first:mt-0 text-title-s font-semibold text-balance">
       {children}
     </h2>
   ),
