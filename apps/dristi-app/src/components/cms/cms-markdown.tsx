@@ -3,27 +3,44 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cmsLinkKind } from "@/lib/cms/cms-links";
+import { remarkCmsOutline } from "@/lib/cms/outline";
 
 type CmsMarkdownProps = {
   content: string;
+  /** The page title, so a first heading that only repeats it is dropped. */
+  title: string;
 };
 
 const LINK_CLASS =
   "rounded-sm text-primary underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
 
 /**
- * Markdown elements mapped to the app's type scale. Headings drop one level because
- * the page title is the only `<h1>`: a CMS `# Heading` becomes an `<h2>`.
+ * Markdown elements mapped to the app's type scale. The page title is the only `<h1>`;
+ * `remarkCmsOutline` has already made the shallowest heading an `<h2>` (a section, with
+ * the id its "On this page" link points at), so levels render as they arrive.
+ *
+ * `scroll-mt-8` keeps a section's heading clear of the viewport's edge when a link jumps
+ * to it.
  *
  * react-markdown does not render raw HTML inside the markdown and drops unsafe link
  * URLs (`javascript:` …), so CMS content cannot inject script here.
  */
 const COMPONENTS: Components = {
-  h1: ({ children }) => <h2 className="mt-4 text-title text-balance">{children}</h2>,
-  h2: ({ children }) => <h3 className="mt-2 text-title-s text-balance">{children}</h3>,
-  h3: ({ children }) => <h4 className="text-body font-semibold">{children}</h4>,
-  h4: ({ children }) => <h5 className="text-body font-semibold">{children}</h5>,
-  h5: ({ children }) => <h6 className="text-body font-semibold">{children}</h6>,
+  h1: ({ children, id }) => (
+    <h2 id={id} className="mt-4 scroll-mt-8 first:mt-0 text-title-s font-semibold text-balance">
+      {children}
+    </h2>
+  ),
+  h2: ({ children, id }) => (
+    <h2 id={id} className="mt-4 scroll-mt-8 first:mt-0 text-title-s font-semibold text-balance">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-2 text-body first:mt-0 font-semibold text-balance">{children}</h3>
+  ),
+  h4: ({ children }) => <h4 className="text-body font-semibold">{children}</h4>,
+  h5: ({ children }) => <h5 className="text-body font-semibold">{children}</h5>,
   h6: ({ children }) => <h6 className="text-body font-semibold">{children}</h6>,
   p: ({ children }) => <p className="text-pretty">{children}</p>,
   ul: ({ children }) => <ul className="list-disc space-y-2 pl-6">{children}</ul>,
@@ -83,10 +100,10 @@ const COMPONENTS: Components = {
   td: ({ children }) => <td className="border border-border px-3 py-2 align-top">{children}</td>,
 };
 
-export function CmsMarkdown({ content }: CmsMarkdownProps) {
+export function CmsMarkdown({ content, title }: CmsMarkdownProps) {
   return (
     <div className="flex flex-col gap-4 text-body break-words">
-      <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <Markdown remarkPlugins={[remarkGfm, [remarkCmsOutline, { title }]]} components={COMPONENTS}>
         {content}
       </Markdown>
     </div>

@@ -1,17 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 
+import { BrandLockup } from "@/components/brand-lockup";
+import { PAGE_GROUND } from "@/components/shell/page-frame";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusLine } from "@/components/ui/status-line";
-import { cmsLoadFailure } from "@/lib/cms/cms-page";
+import { cmsLoadFailure, formatCmsDate } from "@/lib/cms/cms-page";
 import { getCmsRepository } from "@/lib/cms/data";
+import { cmsSections } from "@/lib/cms/outline";
+import { CMS_PAGES } from "@/lib/cms/pages";
 import type { CmsPage, CmsSlug } from "@/lib/cms/types";
+import { cn } from "@/lib/utils";
 
 import { CmsContentBody } from "./cms-content-body";
+import { CmsContents } from "./cms-contents";
+
+/** Fewer sections than this read top to bottom; a contents list would only add noise. */
+const MIN_SECTIONS_FOR_CONTENTS = 3;
+
+const FOCUS_CLASS = "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
+
+/** One width for the header, the page and the footer, so their edges line up. */
+const FRAME_CLASS = "mx-auto w-full max-w-5xl px-4 sm:px-6 md:px-8";
+
+const PAGE_LABEL = {
+  terms: "cmsContentPage_termsTitle",
+  privacy: "cmsContentPage_privacyTitle",
+  support: "cmsContentPage_supportTitle",
+} as const satisfies Record<CmsSlug, string>;
 
 type CmsContentPageProps = {
   slug: CmsSlug;
@@ -23,6 +45,11 @@ type LoadState =
   | { status: "not-found" }
   | { status: "failed" };
 
+/**
+ * A public page whose words come from the CMS (terms, privacy, support). People read it
+ * before signing in, so it stands outside the app shell: the brand leads home, and the
+ * footer links the sibling pages so a reader can move between them without going back.
+ */
 export function CmsContentPage({ slug }: CmsContentPageProps) {
   const t = useTranslations();
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -51,49 +78,175 @@ export function CmsContentPage({ slug }: CmsContentPageProps) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-6 py-12 md:px-8">
-      {state.status === "loading" ? (
-        <div className="flex justify-center py-12">
-          <Spinner className="size-6 text-muted-foreground" />
+    <div className={cn("flex min-h-dvh flex-col print:bg-background", PAGE_GROUND)}>
+      <header className="border-b border-hairline bg-card print:hidden">
+        <div className={cn(FRAME_CLASS, "flex h-16 items-center")}>
+          <Link href="/" className={cn("rounded-md", FOCUS_CLASS)}>
+            <BrandLockup className="h-8" />
+          </Link>
         </div>
-      ) : state.status === "not-found" ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{t("cmsContentPage_notFound")}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      ) : state.status === "failed" ? (
-        <StatusLine
-          tone="error"
-          action={
-            <Button variant="outline" onClick={retry}>
-              {t("cmsContentPage_tryAgain")}
-            </Button>
-          }
+      </header>
+
+      <main className={cn(FRAME_CLASS, "flex flex-1 flex-col py-8 md:py-12")}>
+        {state.status === "loading" ? (
+          <CmsPageSkeleton />
+        ) : state.status === "ready" ? (
+          <CmsPageBody page={state.page} />
+        ) : (
+          // Without the page, its name still says where the reader is.
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+            <h1 className="text-title-l font-semibold tracking-tight text-balance">
+              {t(PAGE_LABEL[slug])}
+            </h1>
+            {state.status === "not-found" ? (
+              <Empty className="border border-dashed border-border">
+                <EmptyHeader>
+                  <EmptyTitle>{t("cmsContentPage_notFound")}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <StatusLine
+                tone="error"
+                action={
+                  <Button variant="outline" onClick={retry}>
+                    {t("cmsContentPage_tryAgain")}
+                  </Button>
+                }
+              >
+                {t("cmsContentPage_couldNotBeLoaded")}
+              </StatusLine>
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="print:hidden">
+        <nav
+          aria-label={t("cmsContentPage_aboutThisSite")}
+          className={cn(FRAME_CLASS, "flex flex-wrap gap-x-4 pb-8")}
         >
-          {t("cmsContentPage_couldNotBeLoaded")}
-        </StatusLine>
-      ) : (
-        <CmsPageBody page={state.page} />
-      )}
-    </main>
+          {CMS_PAGES.map((page) => (
+            <Link
+              key={page.slug}
+              href={page.href}
+              aria-current={page.slug === slug ? "page" : undefined}
+              className={cn(
+                "flex min-h-10 items-center rounded-md text-body-compact text-muted-foreground transition-colors hover:text-foreground",
+                "aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+                FOCUS_CLASS,
+              )}
+            >
+              {t(PAGE_LABEL[page.slug])}
+            </Link>
+          ))}
+        </nav>
+      </footer>
+    </div>
   );
 }
 
 function CmsPageBody({ page }: { page: CmsPage }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const sections = useMemo(
+    () => cmsSections(page.content, { title: page.title }),
+    [page.content, page.title],
+  );
+  // Only markdown has headings to link; other content types render as plain text.
+  const showContents =
+    page.contentType === "markdown" && sections.length >= MIN_SECTIONS_FOR_CONTENTS;
+  const updated = formatCmsDate(page.updatedAt, locale);
+
+  // A shared link to a section (`/privacy#your-rights`) arrives before the content does,
+  // so the browser finds nothing to scroll to. Go there once the headings exist.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   return (
-    <article className="flex flex-col gap-4">
-      <h1 className="text-title-l text-balance break-words">{page.title}</h1>
-      {page.subtitle ? (
-        <p className="text-title-s text-muted-foreground text-pretty">{page.subtitle}</p>
+    <article
+      className={cn(
+        "grid gap-6 lg:gap-x-8",
+        showContents ? "lg:grid-cols-4" : "mx-auto w-full max-w-3xl",
+      )}
+    >
+      <header
+        className={cn(
+          "flex flex-col gap-2",
+          showContents && "lg:col-span-3 lg:col-start-2 lg:row-start-1",
+        )}
+      >
+        <h1 className="text-title-l font-semibold tracking-tight text-balance break-words">
+          {page.title}
+        </h1>
+        {page.subtitle ? (
+          <p className="text-body text-pretty text-muted-foreground">{page.subtitle}</p>
+        ) : null}
+        {updated ? (
+          <p className="text-body-compact text-muted-foreground tabular-nums">
+            {t.rich("cmsContentPage_lastUpdated", {
+              date: updated,
+              time: (chunks) => <time dateTime={page.updatedAt}>{chunks}</time>,
+            })}
+          </p>
+        ) : null}
+      </header>
+
+      {showContents ? (
+        <CmsContents sections={sections} className="lg:col-start-1 lg:row-start-2" />
       ) : null}
-      {page.imageUrl ? (
-        // A plain <img>: the CMS image host is not in `images.remotePatterns`, so
-        // next/image would refuse it. The image is decorative; the title carries the meaning.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={page.imageUrl} alt="" className="max-h-80 w-full object-contain" />
-      ) : null}
-      <CmsContentBody contentType={page.contentType} content={page.content} />
+
+      <Card
+        variant="raised"
+        className={cn(
+          "gap-6 px-6 py-6 text-body md:px-8 md:py-8 print:border-0 print:px-0 print:py-0 print:shadow-none",
+          showContents && "lg:col-span-3 lg:col-start-2 lg:row-start-2",
+        )}
+      >
+        {page.imageUrl ? (
+          // A plain <img>: the CMS image host is not in `images.remotePatterns`, so
+          // next/image would refuse it. The image is decorative; the title carries the meaning.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={page.imageUrl}
+            alt=""
+            className="max-h-80 w-full rounded-lg border border-border object-contain"
+          />
+        ) : null}
+        <div className="max-w-prose">
+          <CmsContentBody
+            contentType={page.contentType}
+            content={page.content}
+            title={page.title}
+          />
+        </div>
+      </Card>
     </article>
+  );
+}
+
+/** The page's own outline while it loads, so the text does not jump in under a spinner. */
+function CmsPageSkeleton() {
+  const t = useTranslations();
+  return (
+    <div
+      role="status"
+      aria-label={t("spinner_loading")}
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6"
+    >
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <Card variant="raised" className="gap-4 px-6 py-6 md:px-8 md:py-8">
+        <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-3/4" />
+      </Card>
+    </div>
   );
 }
