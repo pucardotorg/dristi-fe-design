@@ -354,6 +354,51 @@ export type ChequeDetails = {
   returnMemoEvidenceId?: string;
 };
 
+/* ─────────────────────── Mandate & failed debit (PSS Act) ──────────────────────── */
+
+/**
+ * The debit mandate a PSS Act complaint rests on (`MND-1`…`MND-10`): asked once for the
+ * case, whatever the number of failed debits. It takes the place of the cheque leaf, and
+ * the accused's bank sits here rather than on each debit.
+ */
+export type Mandate = {
+  /** One of `MANDATE_TYPES`, or "" until chosen. */
+  type: string;
+  /** Optional: a paper standing instruction has no UMRN. */
+  umrn: string;
+  date: ISODate;
+  /** Optional; groups cases on the same loan. */
+  loanNumber: string;
+  ifsc: string;
+  bankName: string;
+  bankBranch: string;
+  ifscFetched: boolean;
+  accountNumber: string;
+  /** Whether the mandate itself is filed with the complaint; unanswered until chosen. */
+  filed: YesNo | "";
+  /** Why not, when `filed` is "no" — read at scrutiny. */
+  notFiledReason: string;
+};
+
+export type MandateField = Exclude<keyof Mandate, "ifscFetched" | "filed">;
+
+/** One debit the bank returned unpaid (`DBT-1`…`DBT-6`). Repeats per failed debit. */
+export type FailedDebit = {
+  id: string;
+  /** Can be an accumulated overdue, not one instalment. */
+  amount: string;
+  presentDate: ISODate;
+  dishonourDate: ISODate;
+  /** When the bank told the complainant: the 30 days for the demand notice count from here. */
+  informedDate: ISODate;
+  /** One of `DEBIT_RETURN_REASONS`, or "" until chosen. */
+  returnReason: string;
+  /** Optional; kept for a future lookup of the transaction with NPCI. */
+  transactionNumber: string;
+};
+
+export type FailedDebitField = Exclude<keyof FailedDebit, "id">;
+
 /* ───────────────────────────── Demand notice & debt ─────────────────────────────── */
 
 export type NoticeField =
@@ -629,7 +674,10 @@ export type FilingDraft = {
    * browser: batch drafts, and drafts made before the backend was wired.
    */
   caseId?: string;
-  /** Which complaint this is. A `pss25` draft uses the Section 138 screens until its own are built. */
+  /**
+   * Which complaint this is. A `pss25` draft fills `mandate` and `debits` where a
+   * Section 138 draft fills `cheques`; the other screens are shared.
+   */
   caseType: "s138" | "pss25";
   status: "draft" | "filed";
   /** Where the person last was — "Continue draft" resumes here. */
@@ -649,6 +697,10 @@ export type FilingDraft = {
   advocates: Advocate[];
   accused: Accused[];
   cheques: ChequeDetails[];
+  /** PSS Act only: the mandate, asked once for the case. */
+  mandate: Mandate;
+  /** PSS Act only: each debit the bank returned unpaid. */
+  debits: FailedDebit[];
   notices: DemandNotice[];
   jurisdiction: Jurisdiction;
   adr: AdrPrayer;

@@ -28,12 +28,14 @@ import type {
   Contact,
   DemandNotice,
   DocumentGroup,
+  FailedDebit,
   FilingDraft,
   Intake,
   IntakeDocType,
   IntakeGroup,
   IntakeSlot,
   Jurisdiction,
+  Mandate,
   SignInstrument,
   UserProfile,
   Representative,
@@ -159,6 +161,30 @@ export const blankCheque = (): ChequeDetails => ({
   returnDate: "",
   returnReason: "",
   ifscFetched: false,
+});
+
+export const blankMandate = (): Mandate => ({
+  type: "",
+  umrn: "",
+  date: "",
+  loanNumber: "",
+  ifsc: "",
+  bankName: "",
+  bankBranch: "",
+  ifscFetched: false,
+  accountNumber: "",
+  filed: "",
+  notFiledReason: "",
+});
+
+export const blankDebit = (): FailedDebit => ({
+  id: uid("dbt"),
+  amount: "",
+  presentDate: "",
+  dishonourDate: "",
+  informedDate: "",
+  returnReason: "",
+  transactionNumber: "",
 });
 
 export const blankNotice = (): DemandNotice => ({
@@ -660,6 +686,8 @@ export function createBlankDraft(
     advocates: [blankAdvocate(profile)],
     accused: [blankAccused()],
     cheques: [blankCheque()],
+    mandate: blankMandate(),
+    debits: [blankDebit()],
     notices: [blankNotice()],
     jurisdiction: blankJurisdiction(),
     adr: blankAdr(),
@@ -770,6 +798,9 @@ export function migrateDraft(draft: FilingDraft): FilingDraft {
   draft.advocates ??= [blankAdvocate()];
   draft.accused ??= [blankAccused()];
   draft.cheques ??= [blankCheque()];
+  // Drafts saved before the PSS Act screen had no mandate or failed debits.
+  draft.mandate ??= blankMandate();
+  if (!draft.debits?.length) draft.debits = [blankDebit()];
   draft.notices ??= [blankNotice()];
   draft.jurisdiction ??= blankJurisdiction();
   // The witnesses step always shows one form; a blank row there is "no witness". A draft

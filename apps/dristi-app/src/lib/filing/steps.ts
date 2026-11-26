@@ -22,7 +22,7 @@ import {
   WalletIcon,
 } from "lucide-react";
 
-import type { StepId } from "./types";
+import type { FilingDraft, StepId } from "./types";
 
 export type { StepId } from "./types";
 
@@ -152,6 +152,19 @@ export function getStep(id: StepId): FilingStep {
   const s = FILING_STEPS.find((x) => x.id === id);
   if (!s) throw new Error(`Unknown filing step: ${id}`);
   return s;
+}
+
+/**
+ * A PSS Act draft fills the cheque step with its mandate and failed debits (brief §3), so
+ * the step keeps its place and route but is named for what it holds.
+ */
+const PSS_STEP_TITLES: Partial<Record<StepId, string>> = {
+  cheque: "Mandate & failed debit",
+};
+
+/** The step's name for this draft's case type. */
+export function stepTitle(id: StepId, caseType: FilingDraft["caseType"]): string {
+  return (caseType === "pss25" && PSS_STEP_TITLES[id]) || getStep(id).title;
 }
 
 export function draftBase(draftId: string): string {

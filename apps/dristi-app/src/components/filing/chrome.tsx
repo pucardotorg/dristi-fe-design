@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import type { CaseTypeCode } from "@/lib/filing/options";
+
 /** Height of the top bar — the rails hang below it and read the same number. */
 export const TOP_BAR_HEIGHT = "3.5rem";
 
@@ -19,6 +21,9 @@ export type FilingChromeValue = {
   /** Title of the draft currently loaded, for the breadcrumb. `null` outside a draft. */
   draftLabel: string | null;
   setDraftLabel: (label: string | null) => void;
+  /** The loaded draft's case type, which names some steps (`stepTitle`). `null` outside a draft. */
+  draftCaseType: CaseTypeCode | null;
+  setDraftCaseType: (caseType: CaseTypeCode | null) => void;
 };
 
 export const FilingChromeContext = React.createContext<FilingChromeValue | null>(null);
@@ -45,6 +50,7 @@ export function FilingChromeProvider({
   }, []);
 
   const [draftLabel, setDraftLabel] = React.useState<string | null>(null);
+  const [draftCaseType, setDraftCaseType] = React.useState<CaseTypeCode | null>(null);
 
   const value = React.useMemo<FilingChromeValue>(
     () => ({
@@ -54,8 +60,10 @@ export function FilingChromeProvider({
       setSectionsSheetOpen,
       draftLabel,
       setDraftLabel,
+      draftCaseType,
+      setDraftCaseType,
     }),
-    [sectionsOpen, setSectionsOpen, sectionsSheetOpen, draftLabel],
+    [sectionsOpen, setSectionsOpen, sectionsSheetOpen, draftLabel, draftCaseType],
   );
 
   return <FilingChromeContext.Provider value={value}>{children}</FilingChromeContext.Provider>;
@@ -76,13 +84,24 @@ export function useFilingChrome(): FilingChromeValue {
  * Publishes the loaded draft's title to the top bar's breadcrumb. Rendered inside the
  * draft store — the top bar sits above it, so it cannot read the store itself.
  */
-export function DraftBreadcrumbLabel({ label }: { label: string }) {
-  const { setDraftLabel } = useFilingChrome();
+export function DraftBreadcrumbLabel({
+  label,
+  caseType = "s138",
+}: {
+  label: string;
+  caseType?: CaseTypeCode;
+}) {
+  const { setDraftLabel, setDraftCaseType } = useFilingChrome();
 
   React.useEffect(() => {
     setDraftLabel(label);
     return () => setDraftLabel(null);
   }, [label, setDraftLabel]);
+
+  React.useEffect(() => {
+    setDraftCaseType(caseType);
+    return () => setDraftCaseType(null);
+  }, [caseType, setDraftCaseType]);
 
   return null;
 }

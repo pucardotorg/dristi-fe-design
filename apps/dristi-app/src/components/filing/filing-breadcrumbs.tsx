@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 
 import { CASE_TYPE, caseFilingLabel } from "@/lib/filing/options";
 import { UNTITLED_FILING } from "@/lib/filing/selectors";
-import { getStep, stepFromPathname } from "@/lib/filing/steps";
+import { stepFromPathname, stepTitle } from "@/lib/filing/steps";
 import { Breadcrumbs, type Crumb } from "@/components/shell/chrome";
 import { useFilingChrome } from "@/components/filing/chrome";
 import { useCourtText } from "@/components/court/court-provider";
@@ -29,7 +29,7 @@ const CASE_FILING_LABEL = caseFilingLabel(CASE_TYPE.code);
 export function FilingBreadcrumbs() {
   const courtText = useCourtText();
   const pathname = usePathname();
-  const { draftLabel } = useFilingChrome();
+  const { draftLabel, draftCaseType } = useFilingChrome();
 
   const first = pathname
     .replace(/^\/filings\/?/, "")
@@ -51,7 +51,7 @@ export function FilingBreadcrumbs() {
     crumbs.push({
       label: draftLabel && draftLabel !== UNTITLED_FILING ? draftLabel : CASE_FILING_LABEL,
     });
-    crumbs.push({ label: courtText(getStep(stepId).title) });
+    crumbs.push({ label: courtText(stepTitle(stepId, draftCaseType ?? "s138")) });
   } else if (first) {
     crumbs.push({ label: CASE_FILING_LABEL });
   }

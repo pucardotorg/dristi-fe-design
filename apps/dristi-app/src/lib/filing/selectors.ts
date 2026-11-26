@@ -27,6 +27,7 @@ import {
   NATURE_OF_DEBT,
   PROCESS_OPTIONS,
 } from "./options";
+import { mandateSectionComplete } from "./mandate";
 import { WALK_ORDER } from "./steps";
 import type {
   Accused,
@@ -879,6 +880,8 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
     case "accused":
       return draft.accused.length > 0 && draft.accused.every(accusedComplete);
     case "cheque":
+      // A PSS Act draft fills the same step with its mandate and failed debits.
+      if (draft.caseType === "pss25") return mandateSectionComplete(draft);
       return draft.cheques.length > 0 && draft.cheques.every(chequeFullyComplete);
     case "demand-notice":
       return (

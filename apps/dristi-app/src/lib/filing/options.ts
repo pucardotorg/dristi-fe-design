@@ -188,6 +188,30 @@ export const RETURN_REASONS: Option[] = [
 /** Reasons that squarely attract S-138 — anything else shows the check-applicability warning. */
 export const S138_SAFE_REASONS = new Set(["funds-insufficient", "exceeds-arrangement"]);
 
+/* ───────────────────────── Mandate & failed debit (PSS Act) ─────────────── */
+
+/** `MND-1`. */
+export const MANDATE_TYPES: Option[] = [
+  { value: "nach", label: "NACH" },
+  { value: "e-nach", label: "e-NACH" },
+  { value: "ecs", label: "ECS" },
+  { value: "upi-autopay", label: "UPI AutoPay" },
+  { value: "standing-instruction", label: "Standing instruction" },
+];
+
+/**
+ * `DBT-5`. Interim list: the brief names only the two reasons Section 25 squarely covers;
+ * the full return-reason list is still to be supplied (open question Q-5).
+ */
+export const DEBIT_RETURN_REASONS: Option[] = [
+  { value: "balance-insufficient", label: "Balance insufficient" },
+  { value: "exceeds-arrangement", label: "Exceeds arrangement" },
+  { value: "other", label: "Other" },
+];
+
+/** Any other reason gets a warning, never a block (`DBT-5`). */
+export const S25_SAFE_REASONS = new Set(["balance-insufficient", "exceeds-arrangement"]);
+
 /* ───────────────────────────── Demand notice & debt ────────────────── */
 
 export const NATURE_OF_DEBT: Option[] = [

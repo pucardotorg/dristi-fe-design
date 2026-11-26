@@ -6,7 +6,7 @@ import { FileCheckIcon, FileTextIcon } from "lucide-react";
 
 import { toDisplayDate } from "@/lib/filing/format";
 import { draftTitle } from "@/lib/filing/selectors";
-import { getStep, stepHref } from "@/lib/filing/steps";
+import { stepHref, stepTitle } from "@/lib/filing/steps";
 import { useMounted } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
 import { useDrafts } from "@/lib/filing/use-drafts";
@@ -110,7 +110,7 @@ function Results({ onNavigate }: { onNavigate: () => void }) {
                   </span>
                   <span className="truncate text-caption text-muted-foreground">
                     {t.rich("appSearch_courtTextSavedToDisplayDate", {
-                      courtText: courtText(getStep(d.lastStep).title),
+                      courtText: courtText(stepTitle(d.lastStep, d.caseType)),
                       toDisplayDate: toDisplayDate(d.updatedAt.slice(0, 10)),
                       span: (chunks) => <span className="tabular-nums">{chunks}</span>,
                     })}

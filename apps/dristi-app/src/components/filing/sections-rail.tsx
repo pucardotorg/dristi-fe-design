@@ -12,7 +12,13 @@ import {
 } from "lucide-react";
 
 import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
-import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
+import {
+  FILING_STEPS,
+  stepFromPathname,
+  stepGroups,
+  stepTitle,
+  type FilingStep,
+} from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -167,7 +173,7 @@ function StepRow({
         aria-current={active ? "page" : undefined}
       >
         <Icon aria-hidden className={active ? undefined : "text-muted-foreground"} />
-        <span className="min-w-0 truncate">{courtText(step.title)}</span>
+        <span className="min-w-0 truncate">{courtText(stepTitle(step.id, draft.caseType))}</span>
         {issues ? (
           <IssueMark count={issues} />
         ) : (

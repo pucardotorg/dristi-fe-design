@@ -22,7 +22,7 @@ import { useTranslations } from "next-intl";
 /** Names the loaded draft for the top bar's breadcrumb. */
 function DraftTitle() {
   const { draft } = useFiling();
-  return <DraftBreadcrumbLabel label={draftBreadcrumbLabel(draft)} />;
+  return <DraftBreadcrumbLabel label={draftBreadcrumbLabel(draft)} caseType={draft.caseType} />;
 }
 
 /** Loads one draft into the store; shows the read state and the "no such draft" case. */
