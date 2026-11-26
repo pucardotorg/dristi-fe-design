@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Demand notice & debt — the statutory notice and the debt the cheque was meant to clear.
+ * Demand notice & debt — the statutory notice and the debt the cheque (or, on a PSS Act
+ * draft, the electronic transfer) was meant to clear.
  *
  * The uploaded notice, postal receipt and AD card can be opened beside the form. Service
  * branches on whether the notice was delivered.
@@ -25,6 +26,13 @@ import {
   noticeDispatchLate,
   noticeServiceIssue,
 } from "@/lib/filing/selectors";
+import { toLongDate } from "@/lib/filing/format";
+import {
+  pssDispatchIssue,
+  pssDispatchLate,
+  pssNoticeDeadline,
+  pssServiceInFuture,
+} from "@/lib/filing/mandate";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useDemandNoticeEvidence } from "@/lib/filing/use-demand-notice-evidence";
@@ -56,6 +64,42 @@ const DOC_LABELS = {
   "delivery-proof": "Proof of delivery",
 } as const;
 
+/**
+ * The words that name the instrument. A PSS Act notice is about a failed electronic
+ * transfer, not a cheque (brief §5); the fields and their order are the same.
+ */
+const S138_COPY = {
+  subtitle: "demandNoticeSection_detailsOfTheStatutoryDemandNotice",
+  debtCard: "demandNoticeSection_theDebtOrLiabilityTheCheque",
+  debtTip: "demandNoticeSection_theLegallyEnforceableDebtOrLiability",
+  debtOtherHelp: "demandNoticeSection_whatTheChequeWasGivenTo",
+  debtOtherPlaceholder: "demandNoticeSection_eGUnpaidRentForThe",
+  noticeCard: "demandNoticeSection_theStatutoryNoticeDemandingPaymentSent",
+  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithin",
+  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30",
+  paymentCard: "demandNoticeSection_paymentAgainstTheCheque",
+  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidAny",
+  paymentQuestion: "demandNoticeSection_hasTheDrawerAccusedMadeFull",
+  partAmountHelp: "demandNoticeSection_deductedFromTheChequeAmountTo",
+  trackingTip: "demandNoticeSection_consignmentTrackingNumberFromThePostal",
+} as const;
+
+const PSS_COPY = {
+  subtitle: "demandNoticeSection_detailsOfTheStatutoryNoticeTransfer",
+  debtCard: "demandNoticeSection_theDebtOrLiabilityTheTransfer",
+  debtTip: "demandNoticeSection_thePurposeOrUnderlyingTransaction",
+  debtOtherHelp: "demandNoticeSection_whatTheTransferWasMeantTo",
+  debtOtherPlaceholder: "demandNoticeSection_eGOverdueInstalmentsOnA",
+  noticeCard: "demandNoticeSection_theStatutoryNoticeSentAfterDebit",
+  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithinBank",
+  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30Bank",
+  paymentCard: "demandNoticeSection_paymentAgainstTheTransfer",
+  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidTransfer",
+  paymentQuestion: "demandNoticeSection_hasTheAccusedMadeFullOr",
+  partAmountHelp: "demandNoticeSection_deductedFromTheTransferAmount",
+  trackingTip: "demandNoticeSection_usedToTrackDelivery",
+} as const satisfies Record<keyof typeof S138_COPY, string>;
+
 /** Tab ids are notice ids; `null` when a stale id arrives after a removal. */
 function indexOfId(notices: { id: string }[], id: string): number | null {
   const i = notices.findIndex((n) => n.id === id);
@@ -85,6 +129,33 @@ export function DemandNoticeSection() {
 
   const index = Math.min(active, notices.length - 1);
   const notice = notices[index];
+
+  const pss = draft.caseType === "pss25";
+  const copy = pss ? PSS_COPY : S138_COPY;
+
+  /** `LDN-2`: a PSS Act notice is checked against the failed debits, a Section 138 one against the cheques. */
+  const dispatchError = (() => {
+    if (!pss) return noticeDispatchIssue(draft, index);
+    const issue = pssDispatchIssue(draft, index);
+    if (!issue) return undefined;
+    if (issue.kind === "future") return t("demandNoticeSection_cannotBeAfterToday");
+    const date = toLongDate(issue.firstDishonour);
+    return issue.severalDebits
+      ? t("demandNoticeSection_cannotBeBeforeEveryDebitWas", { date })
+      : t("demandNoticeSection_cannotBeBeforeTheDebitWas", { date });
+  })();
+  const dispatchLate = pss ? pssDispatchLate(draft, index) : noticeDispatchLate(draft, index);
+  /** `LDN-6` / `LDN-7`: on a PSS Act draft the delivery or return date also cannot be after today. */
+  const serviceError =
+    pss && pssServiceInFuture(notice)
+      ? t("demandNoticeSection_cannotBeAfterToday")
+      : noticeServiceIssue(notice);
+  /** The PSS Act deadline under the field, once a debit says when the bank told the complainant. */
+  const deadline = pss ? pssNoticeDeadline(draft, index) : undefined;
+  const dispatchHelp =
+    deadline && !dispatchError
+      ? t("demandNoticeSection_dueWithin30DaysOfThe", { date: toLongDate(deadline) })
+      : undefined;
 
   /* A scrutiny defect on "Demand notice 1 › Tracking number" selects that tab first. */
   useCorrectionInstanceRequest("demand-notice", setActive);
@@ -152,7 +223,7 @@ export function DemandNoticeSection() {
       <FilingMain sourceOpen={sourceOpen}>
         <FilingPageHeader
           title={t("demandNoticeSection_demandNoticeDebt")}
-          description={t("demandNoticeSection_detailsOfTheStatutoryDemandNotice")}
+          description={t(copy.subtitle)}
         />
 
         <SectionTabs
@@ -171,21 +242,21 @@ export function DemandNoticeSection() {
         />
 
         <CorrectionInstance value={index}>
-          <SectionNotice variant="neutral">
-            {t("demandNoticeSection_whereSeveralNoticesWentOutFor")}
-          </SectionNotice>
+          {/* A PSS Act notice is not tied to one debit, so "a notice per cheque" has no match. */}
+          {pss ? null : (
+            <SectionNotice variant="neutral">
+              {t("demandNoticeSection_whereSeveralNoticesWentOutFor")}
+            </SectionNotice>
+          )}
 
-          {/* What the cheque was meant to discharge */}
-          <FormCard
-            title={t("demandNoticeSection_natureOfDebt")}
-            description={t("demandNoticeSection_theDebtOrLiabilityTheCheque")}
-          >
+          {/* What the cheque or transfer was meant to discharge */}
+          <FormCard title={t("demandNoticeSection_natureOfDebt")} description={t(copy.debtCard)}>
             <FormRow>
               <FormField
                 label={t("demandNoticeSection_natureOfDebtOrOtherLiability")}
                 name="natureDebt"
                 required
-                tip={t("demandNoticeSection_theLegallyEnforceableDebtOrLiability")}
+                tip={t(copy.debtTip)}
               >
                 <OptionSelect
                   value={notice.natureDebt}
@@ -200,12 +271,12 @@ export function DemandNoticeSection() {
                 label={t("demandNoticeSection_describeTheDebtOrLiability")}
                 name="natureDebtOther"
                 required
-                help={t("demandNoticeSection_whatTheChequeWasGivenTo")}
+                help={t(copy.debtOtherHelp)}
               >
                 <TextField
                   value={notice.natureDebtOther}
                   onChange={(v) => editField("natureDebtOther", v)}
-                  placeholder={t("demandNoticeSection_eGUnpaidRentForThe")}
+                  placeholder={t(copy.debtOtherPlaceholder)}
                 />
               </FormField>
             ) : null}
@@ -214,15 +285,16 @@ export function DemandNoticeSection() {
           {/* The notice itself, and how it was served */}
           <FormCard
             title={t("demandNoticeSection_legalDemandNotice")}
-            description={t("demandNoticeSection_theStatutoryNoticeDemandingPaymentSent")}
+            description={t(copy.noticeCard)}
           >
             <FormRow>
               <FormField
                 label={t("demandNoticeSection_dateOfDispatchOfDemandNotice")}
                 name="dispatchDate"
                 required
-                error={noticeDispatchIssue(draft, index)}
-                tip={t("demandNoticeSection_theNoticeMustBeSentWithin")}
+                error={dispatchError}
+                help={dispatchHelp}
+                tip={t(copy.dispatchTip)}
               >
                 <DateField
                   value={notice.dispatchDate}
@@ -240,10 +312,8 @@ export function DemandNoticeSection() {
               </FormField>
             </FormRow>
 
-            {noticeDispatchLate(draft, index) ? (
-              <SectionNotice variant="warning">
-                {t("demandNoticeSection_demandNoticeNotIssuedWithin30")}
-              </SectionNotice>
+            {dispatchLate ? (
+              <SectionNotice variant="warning">{t(copy.lateWarning)}</SectionNotice>
             ) : null}
 
             <HalfWidth>
@@ -251,7 +321,7 @@ export function DemandNoticeSection() {
                 label={t("demandNoticeSection_trackingNumber")}
                 name="tracking"
                 optional
-                tip={t("demandNoticeSection_consignmentTrackingNumberFromThePostal")}
+                tip={t(copy.trackingTip)}
               >
                 <TextField
                   value={notice.tracking}
@@ -284,7 +354,7 @@ export function DemandNoticeSection() {
                     name="deliveryDate"
                     label={t("demandNoticeSection_dateOfDelivery")}
                     required
-                    error={noticeServiceIssue(notice)}
+                    error={serviceError}
                     help={t("demandNoticeSection_the15DayPaymentWindowRuns")}
                   >
                     <DateField
@@ -313,7 +383,8 @@ export function DemandNoticeSection() {
                     name="returnDate"
                     label={t("demandNoticeSection_dateOfReturnAsNotDelivered")}
                     required
-                    error={noticeServiceIssue(notice)}
+                    error={serviceError}
+                    tip={pss ? t("demandNoticeSection_dateOnWhichTheDemandNotice") : undefined}
                   >
                     <DateField
                       value={notice.returnDate}
@@ -342,14 +413,11 @@ export function DemandNoticeSection() {
           </FormCard>
 
           {/* Anything already paid comes off the claim */}
-          <FormCard
-            title={t("demandNoticeSection_paymentAgainstTheCheque")}
-            description={t("demandNoticeSection_whetherTheAccusedHasPaidAny")}
-          >
+          <FormCard title={t(copy.paymentCard)} description={t(copy.paymentCardDescription)}>
             <HalfWidth>
               <FormField
                 name="paymentStatus"
-                label={t("demandNoticeSection_hasTheDrawerAccusedMadeFull")}
+                label={t(copy.paymentQuestion)}
                 required
                 tip={t("demandNoticeSection_ifAnyAmountHasAlreadyBeen")}
               >
@@ -357,7 +425,7 @@ export function DemandNoticeSection() {
                   value={notice.paymentStatus}
                   onValueChange={(v) => set("paymentStatus", v as DemandNotice["paymentStatus"])}
                   options={PAYMENT_STATUS}
-                  ariaLabel={t("demandNoticeSection_hasTheDrawerAccusedMadeFull")}
+                  ariaLabel={t(copy.paymentQuestion)}
                 />
               </FormField>
             </HalfWidth>
@@ -368,7 +436,7 @@ export function DemandNoticeSection() {
                   name="partAmount"
                   label={t("demandNoticeSection_howMuchPaymentHasAlreadyBeen")}
                   required
-                  help={t("demandNoticeSection_deductedFromTheChequeAmountTo")}
+                  help={t(copy.partAmountHelp)}
                 >
                   <PrefixInput
                     prefix="₹"

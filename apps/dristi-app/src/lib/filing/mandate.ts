@@ -1,14 +1,15 @@
 /**
- * Rules for the PSS Act's Mandate & failed debit screen (brief §4). Pure, so the screen,
- * the sections rail and the tests agree on what is complete and what is wrong.
+ * Rules for the PSS Act's Mandate & failed debit screen (brief §4) and the parts of the
+ * demand notice that check against the failed debits (§5). Pure, so the screens, the
+ * sections rail and the tests agree on what is complete and what is wrong.
  *
  * Issues come back as codes, not sentences: the screen turns each into its message.
  */
 
-import { todayIso } from "./format";
+import { addDays, daysBetween, todayIso } from "./format";
 import { IFSC_PATTERN } from "./lookups";
 import { S25_SAFE_REASONS } from "./options";
-import type { FailedDebit, FilingDraft, ISODate, Mandate } from "./types";
+import type { DemandNotice, FailedDebit, FilingDraft, ISODate, Mandate } from "./types";
 
 /** What can be wrong with one of the screen's dates or the amount. */
 export type DebitIssue =
@@ -86,6 +87,80 @@ export function debitComplete(d: FailedDebit, m: Mandate, today: ISODate = today
 /** `DBT-5`: a reason other than an insufficient balance or exceeded arrangement gets a warning. */
 export function debitReasonNeedsCheck(d: FailedDebit): boolean {
   return !!d.returnReason && !S25_SAFE_REASONS.has(d.returnReason);
+}
+
+/* ─────────────────────────── The demand notice (brief §5) ─────────────────────────── */
+
+/** Days from the bank telling the complainant within which the demand notice must go out. */
+export const PSS_NOTICE_WINDOW_DAYS = 30;
+
+/** What is wrong with a PSS Act notice's dispatch date. */
+export type DispatchIssue =
+  { kind: "future" } | { kind: "beforeDishonour"; firstDishonour: ISODate; severalDebits: boolean };
+
+/**
+ * `LDN-2`: not in the future, and at least one failed debit dishonoured on or before it.
+ * A notice is not tied to one debit, so any of them will do.
+ */
+export function pssDispatchIssue(
+  draft: FilingDraft,
+  index: number,
+  today: ISODate = todayIso(),
+): DispatchIssue | undefined {
+  const dispatch = draft.notices[index]?.dispatchDate;
+  if (!dispatch) return undefined;
+  if (inFuture(dispatch, today)) return { kind: "future" };
+  const dishonours = draft.debits
+    .map((d) => d.dishonourDate)
+    .filter(Boolean)
+    .sort();
+  if (dishonours.length === 0 || dishonours[0] <= dispatch) return undefined;
+  return {
+    kind: "beforeDishonour",
+    firstDishonour: dishonours[0],
+    severalDebits: dishonours.length > 1,
+  };
+}
+
+/**
+ * `LDN-2`'s warning: the notice went out more than 30 days after the bank told the
+ * complainant of every failed debit dishonoured on or before it. A warning, never a block.
+ * A debit with no "bank informed" date yet is left out of the count.
+ */
+export function pssDispatchLate(draft: FilingDraft, index: number): boolean {
+  const dispatch = draft.notices[index]?.dispatchDate;
+  if (!dispatch) return false;
+  const latest = latestInformed(draft, dispatch);
+  if (!latest) return false;
+  const gap = daysBetween(latest, dispatch);
+  return gap !== null && gap > PSS_NOTICE_WINDOW_DAYS;
+}
+
+/**
+ * The last day notice `index` could go out without the warning: 30 days from the bank
+ * telling the complainant. Counted from the same debits the warning looks at; before a
+ * dispatch date is entered, from every debit. Undefined while no debit has that date.
+ */
+export function pssNoticeDeadline(draft: FilingDraft, index: number): ISODate | undefined {
+  const latest = latestInformed(draft, draft.notices[index]?.dispatchDate ?? "");
+  return latest ? addDays(latest, PSS_NOTICE_WINDOW_DAYS) : undefined;
+}
+
+/**
+ * `LDN-6` / `LDN-7`: the date the notice was delivered, or returned undelivered, cannot be
+ * after today. "Not before dispatch" is the shared `noticeServiceIssue`.
+ */
+export function pssServiceInFuture(n: DemandNotice, today: ISODate = todayIso()): boolean {
+  return inFuture(n.delivered === "no" ? n.returnDate : n.deliveryDate, today);
+}
+
+/** The latest "bank informed" date among debits dishonoured on or before `dispatch` (all, when empty). */
+function latestInformed(draft: FilingDraft, dispatch: ISODate): ISODate | undefined {
+  return draft.debits
+    .filter((d) => d.informedDate && d.dishonourDate && (!dispatch || d.dishonourDate <= dispatch))
+    .map((d) => d.informedDate)
+    .sort()
+    .at(-1);
 }
 
 /** The screen as a whole, for the sections rail. */

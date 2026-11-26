@@ -9,6 +9,10 @@ import {
   mandateComplete,
   mandateDateIssue,
   mandateSectionComplete,
+  pssDispatchIssue,
+  pssDispatchLate,
+  pssNoticeDeadline,
+  pssServiceInFuture,
 } from "./mandate";
 import { sectionComplete } from "./selectors";
 import { stepTitle } from "./steps";
@@ -148,6 +152,92 @@ describe("the step on a PSS Act draft", () => {
     assert.equal(stepTitle("cheque", "pss25"), "Mandate & failed debit");
     assert.equal(stepTitle("cheque", "s138"), "Cheque & return memo");
     assert.equal(stepTitle("demand-notice", "pss25"), stepTitle("demand-notice", "s138"));
+  });
+});
+
+describe("a PSS Act demand notice's dispatch date (LDN-2)", () => {
+  /** One debit dishonoured 6 Sept, the bank telling the complainant on 8 Sept. */
+  function noticeDraft(dispatchDate: string): FilingDraft {
+    const draft = createBlankDraft("d1", null, "pss25");
+    draft.mandate = fullMandate();
+    draft.debits = [fullDebit()];
+    draft.notices[0].dispatchDate = dispatchDate;
+    return draft;
+  }
+
+  it("may fall on the day of dishonour", () => {
+    assert.equal(pssDispatchIssue(noticeDraft("2026-09-06"), 0, TODAY), undefined);
+  });
+
+  it("cannot be before every debit was dishonoured", () => {
+    assert.deepEqual(pssDispatchIssue(noticeDraft("2026-09-05"), 0, TODAY), {
+      kind: "beforeDishonour",
+      firstDishonour: "2026-09-06",
+      severalDebits: false,
+    });
+  });
+
+  it("needs only one debit dishonoured on or before it", () => {
+    const draft = noticeDraft("2026-09-10");
+    draft.debits.push(fullDebit({ dishonourDate: "2026-10-06", informedDate: "2026-10-07" }));
+    assert.equal(pssDispatchIssue(draft, 0, TODAY), undefined);
+  });
+
+  it("cannot be after today", () => {
+    assert.deepEqual(pssDispatchIssue(noticeDraft("2026-11-27"), 0, TODAY), { kind: "future" });
+  });
+
+  it("warns, never blocks, past 30 days from the bank telling the complainant", () => {
+    assert.equal(pssDispatchLate(noticeDraft("2026-10-08"), 0), false);
+    const late = noticeDraft("2026-10-09");
+    assert.equal(pssDispatchLate(late, 0), true);
+    assert.equal(pssDispatchIssue(late, 0, TODAY), undefined);
+  });
+
+  it("is late only when it is late for every debit dishonoured before it", () => {
+    const draft = noticeDraft("2026-10-20");
+    draft.debits.push(fullDebit({ dishonourDate: "2026-10-01", informedDate: "2026-10-02" }));
+    assert.equal(pssDispatchLate(draft, 0), false);
+  });
+
+  it("is due 30 days after the bank told the complainant, counted like the warning", () => {
+    assert.equal(pssNoticeDeadline(noticeDraft(""), 0), "2026-10-08");
+    const draft = noticeDraft("2026-09-10");
+    draft.debits.push(fullDebit({ dishonourDate: "2026-10-06", informedDate: "2026-10-07" }));
+    // Only the first debit was dishonoured by the dispatch date.
+    assert.equal(pssNoticeDeadline(draft, 0), "2026-10-08");
+    draft.notices[0].dispatchDate = "";
+    assert.equal(pssNoticeDeadline(draft, 0), "2026-11-06");
+    draft.debits.forEach((d) => (d.informedDate = ""));
+    assert.equal(pssNoticeDeadline(draft, 0), undefined);
+  });
+
+  it("is served on a date that is not after today (LDN-6, LDN-7)", () => {
+    const n = noticeDraft("2026-09-06").notices[0];
+    assert.equal(pssServiceInFuture({ ...n, delivered: "yes", deliveryDate: TODAY }, TODAY), false);
+    assert.equal(
+      pssServiceInFuture({ ...n, delivered: "yes", deliveryDate: "2026-11-27" }, TODAY),
+      true,
+    );
+    assert.equal(
+      pssServiceInFuture({ ...n, delivered: "no", returnDate: "2026-11-27" }, TODAY),
+      true,
+    );
+  });
+
+  it("is checked against the debits, not the blank cheque, for the sections rail", () => {
+    const draft = noticeDraft("2026-09-05");
+    draft.notices[0] = {
+      ...draft.notices[0],
+      natureDebt: "loan",
+      modeService: "rpad",
+      delivered: "yes",
+      deliveryDate: "2026-09-08",
+      paymentStatus: "none",
+    };
+    assert.equal(sectionComplete(draft, "demand-notice"), false);
+    draft.notices[0].dispatchDate = "2026-09-06";
+    assert.equal(sectionComplete(draft, "demand-notice"), true);
   });
 });
 

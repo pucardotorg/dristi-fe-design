@@ -27,7 +27,7 @@ import {
   NATURE_OF_DEBT,
   PROCESS_OPTIONS,
 } from "./options";
-import { mandateSectionComplete } from "./mandate";
+import { mandateSectionComplete, pssDispatchIssue, pssServiceInFuture } from "./mandate";
 import { WALK_ORDER } from "./steps";
 import type {
   Accused,
@@ -887,7 +887,13 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
       return (
         draft.notices.length > 0 &&
         draft.notices.every(
-          (n, i) => noticeComplete(n) && !noticeDispatchIssue(draft, i) && !noticeServiceIssue(n),
+          (n, i) =>
+            noticeComplete(n) &&
+            // A PSS Act notice's dispatch date answers to the failed debits, not the cheques.
+            !(draft.caseType === "pss25"
+              ? pssDispatchIssue(draft, i) || pssServiceInFuture(n)
+              : noticeDispatchIssue(draft, i)) &&
+            !noticeServiceIssue(n),
         )
       );
     case "jurisdiction":
