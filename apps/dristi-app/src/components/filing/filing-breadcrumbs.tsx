@@ -2,13 +2,15 @@
 
 import { usePathname } from "next/navigation";
 
-import { CASE_TYPE } from "@/lib/filing/options";
+import { CASE_TYPE, caseFilingLabel } from "@/lib/filing/options";
+import { UNTITLED_FILING } from "@/lib/filing/selectors";
 import { getStep, stepFromPathname } from "@/lib/filing/steps";
 import { Breadcrumbs, type Crumb } from "@/components/shell/chrome";
 import { useFilingChrome } from "@/components/filing/chrome";
 import { useCourtText } from "@/components/court/court-provider";
 
-const CASE_FILING_LABEL = `Case filing under ${CASE_TYPE.short}`;
+/** Bulk filing is Section 138 only; a single draft publishes its own case type's label. */
+const CASE_FILING_LABEL = caseFilingLabel(CASE_TYPE.code);
 
 /**
  * The filings area's trail, published to the app's one breadcrumb.
@@ -47,7 +49,7 @@ export function FilingBreadcrumbs() {
     crumbs.push({ label: "Additional details formats" });
   } else if (stepId) {
     crumbs.push({
-      label: draftLabel && draftLabel !== "Untitled filing" ? draftLabel : CASE_FILING_LABEL,
+      label: draftLabel && draftLabel !== UNTITLED_FILING ? draftLabel : CASE_FILING_LABEL,
     });
     crumbs.push({ label: courtText(getStep(stepId).title) });
   } else if (first) {

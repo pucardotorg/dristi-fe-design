@@ -11,18 +11,24 @@ import { createBlankDraft } from "@/lib/filing/blank";
 import { isNotIntegratedError } from "@/lib/data/source";
 import { getCaseFilingRepository, getRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import type { CaseTypeCode } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { FILINGS_HOME, stepHref } from "@/lib/filing/steps";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
 
+type NewFilingProps = {
+  /** Which complaint the draft is; each case type's start row has its own route. */
+  caseType?: CaseTypeCode;
+};
+
 /**
  * "Start filing" lands here: open a draft on the backend, make a blank draft under its id
  * (advocate card prefilled from the profile), persist it, then replace the URL with the
  * draft's own documents step so Back never returns to a page that would create another.
  */
-export function NewFiling() {
+export function NewFiling({ caseType = "s138" }: NewFilingProps) {
   const t = useTranslations();
   const router = useRouter();
   const { profile, ready } = useProfile();
@@ -41,7 +47,7 @@ export function NewFiling() {
         setError(caseFilingErrorMessage(err));
         return;
       }
-      const draft = createBlankDraft(caseId, profile);
+      const draft = createBlankDraft(caseId, profile, caseType);
       draft.caseId = caseId;
       try {
         await getRepository().putDraft(draft);
@@ -59,7 +65,7 @@ export function NewFiling() {
       }
       router.replace(stepHref(draft.id, "upload"));
     })();
-  }, [ready, profile, router, t]);
+  }, [ready, profile, router, t, caseType]);
 
   if (error) {
     return (

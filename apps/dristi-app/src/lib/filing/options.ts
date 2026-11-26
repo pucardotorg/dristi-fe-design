@@ -7,9 +7,22 @@
 
 import type { CourtId } from "@/lib/court/profiles";
 
-import type { PaperFallbackReason } from "./types";
+import type { FilingDraft, PaperFallbackReason } from "./types";
 
 export type Option = { value: string; label: string };
+
+/** Which complaint a draft is: "s138" (cheque) or "pss25" (failed electronic debit). */
+export type CaseTypeCode = FilingDraft["caseType"];
+
+/** How a case type is named, from the column label to the full title. */
+export type CaseTypeNames = {
+  code: CaseTypeCode;
+  /** Screens: "S-138, NI Act" / "S-25, PSS Act" (PSS-02). */
+  short: string;
+  /** The filings queue's Case type column. */
+  label: string;
+  title: string;
+};
 
 export const CASE_TYPE = {
   code: "s138",
@@ -26,8 +39,8 @@ export const CASE_TYPE = {
 
 /**
  * Dishonour of an electronic funds transfer (Section 25, Payment and Settlement Systems
- * Act, 2007). Listed on Start a new filing, but there is no filing flow for it yet — the
- * row opens a placeholder page (owner, 2026-10-08).
+ * Act, 2007). Filed through the same form as Section 138; the screens that differ are
+ * being built one by one from the PSS Act brief (2026-11-23).
  */
 export const PSS_CASE_TYPE = {
   code: "pss25",
@@ -37,6 +50,16 @@ export const PSS_CASE_TYPE = {
   title: "Section 25 of Payment and Settlement Systems Act",
   offence: "options_section25PaymentAndSettlementSystems",
 } as const;
+
+/** The names for a draft's case type. Anything that is not a PSS Act draft is Section 138. */
+export function caseTypeNames(code: CaseTypeCode): CaseTypeNames {
+  return code === PSS_CASE_TYPE.code ? PSS_CASE_TYPE : CASE_TYPE;
+}
+
+/** What the breadcrumb calls a filing before its parties are named. */
+export function caseFilingLabel(code: CaseTypeCode): string {
+  return `Case filing under ${caseTypeNames(code).short}`;
+}
 
 export const COURT = {
   name: "24×7 ON Court",

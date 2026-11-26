@@ -629,7 +629,7 @@ export type FilingDraft = {
    * browser: batch drafts, and drafts made before the backend was wired.
    */
   caseId?: string;
-  /** `pss25` has no filing flow yet — such a draft opens the placeholder page. */
+  /** Which complaint this is. A `pss25` draft uses the Section 138 screens until its own are built. */
   caseType: "s138" | "pss25";
   status: "draft" | "filed";
   /** Where the person last was — "Continue draft" resumes here. */

@@ -110,10 +110,11 @@ describe("draftClock — the File by column", () => {
     assert.doesNotMatch(row.info.lead, /% complete/);
   });
 
-  it("sends a PSA draft to the placeholder, since it has no filing flow yet", () => {
-    const [row] = draftRows([{ ...draftAt(5), caseType: "pss25" }]);
+  it("continues a PSS Act draft at its own last step, like any other draft", () => {
+    const [row] = draftRows([{ ...draftAt(5), caseType: "pss25", lastStep: "cheque" }]);
     assert.equal(row.caseType, "S25 of PSA");
-    assert.equal(row.action.href, "/filings/new/pss-act");
+    assert.equal(row.action.href, "/filings/d1/cheque");
+    assert.match(row.haystack, /s25 of psa/);
   });
 });
 

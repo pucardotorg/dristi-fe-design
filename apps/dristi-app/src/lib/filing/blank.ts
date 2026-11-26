@@ -637,12 +637,16 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
 
 /* ───────────────────────────── Blank draft ─────────────────────────── */
 
-export function createBlankDraft(id: string, profile?: UserProfile | null): FilingDraft {
+export function createBlankDraft(
+  id: string,
+  profile?: UserProfile | null,
+  caseType: FilingDraft["caseType"] = "s138",
+): FilingDraft {
   const now = new Date().toISOString();
   const draft: FilingDraft = {
     version: 7,
     id,
-    caseType: "s138",
+    caseType,
     status: "draft",
     lastStep: "upload",
     visited: [],

@@ -30,8 +30,8 @@ import {
   signatories,
   signingComplete,
 } from "./selectors";
-import { CASE_TYPE, PSS_CASE_TYPE } from "./options";
-import { NEW_PSS_FILING, stepHref } from "./steps";
+import { CASE_TYPE, caseTypeNames } from "./options";
+import { stepHref } from "./steps";
 import type { FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
 
@@ -267,7 +267,7 @@ function enteredSigning(draft: FilingDraft): boolean {
 
 /** "S138 of NIA" / "S25 of PSA" — the Case type column, on every tab. */
 function caseTypeLabel(draft: FilingDraft): string {
-  return draft.caseType === PSS_CASE_TYPE.code ? PSS_CASE_TYPE.label : CASE_TYPE.label;
+  return caseTypeNames(draft.caseType).label;
 }
 
 export function draftRows(drafts: FilingDraft[]): QueueRow[] {
@@ -278,25 +278,21 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
       .map((draft) => {
         const parties = draftTitle(draft);
         const { dueOn, ...info } = draftClock(draft);
-        // A PSA draft has no filing flow yet, so it opens the placeholder page.
-        const pss = draft.caseType === PSS_CASE_TYPE.code;
+        const caseType = caseTypeLabel(draft);
         return {
           id: draft.id,
           parties,
           court: "",
           info,
-          caseType: caseTypeLabel(draft),
+          caseType,
           progress: { savedOn: toDisplayDate(draft.updatedAt.slice(0, 10)) },
-          action: {
-            label: "Continue filing",
-            href: pss ? NEW_PSS_FILING : stepHref(draft.id, draft.lastStep),
-          },
+          action: { label: "Continue filing", href: stepHref(draft.id, draft.lastStep) },
           // A draft past its window keeps its real date rather than being pushed to the end:
           // it is the most pressing row on the tab, not a finished one.
           urgencyAt: dueOn || NO_URGENCY,
           recencyAt: draft.updatedAt.slice(0, 10),
           discardable: true,
-          haystack: `${parties} ${pss ? PSS_CASE_TYPE.label : CASE_TYPE.label}`.toLowerCase(),
+          haystack: `${parties} ${caseType}`.toLowerCase(),
         };
       })
   );

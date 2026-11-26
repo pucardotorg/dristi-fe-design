@@ -20,6 +20,7 @@ import {
 } from "./lookups";
 import { KERALA_FEES, type FeeSchedule } from "@/lib/court/fees";
 import {
+  caseFilingLabel,
   CHANNEL_FEE,
   defaultProcessRounds,
   DELIVERY_MIN_ROUNDS,
@@ -851,7 +852,15 @@ export function draftTitle(draft: FilingDraft): string {
   if (cName && aName) return `${cName} vs ${aName}`;
   if (cName) return `${cName} vs …`;
   if (aName) return `… vs ${aName}`;
-  return "Untitled filing";
+  return UNTITLED_FILING;
+}
+
+export const UNTITLED_FILING = "Untitled filing";
+
+/** The breadcrumb's name for a draft: its parties, or which complaint it is until they are typed. */
+export function draftBreadcrumbLabel(draft: FilingDraft): string {
+  const title = draftTitle(draft);
+  return title === UNTITLED_FILING ? caseFilingLabel(draft.caseType) : title;
 }
 
 /** Whether a section has everything it needs — drives the sidebar progress. */

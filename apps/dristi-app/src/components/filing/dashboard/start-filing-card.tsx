@@ -50,7 +50,7 @@ function CaseTypeRow({
   );
 }
 
-/** The case types a filing can start from: cheque bounce, and the PSS Act, whose row opens a placeholder until its flow is built. */
+/** The case types a filing can start from: a bounced cheque (S-138) or a failed electronic debit (S-25, PSS Act). */
 export function StartFilingCard() {
   const t = useTranslations();
   const titleId = React.useId();
@@ -85,7 +85,7 @@ export function StartFilingCard() {
             href={NEW_PSS_FILING}
             icon={ArrowLeftRightIcon}
             title={PSS_CASE_TYPE.title}
-            caption={t("startFilingCard_comingSoon")}
+            caption={t("startFilingCard_dishonouredNachEcsOrUpi")}
           />
         </ul>
       </CardContent>
