@@ -47,7 +47,8 @@ export const PSS_CASE_TYPE = {
   short: "S-25, PSS Act",
   /** The case-type column's label (owner, 2026-10-08). */
   label: "S25 of PSA",
-  title: "Section 25 of Payment and Settlement Systems Act",
+  /** PSS-02's long title. */
+  title: "Section 25 of the Payment and Settlement Systems Act, 2007",
   offence: "options_section25PaymentAndSettlementSystems",
 } as const;
 
