@@ -13,7 +13,7 @@
  */
 
 import { IFSC_PATTERN } from "./lookups";
-import { limitationView } from "./selectors";
+import { jurisdictionByPayee, limitationView } from "./selectors";
 import type { AdrPrayer, FilingDraft, Jurisdiction } from "./types";
 
 /** One other pending S.138 complaint between the same parties, as the backend stores it. */
@@ -89,7 +89,11 @@ export function jurisdictionSectionBody(
 /** The jurisdiction section body for a draft, resolving the effective cause-of-action date. */
 export function jurisdictionDetails(draft: FilingDraft): DetailsSectionBody | null {
   const limitation = limitationView(draft);
-  return jurisdictionSectionBody(draft.jurisdiction, limitation.causeDate, limitation.filingDate);
+  // A PSS Act draft is never asked about deposit: its complainant's branch always decides.
+  const j: Jurisdiction = jurisdictionByPayee(draft)
+    ? { ...draft.jurisdiction, deposited: "yes" }
+    : draft.jurisdiction;
+  return jurisdictionSectionBody(j, limitation.causeDate, limitation.filingDate);
 }
 
 /**

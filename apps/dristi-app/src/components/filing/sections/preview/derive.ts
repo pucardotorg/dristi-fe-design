@@ -26,6 +26,7 @@ import { chequeBank } from "@/lib/filing/evidence";
 import {
   advocateName,
   documentsProgress,
+  jurisdictionByPayee,
   limitationView,
   natureOfDebtText,
   totalChequeAmount,
@@ -343,15 +344,16 @@ export function jurisdictionSummary(draft: FilingDraft) {
   const lim = limitationView(draft);
   const delay = lim.elapsed;
   const beyond = delay === null ? 0 : delay - 30;
+  // A PSS Act draft is never asked about deposit: its complainant's branch always decides.
+  const byPayee = jurisdictionByPayee(draft);
   return {
-    depositedByPayee: j.deposited === "yes",
-    presentedBy:
-      j.deposited === "yes"
-        ? bank
-          ? `Complainant: ${bank}`
-          : "Complainant"
-        : "Drawer (accused) bank branch",
-    police: orNot(j.deposited === "yes" ? j.payeePolice : j.drawerPolice),
+    depositedByPayee: byPayee,
+    presentedBy: byPayee
+      ? bank
+        ? `Complainant: ${bank}`
+        : "Complainant"
+      : "Drawer (accused) bank branch",
+    police: orNot(byPayee ? j.payeePolice : j.drawerPolice),
     ifsc: orNot(j.ifsc),
     bankName: orNot(j.payeeBankName),
     bankBranch: orNot(j.payeeBankBranch),

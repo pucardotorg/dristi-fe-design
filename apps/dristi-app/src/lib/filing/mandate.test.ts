@@ -14,7 +14,8 @@ import {
   pssNoticeDeadline,
   pssServiceInFuture,
 } from "./mandate";
-import { sectionComplete } from "./selectors";
+import { jurisdictionDetails } from "./details";
+import { jurisdictionByPayee, jurisdictionComplete, sectionComplete } from "./selectors";
 import { stepTitle } from "./steps";
 import type { FailedDebit, FilingDraft, Mandate } from "./types";
 
@@ -238,6 +239,56 @@ describe("a PSS Act demand notice's dispatch date (LDN-2)", () => {
     assert.equal(sectionComplete(draft, "demand-notice"), false);
     draft.notices[0].dispatchDate = "2026-09-06";
     assert.equal(sectionComplete(draft, "demand-notice"), true);
+  });
+});
+
+describe("a PSS Act draft's jurisdiction (§6)", () => {
+  /** A PSS draft whose notice was served on 8 Sept, filed on 1 Oct: within time. */
+  function jurisdictionDraft(caseType: FilingDraft["caseType"]): FilingDraft {
+    const draft = createBlankDraft("d1", null, caseType);
+    draft.notices[0] = {
+      ...draft.notices[0],
+      dispatchDate: "2026-09-06",
+      delivered: "yes",
+      deliveryDate: "2026-09-08",
+    };
+    draft.jurisdiction = {
+      ...draft.jurisdiction,
+      // An answer left over from the cheque screen, which a PSS draft never shows.
+      deposited: "no",
+      drawerPolice: "Ankleshwar",
+      filingDate: "2026-10-01",
+    };
+    return draft;
+  }
+
+  it("is always decided by the complainant's branch (JUR-2…5, Q-3)", () => {
+    assert.equal(jurisdictionByPayee(jurisdictionDraft("pss25")), true);
+    assert.equal(jurisdictionByPayee(jurisdictionDraft("s138")), false);
+  });
+
+  it("needs the complainant's bank, never the accused's police station", () => {
+    const draft = jurisdictionDraft("pss25");
+    assert.equal(jurisdictionComplete(draft), false);
+    draft.jurisdiction = {
+      ...draft.jurisdiction,
+      ifsc: "SBIN0001234",
+      payeeBankName: "State Bank of India",
+      payeeBankBranch: "Bharuch",
+      payeePolice: "Bharuch City",
+    };
+    assert.equal(jurisdictionComplete(draft), true);
+    // The same answers on a Section 138 draft follow its own deposit answer, "no".
+    assert.equal(jurisdictionComplete({ ...draft, caseType: "s138" }), true);
+  });
+
+  it("sends the complainant's bank to the case", () => {
+    const draft = jurisdictionDraft("pss25");
+    draft.jurisdiction.ifsc = "SBIN0001234";
+    const body = jurisdictionDetails(draft);
+    assert.equal(body?.cheque_deposited_by_payee, true);
+    assert.equal(body?.payee_ifsc_code, "SBIN0001234");
+    assert.equal(body?.drawer_bank_police_station, undefined);
   });
 });
 

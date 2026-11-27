@@ -72,6 +72,7 @@ export function IfscField({
   fetched,
   tip,
   placeholder = "e.g. SBIN0001234",
+  label,
 }: {
   value: string;
   /** Typing — the caller keeps the value and drops whatever the last lookup filled. */
@@ -82,6 +83,8 @@ export function IfscField({
   fetched: boolean;
   tip?: React.ReactNode;
   placeholder?: string;
+  /** Replaces the default "IFSC code" label where a step names whose branch it is. */
+  label?: string;
 }) {
   const t = useTranslations();
   const [status, setStatus] = React.useState<IfscStatus>("idle");
@@ -147,7 +150,13 @@ export function IfscField({
           : null;
 
   return (
-    <FormField label={t("ifscField_ifscCode")} name="ifsc" required tip={tip} error={formatError}>
+    <FormField
+      label={label ?? t("ifscField_ifscCode")}
+      name="ifsc"
+      required
+      tip={tip}
+      error={formatError}
+    >
       <div className="flex flex-col gap-2">
         <div className="flex items-start gap-2">
           <TextField

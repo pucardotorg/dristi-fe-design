@@ -492,6 +492,15 @@ function richTextFilled(html: string): boolean {
 }
 
 /**
+ * Whether the complainant's (payee's) branch decides the court. On a Section 138 draft the
+ * filer answers it; a PSS Act draft is never asked, because the court is always the
+ * complainant's branch, where the transfer should have arrived (brief §6, open question Q-3).
+ */
+export function jurisdictionByPayee(draft: FilingDraft): boolean {
+  return draft.caseType === "pss25" || draft.jurisdiction.deposited === "yes";
+}
+
+/**
  * Whether the jurisdiction & limitation section would pass `validate`. Needs the effective
  * cause-of-action and complaint-filing dates (filing not before cause), a condonation reason
  * when filed late, and the branch that grounds jurisdiction — the payee's bank (IFSC, name,
@@ -503,7 +512,7 @@ export function jurisdictionComplete(draft: FilingDraft): boolean {
   const lim = limitationView(draft);
   if (!lim.causeDate || !lim.filingDate || lim.causeIssue || lim.filingIssue) return false;
   if (!lim.withinLimit && !j.condonationReason.trim()) return false;
-  if (j.deposited === "yes") {
+  if (jurisdictionByPayee(draft)) {
     if (
       !IFSC_PATTERN.test(j.ifsc.trim().toUpperCase()) ||
       !j.payeeBankName.trim() ||

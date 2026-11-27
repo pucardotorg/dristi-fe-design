@@ -26,6 +26,20 @@ in orientation docs until PUCAR confirms them.
   browser's data loses it while its backend case remains. Options and the questions for
   the backend team are tracked in issue #52.
 
+## PSS Act (Section 25) filing
+
+The PSS Act brief lists these as open. The filing screens are built on the assumption
+given for each, to be revisited when the answer comes:
+
+- **Q-3. Which court:** is it always the complainant's crediting branch? Built that way:
+  a PSS Act draft is never asked where the money was deposited (`jurisdictionByPayee`).
+  To confirm with the courts.
+- **Q-5. Return reasons:** the full list of reasons a bank gives for a failed debit. Built
+  with an interim list: Balance insufficient, Exceeds arrangement, Other
+  (`DEBIT_RETURN_REASONS`).
+- **Q-8. Filing deadline:** does the one-month rule apply as it does to Section 138? Built
+  that way: the limitation card is unchanged for PSS Act drafts.
+
 ## Evidence still needed
 
 - Confirmed product requirements / JTBD from PUCAR (not only statutory Requirements).
