@@ -13,6 +13,8 @@ import {
   DELIVERY_CHANNEL,
   FINAL_RELIEF_TEMPLATE,
   INTERIM_RELIEF_TEMPLATE,
+  PSS_FINAL_RELIEF_TEMPLATE,
+  PSS_INTERIM_RELIEF_TEMPLATE,
 } from "./options";
 import { documentGroupForParty, intakeSlots, resolveIntakeSlot } from "./selectors";
 import { WALK_ORDER } from "./steps";
@@ -890,7 +892,7 @@ export function createBlankDraft(
     debits: [blankDebit()],
     notices: [blankNotice()],
     jurisdiction: blankJurisdiction(),
-    adr: blankAdr(),
+    adr: blankAdr(caseType),
     witnesses: [blankWitness()],
     affidavit: "",
     documents: [],
@@ -950,13 +952,26 @@ type SettlementShaped = {
   finalRelief?: string;
 };
 
-/** The ADR block as it stands when nothing on disk has one. */
-export const blankAdr = (): AdrPrayer => ({
+/** The ADR block as it stands when nothing on disk has one, with the case type's prayer. */
+export const blankAdr = (caseType?: FilingDraft["caseType"]): AdrPrayer => ({
   adr: "yes",
   otherDetails: "",
-  interimRelief: INTERIM_RELIEF_TEMPLATE,
-  finalRelief: FINAL_RELIEF_TEMPLATE,
+  interimRelief: caseType === "pss25" ? PSS_INTERIM_RELIEF_TEMPLATE : INTERIM_RELIEF_TEMPLATE,
+  finalRelief: caseType === "pss25" ? PSS_FINAL_RELIEF_TEMPLATE : FINAL_RELIEF_TEMPLATE,
 });
+
+/**
+ * Give a PSS Act draft its own prayer where it still holds the Section 138 text untouched:
+ * a draft started before the PSS Act templates, or a prayer read back from a case saved
+ * then (`PRY-2`, `PRY-3`). A prayer the filer has edited is theirs and stays as it is.
+ */
+export function applyPssPrayer(draft: Pick<FilingDraft, "caseType" | "adr">): void {
+  if (draft.caseType !== "pss25" || !draft.adr) return;
+  if (draft.adr.interimRelief === INTERIM_RELIEF_TEMPLATE)
+    draft.adr.interimRelief = PSS_INTERIM_RELIEF_TEMPLATE;
+  if (draft.adr.finalRelief === FINAL_RELIEF_TEMPLATE)
+    draft.adr.finalRelief = PSS_FINAL_RELIEF_TEMPLATE;
+}
 
 /**
  * Bring a stored draft up to the current shape.
@@ -974,6 +989,7 @@ export const blankAdr = (): AdrPrayer => ({
  */
 export function migrateDraft(draft: FilingDraft): FilingDraft {
   migrateAdr(draft);
+  applyPssPrayer(draft);
 
   // migrateAdr moves the one renamed id this branch knows to carry across
   // ("settlement"); a step dropped or renamed some other way — the next one will not
@@ -1202,7 +1218,7 @@ function migrateAdr(draft: FilingDraft) {
         interimRelief: settlement.interimRelief ?? INTERIM_RELIEF_TEMPLATE,
         finalRelief: settlement.finalRelief ?? FINAL_RELIEF_TEMPLATE,
       }
-    : blankAdr();
+    : blankAdr(draft.caseType);
 
   /* The step it was last on may be an id this branch's router does not have. */
   if ((draft.lastStep as string) === "settlement") draft.lastStep = "adr-prayer";

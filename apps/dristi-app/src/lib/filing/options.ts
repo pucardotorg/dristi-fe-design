@@ -278,6 +278,28 @@ export const FINAL_RELIEF_TEMPLATE = [
   "<p>(e) Grant such other and further relief(s) as this Hon'ble Court may deem fit and proper in the facts and circumstances of the case.</p>",
 ].join("");
 
+/**
+ * PSS Act interim relief (brief §17, template 4 → `PRY-2`). The amount is left blank: which
+ * amount the 20% is counted from is still open (brief Q-4).
+ */
+export const PSS_INTERIM_RELIEF_TEMPLATE = [
+  "<p>It is, therefore, most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
+  "<p>Direct the Accused to pay interim compensation to the Complainant under Section 143A of the Negotiable Instruments Act, 1881, read with Section 25(5) of the Payment and Settlement Systems Act, 2007, during the pendency of the trial, of a sum not exceeding 20% of the amount of the electronic funds transfer i.e. Rs. ______________, within 60 days of the order or such further period not exceeding 30 days as this Hon'ble Court may allow for sufficient cause shown.</p>",
+].join("");
+
+/**
+ * PSS Act final relief (brief §17, template 5 → `PRY-3`). The brief's "©" is "(c)"; the
+ * interest rate is left for the filer.
+ */
+export const PSS_FINAL_RELIEF_TEMPLATE = [
+  "<p>It is most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
+  "<p>(a) Take cognizance of the offence committed by the Accused under Section 25 of the Payment and Settlement Systems Act, 2007;</p>",
+  "<p>(b) Issue process/summons against the Accused;</p>",
+  "<p>(c) Upon trial, convict and sentence the Accused under Section 25(1) of the said Act to imprisonment which may extend to two years, or with fine which may extend to twice the amount of the electronic funds transfer, or with both;</p>",
+  "<p>(d) Direct the Accused to pay compensation under Section 395 of the Bharatiya Nagarik Suraksha Sanhita, 2023, equal to the amount of the transfer with interest at ___% per annum from the date of dishonour;</p>",
+  "<p>(e) Grant such other relief as this Hon'ble Court deems fit.</p>",
+].join("");
+
 /* ───────────────────────────── Sign & pay ──────────────────────────── */
 
 /**

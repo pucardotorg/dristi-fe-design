@@ -16,7 +16,7 @@
  * Pure, so it is tested without rendering the form.
  */
 
-import { blankAdr, blankCheque, blankJurisdiction, blankNotice } from "./blank";
+import { applyPssPrayer, blankAdr, blankCheque, blankJurisdiction, blankNotice } from "./blank";
 import type { CaseRead, EvidenceRead } from "./data/cases-api";
 import { chequeFromEvidence, noticeFromEvidence, returnMemoFromEvidence } from "./evidence";
 import { complaintFilingDate, derivedCauseDate } from "./selectors";
@@ -221,7 +221,10 @@ export function jurisdictionFromCase(read: CaseRead, draft: FilingDraft): void {
 /** Put the case's ADR, other details and prayer on the draft, once the case has them. */
 export function adrFromCase(read: CaseRead, draft: FilingDraft): void {
   const data = savedSection(read, ADR_SECTION);
-  if (data) draft.adr = adrFrom(data, draft.adr);
+  if (!data) return;
+  draft.adr = adrFrom(data, draft.adr);
+  // A PSS Act case saved before its own prayer still holds the Section 138 text.
+  applyPssPrayer(draft);
 }
 
 /**

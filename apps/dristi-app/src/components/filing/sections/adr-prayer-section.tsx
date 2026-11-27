@@ -5,8 +5,9 @@
  * know, and the relief being asked for.
  *
  * Source: demo "ADR, Other details & Prayer" screen. The two prayer editors open on the
- * S-138 templates from `options.ts`; they are a starting draft the filer edits, not
- * fixed text, so both are plain rich text bound straight to the draft.
+ * case type's templates from `options.ts` (S-138, or S-25 of the PSS Act); they are a
+ * starting draft the filer edits, not fixed text, so both are plain rich text bound
+ * straight to the draft.
  *
  * Other details can be generated from a format with the form's details filled in, then
  * edited as plain text — see `other-details-field.tsx`.
@@ -110,7 +111,11 @@ export function AdrPrayerSection() {
         {/* Prayer */}
         <FormCard
           title={t("adrPrayerSection_prayerReliefSought")}
-          description={t("adrPrayerSection_theStandardS138PrayerEdit")}
+          description={
+            draft.caseType === "pss25"
+              ? t("adrPrayerSection_theStandardS25PrayerEdit")
+              : t("adrPrayerSection_theStandardS138PrayerEdit")
+          }
         >
           <FormField
             asGroup
