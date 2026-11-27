@@ -3937,6 +3937,7 @@
   "jurisdictionSection_caseNumber": "Case number",
   "jurisdictionSection_chequePresentation": "Cheque presentation",
   "jurisdictionSection_complainantsBank": "Complainant's bank",
+  "jurisdictionSection_demandNoticeValueIsRecordedAs": "Demand notice {value} is recorded as served on {date}, which is after today. Correct it under <link>Demand notice & debt</link> to work out the cause of action.",
   "jurisdictionSection_continue": "Continue",
   "jurisdictionSection_couldntSaveToTheCourtsServer": "Couldn't save to the court's server",
   "jurisdictionSection_court": "Court",

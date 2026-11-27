@@ -19,7 +19,7 @@ import { jurisdictionDetails } from "@/lib/filing/details";
 import { toDisplayDate, toLongDate } from "@/lib/filing/format";
 import { useCourt } from "@/components/court/court-provider";
 import { policeStationsFor } from "@/lib/filing/options";
-import { limitationView, noticeServiceDate } from "@/lib/filing/selectors";
+import { futureServedNotice, limitationView, noticeServiceDate } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useDetailsSection } from "@/lib/filing/use-details-section";
@@ -77,6 +77,8 @@ export function JurisdictionSection() {
     });
 
   const limitation = limitationView(draft);
+  /** A notice "served" after today: the card points at it instead of counting from it. */
+  const futureServed = futureServedNotice(draft);
   /** Clears a typed cause date, so it follows the demand notice again. */
   const noticeDateButton = (
     <button
@@ -364,8 +366,26 @@ export function JurisdictionSection() {
             </FormField>
           </FormRow>
 
+          {/* A service date after today is the demand notice's mistake, so say where to fix it. */}
+          {futureServed ? (
+            <SectionNotice variant="warning">
+              {t.rich("jurisdictionSection_demandNoticeValueIsRecordedAs", {
+                value: String(futureServed.index + 1),
+                date: toLongDate(futureServed.served),
+                link: (chunks) => (
+                  <Link
+                    href={hrefFor("demand-notice")}
+                    className="font-medium text-current underline underline-offset-2"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </SectionNotice>
+          ) : null}
+
           {/* Nothing to derive from yet — said once, where the empty field is. */}
-          {limitation.causeDate ? null : (
+          {limitation.causeDate || futureServed ? null : (
             <SectionNotice variant="neutral">
               {t.rich("jurisdictionSection_theCauseOfActionIsWorked", {
                 link: (chunks) => (

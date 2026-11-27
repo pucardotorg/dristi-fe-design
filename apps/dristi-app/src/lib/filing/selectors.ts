@@ -1340,8 +1340,27 @@ export function noticeCauseDate(n: DemandNotice): ISODate {
  * filing as comfortably in time while the earliest cheque was already barred.
  */
 export function derivedCauseDate(draft: FilingDraft): ISODate {
-  const dates = draft.notices.map(noticeCauseDate).filter(Boolean).sort();
+  // A notice served after the filing date is a typing mistake, not a cause of action: counting
+  // from it would blame the filing date, which the filer cannot change (`futureServedNotice`).
+  const filing = complaintFilingDate(draft);
+  const dates = draft.notices
+    .filter((n) => noticeServiceDate(n) <= filing)
+    .map(noticeCauseDate)
+    .filter(Boolean)
+    .sort();
   return dates[0] ?? "";
+}
+
+/**
+ * The first demand notice recorded as delivered, or returned unserved, after the filing date
+ * (today, for a draft). The limitation card names it and sends the filer to correct it.
+ */
+export function futureServedNotice(
+  draft: FilingDraft,
+): { index: number; served: ISODate } | undefined {
+  const filing = complaintFilingDate(draft);
+  const index = draft.notices.findIndex((n) => noticeServiceDate(n) > filing);
+  return index < 0 ? undefined : { index, served: noticeServiceDate(draft.notices[index]) };
 }
 
 /** What the form shows and the sheet prints: the filer's own date, else the derived one. */

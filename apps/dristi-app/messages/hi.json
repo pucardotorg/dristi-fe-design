@@ -3937,6 +3937,7 @@
   "jurisdictionSection_caseNumber": "मामला संख्या",
   "jurisdictionSection_chequePresentation": "चेक की प्रस्तुति",
   "jurisdictionSection_complainantsBank": "परिवादी का बैंक",
+  "jurisdictionSection_demandNoticeValueIsRecordedAs": "मांग सूचना {value} की तामील {date} को दर्ज है, जो आज के बाद है। वाद हेतुक निकालने के लिए इसे <link>मांग सूचना और ऋण</link> में ठीक करें।",
   "jurisdictionSection_continue": "जारी रखें",
   "jurisdictionSection_couldntSaveToTheCourtsServer": "न्यायालय के सर्वर पर सहेजा नहीं जा सका",
   "jurisdictionSection_court": "न्यायालय",

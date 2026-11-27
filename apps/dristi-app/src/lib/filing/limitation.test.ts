@@ -7,6 +7,7 @@ import {
   chequePresentIssue,
   chequePresentedLate,
   chequeValidUntil,
+  futureServedNotice,
   isDelayed,
   limitationDeadline,
   limitationView,
@@ -103,6 +104,23 @@ describe("the limitation chain — return, notice, service, cause of action, fil
     const d = dated();
     d.jurisdiction.deposited = "no";
     assert.equal(sectionComplete(d, "jurisdiction"), true);
+  });
+
+  it("never counts from a notice served after the filing date, and names it", () => {
+    const d = dated();
+    d.notices[0].deliveryDate = "2026-09-15";
+    const lim = limitationView(d);
+    assert.equal(lim.causeDate, "");
+    assert.equal(lim.filingIssue, undefined);
+    assert.deepEqual(futureServedNotice(d), { index: 0, served: "2026-09-15" });
+    assert.equal(sectionComplete(d, "jurisdiction"), false);
+  });
+
+  it("counts from an earlier notice when a later one is dated after filing", () => {
+    const d = dated();
+    d.notices.push({ ...d.notices[0], id: "n2", deliveryDate: "2026-09-15" });
+    assert.equal(limitationView(d).causeDate, "2026-08-29");
+    assert.deepEqual(futureServedNotice(d), { index: 1, served: "2026-09-15" });
   });
 });
 
