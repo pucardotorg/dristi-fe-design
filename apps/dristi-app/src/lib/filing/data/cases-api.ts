@@ -63,6 +63,12 @@ const DOCUMENT_TYPE: Record<IntakeDocType, CaseDocumentType> = {
   vakalatnama: "VAKALATNAMA",
   other: "OTHER_SUPPORTING_DOCUMENT",
   supporting: "PROOF_OF_TRANSACTION",
+  // PSS Act. The backend has no type for a mandate or a representative's authority yet;
+  // they are saved as other supporting documents under their own name (`caseUploadFor`).
+  "debit-mandate": "OTHER_SUPPORTING_DOCUMENT",
+  "loan-statement": "PROOF_OF_DEBT",
+  "loan-agreement": "PROOF_OF_DEBT",
+  "representative-authority": "OTHER_SUPPORTING_DOCUMENT",
 };
 
 export function caseDocumentType(docType: IntakeDocType): CaseDocumentType {

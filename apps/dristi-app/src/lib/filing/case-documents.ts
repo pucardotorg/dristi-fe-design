@@ -99,6 +99,12 @@ const NOTICE_PAPER_TYPES: ReadonlySet<IntakeDocType> = new Set([
   "notice-reply",
 ]);
 
+/** PSS Act documents the backend has no type for: sent as other supporting documents, named. */
+const NAMED_SLOT_TYPES: ReadonlySet<IntakeDocType> = new Set([
+  "debit-mandate",
+  "representative-authority",
+]);
+
 const savedAs: ParticipantIdOf = (c) => c.caseParticipantIds?.[0];
 // A holder left on the draft after "no PoA" is revoked on the case; nothing links to them.
 const poaHolderSavedAs: PoaHolderIdOf = (c) =>
@@ -212,6 +218,8 @@ export function caseUploadFor(
     if (party) meta.caseParticipantId = party.owner;
     const paper = noticePaperOwner(draft, slot.key, noticeSavedAs);
     if (paper) meta.caseEvidenceId = paper.owner;
+    // Saved under a general type, so the name is what tells the court what it is.
+    if (NAMED_SLOT_TYPES.has(slot.docType)) meta.displayName = slot.label;
     return { documentType: caseDocumentType(slot.docType), meta };
   }
   const row = findDocumentRow(draft.documents, target.id);

@@ -19,7 +19,7 @@ import * as React from "react";
 import { CreditCardIcon, MailIcon, PlusIcon, UserIcon } from "lucide-react";
 
 import {
-  intakeChequeGroup,
+  intakeInstrumentGroup,
   intakeNoticeGroup,
   intakeOtherPartyDoc,
   intakePartyGroup,
@@ -73,10 +73,31 @@ type Pending =
 
 /* ───────────────────────────────── Screen ──────────────────────────────── */
 
+/** The first cards' words: a cheque, or on a PSS Act draft a failed debit (brief §8). */
+const S138_COPY = {
+  description: "uploadSection_addThePapersYouAlreadyHave",
+  instruments: "uploadSection_theCheques",
+  instrumentN: "uploadSection_chequeN",
+  removeInstrumentN: "uploadSection_removeChequeN",
+  addInstrument: "uploadSection_addAnotherCheque",
+  supporting: "uploadSection_supportingDocuments",
+} as const;
+
+const PSS_COPY = {
+  description: "uploadSection_addThePapersYouAlreadyHavePss",
+  instruments: "uploadSection_theFailedDebits",
+  instrumentN: "uploadSection_failedDebitN",
+  removeInstrumentN: "uploadSection_removeFailedDebitN",
+  addInstrument: "uploadSection_addAnotherFailedDebit",
+  supporting: "uploadSection_mandateAndLoanPapers",
+} as const satisfies Record<keyof typeof S138_COPY, string>;
+
 export function UploadSection() {
   const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const intake = draft.intake;
+  const pss = draft.caseType === "pss25";
+  const copy = pss ? PSS_COPY : S138_COPY;
   /* In a correction round the bundle itself is fixed: a flagged document is *replaced*,
      never removed, and nothing is added. Only the officer's flags open anything (D3). */
   const inCorrection = useInCorrection();
@@ -152,7 +173,7 @@ export function UploadSection() {
 
   const addCheque = () =>
     update((d) => {
-      const group = intakeChequeGroup(d.intake.cheques.length + 1);
+      const group = intakeInstrumentGroup(d.intake.cheques.length + 1, d.caseType);
       group.slots = uniqueSlotKeys(group.slots, takenKeys(d.intake));
       d.intake.cheques.push(group);
     });
@@ -172,7 +193,7 @@ export function UploadSection() {
 
   const addParty = () =>
     update((d) => {
-      const group = intakePartyGroup(d.intake.parties.length + 1);
+      const group = intakePartyGroup(d.intake.parties.length + 1, d.caseType);
       group.slots = uniqueSlotKeys(group.slots, takenKeys(d.intake));
       d.intake.parties.push(group);
     });
@@ -220,7 +241,7 @@ export function UploadSection() {
           : intake.parties[pending.index];
     const name =
       pending.kind === "cheque"
-        ? `cheque ${group?.n}`
+        ? `${pss ? "failed debit" : "cheque"} ${group?.n}`
         : pending.kind === "notice"
           ? `demand notice ${group?.n}`
           : `party ${group?.n}`;
@@ -239,7 +260,7 @@ export function UploadSection() {
             ? `This removes the ${files} document${files === 1 ? "" : "s"} added for it from this filing.`
             : t("uploadSection_thisRemovesItAndItsDocument"),
     };
-  }, [pending, intake, t]);
+  }, [pending, intake, pss, t]);
 
   const runPending = () => {
     if (!pending) return;
@@ -281,7 +302,7 @@ export function UploadSection() {
             description={
               inCorrection
                 ? t("uploadSection_theDocumentsFiledWithTheComplaint")
-                : t("uploadSection_addThePapersYouAlreadyHave")
+                : t(copy.description)
             }
           />
 
@@ -326,21 +347,21 @@ export function UploadSection() {
           {intake.cheques.length > 0 ? (
             <section className="flex flex-col gap-4">
               <h2 className="text-caption font-semibold text-muted-foreground">
-                {t("uploadSection_theCheques")}
+                {t(copy.instruments)}
               </h2>
 
               {intake.cheques.map((cheque, index) => (
                 <DocumentCard
                   key={cheque.slots[0]?.key ?? `cheque-${index}`}
                   icon={CreditCardIcon}
-                  title={t("uploadSection_chequeN", { n: String(cheque.n) })}
+                  title={t(copy.instrumentN, { n: String(cheque.n) })}
                   slots={cheque.slots}
                   onRemove={
                     intake.cheques.length > 1 && !inCorrection
                       ? () => setPending({ kind: "cheque", index })
                       : undefined
                   }
-                  removeLabel={t("uploadSection_removeChequeN", { n: String(cheque.n) })}
+                  removeLabel={t(copy.removeInstrumentN, { n: String(cheque.n) })}
                   onChoose={chooseFile}
                   onPreview={setPreviewKey}
                   onDelete={(key) => setPending({ kind: "slot", key })}
@@ -351,7 +372,7 @@ export function UploadSection() {
               {inCorrection ? null : (
                 <Button type="button" variant="outline" className="w-fit" onClick={addCheque}>
                   <PlusIcon data-icon="inline-start" aria-hidden />
-                  {t("uploadSection_addAnotherCheque")}
+                  {t(copy.addInstrument)}
                 </Button>
               )}
             </section>
@@ -443,7 +464,7 @@ export function UploadSection() {
           {intake.supporting.length > 0 ? (
             <section className="flex flex-col gap-4">
               <h2 className="text-caption font-semibold text-muted-foreground">
-                {t("uploadSection_supportingDocuments")}
+                {t(copy.supporting)}
               </h2>
 
               <Card
@@ -455,7 +476,12 @@ export function UploadSection() {
                   {intake.supporting.map((slot) => (
                     <IntakeSlotRow
                       key={slot.key}
-                      slot={slot}
+                      // A mandate the filer said is not filed is not asked for (`MND-9`).
+                      slot={
+                        slot.docType === "debit-mandate" && draft.mandate.filed === "no"
+                          ? { ...slot, required: false }
+                          : slot
+                      }
                       onChoose={() => chooseFile(slot.key)}
                       onPreview={() => setPreviewKey(slot.key)}
                       onDelete={() => setPending({ kind: "slot", key: slot.key })}

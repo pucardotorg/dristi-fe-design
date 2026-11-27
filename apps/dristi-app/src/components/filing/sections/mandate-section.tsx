@@ -21,6 +21,7 @@ import {
 import { DEBIT_RETURN_REASONS, MANDATE_TYPES } from "@/lib/filing/options";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
 import type { FailedDebitField, MandateField } from "@/lib/filing/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
@@ -50,6 +51,7 @@ export function MandateSection() {
   const { draft, update, hrefFor } = useFiling();
   const { prev, next } = neighbours("cheque");
   const { mandate, debits } = draft;
+  const removeRecord = useRemoveCaseRecord();
 
   const [active, setActive] = React.useState(0);
   // Kept apart from `removeOpen` so the dialog keeps its wording while it fades out.
@@ -103,9 +105,9 @@ export function MandateSection() {
   const confirmRemove = () => {
     const i = removeIndex;
     setRemoveOpen(false);
-    update((d) => {
-      d.debits.splice(i, 1);
-    });
+    // Its upload group goes with it, so the list of documents stops asking for its return
+    // memo, and the memo leaves this browser and the case.
+    if (!removeRecord("cheque", i)) return;
     const remaining = debits.length - 1;
     let a = index;
     if (i < a) a -= 1;

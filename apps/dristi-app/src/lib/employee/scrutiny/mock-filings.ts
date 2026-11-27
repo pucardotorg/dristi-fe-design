@@ -98,6 +98,10 @@ const FILE_STEM: Record<IntakeDocType, [string, string, string]> = {
   vakalatnama: ["vakalatnama", "PDF", "application/pdf"],
   other: ["document", "PDF", "application/pdf"],
   supporting: ["invoice", "PDF", "application/pdf"],
+  "debit-mandate": ["debit-mandate", "PDF", "application/pdf"],
+  "loan-statement": ["loan-statement", "PDF", "application/pdf"],
+  "loan-agreement": ["loan-agreement", "PDF", "application/pdf"],
+  "representative-authority": ["board-resolution", "PDF", "application/pdf"],
 };
 
 function upload(slot: IntakeSlot, read?: Read, poor?: boolean) {

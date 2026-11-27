@@ -101,7 +101,15 @@ export type IntakeDocType =
   | "poa-holder-id-proof"
   | "vakalatnama"
   | "other"
-  | "supporting";
+  | "supporting"
+  /** PSS Act: the mandate the accused signed (`DCM-P1`). */
+  | "debit-mandate"
+  /** PSS Act: the loan account statement (`DCM-P4`). */
+  | "loan-statement"
+  /** PSS Act: the loan agreement or sanction letter (`DCM-P5`). */
+  | "loan-agreement"
+  /** PSS Act: what lets a person file for an institution complainant (`DCM-P3`). */
+  | "representative-authority";
 
 /** A file kept in this browser and also saved to the backend case as a case document. */
 export type SyncedFile = {

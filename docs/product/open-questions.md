@@ -39,6 +39,13 @@ given for each, to be revisited when the answer comes:
   (`DEBIT_RETURN_REASONS`).
 - **Q-8. Filing deadline:** does the one-month rule apply as it does to Section 138? Built
   that way: the limitation card is unchanged for PSS Act drafts.
+- **Q-6 / Q-9. Representative's authority:** is it a document only, and does Section 138
+  need it too? Built as a document only, on PSS Act drafts only, asked of each
+  institution complainant (`DCM-P3`).
+- **Backend document types** (for engineering): the backend has no type for a debit
+  mandate or a representative's authority. Until it does, both upload as
+  `OTHER_SUPPORTING_DOCUMENT` under their own name; the loan statement and the loan
+  agreement upload as `PROOF_OF_DEBT` (`lib/filing/data/cases-api.ts`).
 
 ## Evidence still needed
 

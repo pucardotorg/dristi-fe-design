@@ -146,6 +146,10 @@ const SHEET_FOR: Record<IntakeDocType, CaseDocumentKind> = {
   vakalatnama: "form",
   other: "letter",
   supporting: "receipt",
+  "debit-mandate": "form",
+  "loan-statement": "receipt",
+  "loan-agreement": "letter",
+  "representative-authority": "letter",
 };
 
 /**
