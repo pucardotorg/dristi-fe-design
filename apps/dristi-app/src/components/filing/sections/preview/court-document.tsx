@@ -9,7 +9,7 @@
 import * as React from "react";
 
 import { toLongDate } from "@/lib/filing/format";
-import { CASE_TYPE, COURT, RETURN_REASONS } from "@/lib/filing/options";
+import { CASE_TYPE, COURT, PSS_CASE_TYPE, RETURN_REASONS } from "@/lib/filing/options";
 import type { FilingDraft } from "@/lib/filing/types";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -21,10 +21,12 @@ import {
   chequeSummaries,
   complainantSummaries,
   complainantSummary,
+  debitSummaries,
   documentSummary,
   htmlToParagraphs,
   jurisdictionSummary,
   leadAdvocateName,
+  mandateSummary,
   affidavitBody,
   noticeSummary,
   optionLabel,
@@ -110,6 +112,10 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
   const documents = documentSummary(draft);
+  /** A PSS Act draft prints its mandate and failed debits where a cheque case prints cheques. */
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
+  const debits = debitSummaries(draft);
 
   const longDate = (iso: string) => orNot(toLongDate(iso));
 
@@ -168,7 +174,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
 
       {/* Legal heading — the case type's own long-form proceeding title. */}
       <h2 className="mt-4 text-center text-body font-semibold uppercase">
-        {t(CASE_TYPE.proceedingTitleLong)}
+        {t(pss ? PSS_CASE_TYPE.proceedingTitleLong : CASE_TYPE.proceedingTitleLong)}
       </h2>
 
       {/* ── Synopsis ── */}
@@ -186,44 +192,98 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
             </DocCell>
           </tr>
 
-          <DocGroupRow>{t("previewCourtDocument_chequeDetails")}</DocGroupRow>
-          <tr>
-            <DocCell label={t("previewCourtDocument_dateOnCheque")}>
-              {longDate(draft.cheques[0]?.dateOnCheque ?? "")}
-            </DocCell>
-            <DocCell label={t("previewCourtDocument_amount")}>
-              {cheques[0]?.amount ?? NOT_PROVIDED}
-            </DocCell>
-            <DocCell label={t("previewCourtDocument_chequeNumber")}>
-              {cheques[0]?.number ?? NOT_PROVIDED}
-            </DocCell>
-          </tr>
-          <tr>
-            <DocCell label={t("previewCourtDocument_bankName")}>
-              {cheques[0]?.bankName ?? NOT_PROVIDED}
-            </DocCell>
-            <DocCell label={t("previewCourtDocument_bankBranch")} span={2}>
-              {cheques[0]?.bankBranch ?? NOT_PROVIDED}
-            </DocCell>
-          </tr>
+          {pss ? (
+            <>
+              {/* SYN-P1…7: the mandate, once. */}
+              <DocGroupRow>{t("previewCourtDocument_mandateDetails")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_typeOfMandate")}>{mandate.type}</DocCell>
+                <DocCell label={t("previewCourtDocument_umrn")}>{mandate.umrn}</DocCell>
+                <DocCell label={t("previewCourtDocument_dateOfMandate")}>
+                  {longDate(mandate.dateIso)}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_loanAgreementNumber")}>
+                  {mandate.loanNumber}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_bankName")}>{mandate.bankName}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankBranch")}>{mandate.bankBranch}</DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankAccountNumber")} span={3}>
+                  {mandate.accountNumber}
+                </DocCell>
+              </tr>
 
-          <DocGroupRow>{t("previewCourtDocument_dishonour")}</DocGroupRow>
-          <tr>
-            <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
-              {longDate(draft.cheques[0]?.presentDate ?? "")}
-            </DocCell>
-            <DocCell label={t("previewCourtDocument_dateOnReturnMemo")}>
-              {longDate(draft.cheques[0]?.returnDate ?? "")}
-            </DocCell>
-            <DocCell label={t("previewCourtDocument_returnReason")}>
-              {cheques[0]?.returnReason ?? NOT_PROVIDED}
-            </DocCell>
-          </tr>
-          <tr>
-            <DocCell label={t("previewCourtDocument_bankBranchComplainant")} span={3}>
-              {jurisdiction.bank}
-            </DocCell>
-          </tr>
+              {/* SYN-P8…12: one block per failed debit, named in its heading. */}
+              {debits.map((d, i) => (
+                <React.Fragment key={d.key}>
+                  <DocGroupRow>
+                    {t("previewCourtDocument_dishonourFailedDebitValue", { value: String(i + 1) })}
+                  </DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_amount")}>{d.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_dateTheDebitWasPresented")}>
+                      {longDate(d.presentDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfDishonour")}>
+                      {longDate(d.dishonourDateIso)}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateTheBankInformed")}>
+                      {longDate(d.informedDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_reasonForReturn")} span={2}>
+                      {d.returnReason}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </>
+          ) : (
+            <>
+              <DocGroupRow>{t("previewCourtDocument_chequeDetails")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_dateOnCheque")}>
+                  {longDate(draft.cheques[0]?.dateOnCheque ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_amount")}>
+                  {cheques[0]?.amount ?? NOT_PROVIDED}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_chequeNumber")}>
+                  {cheques[0]?.number ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankName")}>
+                  {cheques[0]?.bankName ?? NOT_PROVIDED}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_bankBranch")} span={2}>
+                  {cheques[0]?.bankBranch ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
+
+              <DocGroupRow>{t("previewCourtDocument_dishonour")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
+                  {longDate(draft.cheques[0]?.presentDate ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_dateOnReturnMemo")}>
+                  {longDate(draft.cheques[0]?.returnDate ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_returnReason")}>
+                  {cheques[0]?.returnReason ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankBranchComplainant")} span={3}>
+                  {jurisdiction.bank}
+                </DocCell>
+              </tr>
+            </>
+          )}
 
           <DocGroupRow>{t("previewCourtDocument_demandNotice")}</DocGroupRow>
           <tr>
@@ -249,7 +309,13 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
             <DocCell label={t("previewCourtDocument_dateOfCauseOfAction")}>
               {longDate(jurisdiction.causeDateIso)}
             </DocCell>
-            <DocCell label={t("previewCourtDocument_jurisdictionInvokedUnderSection1422")}>
+            <DocCell
+              label={
+                pss
+                  ? t("previewCourtDocument_jurisdiction")
+                  : t("previewCourtDocument_jurisdictionInvokedUnderSection1422")
+              }
+            >
               {jurisdiction.depositedByPayee
                 ? t("previewCourtDocument_bankBranchTheComplainantsBankBranch", {
                     bankBranch: jurisdiction.bankBranch,
@@ -264,7 +330,16 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           <DocGroupRow>{t("previewCourtDocument_prayerReliefSought")}</DocGroupRow>
           <tr>
             <DocCell span={3}>
-              {[...finalRelief, ...interimRelief].join(" ") || NOT_PROVIDED}
+              {pss
+                ? /* SYN-26: the final relief in full, as the filer left it, never condensed. */
+                  finalRelief.length
+                  ? finalRelief.map((p, i) => (
+                      <p key={i} className={i > 0 ? "mt-1" : undefined}>
+                        {p}
+                      </p>
+                    ))
+                  : NOT_PROVIDED
+                : [...finalRelief, ...interimRelief].join(" ") || NOT_PROVIDED}
             </DocCell>
           </tr>
         </tbody>
@@ -364,41 +439,112 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       {/* ── 2. Case details ── */}
       <DocSection>{t("previewCourtDocument_2CaseDetails")}</DocSection>
 
-      <DocSub>{t("previewCourtDocument_21ChequeAndReturnMemo")}</DocSub>
-      <DocTable>
-        <tbody>
-          {cheques.map((c, i) => (
-            <React.Fragment key={c.key}>
-              <DocGroupRow>{c.label}</DocGroupRow>
+      {pss ? (
+        <>
+          {/* One screen, one section: the mandate's fields, then each failed debit's (T9 2.1). */}
+          <DocSub>{t("previewCourtDocument_21MandateAndFailedDebit")}</DocSub>
+          <DocTable>
+            <tbody>
+              <DocGroupRow>{t("previewCourtDocument_mandate")}</DocGroupRow>
               <tr>
-                <DocCell label={t("previewCourtDocument_dateOnCheque")}>
-                  {longDate(draft.cheques[i].dateOnCheque)}
+                <DocCell label={t("previewCourtDocument_typeOfMandate")}>{mandate.type}</DocCell>
+                <DocCell label={t("previewCourtDocument_umrn")}>{mandate.umrn}</DocCell>
+                <DocCell label={t("previewCourtDocument_dateOfMandate")}>
+                  {longDate(mandate.dateIso)}
                 </DocCell>
-                <DocCell label={t("previewCourtDocument_amount")}>{c.amount}</DocCell>
-                <DocCell label={t("previewCourtDocument_chequeNumber")}>{c.number}</DocCell>
               </tr>
               <tr>
-                <DocCell label={t("previewCourtDocument_bankName")}>{c.bankName}</DocCell>
-                <DocCell label={t("previewCourtDocument_bankBranch")}>{c.bankBranch}</DocCell>
+                <DocCell label={t("previewCourtDocument_loanAgreementNumber")}>
+                  {mandate.loanNumber}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_ifscCode")}>{mandate.ifsc}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankName")}>{mandate.bankName}</DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankBranch")}>{mandate.bankBranch}</DocCell>
                 <DocCell label={t("previewCourtDocument_bankAccountNumber")}>
-                  {c.accountNumber}
+                  {mandate.accountNumber}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_isTheMandateFiledWithThe")}>
+                  {mandate.filed}
                 </DocCell>
               </tr>
-              <tr>
-                <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
-                  {longDate(draft.cheques[i].presentDate)}
-                </DocCell>
-                <DocCell label={t("previewCourtDocument_dateOfReturn")}>
-                  {longDate(draft.cheques[i].returnDate)}
-                </DocCell>
-                <DocCell label={t("previewCourtDocument_returnReason")}>
-                  {orNot(optionLabel(RETURN_REASONS, draft.cheques[i].returnReason))}
-                </DocCell>
-              </tr>
-            </React.Fragment>
-          ))}
-        </tbody>
-      </DocTable>
+              {mandate.notFiledReason ? (
+                <tr>
+                  <DocCell label={t("previewCourtDocument_reasonTheMandateIsNot")} span={3}>
+                    {mandate.notFiledReason}
+                  </DocCell>
+                </tr>
+              ) : null}
+              {debits.map((d, i) => (
+                <React.Fragment key={d.key}>
+                  <DocGroupRow>
+                    {t("previewCourtDocument_failedDebitValue", { value: String(i + 1) })}
+                  </DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_amount")}>{d.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_dateTheDebitWasPresented")}>
+                      {longDate(d.presentDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfDishonour")}>
+                      {longDate(d.dishonourDateIso)}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateTheBankInformed")}>
+                      {longDate(d.informedDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_reasonForReturn")}>
+                      {d.returnReason}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_transactionSequenceNumber")}>
+                      {d.transactionNumber}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </DocTable>
+        </>
+      ) : (
+        <>
+          <DocSub>{t("previewCourtDocument_21ChequeAndReturnMemo")}</DocSub>
+          <DocTable>
+            <tbody>
+              {cheques.map((c, i) => (
+                <React.Fragment key={c.key}>
+                  <DocGroupRow>{c.label}</DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateOnCheque")}>
+                      {longDate(draft.cheques[i].dateOnCheque)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_amount")}>{c.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_chequeNumber")}>{c.number}</DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_bankName")}>{c.bankName}</DocCell>
+                    <DocCell label={t("previewCourtDocument_bankBranch")}>{c.bankBranch}</DocCell>
+                    <DocCell label={t("previewCourtDocument_bankAccountNumber")}>
+                      {c.accountNumber}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
+                      {longDate(draft.cheques[i].presentDate)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfReturn")}>
+                      {longDate(draft.cheques[i].returnDate)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_returnReason")}>
+                      {orNot(optionLabel(RETURN_REASONS, draft.cheques[i].returnReason))}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </DocTable>
+        </>
+      )}
 
       <DocSub>{t("previewCourtDocument_22DemandNoticeDetails")}</DocSub>
       <DocTable>
@@ -431,7 +577,13 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
                   <DocCell label={t("previewCourtDocument_hasTheAccusedRepliedToThe")}>
                     {s.replied}
                   </DocCell>
-                  <DocCell label={t("previewCourtDocument_hasTheDrawerMadeFullOr")}>
+                  <DocCell
+                    label={
+                      pss
+                        ? t("previewCourtDocument_hasTheAccusedMadeFullOr")
+                        : t("previewCourtDocument_hasTheDrawerMadeFullOr")
+                    }
+                  >
                     {translateText(t, s.paidYesNo)}
                   </DocCell>
                 </tr>
@@ -444,16 +596,26 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       <DocSub>{t("previewCourtDocument_23JurisdictionAndLimitation")}</DocSub>
       <DocTable>
         <tbody>
-          <tr>
-            <DocCell label={t("previewCourtDocument_wasTheChequeDeliveredForCollection")} span={3}>
-              {jurisdiction.depositedByPayee
-                ? t("previewCourtDocument_yes")
-                : t("previewCourtDocument_no")}
-            </DocCell>
-          </tr>
+          {/* A PSS Act draft is never asked; its complainant's branch always decides. */}
+          {pss ? null : (
+            <tr>
+              <DocCell
+                label={t("previewCourtDocument_wasTheChequeDeliveredForCollection")}
+                span={3}
+              >
+                {jurisdiction.depositedByPayee
+                  ? t("previewCourtDocument_yes")
+                  : t("previewCourtDocument_no")}
+              </DocCell>
+            </tr>
+          )}
           {jurisdiction.depositedByPayee ? (
             <>
-              <DocGroupRow>{t("previewCourtDocument_payeeComplainantBankDetails")}</DocGroupRow>
+              <DocGroupRow>
+                {pss
+                  ? t("previewCourtDocument_complainantBankDetails")
+                  : t("previewCourtDocument_payeeComplainantBankDetails")}
+              </DocGroupRow>
               <tr>
                 <DocCell label={t("previewCourtDocument_ifscCode")}>{jurisdiction.ifsc}</DocCell>
                 <DocCell label={t("previewCourtDocument_bankName")}>
@@ -471,10 +633,19 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
             </DocCell>
           </tr>
           <DocGroupRow>
-            {t("previewCourtDocument_otherChequeDishonourComplaintsBetweenThe")}
+            {pss
+              ? t("previewCourtDocument_otherElectronicFundsTransferDishonour")
+              : t("previewCourtDocument_otherChequeDishonourComplaintsBetweenThe")}
           </DocGroupRow>
           <tr>
-            <DocCell label={t("previewCourtDocument_isThereAnyOtherChequeDishonour")} span={3}>
+            <DocCell
+              label={
+                pss
+                  ? t("previewCourtDocument_isThereAnyOtherElectronicFunds")
+                  : t("previewCourtDocument_isThereAnyOtherChequeDishonour")
+              }
+              span={3}
+            >
               {jurisdiction.otherPending}
             </DocCell>
           </tr>

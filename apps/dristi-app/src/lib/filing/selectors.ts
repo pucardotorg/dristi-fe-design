@@ -553,8 +553,8 @@ export function witnessEntered(w: Witness): boolean {
   ].some((value) => !!value.trim());
 }
 
-/** Sum of cheque amounts typed so far (digits only), or 0. */
-export function totalChequeAmount(cheques: ChequeDetails[]): number {
+/** Sum of the amounts typed so far (digits only), or 0: cheques, or a PSS Act draft's failed debits. */
+export function totalChequeAmount(cheques: Array<Pick<ChequeDetails, "amount">>): number {
   return cheques.reduce((sum, c) => sum + (parseInt(c.amount.replace(/[^\d]/g, ""), 10) || 0), 0);
 }
 

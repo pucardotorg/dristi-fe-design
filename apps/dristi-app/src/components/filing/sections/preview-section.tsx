@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 
 import { joinDot } from "@/lib/filing/format";
-import { CASE_TYPE, COURT } from "@/lib/filing/options";
+import { CASE_TYPE, COURT, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories } from "@/lib/filing/selectors";
 import { getCaseFilingRepository } from "@/lib/filing/data";
@@ -71,14 +71,17 @@ import {
   chequeSummaries,
   complainantSummaries,
   complainantSummary,
+  debitSummaries,
   documentSummary,
   finalReliefText,
   interimReliefText,
   jurisdictionSummary,
+  mandateSummary,
   noticeSummaries,
   noticeSummary,
   otherDetailsText,
   totalChequeText,
+  totalTransferText,
   witnessSummaries,
 } from "@/components/filing/sections/preview/derive";
 import { useCourtText } from "@/components/court/court-provider";
@@ -247,6 +250,8 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
   const documents = documentSummary(draft);
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
 
   return {
     complainant: {
@@ -283,17 +288,30 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
         ]),
       ),
     },
-    cheque: {
-      title: "Cheque & return memo",
-      step: "cheque",
-      fields: entered(
-        cheques.flatMap((c) => [
-          { label: c.label, value: joinDot(c.amount, c.number) },
-          { label: "Drawer’s bank", value: c.drawerBank },
-          { label: "Returned", value: c.returned },
-        ]),
-      ),
-    },
+    cheque: pss
+      ? {
+          title: "Mandate & failed debit",
+          step: "cheque",
+          fields: entered([
+            { label: "Mandate", value: mandate.typeAndUmrn },
+            { label: "Accused’s bank", value: mandate.accusedBank },
+            ...debitSummaries(draft).flatMap((d) => [
+              { label: d.label, value: joinDot(d.amount, d.presentedAndDishonoured) },
+              { label: "Reason", value: d.returnReason },
+            ]),
+          ]),
+        }
+      : {
+          title: "Cheque & return memo",
+          step: "cheque",
+          fields: entered(
+            cheques.flatMap((c) => [
+              { label: c.label, value: joinDot(c.amount, c.number) },
+              { label: "Drawer’s bank", value: c.drawerBank },
+              { label: "Returned", value: c.returned },
+            ]),
+          ),
+        },
     demand: {
       title: "Demand notice & debt",
       step: "demand-notice",
@@ -310,7 +328,9 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
       title: "Jurisdiction & limitation",
       step: "jurisdiction",
       fields: entered([
-        { label: "Cheque presented by", value: jurisdiction.presentedBy },
+        pss
+          ? { label: "Complainant’s bank", value: jurisdiction.bank }
+          : { label: "Cheque presented by", value: jurisdiction.presentedBy },
         { label: "Bank", value: jurisdiction.bank },
         { label: "IFSC", value: jurisdiction.ifsc },
         { label: "Police station", value: jurisdiction.police },
@@ -438,6 +458,9 @@ export function PreviewSection() {
   const advocates = advocateSummaries(draft);
   const accused = accusedSummaries(draft);
   const cheques = chequeSummaries(draft);
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
+  const debits = debitSummaries(draft);
   const notices = noticeSummaries(draft);
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
@@ -568,12 +591,20 @@ export function PreviewSection() {
             <FormCard title={t("previewSection_filingSummary")}>
               <KeyValues
                 rows={[
-                  { term: t("previewSection_offence"), value: CASE_TYPE.offence },
-                  { term: t("previewSection_court"), value: courtText(COURT.name) },
                   {
-                    term: t("previewSection_totalChequeAmount"),
-                    value: totalChequeText(draft),
+                    term: t("previewSection_offence"),
+                    value: pss ? t(PSS_CASE_TYPE.offence) : CASE_TYPE.offence,
                   },
+                  { term: t("previewSection_court"), value: courtText(COURT.name) },
+                  pss
+                    ? {
+                        term: t("previewSection_totalTransferAmount"),
+                        value: totalTransferText(draft),
+                      }
+                    : {
+                        term: t("previewSection_totalChequeAmount"),
+                        value: totalChequeText(draft),
+                      },
                   { term: t("previewSection_amountClaimed"), value: amountClaimedText(draft) },
                 ]}
               />
@@ -662,30 +693,78 @@ export function PreviewSection() {
               ))}
             </FormCard>
 
-            <FormCard
-              title={t("previewSection_chequeReturnMemo")}
-              action={
-                <CardActions
-                  complete={done("cheque")}
-                  section="cheque and return memo"
-                  onEdit={() => review("cheque")}
-                />
-              }
-            >
-              {cheques.map((c) => (
+            {pss ? (
+              /* A PSS Act draft: the mandate once, then each failed debit (brief §8). */
+              <FormCard
+                title={t("previewSection_mandateFailedDebit")}
+                action={
+                  <CardActions
+                    complete={done("cheque")}
+                    section="mandate and failed debit"
+                    onEdit={() => review("cheque")}
+                  />
+                }
+              >
                 <SubBlock
-                  key={c.key}
-                  title={c.label}
+                  title={t("previewSection_mandate")}
                   rows={[
-                    { term: t("previewSection_amount"), value: c.amount },
-                    { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
-                    { term: t("previewSection_drawersBank"), value: c.drawerBank },
-                    { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
-                    { term: t("previewSection_returned"), value: c.returned },
+                    { term: t("previewSection_typeUmrn"), value: mandate.typeAndUmrn },
+                    { term: t("previewSection_dateOfMandate"), value: mandate.date },
+                    { term: t("previewSection_loanAgreementNumber"), value: mandate.loanNumber },
+                    { term: t("previewSection_accusedsBank"), value: mandate.accusedBank },
+                    { term: t("previewSection_mandateFiled"), value: mandate.filed },
+                    ...(mandate.notFiledReason
+                      ? [
+                          {
+                            term: t("previewSection_reasonNotFiled"),
+                            value: mandate.notFiledReason,
+                          },
+                        ]
+                      : []),
                   ]}
                 />
-              ))}
-            </FormCard>
+                {debits.map((d) => (
+                  <SubBlock
+                    key={d.key}
+                    title={d.label}
+                    rows={[
+                      { term: t("previewSection_amount"), value: d.amount },
+                      {
+                        term: t("previewSection_presentedDishonoured"),
+                        value: d.presentedAndDishonoured,
+                      },
+                      { term: t("previewSection_bankInformed"), value: d.informedDate },
+                      { term: t("previewSection_reason"), value: d.returnReason },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            ) : (
+              <FormCard
+                title={t("previewSection_chequeReturnMemo")}
+                action={
+                  <CardActions
+                    complete={done("cheque")}
+                    section="cheque and return memo"
+                    onEdit={() => review("cheque")}
+                  />
+                }
+              >
+                {cheques.map((c) => (
+                  <SubBlock
+                    key={c.key}
+                    title={c.label}
+                    rows={[
+                      { term: t("previewSection_amount"), value: c.amount },
+                      { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
+                      { term: t("previewSection_drawersBank"), value: c.drawerBank },
+                      { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
+                      { term: t("previewSection_returned"), value: c.returned },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            )}
 
             <FormCard
               title={t("previewSection_demandNoticeDebt")}
@@ -724,10 +803,12 @@ export function PreviewSection() {
             >
               <KeyValues
                 rows={[
-                  {
-                    term: t("previewSection_chequePresentedBy"),
-                    value: jurisdiction.presentedBy,
-                  },
+                  pss
+                    ? { term: t("previewSection_complainantsBank"), value: jurisdiction.bank }
+                    : {
+                        term: t("previewSection_chequePresentedBy"),
+                        value: jurisdiction.presentedBy,
+                      },
                   { term: t("previewSection_policeStation"), value: jurisdiction.police },
                   { term: t("previewSection_causeOfAction"), value: jurisdiction.causeDate },
                   {

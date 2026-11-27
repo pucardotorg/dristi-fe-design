@@ -42,6 +42,13 @@ given for each, to be revisited when the answer comes:
 - **Q-6 / Q-9. Representative's authority:** is it a document only, and does Section 138
   need it too? Built as a document only, on PSS Act drafts only, asked of each
   institution complainant (`DCM-P3`).
+- **The case's amount:** the brief does not say what a PSS Act case's total is. Built as
+  the sum of the failed debits: the preview's "Total transfer amount" and "Amount
+  claimed". "Amount claimed" names no interest rate, since the PSS Act prayer leaves it
+  blank (`caseAmountTotal`). The fee (Q-4) is not built on it yet.
+- **Jurisdiction in the complaint's synopsis:** a cheque case cites Section 142(2) of the
+  NI Act there. The brief gives no section for a PSS Act case, so its line reads
+  "Jurisdiction" with no section cited.
 - **Backend document types** (for engineering): the backend has no type for a debit
   mandate or a representative's authority. Until it does, both upload as
   `OTHER_SUPPORTING_DOCUMENT` under their own name; the loan statement and the loan

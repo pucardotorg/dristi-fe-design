@@ -16,6 +16,8 @@ import {
 } from "@/lib/filing/format";
 import {
   ACCUSED_TYPES,
+  DEBIT_RETURN_REASONS,
+  MANDATE_TYPES,
   MODE_OF_SERVICE,
   NON_DELIVERY_REASONS,
   PAYMENT_STATUS,
@@ -232,6 +234,78 @@ export function chequeTotal(draft: FilingDraft): number {
   return totalChequeAmount(draft.cheques);
 }
 
+/* ─────────────── PSS Act: the mandate and its failed debits (brief §8, §9) ─────────────── */
+
+/** The mandate as the preview and the complaint print it (`SYN-P1`…`SYN-P7`, `MND-1`…`MND-10`). */
+export function mandateSummary(draft: FilingDraft) {
+  const m = draft.mandate;
+  const type = optionLabel(MANDATE_TYPES, m.type);
+  return {
+    type: orNot(type),
+    umrn: orNot(m.umrn),
+    typeAndUmrn: orNot(joinDot(type, m.umrn)),
+    date: displayDate(m.date),
+    dateIso: m.date,
+    loanNumber: orNot(m.loanNumber),
+    ifsc: orNot(m.ifsc),
+    bankName: orNot(m.bankName),
+    bankBranch: orNot(m.bankBranch),
+    accountNumber: orNot(m.accountNumber),
+    /** "Gujarat Gramin Bank, Ankleshwar · A/c 40213100008812" */
+    accusedBank: orNot(
+      joinDot(commaJoin(m.bankName, m.bankBranch), m.accountNumber && `A/c ${m.accountNumber}`),
+    ),
+    filed: m.filed === "yes" ? "Yes" : m.filed === "no" ? "No" : NOT_PROVIDED,
+    /** Asked only when the mandate is not filed; "" otherwise. */
+    notFiledReason: m.filed === "no" ? orNot(m.notFiledReason) : "",
+  };
+}
+
+export type DebitSummary = {
+  key: string;
+  label: string;
+  amount: string;
+  presentDate: string;
+  presentDateIso: string;
+  dishonourDate: string;
+  dishonourDateIso: string;
+  informedDate: string;
+  informedDateIso: string;
+  /** "05/09/2026 · 06/09/2026" */
+  presentedAndDishonoured: string;
+  returnReason: string;
+  transactionNumber: string;
+};
+
+/** One per failed debit, numbered as the screen numbers them (`SYN-P8`…`SYN-P12`). */
+export function debitSummaries(draft: FilingDraft): DebitSummary[] {
+  return draft.debits.map((d, i) => ({
+    key: d.id,
+    label: `Failed debit ${i + 1}`,
+    amount: orNot(rupees(d.amount)),
+    presentDate: displayDate(d.presentDate),
+    presentDateIso: d.presentDate,
+    dishonourDate: displayDate(d.dishonourDate),
+    dishonourDateIso: d.dishonourDate,
+    informedDate: displayDate(d.informedDate),
+    informedDateIso: d.informedDate,
+    presentedAndDishonoured: orNot(
+      joinDot(toDisplayDate(d.presentDate), toDisplayDate(d.dishonourDate)),
+    ),
+    returnReason: orNot(optionLabel(DEBIT_RETURN_REASONS, d.returnReason)),
+    transactionNumber: orNot(d.transactionNumber),
+  }));
+}
+
+/**
+ * The case's amount: the cheques on a Section 138 draft, the failed debits on a PSS Act
+ * one. The brief does not yet say the PSS figure is their sum; it is the reading the
+ * preview mock-up was reviewed with.
+ */
+export function caseAmountTotal(draft: FilingDraft): number {
+  return draft.caseType === "pss25" ? totalChequeAmount(draft.debits) : chequeTotal(draft);
+}
+
 /** The label the return memo carries for the first cheque — "" when none is chosen yet. */
 export function firstReturnReason(draft: FilingDraft): string {
   return optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
@@ -255,6 +329,13 @@ export function finalReliefText(draft: FilingDraft): string {
   return orNot(htmlToParagraphs(draft.adr.finalRelief).join(" "));
 }
 
+/** "₹96,000 (2 failed debits)" — a PSS Act draft's headline figure. */
+export function totalTransferText(draft: FilingDraft): string {
+  const total = caseAmountTotal(draft);
+  const count = plural(draft.debits.length, "failed debit");
+  return total ? `${rupees(total)} (${count})` : `${NOT_PROVIDED} (${count})`;
+}
+
 /** "₹52,05,000 (2 cheques)" — the filing summary's headline figure. */
 export function totalChequeText(draft: FilingDraft): string {
   const total = chequeTotal(draft);
@@ -263,8 +344,12 @@ export function totalChequeText(draft: FilingDraft): string {
 }
 
 export function amountClaimedText(draft: FilingDraft): string {
-  const total = chequeTotal(draft);
-  return total ? `${rupees(total)} + interest @ 6% p.a.` : NOT_PROVIDED;
+  const total = caseAmountTotal(draft);
+  if (!total) return NOT_PROVIDED;
+  // The PSS Act prayer leaves the interest rate for the filer (PRY-3), so none is promised here.
+  return draft.caseType === "pss25"
+    ? `${rupees(total)} + interest`
+    : `${rupees(total)} + interest @ 6% p.a.`;
 }
 
 export function noticeSummary(n: DemandNotice | undefined) {

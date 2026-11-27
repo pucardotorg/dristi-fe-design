@@ -50,6 +50,8 @@ export const PSS_CASE_TYPE = {
   /** PSS-02's long title. */
   title: "Section 25 of the Payment and Settlement Systems Act, 2007",
   offence: "options_section25PaymentAndSettlementSystems",
+  /** "Complaint under …" — the complaint document's heading (T11). */
+  proceedingTitleLong: "options_complaintUnderSection25OfThe",
 } as const;
 
 /** The names for a draft's case type. Anything that is not a PSS Act draft is Section 138. */
