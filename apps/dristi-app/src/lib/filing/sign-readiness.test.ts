@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { createBlankDraft } from "./blank";
 import { incompleteSections, nextToFix } from "./selectors";
-import { previewLocked, signReadiness } from "./sign-readiness";
+import { signStepLocked, signReadiness } from "./sign-readiness";
 import type { SigningPackage } from "./types";
 import type { SigningPackageState } from "./use-signing-package";
 
@@ -37,29 +37,29 @@ describe("signReadiness", () => {
   });
 });
 
-describe("previewLocked", () => {
-  it("locks Preview and Sign while the filing is not complete", () => {
-    assert.equal(previewLocked(createBlankDraft("d1")), true);
+describe("signStepLocked", () => {
+  it("locks Sign while the filing is not complete", () => {
+    assert.equal(signStepLocked(createBlankDraft("d1")), true);
   });
 
   it("never hides signatures already in progress", () => {
     const requested = createBlankDraft("d2");
     requested.sign.requestedAt = "2026-11-30T10:00:00.000Z";
-    assert.equal(previewLocked(requested), false);
+    assert.equal(signStepLocked(requested), false);
 
     const signed = createBlankDraft("d3");
     signed.sign.signed = { you: { at: "2026-11-30T10:00:00.000Z", with: "aadhaar" } };
-    assert.equal(previewLocked(signed), false);
+    assert.equal(signStepLocked(signed), false);
   });
 
-  it("keeps them open for a filed complaint and a scrutiny correction", () => {
+  it("keeps Sign open for a filed complaint and a scrutiny correction", () => {
     const filed = createBlankDraft("d4");
     filed.status = "filed";
-    assert.equal(previewLocked(filed), false);
+    assert.equal(signStepLocked(filed), false);
 
     const returned = createBlankDraft("d5");
     returned.scrutinyReturn = { resubmittedAt: null };
-    assert.equal(previewLocked(returned), false);
+    assert.equal(signStepLocked(returned), false);
   });
 });
 

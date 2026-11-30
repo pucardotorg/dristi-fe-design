@@ -12,14 +12,13 @@
  * Nothing is marked before it is asked for, so a half-filled section does not open red.
  * The count is of the fields on screen: a branch not taken asks for nothing.
  *
- * Preview stays locked until every section is complete (`previewLocked`), so a section
- * opened to fix it, and the last section before Preview, lead on to the next unfinished
- * section rather than to the next one in the walk; once nothing is left, to Preview
- * (`useFixRoute`, owner 2026-11-30).
+ * A section opened to fix it (from Preview, or a link Preview gave) leads on to the next
+ * unfinished section rather than the next one in the walk, and back to Preview once
+ * nothing else is left; its Back returns to Preview (`useFixRoute`, owner 2026-11-30).
  */
 
 import * as React from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -27,10 +26,8 @@ import { Button } from "@/components/ui/button";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { useCourtText } from "@/components/court/court-provider";
 import { nextToFix } from "@/lib/filing/selectors";
-import { previewLocked } from "@/lib/filing/sign-readiness";
-import { getStep, neighbours, stepFromPathname, type StepId } from "@/lib/filing/steps";
+import { getStep, stepFromPathname } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import type { FilingDraft } from "@/lib/filing/types";
 
 /**
  * TEMPORARY (owner, 2026-11-10; brought to main for issue #82 on 2026-11-30): the
@@ -39,12 +36,11 @@ import type { FilingDraft } from "@/lib/filing/types";
  */
 export const TRY_GUIDE_IN_SINGLE_FILING = true;
 
-/** Where a section's primary action goes instead of the next step in the walk. */
-export type FixRoute =
-  | { kind: "next"; href: string; label: string }
-  | { kind: "preview"; href: string; label: string }
-  /** Only this section is left: pressing it marks what is still empty here. */
-  | { kind: "blocked"; label: string; reveal: () => void };
+/** Where a section's footer leads while it is being fixed, instead of the walk. */
+export type FixRoute = {
+  next: { href: string; label: string };
+  back: { href: string; label: string };
+};
 
 type MissingFields = {
   revealed: boolean;
@@ -62,12 +58,6 @@ export function withMissing(href: string): string {
   return `${href}${href.includes("?") ? "&" : "?"}missing=1`;
 }
 
-/** Where to send someone who reached a locked Preview or Sign: the first unfinished section. */
-export function firstToFixHref(draft: FilingDraft, hrefFor: (step: StepId) => string): string {
-  const step = nextToFix(draft, null);
-  return step ? withMissing(hrefFor(step)) : hrefFor("preview");
-}
-
 /** Put the first empty required field in the middle of the screen, focused. */
 function goToFirst() {
   const first = Array.from(document.querySelectorAll<HTMLElement>("[data-missing-field]")).find(
@@ -76,9 +66,14 @@ function goToFirst() {
   if (!first) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   first.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
-  const control = first.querySelector<HTMLElement>(
-    'input:not([type=hidden]):not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  );
+  // The field's own control, not the help button in its label: try the likeliest first.
+  const control = [
+    "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])",
+    "[role=combobox]:not([disabled]), [role=radio]:not([disabled]), [role=checkbox]:not([disabled])",
+    'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  ]
+    .map((selector) => first.querySelector<HTMLElement>(selector))
+    .find((el) => el !== null);
   control?.focus({ preventScroll: true });
 }
 
@@ -86,7 +81,6 @@ function Provider({ children }: { children: React.ReactNode }) {
   const empties = React.useRef(new Set<string>());
   const [count, setCount] = React.useState(0);
   const [revealed, setRevealed] = React.useState(false);
-  const [fixing, setFixing] = React.useState(false);
 
   const report = React.useCallback((id: string, empty: boolean | null) => {
     const set = empties.current;
@@ -103,25 +97,24 @@ function Provider({ children }: { children: React.ReactNode }) {
     requestAnimationFrame(() => requestAnimationFrame(goToFirst));
   }, []);
 
-  // Opened from the preview's list of incomplete sections: show what is left at once.
-  // Read once and kept: the effect runs twice in development, and the first run tidies
-  // the address.
-  const arrived = React.useRef<boolean | null>(null);
+  /*
+   * Opened to fix what is missing (`?missing=1`): show what is left at once, and lead on to
+   * the next fix. The flag stays in the address, so a reload keeps it; it is read from the
+   * router, not `window.location`, which can still hold the previous address while the new
+   * section renders. Shown once: in development the first run's frame is cancelled before
+   * it fires.
+   */
+  const fixing = useSearchParams().has("missing");
+  const shown = React.useRef(false);
   React.useEffect(() => {
-    const url = new URL(window.location.href);
-    arrived.current ??= url.searchParams.has("missing");
-    if (!arrived.current) return;
-    if (url.searchParams.has("missing")) {
-      url.searchParams.delete("missing");
-      window.history.replaceState(window.history.state, "", url);
-    }
-    // A frame on, once the section's fields have reported themselves.
+    // Once the section's fields have reported themselves: some mount after a load.
+    if (!fixing || shown.current || count === 0) return;
     const frame = requestAnimationFrame(() => {
-      setFixing(true);
+      shown.current = true;
       reveal();
     });
     return () => cancelAnimationFrame(frame);
-  }, [reveal]);
+  }, [fixing, count, reveal]);
 
   const t = useTranslations();
   const courtText = useCourtText();
@@ -129,24 +122,18 @@ function Provider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const current = stepFromPathname(pathname);
   const route = React.useMemo((): FixRoute | null => {
-    const locked = previewLocked(draft);
-    const walkNext = current ? neighbours(current).next : null;
-    const nextIsLocked = locked && (walkNext === "preview" || walkNext === "sign");
-    if (!fixing && !nextIsLocked) return null;
+    if (!fixing) return null;
+    const preview = hrefFor("preview");
+    const back = { href: preview, label: t("missingFields_backToPreview") };
     const step = nextToFix(draft, current);
-    if (step) {
-      const section = courtText(getStep(step).title);
-      return {
-        kind: "next",
-        href: withMissing(hrefFor(step)),
-        label: t("missingFields_nextToFix", { section }),
-      };
-    }
-    const label = t("missingFields_continueToPreview");
-    return locked
-      ? { kind: "blocked", label, reveal }
-      : { kind: "preview", href: hrefFor("preview"), label };
-  }, [draft, current, fixing, hrefFor, t, courtText, reveal]);
+    const next = step
+      ? {
+          href: withMissing(hrefFor(step)),
+          label: t("missingFields_nextToFix", { section: courtText(getStep(step).title) }),
+        }
+      : { href: preview, label: t("missingFields_continueToPreview") };
+    return { next, back };
+  }, [draft, current, fixing, hrefFor, t, courtText]);
 
   const value = React.useMemo(
     () => ({ revealed, route, count, report, reveal }),
@@ -168,10 +155,7 @@ export function useMissingFields() {
   return React.useContext(Ctx);
 }
 
-/**
- * The footer's way on while Preview is locked: from a section opened to fix it, or from the
- * last section before Preview. `null` where the walk's own next step is right.
- */
+/** The footer's way on and back while a section is being fixed; `null` otherwise. */
 export function useFixRoute(): FixRoute | null {
   return React.useContext(Ctx)?.route ?? null;
 }

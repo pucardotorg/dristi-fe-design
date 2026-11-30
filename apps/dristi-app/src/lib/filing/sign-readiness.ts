@@ -1,10 +1,12 @@
 /**
- * Whether Preview and Sign can be opened, and whether Sign can offer signing yet (issue #82).
+ * Whether the Sign step can be opened, and whether it can offer signing yet (issue #82).
  *
- * Preview and the complaint PDF open only once every mandatory field is filled (e-filing
- * PRD §5 Gating, `FIL-03`, §16): the PDF is not rendered from incomplete data. Signing
- * comes after Preview, so it waits too. Until then the steps menu locks both and lists
- * what is left; Preview's "Continue to sign" is the way into signing. A filing saved on the backend case is
+ * Signing waits for a complete filing, the way paying waits for signing. Until every
+ * section is complete, the steps menu locks Sign and says why; Preview, which lists what
+ * is left, is the way in ("Continue to sign"). Preview itself stays open on an incomplete
+ * filing: its summary is drawn from the draft, and its Complaint PDF tab asks the backend
+ * first, so the PDF is never rendered from incomplete data (owner, 2026-11-30; the
+ * e-filing PRD §5 gates Preview, see `docs/product/open-questions.md`). A filing saved on the backend case is
  * checked again there and frozen with the copy everyone signs. A complete case opened from
  * the steps menu instead has no signing copy yet: the step's own "Continue to signing"
  * prepares it, so freezing stays an act the filer chooses, never a side effect of opening
@@ -17,11 +19,11 @@ import type { FilingDraft } from "./types";
 import type { SigningPackageState } from "./use-signing-package";
 
 /**
- * True while Preview (and Sign after it) stays locked: the filing is not complete and
- * nothing has gone out for signature yet. A complaint already sent, signed, uploaded, filed or returned
+ * True while Sign stays locked: the filing is not complete (Preview's rule) and nothing has
+ * gone out for signature yet. A complaint already sent, signed, uploaded, filed or returned
  * by scrutiny keeps its Sign step, so signatures in progress are never hidden.
  */
-export function previewLocked(draft: FilingDraft): boolean {
+export function signStepLocked(draft: FilingDraft): boolean {
   if (draft.status === "filed" || draft.scrutinyReturn) return false;
   const { sign } = draft;
   if (sign.requestedAt !== null || sign.signedCopy || Object.keys(sign.signed).length > 0) {
