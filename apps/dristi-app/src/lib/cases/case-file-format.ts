@@ -292,20 +292,21 @@ FORMAT["punjab-haryana"] = [
 type ExhibitSequence = { id: string; label: string; perWitness?: boolean };
 
 /**
- * evidence-marking.md §6: each state's exhibit sequences, in the order its
+ * evidence-marking.md §6: each state's exhibit sequences and their names
+ * (which name the sub-sections under Exhibits), in the order its
  * format gives them (CFL-07). A sequence built on the witness number runs
  * separately for each witness, so it gives one sub-section per witness.
  */
 const EXHIBIT_SEQUENCES: Record<CourtId, ExhibitSequence[]> = {
   kerala: [
-    { id: "Ext.P", label: "Ext.P1, Ext.P2 …" },
-    { id: "Ext.D", label: "Ext.D1, Ext.D2 …" },
-    { id: "Ext.C", label: "Ext.C1, Ext.C2 …" },
-    { id: "M.O.", label: "M.O.1, M.O.2 …" },
+    { id: "Ext.P", label: "Exhibits of the complainant" },
+    { id: "Ext.D", label: "Exhibits of the accused" },
+    { id: "Ext.C", label: "Court exhibits" },
+    { id: "M.O.", label: "Material objects" },
   ],
-  gujarat: [{ id: "E", label: "E1, E2 …" }],
+  gujarat: [{ id: "E", label: "Exhibits" }],
   "punjab-haryana": [
-    { id: "E", label: "E1, E2 …" },
+    { id: "E", label: "Other exhibits" },
     { id: "CW", label: "CW", perWitness: true },
     { id: "DW", label: "DW", perWitness: true },
   ],
@@ -482,7 +483,7 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
           for (const witness of witnesses) {
             groups.push({
               id: witness,
-              label: `${witness}/1, ${witness}/2 …`,
+              label: `Exhibits through ${witness}`,
               docs: inSequence.filter((doc) => seq(doc).group === witness),
             });
           }
