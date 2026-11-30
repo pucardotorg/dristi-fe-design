@@ -8,7 +8,11 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFieldPolicy } from "@/components/filing/field-policy";
-import { MissingFieldsButton, useMissingFields } from "@/components/filing/missing-fields";
+import {
+  MissingFieldsButton,
+  useFixRoute,
+  useMissingFields,
+} from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { SavingIndicator } from "@/components/filing/saving-indicator";
 
@@ -70,10 +74,32 @@ export function FilingFooter({
    * (brief D14 — ration teal). So the walking footer stands down.
    */
   const inCorrection = useInCorrection();
-  // What is still empty on the screen, as the way to it, where the step says nothing else.
+  /*
+   * What is still empty on the screen, as the way to it, beside the primary action where
+   * the step says nothing else there, as Preview's "sections incomplete" sits beside
+   * Continue to sign: what is left always reads next to the way on (owner, 2026-11-30).
+   */
   const missingFields = useMissingFields();
-  if (leading === undefined && missingFields && missingFields.count > 0)
-    leading = <MissingFieldsButton />;
+  if (missingFields && missingFields.count > 0) {
+    if (status === undefined) status = <MissingFieldsButton />;
+    else if (leading === undefined) leading = <MissingFieldsButton />;
+  }
+  // While Preview is locked, the way on is the next unfinished section (`useFixRoute`).
+  const fix = useFixRoute();
+  if (fix) {
+    continueLabel = fix.label;
+    continueHint = undefined;
+    continueDisabled = false;
+    if (fix.kind === "blocked") {
+      continueHref = undefined;
+      continueBlocked = true;
+      onContinue = fix.reveal;
+    } else {
+      continueHref = fix.href;
+      continueBlocked = false;
+      onContinue = undefined;
+    }
+  }
   // A host can send the primary action somewhere else (`FieldPolicy.next`).
   const hostNext = useFieldPolicy()?.next ?? null;
   if (hostNext) {

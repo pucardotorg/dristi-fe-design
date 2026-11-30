@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { NotIntegratedError } from "@/lib/data/source";
-
 import { createBlankDraft } from "./blank";
-import { needsEntryCheck, signReadiness, signStepLocked, type EntryCheck } from "./sign-readiness";
+import { incompleteSections, nextToFix } from "./selectors";
+import { previewLocked, signReadiness } from "./sign-readiness";
 import type { SigningPackage } from "./types";
 import type { SigningPackageState } from "./use-signing-package";
 
@@ -13,88 +12,64 @@ const PKG = {} as SigningPackage; // safe: never read, only compared with null
 
 const NONE: SigningPackageState = { status: "ready", pkg: null };
 const OPEN: SigningPackageState = { status: "ready", pkg: PKG };
-const IDLE: EntryCheck = { status: "idle" };
-
-describe("needsEntryCheck", () => {
-  it("checks only a backend case with no signing copy", () => {
-    assert.equal(needsEntryCheck(true, NONE), true);
-    assert.equal(needsEntryCheck(true, OPEN), false);
-    assert.equal(needsEntryCheck(true, { status: "loading" }), false);
-    assert.equal(needsEntryCheck(false, NONE), false);
-  });
-});
 
 describe("signReadiness", () => {
   it("leaves drafts that never reached the backend as they were", () => {
-    assert.deepEqual(signReadiness(false, { status: "idle" }, IDLE), { status: "ready" });
+    assert.deepEqual(signReadiness(false, { status: "idle" }), { status: "ready" });
   });
 
   it("offers signing once the case has its signing copy (came through Continue to sign)", () => {
-    assert.deepEqual(signReadiness(true, OPEN, IDLE), { status: "ready" });
+    assert.deepEqual(signReadiness(true, OPEN), { status: "ready" });
   });
 
-  it("offers nothing while the package or the check is still being read", () => {
-    assert.deepEqual(signReadiness(true, { status: "loading" }, IDLE), { status: "checking" });
-    assert.deepEqual(signReadiness(true, NONE, IDLE), { status: "checking" });
-    assert.deepEqual(signReadiness(true, NONE, { status: "checking" }), { status: "checking" });
+  it("offers nothing while the package is still being read", () => {
+    assert.deepEqual(signReadiness(true, { status: "loading" }), { status: "checking" });
   });
 
-  it("lists what the court still needs when Sign is opened on an incomplete filing", () => {
-    const problems = [{ field: "complainants", message: "Add a complainant" }];
-    assert.deepEqual(signReadiness(true, NONE, { status: "invalid", problems }), {
-      status: "missing",
-      problems,
-    });
-  });
-
-  it("asks to prepare a complete filing instead of freezing it on arrival", () => {
-    assert.deepEqual(signReadiness(true, NONE, { status: "valid" }), { status: "unprepared" });
-  });
-
-  it("reports a check that could not run", () => {
-    const error = new Error("offline");
-    assert.deepEqual(signReadiness(true, NONE, { status: "failed", error }), {
-      status: "check-failed",
-      error,
-    });
-  });
-
-  it("does not lock signing behind a check the backend does not have", () => {
-    const error = new NotIntegratedError("caseFiling.validateCase");
-    assert.deepEqual(signReadiness(true, NONE, { status: "failed", error }), {
-      status: "unprepared",
-    });
+  it("asks to prepare a case opened from the steps menu, instead of freezing it on arrival", () => {
+    assert.deepEqual(signReadiness(true, NONE), { status: "unprepared" });
   });
 
   it("keeps today's behaviour when the package itself could not be read", () => {
-    assert.deepEqual(signReadiness(true, { status: "failed", error: new Error("x") }, IDLE), {
+    assert.deepEqual(signReadiness(true, { status: "failed", error: new Error("x") }), {
       status: "ready",
     });
   });
 });
 
-describe("signStepLocked", () => {
-  it("locks Sign while the filing is not complete", () => {
-    assert.equal(signStepLocked(createBlankDraft("d1")), true);
+describe("previewLocked", () => {
+  it("locks Preview and Sign while the filing is not complete", () => {
+    assert.equal(previewLocked(createBlankDraft("d1")), true);
   });
 
   it("never hides signatures already in progress", () => {
     const requested = createBlankDraft("d2");
     requested.sign.requestedAt = "2026-11-30T10:00:00.000Z";
-    assert.equal(signStepLocked(requested), false);
+    assert.equal(previewLocked(requested), false);
 
     const signed = createBlankDraft("d3");
     signed.sign.signed = { you: { at: "2026-11-30T10:00:00.000Z", with: "aadhaar" } };
-    assert.equal(signStepLocked(signed), false);
+    assert.equal(previewLocked(signed), false);
   });
 
-  it("keeps Sign open for a filed complaint and a scrutiny correction", () => {
+  it("keeps them open for a filed complaint and a scrutiny correction", () => {
     const filed = createBlankDraft("d4");
     filed.status = "filed";
-    assert.equal(signStepLocked(filed), false);
+    assert.equal(previewLocked(filed), false);
 
     const returned = createBlankDraft("d5");
     returned.scrutinyReturn = { resubmittedAt: null };
-    assert.equal(signStepLocked(returned), false);
+    assert.equal(previewLocked(returned), false);
+  });
+});
+
+describe("nextToFix", () => {
+  it("goes on to the next unfinished section after this one, wrapping round", () => {
+    const draft = createBlankDraft("d6");
+    const left = incompleteSections(draft);
+    assert.ok(left.length > 2);
+    assert.equal(nextToFix(draft, null), left[0]);
+    assert.equal(nextToFix(draft, left[0]), left[1]);
+    assert.equal(nextToFix(draft, left[left.length - 1]), left[0]);
   });
 });
