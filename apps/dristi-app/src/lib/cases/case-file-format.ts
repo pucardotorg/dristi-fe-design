@@ -280,8 +280,14 @@ const FORMAT: Record<CourtId, Section[]> = {
   "punjab-haryana": [],
   kerala: [],
 };
-FORMAT["punjab-haryana"] = FORMAT.gujarat.filter((s) => s.category !== "roznamas");
-FORMAT.kerala = FORMAT["punjab-haryana"];
+/* Kerala: Gujarat's order without Roznamas. */
+FORMAT.kerala = FORMAT.gujarat.filter((s) => s.category !== "roznamas");
+/* Punjab & Haryana: Kerala's order with Orders moved up, straight after Synopsis. */
+FORMAT["punjab-haryana"] = [
+  { category: "synopsis" },
+  { category: "orders" },
+  ...FORMAT.kerala.filter((s) => s.category !== "synopsis" && s.category !== "orders"),
+];
 
 /** §6.1: Exhibits splits by party only where evidence is marked separately by party. */
 const EVIDENCE_BY_PARTY: Record<CourtId, boolean> = {
