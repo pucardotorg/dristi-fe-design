@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckIcon,
   ChevronDownIcon,
+  FlaskConicalIcon,
   LockIcon,
   ChevronRightIcon,
   PencilLineIcon,
@@ -22,7 +23,9 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { joinDot } from "@/lib/filing/format";
+import { joinDot, todayIso } from "@/lib/filing/format";
+import { IS_SANDBOX } from "@/lib/data/source";
+import { fillRequiredForSandbox } from "@/lib/filing/sample-drafts";
 import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { incompleteSections, sectionComplete, signatories } from "@/lib/filing/selectors";
@@ -38,6 +41,8 @@ import { participantSteps, type ValidationError } from "@/lib/filing/validation"
 import { MissingDetailsList } from "@/components/filing/missing-details-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -470,12 +475,53 @@ function IncompleteSections({
   );
 }
 
+/**
+ * Sandbox only: one press fills whatever the filing still needs, so a demo can go on to
+ * signing. The flask is the product's mark for a sandbox shortcut (Sign has the same).
+ */
+function SandboxFillButton({ filling, onFill }: { filling: boolean; onFill: () => void }) {
+  const t = useTranslations();
+  const label = t("previewSection_sandboxFillWhatIsStillRequired");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          disabled={filling}
+          onClick={onFill}
+          className="text-muted-foreground"
+        >
+          {filling ? <Spinner aria-hidden /> : <FlaskConicalIcon aria-hidden />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /* ───────────────────────────── Screen ──────────────────────────────── */
 
 export function PreviewSection() {
   const t = useTranslations();
   const courtText = useCourtText();
-  const { draft, hrefFor, steps } = useFiling();
+  const { draft, hrefFor, steps, update, latest } = useFiling();
+  /** The sandbox fill is running (`SandboxFillButton`). */
+  const [filling, setFilling] = React.useState(false);
+  const fillForDemo = async () => {
+    setFilling(true);
+    try {
+      const filled = await fillRequiredForSandbox(latest(), todayIso());
+      update((d) => Object.assign(d, filled));
+    } catch (error) {
+      notify.error(t("previewSection_sandboxCouldntFill"));
+      console.warn("[filing] sandbox fill failed", error);
+    } finally {
+      setFilling(false);
+    }
+  };
   const { prev, next } = neighbours("preview");
   const router = useRouter();
   const [view, setView] = React.useState("synopsis");
@@ -1036,15 +1082,18 @@ export function PreviewSection() {
               {t("previewSection_reviewed")}
             </span>
           ) : (
-            <IncompleteSections
-              // The same list that locks Sign, so the count and the lock always agree.
-              sections={incompleteSections(draft).map((step) => ({
-                key: step,
-                title: courtText(getStep(step).title),
-                // Opens the section with what is still empty marked (missing-fields.tsx).
-                href: withMissing(hrefFor(step)),
-              }))}
-            />
+            <span className="inline-flex items-center gap-1">
+              <IncompleteSections
+                // The same list that locks Sign, so the count and the lock always agree.
+                sections={incompleteSections(draft).map((step) => ({
+                  key: step,
+                  title: courtText(getStep(step).title),
+                  // Opens the section with what is still empty marked (missing-fields.tsx).
+                  href: withMissing(hrefFor(step)),
+                }))}
+              />
+              {IS_SANDBOX ? <SandboxFillButton filling={filling} onFill={fillForDemo} /> : null}
+            </span>
           )
         }
       />

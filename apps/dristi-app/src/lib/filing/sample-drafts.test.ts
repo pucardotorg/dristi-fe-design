@@ -8,10 +8,12 @@ import {
   OATH_DEMO_LINK,
   OATH_DEMO_SAMPLES,
   buildSampleDraft,
+  fillRequiredDraft,
 } from "./sample-drafts";
+import { createBlankDraft } from "./blank";
 import { complaintsNaming } from "./linked-complaints";
 import { asSignedIn } from "./profile";
-import { sameMobile, signatories } from "./selectors";
+import { incompleteSections, sameMobile, signatories } from "./selectors";
 
 /* The oath and per-advocate signing are Gujarat's rules (`config.ts`); this sample is
    checked under them. */
@@ -115,5 +117,32 @@ describe("the signed-in litigant in File a case", () => {
 
   it("leaves an advocate's profile alone", () => {
     assert.deepEqual(asSignedIn(stored, null), stored);
+  });
+});
+
+describe("fillRequiredDraft (sandbox)", () => {
+  const advocate = { id: "sandbox-adv-anjali-nair", name: "Anjali Nair", barNumber: "K/1188/2011" };
+
+  it("completes every section of a blank draft, so it can go on to signing", () => {
+    const { draft, pages } = fillRequiredDraft(createBlankDraft("fill-1"), "2026-11-30", advocate);
+    assert.deepEqual(incompleteSections(draft), []);
+    assert.ok(pages.length > 0, "placeholder pages for the required documents");
+  });
+
+  it("keeps a complainant the filer already finished", () => {
+    const start = buildSampleDraft(
+      {
+        id: "fill-2",
+        complainant: "Meena S.",
+        accused: "Arun P.",
+        daysLeft: 10,
+        reach: "parties",
+        savedDaysAgo: 0,
+      },
+      "2026-11-30",
+    );
+    const { draft } = fillRequiredDraft(start, "2026-11-30", advocate);
+    assert.equal(draft.complainants[0].name, "Meena S.");
+    assert.deepEqual(incompleteSections(draft), []);
   });
 });

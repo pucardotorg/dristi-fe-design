@@ -18,12 +18,27 @@
 
 import { IS_SANDBOX } from "@/lib/data/source";
 
-import { blankCheque, blankComplainant, createBlankDraft } from "./blank";
-import { getRepository } from "./data";
+import {
+  blankCheque,
+  blankComplainant,
+  buildDocumentGroups,
+  createBlankDraft,
+  syncIntakeCounts,
+} from "./blank";
+import { getCaseFilingRepository, getRepository } from "./data";
+import type { FoundAdvocate } from "./data/cases-api";
 import { addDays, addMonths } from "./format";
 import { PSS_CASE_TYPE } from "./options";
-import { signatories } from "./selectors";
-import type { FilingDraft } from "./types";
+import {
+  accusedComplete,
+  complainantComplete,
+  resolveIntakeSlot,
+  sectionComplete,
+  signatories,
+  witnessComplete,
+  witnessEntered,
+} from "./selectors";
+import type { FilingDraft, StoredFileRef } from "./types";
 
 const SEEDED_KEY = "dristi.filing.sampleDrafts.v1";
 /**
@@ -478,4 +493,122 @@ export function ensureSampleDrafts(): Promise<void> {
     }
   })();
   return seeding;
+}
+
+/* ───────────────────── Sandbox: fill what is still required ───────────────────── */
+
+/** A placeholder page saved for each required document the fill adds. */
+export type SandboxPage = { ref: StoredFileRef; title: string };
+
+/**
+ * Every section complete, for a demo: what the filer finished is kept, and each section
+ * that is not complete takes the sample's values. The cheques, notices and jurisdiction
+ * move together, because their dates are checked against each other. A started witness
+ * that is not complete is dropped (witnesses are optional), and an emptied affidavit goes
+ * back to the one composed from the case. Each required document still missing gets a
+ * placeholder page, returned so the caller can store it. Pure: `advocate` comes from the
+ * register search and `today` from the caller.
+ */
+export function fillRequiredDraft(
+  source: FilingDraft,
+  today: string,
+  advocate: FoundAdvocate,
+): { draft: FilingDraft; pages: SandboxPage[] } {
+  const d = structuredClone(source);
+  const sample = buildSampleDraft(
+    {
+      id: d.id,
+      complainant: "Dhara R.",
+      accused: "Riya Jacob",
+      daysLeft: 20,
+      reach: "most",
+      savedDaysAgo: 0,
+    },
+    today,
+  );
+  const [sampleComplainant] = sample.complainants;
+  const [sampleAccused] = sample.accused;
+
+  d.complainants = d.complainants.map((c) =>
+    complainantComplete(c) ? c : { ...structuredClone(sampleComplainant), id: c.id },
+  );
+  if (!sectionComplete(d, "advocate")) {
+    const [first, ...rest] = d.advocates;
+    d.advocates = [
+      { ...first, advocateId: advocate.id, name: advocate.name, barNumber: advocate.barNumber },
+      ...rest,
+    ];
+  }
+  d.accused = d.accused.map((a) =>
+    accusedComplete(a) ? a : { ...structuredClone(sampleAccused), id: a.id },
+  );
+  if (
+    !sectionComplete(d, "cheque") ||
+    !sectionComplete(d, "demand-notice") ||
+    !sectionComplete(d, "jurisdiction")
+  ) {
+    d.cheques = sample.cheques.map((c) => ({ ...c, accountNumber: "004501234567" }));
+    d.notices = structuredClone(sample.notices);
+    d.jurisdiction = structuredClone(sample.jurisdiction);
+  }
+  if (!sectionComplete(d, "adr-prayer")) {
+    d.adr.finalRelief =
+      "<p>Direct the accused to pay the cheque amount with interest and costs.</p>";
+    d.adr.interimRelief =
+      "<p>Direct the accused to deposit 20% of the cheque amount under Section 143A.</p>";
+  }
+  d.witnesses = d.witnesses.filter((w) => !witnessEntered(w) || witnessComplete(w));
+  if (!sectionComplete(d, "affidavit")) d.affidavitProvided = false;
+
+  // Documents follow the case, so they are listed once the sections above are settled.
+  syncIntakeCounts(d);
+  d.documents = buildDocumentGroups(d);
+  const pages: SandboxPage[] = [];
+  for (const doc of d.documents.flatMap((g) => g.docs)) {
+    if (!doc.required || doc.file) continue;
+    const ref: StoredFileRef = {
+      id: `sandbox-fill-${crypto.randomUUID()}`,
+      name: `${doc.name}.svg`,
+      size: 0,
+      type: "image/svg+xml",
+      ext: "SVG",
+    };
+    pages.push({ ref, title: doc.name });
+    // A row that mirrors an upload slot shows the slot's file, so the file goes there.
+    const slot = doc.intakeKey ? resolveIntakeSlot(d.intake, doc.intakeKey) : undefined;
+    if (slot) slot.file = ref;
+    else doc.file = ref;
+  }
+  d.documents = buildDocumentGroups(d);
+  return { draft: d, pages };
+}
+
+/** A plain page that says what it stands in for, so nobody takes it for the real thing. */
+function sandboxPageBlob(title: string): Blob {
+  const safe = title.replace(/[<>&"]/g, "");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1754" viewBox="0 0 1240 1754"><rect width="1240" height="1754" fill="#fff"/><text x="96" y="180" font-family="sans-serif" font-size="44" fill="#222">${safe}</text><text x="96" y="250" font-family="sans-serif" font-size="30" fill="#777">Sandbox placeholder. Not a real document.</text></svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}
+
+/**
+ * Sandbox only: fill every section this draft still needs, so it can go on to signing.
+ * Takes the first advocate on the sandbox register and stores a placeholder page for each
+ * required document added. Returns the filled draft for the store to commit.
+ */
+export async function fillRequiredForSandbox(
+  draft: FilingDraft,
+  today: string,
+): Promise<FilingDraft> {
+  if (!IS_SANDBOX) throw new Error("Filling a draft is a sandbox shortcut.");
+  const [advocate] = await getCaseFilingRepository().searchAdvocates("anjali");
+  if (!advocate) throw new Error("The sandbox advocate register is empty.");
+  const { draft: filled, pages } = fillRequiredDraft(draft, today, advocate);
+  const repo = getRepository();
+  await Promise.all(
+    pages.map(({ ref, title }) => {
+      const blob = sandboxPageBlob(title);
+      return repo.putFile({ ...ref, size: blob.size, blob, createdAt: new Date().toISOString() });
+    }),
+  );
+  return filled;
 }

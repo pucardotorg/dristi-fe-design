@@ -4691,6 +4691,8 @@
   "previewSection_filingSummary": "फाइलिंग सारांश",
   "previewSection_finalRelief": "अंतिम अनुतोष",
   "previewSection_goToTitle": "{title} पर जाएँ",
+  "previewSection_sandboxFillWhatIsStillRequired": "Sandbox: fill what is still required",
+  "previewSection_sandboxCouldntFill": "Couldn't fill the filing. Try again.",
   "previewSection_fixSection": "Fix<span> {section}</span>",
   "previewSection_finishEverySectionToSign": "Finish every section to sign.",
   "previewSection_incomplete": "अपूर्ण",
