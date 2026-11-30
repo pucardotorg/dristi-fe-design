@@ -129,6 +129,7 @@ import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
+import { withMissing } from "@/components/filing/missing-fields";
 import { MissingDetailsList } from "@/components/filing/missing-details-list";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
@@ -1085,7 +1086,7 @@ export function SignSection() {
         problems={readiness.problems}
         participantSteps={participantStepById}
         onGo={(step) => {
-          const href = hrefFor(step);
+          const href = withMissing(hrefFor(step));
           if (!guardLeaving(href)) router.push(href);
         }}
       />

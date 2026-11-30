@@ -21,16 +21,17 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { joinDot } from "@/lib/filing/format";
 import { CASE_TYPE, COURT, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
-import { sectionComplete, signatories } from "@/lib/filing/selectors";
+import { incompleteSections, sectionComplete, signatories } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { notify } from "@/components/feedback";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
-import { neighbours, type StepId } from "@/lib/filing/steps";
+import { getStep, neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
 import { participantSteps, type ValidationError } from "@/lib/filing/validation";
@@ -64,6 +65,7 @@ import {
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FilingFooter } from "@/components/filing/filing-footer";
+import { withMissing } from "@/components/filing/missing-fields";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard } from "@/components/filing/form-card";
@@ -114,7 +116,16 @@ function KeyValues({ rows }: { rows: Row[] }) {
           <DescriptionTerm className="text-body-compact text-muted-foreground max-sm:text-caption">
             {r.term}
           </DescriptionTerm>
-          <DescriptionDetails className="text-body-compact font-medium text-foreground tabular-nums">
+          {/* An empty answer reads as absence, not as an answer: quiet, so the facts that
+              were given and the "Incomplete" marks above stand out. */}
+          <DescriptionDetails
+            className={cn(
+              "text-body-compact tabular-nums",
+              r.value === NOT_PROVIDED
+                ? "font-normal text-muted-foreground"
+                : "font-medium text-foreground",
+            )}
+          >
             {r.value}
           </DescriptionDetails>
         </DescriptionRow>
@@ -182,20 +193,57 @@ function SectionState({ complete }: { complete: boolean }) {
   );
 }
 
-/** The status marker and the Review control as one action cluster in the card header. */
+/**
+ * Opens an unfinished section with what is still empty marked (`missing-fields.tsx`). No
+ * question first: like the "sections incomplete" rows, naming the section is the choice.
+ */
+function FixButton({ section, href }: { section: string; href: string }) {
+  const t = useTranslations();
+  const label = t.rich("previewSection_fixSection", {
+    section,
+    span: (chunks) => <span className="sr-only">{chunks}</span>,
+  });
+  return (
+    <>
+      <Button asChild variant="outline" className="max-sm:hidden">
+        <Link href={href}>
+          <PencilLineIcon data-icon="inline-start" aria-hidden />
+          {label}
+        </Link>
+      </Button>
+      <Button asChild variant="outline" size="sm" className="h-10 sm:hidden">
+        <Link href={href}>
+          <PencilLineIcon data-icon="inline-start" aria-hidden />
+          {label}
+        </Link>
+      </Button>
+    </>
+  );
+}
+
+/**
+ * The status marker and the way in as one action cluster in the card header. A finished
+ * section offers Review; an unfinished one offers Fix, which lands on what is missing.
+ */
 function CardActions({
   complete,
   section,
   onEdit,
+  fixHref,
 }: {
   complete: boolean;
   section: string;
   onEdit: () => void;
+  fixHref: string;
 }) {
   return (
     <div className="flex items-center gap-2 sm:gap-3">
       <SectionState complete={complete} />
-      <ReviewButton section={section} onClick={onEdit} />
+      {complete ? (
+        <ReviewButton section={section} onClick={onEdit} />
+      ) : (
+        <FixButton section={section} href={fixHref} />
+      )}
     </div>
   );
 }
@@ -391,9 +439,6 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
 
 /* ───────────────────────────── Incomplete sections ─────────────────── */
 
-/** A section's address that opens with its empty required fields marked. */
-const withMissing = (href: string) => `${href}${href.includes("?") ? "&" : "?"}missing=1`;
-
 /**
  * The count of what is left, which opens into the sections themselves. A count alone
  * says something is missing without saying where; each row here goes straight to that
@@ -498,6 +543,8 @@ export function PreviewSection() {
     [router, hrefFor, panels],
   );
 
+  const fixHref = (key: PanelKey) => withMissing(hrefFor(panels[key].step));
+
   const review = (key: PanelKey) => {
     if (skipReviewPrompt()) {
       goTo(key);
@@ -523,7 +570,6 @@ export function PreviewSection() {
   const yourOathAhead = signatories(draft, profile).complainants.some(
     (s) => s.you && s.oathTaken === false,
   );
-  const incomplete = (Object.keys(panels) as PanelKey[]).filter((k) => !done(k));
 
   /** The browser's print dialog — which is also how a PDF is saved. */
   const printFile = () => {
@@ -643,6 +689,7 @@ export function PreviewSection() {
                   complete={done("complainant")}
                   section="complainant"
                   onEdit={() => review("complainant")}
+                  fixHref={fixHref("complainant")}
                 />
               }
             >
@@ -674,6 +721,7 @@ export function PreviewSection() {
                   complete={done("advocate")}
                   section="advocates"
                   onEdit={() => review("advocate")}
+                  fixHref={fixHref("advocate")}
                 />
               }
             >
@@ -703,6 +751,7 @@ export function PreviewSection() {
                   complete={done("accused")}
                   section="accused"
                   onEdit={() => review("accused")}
+                  fixHref={fixHref("accused")}
                 />
               }
             >
@@ -719,18 +768,18 @@ export function PreviewSection() {
               ))}
             </FormCard>
 
-            {pss ? (
-              /* A PSS Act draft: the mandate once, then each failed debit (brief §8). */
-              <FormCard
-                title={t("previewSection_mandateFailedDebit")}
-                action={
-                  <CardActions
-                    complete={done("cheque")}
-                    section="mandate and failed debit"
-                    onEdit={() => review("cheque")}
-                  />
-                }
-              >
+            <FormCard
+              title={t("previewSection_chequeReturnMemo")}
+              action={
+                <CardActions
+                  complete={done("cheque")}
+                  section="cheque and return memo"
+                  onEdit={() => review("cheque")}
+                  fixHref={fixHref("cheque")}
+                />
+              }
+            >
+              {cheques.map((c) => (
                 <SubBlock
                   title={t("previewSection_mandate")}
                   rows={[
@@ -799,6 +848,7 @@ export function PreviewSection() {
                   complete={done("demand")}
                   section="demand notice and debt"
                   onEdit={() => review("demand")}
+                  fixHref={fixHref("demand")}
                 />
               }
             >
@@ -824,6 +874,7 @@ export function PreviewSection() {
                   complete={done("jurisdiction")}
                   section="jurisdiction and limitation"
                   onEdit={() => review("jurisdiction")}
+                  fixHref={fixHref("jurisdiction")}
                 />
               }
             >
@@ -866,6 +917,7 @@ export function PreviewSection() {
                   complete={done("adr")}
                   section="ADR, other details and prayer"
                   onEdit={() => review("adr")}
+                  fixHref={fixHref("adr")}
                 />
               }
             >
@@ -886,6 +938,7 @@ export function PreviewSection() {
                   complete={done("witnesses")}
                   section="witnesses"
                   onEdit={() => review("witnesses")}
+                  fixHref={fixHref("witnesses")}
                 />
               }
             >
@@ -908,6 +961,7 @@ export function PreviewSection() {
                   complete={done("documents")}
                   section="documents"
                   onEdit={() => review("documents")}
+                  fixHref={fixHref("documents")}
                 />
               }
               contentClassName="gap-0"
@@ -1023,7 +1077,7 @@ export function PreviewSection() {
               participantSteps={participantStepById}
               onGo={(step) => {
                 setProblems(null);
-                router.push(hrefFor(step));
+                router.push(withMissing(hrefFor(step)));
               }}
             />
           </DialogBody>
@@ -1063,11 +1117,16 @@ export function PreviewSection() {
             </span>
           ) : (
             <IncompleteSections
-              sections={incomplete.map((k) => ({
-                key: k,
-                title: courtText(panels[k].title),
+              // The same list that locks Sign, so the count and the lock always agree; the
+              // intake has no card here but can still hold signing back.
+              sections={incompleteSections(draft).map((step) => ({
+                key: step,
+                title:
+                  step === "upload"
+                    ? t("previewSection_uploadedDocuments")
+                    : courtText(getStep(step).title),
                 // Opens the section with what is still empty marked (missing-fields.tsx).
-                href: withMissing(hrefFor(panels[k].step)),
+                href: withMissing(hrefFor(step)),
               }))}
             />
           )

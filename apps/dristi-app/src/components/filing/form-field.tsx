@@ -115,10 +115,10 @@ export function FormField({
   const { missing, flagged } = useMissingField(
     required && !optional ? (emptyProp ?? inferEmpty(children)) : null,
   );
-  const hostIssue = policy && name ? policy.issueAt(instance, name) : null;
-  // Put right earlier in this visit: it stays where the filer fixed it, saying so.
-  const hostFixed = !hostIssue && !!policy && !!name && !!policy.fixedAt?.(instance, name);
-  const error = ownError ?? hostIssue ?? (flagged ? t("formField_requiredError") : undefined);
+  const error =
+    ownError ??
+    (policy && name ? policy.issueAt(instance, name) : null) ??
+    (flagged ? t("formField_requiredError") : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const locked = !!correction && !defect;
 
