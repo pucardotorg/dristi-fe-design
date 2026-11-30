@@ -56,6 +56,9 @@ import { returnCaseToDraft as reopenCaseOnBackend } from "@/lib/filing/case-esig
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
+import { useSignReadiness } from "@/lib/filing/use-sign-readiness";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { participantSteps } from "@/lib/filing/validation";
 import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
 import {
@@ -125,6 +128,7 @@ import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
+import { MissingDetailsList } from "@/components/filing/missing-details-list";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -466,9 +470,23 @@ export function SignSection() {
    * the return from C-DAC) show on arrival. A scrutiny correction stays the demo it is.
    */
   const caseEsign = !!draft.caseId && !returned && !filed;
-  const { state: packageState, clear: clearPackage } = useSigningPackage(
-    caseEsign ? draft.caseId : undefined,
-  );
+  const {
+    state: packageState,
+    clear: clearPackage,
+    reload: reloadPackage,
+  } = useSigningPackage(caseEsign ? draft.caseId : undefined);
+  /*
+   * Sign can be opened from the steps menu without Preview's "Continue to sign" (issue
+   * #82). The menu stays open; this step checks on arrival instead, and until the case is
+   * complete and prepared, its signing action says what is missing or prepares it.
+   */
+  const { readiness, recheck, prepare, preparing, prepareError } = useSignReadiness({
+    caseEsign,
+    caseId: draft.caseId,
+    pkg: packageState,
+    reloadPackage,
+  });
+  const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
   const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
   const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
     .filter((slot) => !sign.signed[slot])
@@ -716,7 +734,13 @@ export function SignSection() {
    * are, and then the question arrives over it.
    */
   const shouldAsk =
-    !esignReturn && !filed && !requested && !onPaper && everyone.length > 0 && !allSigned;
+    !esignReturn &&
+    !filed &&
+    !requested &&
+    !onPaper &&
+    everyone.length > 0 &&
+    !allSigned &&
+    readiness.status === "ready";
   /** Asked already on this visit — a close is not undone by a re-render. */
   const askedThisVisit = React.useRef(false);
   React.useEffect(() => {
@@ -1019,10 +1043,78 @@ export function SignSection() {
             ? `Waiting on ${pending === 1 ? "one more party" : `${pending} more parties`}.`
             : `Waiting on ${oathsOwed.length === 1 ? "one oath" : `${oathsOwed.length} oaths`}.`;
 
+  /** Prepare the case, then open the signing window on the question, as Preview would have. */
+  const prepareAndSign = async () => {
+    if (!(await prepare())) return;
+    askedThisVisit.current = true;
+    openFlow(onPaper ? "paper" : "choose");
+  };
+
   const signActions = noSignatories ? (
     <p className="text-body-compact text-muted-foreground">
       {tr("signSection_addAComplainantOrAnAdvocate")}
     </p>
+  ) : readiness.status === "checking" ? (
+    /* ── Opened without Continue to sign: finding out whether it can be signed ── */
+    <p className="flex items-center gap-2 text-body-compact text-muted-foreground">
+      <Spinner aria-hidden />
+      {tr("signSection_checkingTheFiling")}
+    </p>
+  ) : readiness.status === "missing" ? (
+    /* ── Incomplete: what the court needs, each with the way to its section ── */
+    <div className="flex flex-col gap-1">
+      <SectionNotice title={tr("signSection_someDetailsAreStillNeeded")}>
+        {tr("signSection_theCourtNeedsTheseBeforeAnyone")}
+      </SectionNotice>
+      <MissingDetailsList
+        problems={readiness.problems}
+        participantSteps={participantStepById}
+        onGo={(step) => {
+          const href = hrefFor(step);
+          if (!guardLeaving(href)) router.push(href);
+        }}
+      />
+    </div>
+  ) : readiness.status === "check-failed" ? (
+    <div className="flex flex-col gap-3">
+      <SectionNotice variant="destructive" title={tr("signSection_couldntCheckTheFiling")}>
+        {caseFilingErrorMessage(readiness.error)}
+      </SectionNotice>
+      <Button type="button" variant="outline" className="w-full" onClick={recheck}>
+        {tr("filingNotices_tryAgain")}
+      </Button>
+    </div>
+  ) : readiness.status === "unprepared" ? (
+    /* ── Complete but not prepared: the step's own button prepares it, then asks ── */
+    <div className="flex flex-col gap-3">
+      {prepareError ? (
+        <SectionNotice
+          variant="destructive"
+          announce="assertive"
+          title={tr("signSection_couldntPrepareTheComplaint")}
+        >
+          {caseFilingErrorMessage(prepareError)}
+        </SectionNotice>
+      ) : null}
+      <Button
+        type="button"
+        size="lg"
+        className="w-full"
+        disabled={preparing}
+        onClick={() => void prepareAndSign()}
+      >
+        {preparing ? (
+          <>
+            <Spinner data-icon="inline-start" aria-hidden />
+            {tr("signSection_preparingTheDocument")}
+          </>
+        ) : yourOathAhead ? (
+          tr("signSection_signAndTakeYourOath")
+        ) : (
+          tr("signSection_continueToSigning")
+        )}
+      </Button>
+    </div>
   ) : complete ? (
     /* ── Every signature and oath is in ── */
     <div className="flex flex-col gap-3">
