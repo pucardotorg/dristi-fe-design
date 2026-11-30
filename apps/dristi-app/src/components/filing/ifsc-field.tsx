@@ -147,7 +147,14 @@ export function IfscField({
           : null;
 
   return (
-    <FormField label={t("ifscField_ifscCode")} name="ifsc" required tip={tip} error={formatError}>
+    <FormField
+      label={t("ifscField_ifscCode")}
+      name="ifsc"
+      required
+      tip={tip}
+      error={formatError}
+      empty={!value.trim()}
+    >
       <div className="flex flex-col gap-2">
         <div className="flex items-start gap-2">
           <TextField

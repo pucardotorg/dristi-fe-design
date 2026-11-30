@@ -316,7 +316,12 @@ export function AdvocateSection() {
                 >
                   {/* A lone short answer takes half the card, like every other one. */}
                   <HalfWidth>
-                    <FormField asGroup label={t("advocateSection_advocateFor")} required>
+                    <FormField
+                      asGroup
+                      label={t("advocateSection_advocateFor")}
+                      required
+                      empty={selected.length === 0}
+                    >
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -380,7 +385,7 @@ export function AdvocateSection() {
                 register is the whole path — there is nothing to type by hand.
               */}
                   {found ? (
-                    <FormField asGroup label={t("advocateSection_advocate")} required>
+                    <FormField asGroup label={t("advocateSection_advocate")} required empty={false}>
                       <div className="flex items-start gap-3 rounded-lg bg-surface-sunken p-4">
                         <span
                           aria-hidden
@@ -420,7 +425,8 @@ export function AdvocateSection() {
                       </div>
                     </FormField>
                   ) : (
-                    <FormField label={t("advocateSection_advocate")} required>
+                    // Not on the register yet: none chosen, whatever is typed in the search.
+                    <FormField label={t("advocateSection_advocate")} required empty>
                       <ComboField
                         value={queries[a.id] ?? ""}
                         onChange={(v: string) => {

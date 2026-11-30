@@ -155,6 +155,7 @@ export function WitnessesSection() {
               asGroup
               label={t("witnessesSection_howIsThisWitnessIdentified")}
               required
+              empty={!w.fullName.trim() && !w.designation.trim()}
               help={t("witnessesSection_eitherOneIsEnoughUseThe")}
               helpPlacement="above"
             >
