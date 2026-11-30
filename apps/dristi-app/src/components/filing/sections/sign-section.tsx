@@ -73,7 +73,6 @@ import {
   confirmationComplete,
   confirmerSlot,
   feeBill,
-  incompleteSections,
   isOutstanding,
   isYourConfirmation,
   phoneConfirmers,
@@ -82,7 +81,7 @@ import {
   type AccusedPlan,
   type BilledLine,
 } from "@/lib/filing/selectors";
-import { FILINGS_HOME, getStep, neighbours } from "@/lib/filing/steps";
+import { FILINGS_HOME, neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useTasks } from "@/lib/tasks/store";
 import { refile } from "@/lib/tasks/transitions";
@@ -129,10 +128,7 @@ import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
-import {
-  IncompleteSectionsList,
-  MissingDetailsList,
-} from "@/components/filing/missing-details-list";
+import { MissingDetailsList } from "@/components/filing/missing-details-list";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -486,16 +482,6 @@ export function SignSection() {
    */
   const { readiness, recheck, prepare, preparing, prepareError } = useSignReadiness({
     caseEsign,
-    // A draft not on the backend (the design sandbox) is judged by its own sections, until
-    // something has been sent or signed: a complaint already out for signature stays as it is.
-    localDraft:
-      !draft.caseId &&
-      !returned &&
-      !filed &&
-      !requested &&
-      !sign.signedCopy &&
-      Object.keys(sign.signed).length === 0,
-    incompleteSteps: incompleteSections(draft),
     caseId: draft.caseId,
     pkg: packageState,
     reloadPackage,
@@ -1086,27 +1072,6 @@ export function SignSection() {
         onGo={(step) => {
           const href = hrefFor(step);
           if (!guardLeaving(href)) router.push(href);
-        }}
-      />
-    </div>
-  ) : readiness.status === "incomplete" ? (
-    /* ── A draft not on the backend, with sections still to finish ── */
-    <div className="flex flex-col gap-1">
-      <SectionNotice title={tr("signSection_someDetailsAreStillNeeded")}>
-        {tr("signSection_finishTheseSectionsBeforeAnyone")}
-      </SectionNotice>
-      <IncompleteSectionsList
-        sections={readiness.steps.map((step) => ({
-          key: step,
-          // The intake shares its title with Evidence's "Documents"; the rail names it apart too.
-          title:
-            step === "upload"
-              ? tr("signSection_uploadedDocuments")
-              : courtText(getStep(step).title),
-          href: hrefFor(step),
-        }))}
-        onFollow={(event, href) => {
-          if (guardLeaving(href)) event.preventDefault();
         }}
       />
     </div>

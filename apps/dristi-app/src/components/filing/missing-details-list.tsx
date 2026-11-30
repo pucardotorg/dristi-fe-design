@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { getStep, type StepId } from "@/lib/filing/steps";
@@ -52,37 +51,6 @@ export function MissingDetailsList({ problems, participantSteps, onGo }: Missing
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-type IncompleteSectionsListProps = {
-  sections: { key: string; title: string; href: string }[];
-  /** Runs before the link is followed; call `event.preventDefault()` to stay. */
-  onFollow?: (event: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
-};
-
-/**
- * The sections still to complete, each a way straight into it. Shared by Preview's
- * "sections incomplete" and Sign opened on a draft that is not finished.
- */
-export function IncompleteSectionsList({ sections, onFollow }: IncompleteSectionsListProps) {
-  return (
-    <ul className="flex flex-col">
-      {sections.map((s) => (
-        <li key={s.key}>
-          <Button
-            asChild
-            variant="ghost"
-            className="h-10 w-full justify-start gap-2 px-2 font-normal"
-          >
-            <Link href={s.href} onClick={onFollow ? (event) => onFollow(event, s.href) : undefined}>
-              <span className="min-w-0 flex-1 truncate text-left">{s.title}</span>
-              <ChevronRightIcon aria-hidden className="text-muted-foreground" />
-            </Link>
-          </Button>
-        </li>
-      ))}
     </ul>
   );
 }
