@@ -1,15 +1,25 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { ArrowRightIcon, DownloadIcon, UploadIcon } from "lucide-react";
+import { CopyIcon, FileSpreadsheetIcon, LayersIcon, PlugIcon } from "lucide-react";
 
 import { FILINGS_HOME } from "@/lib/filing/steps";
+import type { CaseState } from "@/lib/bulk/case-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { StageBar } from "@/components/bulk/stage";
-import type { CaseStage } from "@/lib/bulk/types";
+import { Card } from "@/components/ui/card";
+import { ChromeDialogContent } from "@/components/chrome/app-chrome";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+import { SandboxPushMenu } from "@/components/bulk/sandbox-push";
+import { EntryHead, EntryOption, OPTION_TRAY } from "./start-filing-card";
 
 /**
  * The latest batch — pushed in from a client's litigation system or uploaded from Excel —
@@ -22,82 +32,120 @@ export type BulkBatch = {
   what: string;
   receivedOn: string;
   via: string;
-  counts: Record<CaseStage, number>;
+  /** How many cases the batch holds. */
+  cases: number;
+  counts: Record<CaseState, number>;
 };
 
-/** Cases a client's system pushed across for filing, as one batch. */
-export function BulkImportCard({ batch, needAction = 0 }: { batch: BulkBatch | null; needAction?: number }) {
+const UPLOAD = `${FILINGS_HOME}/bulk/upload`;
+const BATCHES = `${FILINGS_HOME}/bulk`;
+
+/**
+ * Bulk filing's entry, the same shape as New filing (owner, 2026-11-11): its options are the
+ * ways a batch comes in, so a new way is one more card, and nothing has to be read to be
+ * understood. Every batch, however it came, is one act away in the header, carrying how
+ * many need action.
+ */
+export function BulkImportCard({ needAction = 0 }: { batch?: BulkBatch | null; needAction?: number }) {
+  const [api, setApi] = React.useState(false);
+  const titleId = React.useId();
   return (
-    <Card variant="raised" className="gap-0">
-      <CardHeader className="flex flex-row items-start gap-3">
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-info-muted text-info-muted-foreground"
-        >
-          <DownloadIcon className="size-5" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <CardTitle className="text-body font-semibold">Bulk filing</CardTitle>
-          <CardDescription className="text-body-compact">
-            Bring in many cases from your client&apos;s system and file them together.
-          </CardDescription>
-        </div>
-      </CardHeader>
-
-      <CardContent className="flex flex-col gap-4 pt-4">
-        {batch === null ? (
-          <Empty className="items-start gap-0 border-0 p-0 text-left text-wrap">
-            <EmptyHeader className="max-w-none items-start">
-              <EmptyTitle className="text-body font-semibold">No imports yet</EmptyTitle>
-              <EmptyDescription className="text-body-compact text-wrap">
-                Cases a client&apos;s system sends, or an Excel upload, appear here as a batch.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-3 rounded-lg bg-surface-sunken p-4">
-            <p className="text-caption font-semibold text-muted-foreground uppercase">
-              Most recent import
-            </p>
-            <div>
-              <p className="text-body font-semibold">{batch.client}</p>
-              <p className="text-caption text-muted-foreground">
-                {batch.what} · received {batch.receivedOn} · via {batch.via}
-              </p>
-            </div>
-            <StageBar counts={batch.counts} />
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          {/* Starting one is here too: an API push starts in the client's system, an upload here. */}
-          <Button asChild>
-            <Link href={`${FILINGS_HOME}/bulk/upload`}>
-              <UploadIcon data-icon="inline-start" aria-hidden />
-              Upload Excel
-            </Link>
-          </Button>
-          {batch ? (
-            <Button asChild variant="outline">
-              <Link href={`${FILINGS_HOME}/bulk/${batch.id}`}>
-                Review batch
-                <ArrowRightIcon data-icon="inline-end" aria-hidden />
-              </Link>
-            </Button>
-          ) : null}
-          <Button asChild variant={batch ? "ghost" : "outline"}>
-            <Link href={`${FILINGS_HOME}/bulk`}>
-              {batch ? "All batches" : "Open bulk filing"}
+    <Card variant="raised" aria-labelledby={titleId} className="gap-6 p-6">
+      <EntryHead
+        icon={LayersIcon}
+        title="Bulk filing"
+        titleId={titleId}
+        description="File many cases for one complainant together, as a batch."
+        action={
+          <Button asChild variant="ghost" className="-mr-2">
+            <Link href={BATCHES}>
+              View all batches
               {needAction ? (
                 <Badge variant="warning" className="tabular-nums">
-                  {needAction} need{needAction === 1 ? "s" : ""} action
+                  {needAction} need action
                 </Badge>
               ) : null}
-              {batch ? null : <ArrowRightIcon data-icon="inline-end" aria-hidden />}
             </Link>
           </Button>
-        </div>
-      </CardContent>
+        }
+      />
+
+      <ul aria-labelledby={titleId} className={OPTION_TRAY}>
+        <li>
+          <EntryOption
+            href={UPLOAD}
+            icon={FileSpreadsheetIcon}
+            title="Upload an Excel file"
+            caption="One row per case, in the template or your own layout"
+          />
+        </li>
+        <li>
+          <EntryOption
+            onClick={() => setApi(true)}
+            icon={PlugIcon}
+            title="From a client's system"
+            caption="Their system sends the cases through the Bulk Filing API"
+          />
+        </li>
+      </ul>
+
+      <ApiDialog open={api} onOpenChange={setApi} />
     </Card>
+  );
+}
+
+/**
+ * A batch from a client's system is not made here: their system sends it, and it arrives
+ * as its own batch. What the filer can do is hand their client's IT team the address.
+ */
+function ApiDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [copied, setCopied] = React.useState(false);
+  const endpoint = typeof window === "undefined" ? "/api/bulk/v1/batches" : `${window.location.origin}/api/bulk/v1/batches`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setCopied(false);
+      }}
+    >
+      <ChromeDialogContent mobileSheet className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Batches from a client&apos;s system</DialogTitle>
+          <DialogDescription>
+            Their system sends the cases through the Bulk Filing API. Each send arrives as its own batch in All
+            batches, ready for you to check and file.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-1.5">
+          {/* Sandbox: a push as their system would send it, at scale, beside the address it uses. */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-body-compact font-medium">Address for their IT team</span>
+            <SandboxPushMenu />
+          </div>
+          <div className="flex items-center gap-2 rounded-lg bg-surface-sunken py-1 pr-1 pl-3">
+            <code className="min-w-0 flex-1 truncate font-mono text-body-compact">{endpoint}</code>
+            <Button variant="ghost" onClick={() => void copy()}>
+              <CopyIcon data-icon="inline-start" aria-hidden />
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" asChild>
+            <Link href={BATCHES}>View all batches</Link>
+          </Button>
+          <Button onClick={() => onOpenChange(false)}>Done</Button>
+        </DialogFooter>
+      </ChromeDialogContent>
+    </Dialog>
   );
 }

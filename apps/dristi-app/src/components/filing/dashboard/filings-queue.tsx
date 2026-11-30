@@ -7,6 +7,7 @@ import {
   ArrowRightIcon,
   ChevronDownIcon,
   InboxIcon,
+  Layers2Icon,
   PenToolIcon,
   SearchIcon,
   Trash2Icon,
@@ -39,6 +40,7 @@ import {
   REGISTER_TABLE_ONLY,
   SHOW_MORE_STEP,
 } from "@/components/cases/register-layout";
+import { FilterPills } from "@/components/bulk/filter-pills";
 import { Identifier } from "@/components/chrome/identifier";
 import { OverflowTabsList } from "@/components/chrome/overflow-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +55,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Pagination,
@@ -85,11 +87,6 @@ export type QueueData = Record<QueueTab, QueueRow[]>;
 
 /* The desk layout, stated twice because Tailwind has no "or": a mouse from `md`, or any
    landscape screen from `md`. Everything else (phones, upright tablets) is the base. */
-const DESK_TOOLBAR =
-  "md:pointer-fine:flex md:pointer-fine:flex-wrap md:pointer-fine:gap-3 md:pointer-fine:px-6 md:landscape:flex md:landscape:flex-wrap md:landscape:gap-3 md:landscape:px-6";
-const DESK_SEARCH =
-  "md:pointer-fine:min-w-60 md:pointer-fine:flex-1 md:landscape:min-w-60 md:landscape:flex-1";
-const DESK_AUTO = "md:pointer-fine:w-auto md:landscape:w-auto";
 const DESK_GUTTER = "md:pointer-fine:px-6 md:landscape:px-6";
 const DESK_HEAD = "md:pointer-fine:px-6 md:pointer-fine:pt-6 md:landscape:px-6 md:landscape:pt-6";
 const DESK_PAGER = "hidden md:pointer-fine:flex md:landscape:flex";
@@ -97,6 +94,8 @@ const DESK_PAGER = "hidden md:pointer-fine:flex md:landscape:flex";
 /** The view, as it lives in the URL — so back, refresh and a shared link all restore it. */
 type View = {
   tab: QueueTab;
+  /** Single filings, bulk batches, or both (Tej, 2026-11-16). */
+  kind: Kind;
   q: string;
   court: string;
   sort: string;
@@ -104,12 +103,16 @@ type View = {
   size: number;
 };
 
+type Kind = "all" | "single" | "bulk";
+
 function readView(params: URLSearchParams): View {
   const tabParam = params.get("tab");
+  const kindParam = params.get("kind");
   const tab: QueueTab = isQueueTab(tabParam) ? tabParam : "drafts";
   const size = Number(params.get("size"));
   return {
     tab,
+    kind: kindParam === "single" || kindParam === "bulk" ? kindParam : "all",
     q: params.get("q") ?? "",
     court: params.get("court") ?? "",
     sort: sortOptionFor(tab, params.get("sort")).value,
@@ -122,6 +125,7 @@ function readView(params: URLSearchParams): View {
 function writeView(view: View): string {
   const params = new URLSearchParams();
   if (view.tab !== "drafts") params.set("tab", view.tab);
+  if (view.kind !== "all") params.set("kind", view.kind);
   if (view.q) params.set("q", view.q);
   if (view.court) params.set("court", view.court);
   if (view.sort !== defaultSortFor(view.tab)) params.set("sort", view.sort);
@@ -155,11 +159,13 @@ const BULK_KIND: Partial<Record<QueueTab, "discard" | "sign" | "pay">> = {
  * promise a signature the batch cannot actually collect.
  */
 function rowBulkable(tab: QueueTab, row: QueueRow): boolean {
+  // A batch is acted on in its own steps, never ticked here with single filings.
+  if (row.batch) return false;
   return tab === "pendingSignature" ? !!row.youPending : true;
 }
 
 export function FilingsQueue({
-  data,
+  data: everything,
   ready,
   onDiscard,
   onBulk,
@@ -177,6 +183,17 @@ export function FilingsQueue({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const view = readView(new URLSearchParams(searchParams.toString()));
+  // Single filings, bulk batches, or both: the pills split the open tab; tabs count all.
+  const hasBulk = Object.values(everything).some((rows) => rows.some((r) => r.batch));
+  // The switch shows only where this tab holds both kinds; elsewhere a kind picked on
+  // another tab must not quietly empty the list.
+  const tabRows = everything[view.tab];
+  const bothKinds = tabRows.some((r) => r.batch) && tabRows.some((r) => !r.batch);
+  const data = React.useMemo<QueueData>(() => {
+    if (view.kind === "all" || !bothKinds) return everything;
+    const keep = (r: QueueRow) => (view.kind === "bulk" ? !!r.batch : !r.batch);
+    return Object.fromEntries(Object.entries(everything).map(([t, rows]) => [t, rows.filter(keep)])) as QueueData;
+  }, [everything, view.kind, bothKinds]);
 
   /* Drafts, pending-signature and pending-payment rows can be ticked and acted on
      together; the other tabs have no bulk act to offer. The selection is this screen's,
@@ -189,6 +206,76 @@ export function FilingsQueue({
   /* Under a finger the list is cards that grow by "Show more" and has no pages (owner,
      Sept 21); the table keeps its pager. One tray open at a time. */
   const cards = useMediaQuery(REGISTER_CARDS_QUERY);
+  /* The dock (owner, 2026-11-17): once the list reaches the top bar, the tabs, the
+     controls and the column headings pin together and widen to the page's edges, so
+     the list becomes the page's section. A sentinel says when; the band's height tells
+     the headings where to rest under it. */
+  const sentinel = React.useRef<HTMLDivElement>(null);
+  const band = React.useRef<HTMLDivElement>(null);
+  const [docked, setDocked] = React.useState(false);
+  /* Switching tabs while scrolled into the list: a shorter tab would shorten the page, the browser would
+     pull the scroll up, and the whole list would jump. The list keeps the height it had
+     until the page can let go of it without moving (the reader has scrolled up enough
+     that the extra is all below the window). */
+  const tabsRef = React.useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = React.useState<number | null>(null);
+  const switchTab = (tab: QueueTab) => {
+    if (tabsRef.current) setHeldHeight(tabsRef.current.offsetHeight);
+    go({ tab, sort: defaultSortFor(tab), page: 1 });
+  };
+  React.useEffect(() => {
+    if (heldHeight === null) return;
+    const release = () => {
+      const el = tabsRef.current;
+      if (!el) return setHeldHeight(null);
+      const kids = [...el.children] as HTMLElement[];
+      const natural = kids.length
+        ? kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top
+        : 0;
+      const extra = heldHeight - natural;
+      if (extra <= 0 || window.scrollY + window.innerHeight <= document.documentElement.scrollHeight - extra) {
+        setHeldHeight(null);
+      }
+    };
+    window.addEventListener("scroll", release, { passive: true });
+    return () => window.removeEventListener("scroll", release);
+  }, [heldHeight]);
+  const [bandHeight, setBandHeight] = React.useState(0);
+  React.useEffect(() => {
+    const mark = sentinel.current;
+    if (!mark) return;
+    const io = new IntersectionObserver(
+      ([entry]) => setDocked(!entry.isIntersecting && entry.boundingClientRect.top < 64),
+      { rootMargin: "-56px 0px 0px 0px" }
+    );
+    io.observe(mark);
+    return () => io.disconnect();
+  }, []);
+  /* Where even wrapped names can't make the table fit (a narrow desk with the rail
+     open), it scrolls sideways as before and the headings stop pinning: a clipped
+     column is worse than headings that scroll away. */
+  const tableBox = React.useRef<HTMLDivElement>(null);
+  const [tight, setTight] = React.useState(false);
+  React.useEffect(() => {
+    const box = tableBox.current;
+    if (!box) return;
+    const check = () => {
+      const table = box.querySelector("table");
+      setTight(!!table && table.scrollWidth > box.clientWidth + 1);
+    };
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    const table = box.querySelector("table");
+    if (table) ro.observe(table);
+    return () => ro.disconnect();
+  });
+  React.useEffect(() => {
+    const el = band.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBandHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [visible, setVisible] = React.useState(SHOW_MORE_STEP);
   const tray = useOneOpen<string>();
   if (selectedTab !== view.tab) {
@@ -264,71 +351,125 @@ export function FilingsQueue({
         ? true
         : "indeterminate";
 
+  /* Single filings, bulk batches, or both, as the product's filter pills (owner,
+     2026-11-17: the segmented switch read as a different kind of control from every
+     other list). Each pill counts what pressing it yields on this tab, so the pill and
+     the tab above it never disagree. */
+  const kindCounts = {
+    all: everything[view.tab].length,
+    single: everything[view.tab].filter((r) => !r.batch).length,
+    bulk: everything[view.tab].filter((r) => r.batch).length,
+  };
+  // Only when this tab holds both kinds: "All 2 · Single 2" says the same thing twice.
+  // The search and selects sit right-aligned, so nothing moves when the pills go.
+  const pills = hasBulk && bothKinds ? (
+    <FilterPills
+      value={view.kind}
+      onChange={(v) => go({ kind: v as Kind, page: 1 })}
+      total={ready ? kindCounts.all : 0}
+      filters={[
+        { id: "single", label: "Single", count: ready ? kindCounts.single : 0 },
+        { id: "bulk", label: "Bulk", count: ready ? kindCounts.bulk : 0 },
+      ]}
+      label="Show single filings, bulk batches, or both"
+    />
+  ) : null;
+
+  const search = (
+    <InputGroup className={cards ? undefined : "w-72 flex-none"}>
+      <InputGroupAddon>
+        <SearchIcon aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        autoComplete="off"
+        value={view.q}
+        onChange={(event) => go({ q: event.target.value, page: 1 })}
+        placeholder={hasBulk ? "Search by party, number or batch" : "Search by party name or number"}
+        aria-label="Filter this list by party name or number"
+      />
+    </InputGroup>
+  );
+
+  const courtFilter =
+    courts.length > 1 ? (
+      <NativeSelect
+        value={court}
+        onChange={(event) => go({ court: event.target.value, page: 1 })}
+        aria-label="Filter by court"
+        className={cards ? "w-full" : "max-w-60"}
+      >
+        <NativeSelectOption value="">All courts</NativeSelectOption>
+        {courts.map((name) => (
+          <NativeSelectOption key={name} value={name}>
+            {name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    ) : null;
+
+  const order = (
+    <NativeSelect
+      value={sort.value}
+      onChange={(event) => go({ sort: event.target.value, page: 1 })}
+      aria-label="Order this list"
+      className={cards ? cn("w-full", !courtFilter && "col-span-2") : undefined}
+    >
+      {TAB_SORTS[view.tab].map((option) => (
+        <NativeSelectOption key={option.value} value={option.value}>
+          {option.label}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+
+  /* The selection's one act, at the row's far end, over the table's action column.
+     Under a finger it rides the bottom bar instead. */
+  const selectionAct =
+    bulkKind === "discard" && selectedIds.length > 0 ? (
+      <Button variant="destructive" onClick={() => onDiscard(selectedIds)} className="shrink-0 tabular-nums">
+        <Trash2Icon data-icon="inline-start" aria-hidden />
+        Discard {selectedIds.length} {selectedIds.length === 1 ? "draft" : "drafts"}
+      </Button>
+    ) : bulkKind === "sign" && selectedRows.length > 0 ? (
+      <Button onClick={() => onBulk("sign", selectedRows)} className="shrink-0 tabular-nums">
+        <PenToolIcon data-icon="inline-start" aria-hidden />
+        Sign {selectedRows.length} {selectedRows.length === 1 ? "document" : "documents"}
+      </Button>
+    ) : bulkKind === "pay" && selectedRows.length > 0 ? (
+      <Button onClick={() => onBulk("pay", selectedRows)} className="shrink-0 tabular-nums">
+        <WalletIcon data-icon="inline-start" aria-hidden />
+        Pay {money(selectedRows.reduce((sum, row) => sum + (row.amount ?? 0), 0))}
+      </Button>
+    ) : null;
+
+  /* One line, as on Pending tasks and Bulk filing: the pills on the left say which
+     filings, the search and the selects on the right narrow and order them. The pills
+     never shrink below their own width, so on a narrow desk the controls drop to a
+     second line (the band is measured) rather than clipping a pill. On a desk the row rides the docking band with the tabs; under
+     a finger it scrolls with the cards, stacked: pills, search, then the two selects. */
+  const toolbar = cards ? (
+    <div className="grid grid-cols-2 items-center gap-3 px-4 py-4">
+      {pills ? <div className="col-span-2 flex min-w-0">{pills}</div> : null}
+      <div className="col-span-2">{search}</div>
+      {courtFilter}
+      {order}
+    </div>
+  ) : (
+    <div className="flex flex-wrap items-center gap-3 px-6 pt-4 pb-2">
+      {pills ? <div className="flex min-w-fit flex-1">{pills}</div> : null}
+      <div className="ml-auto flex min-w-0 items-center gap-3">
+        {search}
+        {courtFilter}
+        {order}
+        {selectionAct}
+      </div>
+    </div>
+  );
+
   const body = (
     <>
-      <div className={cn("grid grid-cols-2 items-center gap-2 px-4 py-4", DESK_TOOLBAR)}>
-        {bulkKind === "discard" && selectedIds.length > 0 && !cards ? (
-          <Button
-            variant="destructive"
-            onClick={() => onDiscard(selectedIds)}
-            className={cn("col-span-2 shrink-0", DESK_AUTO)}
-          >
-            <Trash2Icon data-icon="inline-start" aria-hidden />
-            Discard {selectedIds.length} {selectedIds.length === 1 ? "draft" : "drafts"}
-          </Button>
-        ) : bulkKind === "sign" && selectedRows.length > 0 && !cards ? (
-          <Button onClick={() => onBulk("sign", selectedRows)} className="shrink-0 tabular-nums">
-            <PenToolIcon data-icon="inline-start" aria-hidden />
-            Sign {selectedRows.length} {selectedRows.length === 1 ? "document" : "documents"}
-          </Button>
-        ) : bulkKind === "pay" && selectedRows.length > 0 && !cards ? (
-          <Button onClick={() => onBulk("pay", selectedRows)} className="shrink-0 tabular-nums">
-            <WalletIcon data-icon="inline-start" aria-hidden />
-            Pay {money(selectedRows.reduce((sum, row) => sum + (row.amount ?? 0), 0))}
-          </Button>
-        ) : null}
-        <div className={cn("relative col-span-2", DESK_SEARCH)}>
-          <SearchIcon
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            value={view.q}
-            onChange={(event) => go({ q: event.target.value, page: 1 })}
-            placeholder="Search by party name or number"
-            aria-label="Filter this list by party name or number"
-            className="pl-9"
-          />
-        </div>
-        {courts.length > 1 ? (
-          <NativeSelect
-            value={court}
-            onChange={(event) => go({ court: event.target.value, page: 1 })}
-            aria-label="Filter by court"
-            className={cn("w-full", DESK_AUTO)}
-          >
-            <NativeSelectOption value="">All courts</NativeSelectOption>
-            {courts.map((name) => (
-              <NativeSelectOption key={name} value={name}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        ) : null}
-        <NativeSelect
-          value={sort.value}
-          onChange={(event) => go({ sort: event.target.value, page: 1 })}
-          aria-label="Order this list"
-          className={cn("w-full", courts.length > 1 ? null : "col-span-2", DESK_AUTO)}
-        >
-          {TAB_SORTS[view.tab].map((option) => (
-            <NativeSelectOption key={option.value} value={option.value}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-
+      {cards ? toolbar : null}
       {!ready ? (
         <div className={cn("flex flex-col gap-3 px-4 pb-8", DESK_GUTTER)} aria-hidden>
           {Array.from({ length: 4 }, (_, i) => (
@@ -373,7 +514,7 @@ export function FilingsQueue({
             {slice.map((row) => (
               <li key={row.id}>
                 <RegisterTrayCard
-                  title={row.parties}
+                  title={row.batch ? `${row.parties} · ${row.batch.number}` : row.parties}
                   open={tray.isOpen(row.id)}
                   onOpenChange={tray.toggle(row.id)}
                   marked={selected.has(row.id)}
@@ -414,6 +555,11 @@ export function FilingsQueue({
                   {/* The Pending tasks card's grammar: under the title, the one line
                       that says how urgent this is; under a hairline, what identifies
                       it (or, for a draft, how far along it is). */}
+                  {row.batch ? (
+                    <p className={cn("-mt-2 text-body-compact text-muted-foreground tabular-nums", selectable && "pl-8")}>
+                      {row.batch.cases}
+                    </p>
+                  ) : null}
                   <p
                     className={cn(
                       "-mt-2 text-body-compact text-muted-foreground",
@@ -536,12 +682,28 @@ export function FilingsQueue({
             </div>
           ) : null}
 
-          <div className={cn("overflow-x-auto", REGISTER_TABLE_ONLY)}>
+          {/* Clip, not scroll: a scrolling box would hold the headings in place of the page.
+              The table container gets the same, for the same reason. */}
+          <div
+            ref={tableBox}
+            className={cn(
+              tight ? "overflow-x-auto" : "overflow-x-clip [&>[data-slot=table-container]]:overflow-visible",
+              // Inset like every other register: the heading well and the row fills sit
+              // 8px inside the card's edge instead of running into its border.
+              "px-2",
+              REGISTER_TABLE_ONLY
+            )}
+          >
             <Table aria-label={layout.label}>
-              <TableHeader>
+              <TableHeader
+                className={tight ? undefined : "sticky z-[21]"}
+                style={tight ? undefined : { top: `calc(3.5rem + ${bandHeight}px + 0.5rem)` }}
+              >
                 <TableRow className="border-hairline">
                   {selectable ? (
-                    <TableHead className="w-10 pl-6">
+                    <TableHead className="w-10 pl-4">
+                      {/* A page of batches alone has nothing to tick: the column stays, empty. */}
+                      {pageIds.length ? (
                       <Checkbox
                         checked={pageState}
                         onCheckedChange={(checked) => setManySelected(pageIds, checked === true)}
@@ -551,14 +713,15 @@ export function FilingsQueue({
                             : "Select every row on this page that can be acted on"
                         }
                       />
+                      ) : null}
                     </TableHead>
                   ) : null}
                   {layout.columns.map((column) => (
                     <TableHead
                       key={column}
                       className={cn(
-                        column === layout.columns[0] && !selectable && "pl-6",
-                        column === "action" && "pr-6 text-right"
+                        column === layout.columns[0] && !selectable && "pl-4",
+                        column === "action" && "pr-4 text-right"
                       )}
                     >
                       {headingFor(column, layout)}
@@ -583,11 +746,17 @@ export function FilingsQueue({
                     data-state={selected.has(row.id) ? "selected" : undefined}
                   >
                     {selectable ? (
-                      <TableCell className="w-10 pl-6">
+                      <TableCell className="w-10 pl-4">
                         {/* Waiting entirely on other parties, on Pending signature, is
                             not something a bulk sign can act on — the cell stays, so the
                             column still lines up, but there is nothing to tick. */}
-                        {rowBulkable(view.tab, row) ? (
+                        {row.batch ? (
+                          // A batch is never ticked here: its bulk mark takes the box's place,
+                          // so its name starts on the same line as a single filing's.
+                          <span className="-ml-1 flex">
+                            <BatchMark />
+                          </span>
+                        ) : rowBulkable(view.tab, row) ? (
                           // z-10 lifts the box above the row's stretched action link, so
                           // a click ticks the row instead of opening it.
                           <div className="relative z-10 flex items-center">
@@ -604,13 +773,16 @@ export function FilingsQueue({
                       <TableCell
                         key={column}
                         className={cn(
-                          column === layout.columns[0] && !selectable && "pl-6",
-                          column === "action" && "pr-6",
+                          column === layout.columns[0] && !selectable && "pl-4",
+                          column === "action" && "pr-4",
                           column === "parties" && "font-medium",
-                          column === "court" && "text-muted-foreground"
+                          column === "court" && "text-muted-foreground",
+                          // Names may take two lines on a narrow desk, so the table fits
+                          // rather than clipping: the pinned headings rule out a sideways scroll.
+                          (column === "parties" || column === "court") && "whitespace-normal"
                         )}
                       >
-                        {renderCell(column, row, onDiscard, here)}
+                        {renderCell(column, row, onDiscard, here, selectable, slice.some((r) => r.discardable))}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -699,36 +871,57 @@ export function FilingsQueue({
     <Card variant="raised" className="gap-0 overflow-visible py-0">
       <div className={cn("flex flex-col gap-1 px-4 pt-4 pb-4", DESK_HEAD)}>
         <h2 className="text-title-s font-semibold text-foreground">Your filings</h2>
-        <p className="text-body-compact text-muted-foreground">
-          All your filings, finished and in progress. Each tab is a stage.
+        <p className="text-body text-muted-foreground">
+          Continue a draft, or check where each filing stands.
         </p>
       </div>
 
       <Tabs
+        ref={tabsRef}
+        style={heldHeight !== null ? { minHeight: heldHeight } : undefined}
         value={view.tab}
         onValueChange={(value) => {
           // More hands over a value no tab owns when nothing is folded behind it.
           if (!isQueueTab(value)) return;
           const tab = value;
           // The order belongs to the tab, so it resets with the tab; the search follows.
-          go({ tab, sort: defaultSortFor(tab), page: 1 });
+          switchTab(tab);
         }}
       >
-        {/* Only the strip pins: the heading above it is read once, and keeping it on
-            screen cost 90px of every scroll. */}
-        <div className={cn("sticky top-14 z-10 border-b border-hairline bg-card px-4", DESK_GUTTER)}>
+        {/* The heading above is read once and scrolls away; the band pins. Under a
+            finger it is the tabs alone. On a desk it carries the controls too, and once
+            docked a card-coloured plate behind it reaches the page's edges and runs on
+            under the column headings, with the one shadow beneath them all. */}
+        <div ref={sentinel} aria-hidden />
+        <div
+          ref={band}
+          data-docked={docked || undefined}
+          className={cn(
+            // z-20: rows lift their own controls to z-10 (the batch mark, buttons over the
+            // row link); at an equal z they would paint over the band, later in the page.
+            "sticky top-14 z-20 bg-card",
+            cards && "border-b border-hairline px-4",
+            !cards &&
+              (tight ? "before:bottom-0 " : "before:-bottom-14 ") +
+              "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-z-10 before:bg-card before:opacity-0 before:transition-[left,right,opacity,box-shadow] before:duration-300 before:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:before:transition-none data-docked:before:-inset-x-8 data-docked:before:opacity-100 data-docked:before:shadow-overlay"
+          )}
+        >
+          <div className={cn(!cards && "border-b border-hairline px-4", !cards && DESK_GUTTER)}>
           {/* Never a sideways scroll: what does not fit folds into More (owner, Sept 21). */}
           <OverflowTabsList
             aria-label="Filing states"
             value={view.tab}
             onSelect={(value) => {
               if (!isQueueTab(value)) return;
-              go({ tab: value, sort: defaultSortFor(value), page: 1 });
+              switchTab(value);
             }}
-            className="h-10 w-full justify-start rounded-none"
+            className="-ml-3 h-10 w-[calc(100%+--spacing(3))] justify-start rounded-none"
             triggerClassName="h-10 flex-none gap-2 text-body-compact"
             items={QUEUE_TABS.map((entry) => {
-              const count = ready ? String(data[entry.id].length) : "–";
+              // Each stage's whole count, whatever the Single/Bulk pills pick: the pills
+              // split the open tab, and a count that changed with them changed every
+              // tab's width, so the strip slid sideways on each pick.
+              const count = ready ? String(everything[entry.id].length) : "–";
               return {
                 value: entry.id,
                 measure: count,
@@ -741,6 +934,8 @@ export function FilingsQueue({
               };
             })}
           />
+          </div>
+          {cards ? null : toolbar}
         </div>
 
         {/* One panel per tab so the tablist actually controls something; only the
@@ -778,7 +973,11 @@ function renderCell(
   column: ColumnId,
   row: QueueRow,
   onDiscard: (ids: string[]) => void,
-  here: string
+  here: string,
+  /** The first column holds the batch mark, so the Parties cell doesn't repeat it. */
+  markInBox = false,
+  /** Some row on the page has a bin: the others hold its width so every act lines up. */
+  binSlot = false
 ): React.ReactNode {
   switch (column) {
     case "ref":
@@ -790,7 +989,7 @@ function renderCell(
         <Identifier value={row.ref} copyable={false} className="font-medium" />
       ) : null;
     case "parties":
-      return row.parties;
+      return row.batch ? <BatchParties row={row} mark={!markInBox} /> : row.parties;
     case "caseType":
       return row.caseType ?? "—";
     case "court":
@@ -842,6 +1041,8 @@ function renderCell(
     case "action":
       return (
         <div className="flex items-center justify-end gap-1">
+          {/* Each act as wide as its words, every one ending on the same right edge on
+              every tab (the bin's slot is held only where a row on the page has one). */}
           <Button asChild variant="outline" size="sm">
             {/* The row's opener: a click anywhere on the row is handed to it
                 (`rowActivation`), so the button is only where it is visible. */}
@@ -860,10 +1061,44 @@ function renderCell(
             >
               <Trash2Icon aria-hidden />
             </Button>
+          ) : binSlot ? (
+            // Drafts beside it have a bin; holding its width keeps every button on one edge.
+            <span aria-hidden className="size-9 shrink-0" />
           ) : null}
         </div>
       );
   }
+}
+
+/**
+ * A batch's Parties cell: the bulk mark and its B-number beside the complainant, and how
+ * many of its cases are at this tab's stage, so it never reads as one case.
+ */
+function BatchMark() {
+  return (
+    <span className="relative z-10 flex size-6 items-center justify-center rounded-md bg-brand-muted text-brand-muted-foreground" aria-hidden>
+      <Layers2Icon className="size-3.5" />
+    </span>
+  );
+}
+
+function BatchParties({ row, mark }: { row: QueueRow; mark: boolean }) {
+  const b = row.batch!;
+  return (
+    <span className="flex items-center gap-3">
+      {mark ? <BatchMark /> : null}
+      <span className="flex min-w-0 flex-col">
+        <span>
+          {row.parties}
+          <span className="font-mono font-normal text-muted-foreground"> · {b.number}</span>
+          <span className="sr-only">, bulk batch</span>
+        </span>
+        {/* May wrap: on a narrow desk the table fits by this line taking two, never by
+            scrolling sideways (the headings pin, so the table can't scroll). */}
+        <span className="text-body-compact font-normal whitespace-normal text-muted-foreground tabular-nums">{b.cases}</span>
+      </span>
+    </span>
+  );
 }
 
 function goto(go: (next: { page: number }) => void, page: number) {

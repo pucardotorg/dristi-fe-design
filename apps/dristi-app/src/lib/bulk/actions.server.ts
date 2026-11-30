@@ -33,11 +33,14 @@ import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
 import type { AiMode } from "./ai-review";
 import { caseFacts, type CaseFact } from "./case-fields";
 import { resolveBar, resolveIfsc, resolvePin } from "./reference";
+import { aboutDetails, progressState, type CaseState } from "./case-state";
+import { draftNumber } from "./store";
 import { caseFlags, caseStage, openFlags, type Flag } from "./scrutiny";
 import {
   AADHAAR_DOCS_PER_OTP,
   SIGN_INSTRUMENT,
   type Batch,
+  type BatchCommon,
   type BatchCase,
   type BulkSignMethod,
   type CaseStage,
@@ -50,11 +53,14 @@ export const FEES = GUJARAT_FEES;
 
 export type CaseView = {
   id: string;
-  reference: string;
+  /** "B7-R12": the batch, then the case's Excel row (BLK-04b). How the filer finds a case. */
+  draftNumber: string;
   title: string;
   accused: string;
   /** The first cheque's number, to tell cases apart at a glance. */
   cheque: string;
+  /** How many cheques the case is on; the row says "2 cheques" rather than the first. */
+  cheques: number;
   amount: number;
   causeDate: string;
   /** Last day within the one-month limit, from the cause of action. */
@@ -66,6 +72,8 @@ export type CaseView = {
   /** Soft flags the filer skipped. */
   skipped: Flag[];
   fee: number;
+  /** What the fee is made of, so Pay can show its basis (round 3: one unexplained sum). */
+  feeParts: { court: number; condonation: number; process: number; delivery: number };
   signedWith: BulkSignMethod | null;
   receiptNumber: string | null;
   paymentRef: string | null;
@@ -77,6 +85,8 @@ export type CaseView = {
     required: boolean;
     file: StoredFileRef | null;
     slotKey: string | null;
+    /** Added by the filer for this case alone (not a document the case's data calls for). */
+    custom: boolean;
   }[];
   /** What the case's papers should show, for matching them on Documents. */
   facts: CaseFact[];
@@ -90,16 +100,26 @@ export type BatchSummary = {
   source: Batch["source"];
   client: string;
   createdAt: string;
+  updatedAt: string;
   clubbedInto: string | null;
   clubbedIntoNumber: string | null;
   clubbedFrom: string[];
   total: number;
   counts: Record<CaseStage, number>;
+  /** Cases by where they stand, as every screen says it (`case-state.ts`). */
+  states: Record<CaseState, number>;
   flagged: number;
   /** `null` while an API push is still unopened. */
   openedAt: string | null;
   /** Who the batch was sent to: the first advocate on its cases. */
   filingAdvocate: { name: string; barNumber: string } | null;
+  /**
+   * Set while the batch is not created yet (BLK-10m, §3 API): how it came, where it was
+   * left in words, and where Continue goes. Absent on a created batch.
+   */
+  notCreated: { kind: "excel" | "api"; where: string; href: string } | null;
+  /** The earliest last day to file among its cases not yet signed; `null` when none has one. */
+  fileBy: string | null;
 };
 
 export type BatchView = BatchSummary & {
@@ -111,6 +131,10 @@ export type BatchView = BatchSummary & {
   /** Everyone on record for the complainant; the first is the filing advocate. */
   advocates: { name: string; barNumber: string }[];
   representative: { name: string; designation: string; mobile: string } | null;
+  /** The complainant's oath for the batch (`BatchOath`); paying waits for it. */
+  oath: { sentAt: string | null; takenAt: string | null; video: StoredFileRef | null; by: string | null };
+  /** Common details as filled, for the step's own pages (`BatchCommon`). */
+  common: BatchCommon;
 };
 
 function addMonth(iso: string): string {
@@ -120,7 +144,7 @@ function addMonth(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function caseView(bc: BatchCase): CaseView {
+export function caseView(bc: BatchCase, draft: string): CaseView {
   const flags = openFlags(bc);
   const every = caseFlags(bc);
   const d = bc.draft;
@@ -128,15 +152,20 @@ export function caseView(bc: BatchCase): CaseView {
   const required = docs.filter(({ doc }) => doc.required);
   const lim = limitationView(d);
   const cause = causeOfActionDate(d);
+  const bill = feeBill(d, FEES);
+  const condonation = bill.court
+    .filter((l) => l.key === FEES.condonation.key)
+    .reduce((n, l) => n + l.amount, 0);
   return {
     id: bc.id,
-    reference: bc.reference,
+    draftNumber: draft,
     title: draftTitle(d),
     accused: d.accused
       .map((a) => a.name)
       .filter(Boolean)
       .join(", "),
     cheque: d.cheques[0]?.chequeNumber ?? "",
+    cheques: d.cheques.length,
     amount: totalChequeAmount(d.cheques),
     causeDate: cause,
     fileBy: addMonth(cause),
@@ -150,7 +179,13 @@ export function caseView(bc: BatchCase): CaseView {
     skipped: every.filter(
       (f) => f.level === "soft" && bc.skipped.includes(f.id),
     ),
-    fee: d.sign.paidAmount ?? feeBill(d, FEES).total,
+    fee: d.sign.paidAmount ?? bill.total,
+    feeParts: {
+      court: bill.courtTotal - condonation,
+      condonation,
+      process: bill.processTotal,
+      delivery: bill.deliveryTotal,
+    },
     signedWith: bc.signedWith,
     receiptNumber: bc.receiptNumber,
     paymentRef: d.sign.paymentRef,
@@ -161,7 +196,10 @@ export function caseView(bc: BatchCase): CaseView {
       name: doc.name,
       required: doc.required,
       file: doc.file,
-      slotKey: doc.intakeKey ?? null,
+      // A paper the filer added to this case alone is addressed by its own id, so the
+      // batch's Documents grid can replace it like any slot.
+      slotKey: doc.intakeKey ?? (doc.custom ? `custom:${doc.id}` : null),
+      custom: !!doc.custom,
     })),
     facts: caseFacts(d),
     original: bc.original
@@ -185,10 +223,23 @@ export function summarise(
     signed: 0,
     filed: 0,
   };
+  const states: Record<CaseState, number> = { fix: 0, docs: 0, check: 0, complete: 0, signed: 0, filed: 0 };
   let flagged = 0;
+  // The earliest last day to file among the cases not yet signed, for Your filings.
+  let fileBy: string | null = null;
+  for (const bc of batch.cases) {
+    if (bc.signedWith || bc.draft.status === "filed") continue;
+    const by = addMonth(causeOfActionDate(bc.draft));
+    if (by && (!fileBy || by < fileBy)) fileBy = by;
+  }
   for (const bc of batch.cases) {
     const flags = openFlags(bc);
-    counts[caseStage(bc, flags)] += 1;
+    const stage = caseStage(bc, flags);
+    counts[stage] += 1;
+    // Only the facts caseState reads. A full caseView per case (fees, limitation, every
+    // flag) made this list take minutes on a few hundred cases.
+    const required = bc.draft.documents.flatMap((g) => g.docs).filter((d) => d.required);
+    states[progressState({ stage, flags, docs: { have: required.filter((d) => d.file).length, need: required.length } })] += 1;
     if (flags.length && bc.draft.status !== "filed" && !bc.signedWith)
       flagged += 1;
   }
@@ -201,15 +252,27 @@ export function summarise(
     source: batch.source,
     client: batch.client,
     createdAt: batch.createdAt,
+    updatedAt: batch.updatedAt,
     clubbedInto: batch.clubbedInto,
     clubbedIntoNumber: into?.number ?? null,
     clubbedFrom: batch.clubbedFrom,
     total: batch.cases.length,
     counts,
+    states,
     flagged,
     openedAt: batch.openedAt === undefined ? batch.createdAt : batch.openedAt,
     filingAdvocate: filingAdvocate(batch),
+    notCreated: notCreatedSummary(batch),
+    fileBy,
   };
+}
+
+/** Where a batch not created yet was left, and where Continue takes the filer. */
+function notCreatedSummary(batch: Batch): BatchSummary["notCreated"] {
+  const n = batch.notCreated;
+  if (!n) return null;
+  if (n.kind === "api") return { kind: "api", where: "Facts of the case, then Create", href: `/filings/bulk/${batch.id}/start` };
+  return { kind: "excel", where: n.where, href: `/filings/bulk/upload/${encodeURIComponent(n.setupId)}/${n.path}` };
 }
 
 export function batchView(
@@ -222,7 +285,7 @@ export function batchView(
   return {
     ...summarise(batch, all),
     ai,
-    cases: batch.cases.map((bc) => caseView(bc)),
+    cases: batch.cases.map((bc, i) => caseView(bc, draftNumber(batch, bc, i))),
     payments: batch.payments,
     signings: batch.signings,
     advocates: (first?.advocates ?? []).map((a) => ({
@@ -232,6 +295,18 @@ export function batchView(
     representative: rep?.name
       ? { name: rep.name, designation: rep.designation, mobile: rep.mobile }
       : null,
+    oath: {
+      sentAt: batch.oath?.sentAt ?? null,
+      takenAt: batch.oath?.takenAt ?? null,
+      video: batch.oath?.video ?? null,
+      by: batch.oath?.by ?? null,
+    },
+    common: batch.common ?? {
+      complainants: first?.complainants ?? [],
+      advocates: first?.advocates ?? [],
+      documents: first?.intake.parties ?? [],
+      adr: first?.adr.adr ?? "",
+    },
   };
 }
 
@@ -267,7 +342,7 @@ function setPath(target: Record<string, unknown>, path: string, value: string) {
   for (const k of keys.slice(0, -1)) {
     const next = node[k];
     if (next === null || typeof next !== "object")
-      throw new Error(`No such field: ${path}`);
+      throw new Error("This field can't be changed.");
     node = next as Record<string, unknown>;
   }
   node[keys.at(-1)!] = value;
@@ -407,7 +482,7 @@ export function attachToSlot(
     .flatMap((g) => g.slots)
     .concat(d.intake.supporting)
     .find((s) => s.key === slotKey);
-  if (!slot) return false;
+  if (!slot) return attachCustom(bc, slotKey, ref);
   slot.file = ref;
   slot.poor = poor;
   d.documents = buildDocumentGroups(d);
@@ -415,16 +490,66 @@ export function attachToSlot(
   return true;
 }
 
+/**
+ * A paper only this case has, from the batch's Documents grid (owner, 2026-11-12: add a
+ * document there without leaving for the case). `custom:<id>` replaces the one with that
+ * id; `new:<name>` adds one under the case's documents, as e-filing's "Add another
+ * document" does, so the case's own Documents section and its file show it too.
+ */
+function attachCustom(bc: BatchCase, key: string, ref: StoredFileRef): boolean {
+  const d = bc.draft;
+  if (key.startsWith("custom:")) {
+    const doc = d.documents.flatMap((g) => g.docs).find((x) => x.custom && x.id === key.slice(7));
+    if (!doc) return false;
+    doc.file = ref;
+  } else if (key.startsWith("new:")) {
+    const name = key.slice(4).trim();
+    const group = d.documents.find((g) => g.id === "case");
+    if (!name || !group) return false;
+    group.docs.push({
+      id: `doc_${Math.random().toString(36).slice(2, 10)}`,
+      name,
+      required: false,
+      file: ref,
+      quality: null,
+      digital: false,
+      custom: true,
+    });
+  } else return false;
+  d.updatedAt = new Date().toISOString();
+  return true;
+}
+
 /* ───────────────────────────── Sign and pay ───────────────────────────── */
 
 /** Cases that may be signed now: nothing holds them and no soft flag is left open. */
+/**
+ * The cases that can be signed: nothing holds them and their documents are in. A warning
+ * left on a case's details doesn't stop it (`readyToSign`, the screens' own rule).
+ */
 export function signable(batch: Batch): BatchCase[] {
   return batch.cases.filter(
     (bc) =>
       bc.draft.status !== "filed" &&
       !bc.signedWith &&
-      openFlags(bc).length === 0,
+      openFlags(bc).every((f) => f.level !== "hold" && aboutDetails(f)) &&
+      bc.draft.documents.flatMap((g) => g.docs).every((d) => !d.required || !!d.file),
   );
+}
+
+/**
+ * Take a case out of its batch, for one that won't be filed (PM review, 2026-11-03: a
+ * simple way to unblock the rest). Any case not yet filed can leave, signed ones included
+ * (BLK-08); it is gone from the batch and every count. Returns the problem, or null when it
+ * was removed. A batch left with no cases is the caller's to delete (BLK-08b).
+ */
+export function removeCase(batch: Batch, caseId: string): string | null {
+  const at = batch.cases.findIndex((c) => c.id === caseId);
+  if (at < 0) return "That case is not in this batch.";
+  const bc = batch.cases[at];
+  if (bc.draft.status === "filed") return "A filed case can't be removed.";
+  batch.cases.splice(at, 1);
+  return null;
 }
 
 /** How many OTP rounds a method needs for `n` cases. */
@@ -486,7 +611,7 @@ export function payCases(
     d.status = "filed";
     d.filedAt = at;
     d.updatedAt = at;
-    bc.receiptNumber = `${batch.number.replace("BLK", "RCPT")}-${String(serialBase + i + 1).padStart(3, "0")}`;
+    bc.receiptNumber = `RCPT-${batch.number}-${String(serialBase + i + 1).padStart(3, "0")}`;
   });
   batch.payments.push({ ref, at, amount, caseIds: cases.map((c) => c.id) });
   return { ref, amount };

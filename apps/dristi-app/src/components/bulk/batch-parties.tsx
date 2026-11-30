@@ -1,20 +1,19 @@
 "use client";
 
-import * as React from "react";
-import Link from "next/link";
-import { ExternalLinkIcon } from "lucide-react";
+/**
+ * The two batch questions that are not a column of the file, each asked where it can be
+ * answered (owner, 2026-11-10):
+ *
+ *  · ADR: a batch detail like the complainants and advocates (PRD BLK-05, PRY-5), so it is
+ *    asked with them, on Common details' Complainant step.
+ *  · Facts of the case: a column of the file (PRY-1), asked on Check (`check-step.tsx`).
+ */
 
-import {
-  readDetailsFormats,
-  serverDetailsFormats,
-  subscribeToDetailsFormats,
-} from "@/lib/filing/details-formats";
+import * as React from "react";
+import { useFiling } from "@/lib/filing/store";
 import type { AdrPrayer } from "@/lib/filing/types";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 export type Adr = AdrPrayer["adr"];
@@ -26,83 +25,41 @@ const ADR_CHOICES: { value: Adr; label: string }[] = [
   { value: "maybe", label: "Maybe" },
 ];
 
-/**
- * What is the same for every case in a bulk upload besides its complainants and advocates
- * (set on the upload's own Complainant and Advocate sections): ADR, and the format each
- * case's additional details are generated from.
- */
-export function BatchParties({
-  adr,
-  setAdr,
-  formatId,
-  setFormatId,
-}: {
-  adr: Adr;
-  setAdr: (v: Adr) => void;
-  /** "" for none. */
-  formatId: string;
-  setFormatId: (id: string) => void;
-}) {
-  const formats = React.useSyncExternalStore(
-    subscribeToDetailsFormats,
-    readDetailsFormats,
-    serverDetailsFormats,
-  );
+/** ADR for the whole batch, kept on the setup draft beside its complainants. */
+export function BatchAdr() {
+  const { draft, update } = useFiling();
+  const adr = draft.adr.adr;
   return (
-    <>
-      <Field className="gap-1.5">
-        <FieldLabel>Willing to settle through ADR</FieldLabel>
-        <RadioGroup
-          value={adr}
-          onValueChange={(v) => setAdr(v as Adr)}
-          className="flex gap-6"
-        >
-          {ADR_CHOICES.map(({ value: v, label }) => (
-            <label
-              key={v}
-              htmlFor={`adr-${v}`}
-              className="flex min-h-10 cursor-pointer items-center gap-2 text-body-compact"
-            >
-              <RadioGroupItem
-                value={v}
-                id={`adr-${v}`}
-                aria-label={label}
-              />
-              {label}
-            </label>
-          ))}
-        </RadioGroup>
-      </Field>
-      <Field className="gap-1.5">
-        <FieldLabel htmlFor="details-format">Additional details</FieldLabel>
-        <NativeSelect
-          id="details-format"
-          value={formatId}
-          onChange={(e) => setFormatId(e.target.value)}
-        >
-          <NativeSelectOption value="">Only what the sheet has</NativeSelectOption>
-          {formats.map((f) => (
-            <NativeSelectOption key={f.id} value={f.id}>
-              Generate from: {f.name || "Untitled"}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <FieldDescription>
-          Each case gets the format&apos;s text with its own details filled in. A case
-          whose sheet row has additional details keeps them. Every case can still be
-          edited on its own.{" "}
-          <Link
-            href="/filings/formats"
-            target="_blank"
-            rel="noopener"
-            className="inline-flex items-center gap-1 text-foreground underline underline-offset-3"
+    <Card variant="raised">
+      <CardHeader>
+        <CardTitle className="text-body font-semibold">Settlement</CardTitle>
+        <CardDescription>For every case. Any case can be changed on its own.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Field className="gap-1.5">
+          <FieldLabel>Willing to settle through ADR</FieldLabel>
+          <RadioGroup
+            value={adr}
+            onValueChange={(v) =>
+              update((d) => {
+                d.adr.adr = v as Adr;
+              })
+            }
+            className="flex gap-6"
           >
-            Edit formats
-            <ExternalLinkIcon aria-hidden className="size-3" />
-            <span className="sr-only">(opens in a new tab)</span>
-          </Link>
-        </FieldDescription>
-      </Field>
-    </>
+            {ADR_CHOICES.map(({ value: v, label }) => (
+              <label
+                key={v}
+                htmlFor={`adr-${v}`}
+                className="flex min-h-10 cursor-pointer items-center gap-2 text-body-compact"
+              >
+                <RadioGroupItem value={v} id={`adr-${v}`} aria-label={label} />
+                {label}
+              </label>
+            ))}
+          </RadioGroup>
+        </Field>
+      </CardContent>
+    </Card>
   );
 }

@@ -17,6 +17,7 @@
  * filing would also call it complete (PRD constraint 2, one set of validation rules).
  */
 
+import { bracketsIn, unfilledFields } from "@/lib/filing/detail-fields";
 import {
   ACCUSED_ENTITY_TYPES,
   ENTITY_TYPES,
@@ -477,7 +478,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         level: "hold",
         at: `${p}.contact`,
         message:
-          "Neither mobile nor email is on record. Add one, or declare that neither is known.",
+          "No mobile or email. Add one, or declare neither is known.",
         fix: { kind: "declare-no-contact", accusedId: a.id },
       });
     if (contact.mobile && !MOBILE.test(contact.mobile))
@@ -507,7 +508,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         level: "hold",
         at: `${p}.mobile-dup`,
         message:
-          "Mobile is the same as the complainant's. Each party needs their own number.",
+          "Same mobile as the complainant's. Each party needs their own.",
         fix: {
           kind: "text",
           path: `${p}.contacts.0.mobile`,
@@ -832,7 +833,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         level: "hold",
         at: `${p}.delivered`,
         message:
-          "Delivery status is not known yet. The cause of action runs from service, so the case cannot be filed until it is.",
+          "Delivery status unknown. The case can't be filed until the notice is served.",
         fix: {
           kind: "select",
           path: `${p}.delivered`,
@@ -924,7 +925,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-9",
         level: "hold",
         at: `${p}.replied`,
-        message: "Whether the accused replied is not stated.",
+        message: "Accused's reply not stated.",
         fix: {
           kind: "select",
           path: `${p}.replied`,
@@ -961,7 +962,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-10",
         level: "hold",
         at: `${p}.paymentStatus`,
-        message: "Payment after notice is not stated.",
+        message: "Payment after notice not stated.",
         fix: {
           kind: "select",
           path: `${p}.paymentStatus`,
@@ -1068,7 +1069,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
       level: "hold",
       at: "jurisdiction.deposited",
       message:
-        "Whether the cheque was deposited in the complainant's own account is not stated.",
+        "Deposit account not stated.",
       fix: {
         kind: "select",
         path: "jurisdiction.deposited",
@@ -1118,9 +1119,6 @@ export function caseFlags(bc: BatchCase): Flag[] {
     // Say what to enter, not only what is wrong: a service date in the future is a typing
     // slip; a real but recent one means the case waits, or the date allows filing today.
     const today = new Date().toISOString().slice(0, 10);
-    const latest = new Date(Date.now() - 15 * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
     const served =
       d.notices
         .map((n) => (n.delivered === "no" ? n.returnDate : n.deliveryDate))
@@ -1133,8 +1131,8 @@ export function caseFlags(bc: BatchCase): Flag[] {
       at: "jur.cause",
       message:
         served && served > today
-          ? `${toLongDate(served)} is in the future. Enter the day the notice was actually delivered.`
-          : `To file today, the notice must have been served on or before ${toLongDate(latest)} (15 days ago). If it was served later, this case can be filed from ${toLongDate(lim.causeDate)}.`,
+          ? `${toLongDate(served)} is in the future. Enter the day it was delivered.`
+          : `Too early to file. It can be filed from ${toLongDate(lim.causeDate)}, when the cause of action arises.`,
     });
   } else if (
     lim.elapsed !== null &&
@@ -1147,7 +1145,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
       field: "JUR-12",
       level: "hold",
       at: "jur.condonation",
-      message: `Filed ${lim.overBy} day${lim.overBy === 1 ? "" : "s"} after the one-month limit. A reason for condonation of delay is needed.`,
+      message: `${lim.overBy} day${lim.overBy === 1 ? "" : "s"} past the one-month limit. Add a reason for condonation of delay.`,
       fix: {
         kind: "text",
         path: "jurisdiction.condonationReason",
@@ -1169,7 +1167,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           level: "soft",
           at: `doc.${doc.intakeKey ?? doc.id}.poor`,
           message:
-            "This scan looks blurry or cropped. Please re-upload a clearer copy so the court can read it.",
+            "Blurry or cropped. Upload a clearer scan.",
           fix: doc.intakeKey
             ? { kind: "upload", slotKey: doc.intakeKey, label: doc.name }
             : { kind: "documents" },
@@ -1185,13 +1183,49 @@ export function caseFlags(bc: BatchCase): Flag[] {
         where: "Documents",
         level: "hold",
         at: `doc.${doc.intakeKey ?? doc.id}`,
-        message: `${code ? DOC_CODE_LABEL[code.code] : doc.name}${code && code.index && (code.code === "DCM-1" || code.code === "DCM-2" ? d.cheques : d.notices).length > 1 ? ` ${code.index}` : ""} is missing.${bc.fetchFailed.length ? " It was sent but could not be fetched." : ""}`,
+        message: `${code ? DOC_CODE_LABEL[code.code] : doc.name}${code && code.index && (code.code === "DCM-1" || code.code === "DCM-2" ? d.cheques : d.notices).length > 1 ? ` ${code.index}` : ""} is missing.${bc.fetchFailed.length ? " It was sent but couldn't be fetched." : ""}`,
         fix: doc.intakeKey
           ? { kind: "upload", slotKey: doc.intakeKey, label: doc.name }
           : { kind: "documents" },
       });
     }
   }
+
+  /*
+   * ── Facts of the case (PRY-1): fields left unfilled, and blanks nobody has written ──
+   * A field the case has no value for, or more than one (two accused, two cheques), is
+   * left in brackets and the case Needs fixing until the filer writes it (BLK-10h). The
+   * format's own "[Describe …]" parts still wait under To check: signed as is, the
+   * complaint would say "[Describe …]" (owner, 2026-11-10).
+   */
+  const facts = d.adr.otherDetails ?? "";
+  const unfilled = unfilledFields(facts, d);
+  if (unfilled.length) {
+    const say = (f: { name: string; values: number }) =>
+      f.values ? `${f.name} has ${f.values} values here` : `${f.name} has none`;
+    push({
+      rule: "pry-1-unfilled",
+      field: "PRY-1",
+      section: "adr-prayer",
+      where: "Facts of the case",
+      level: "hold",
+      at: "adr.otherDetails.fields",
+      // What is wrong, then what to do: no count prefix, the fields name themselves.
+      message: `${new Intl.ListFormat("en", { type: "conjunction" }).format(unfilled.map(say))}. Write ${unfilled.length === 1 ? (unfilled[0].values ? "the right one" : "it") : "them"} in the text.`,
+    });
+  }
+  const blanks = bracketsIn(facts).filter((b) => !unfilled.some((f) => f.name.toLowerCase() === b.trim().toLowerCase()));
+  if (blanks.length)
+    push({
+      rule: "pry-1-blanks",
+      field: "PRY-1",
+      section: "adr-prayer",
+      where: "Facts of the case",
+      level: "soft",
+      at: "adr.otherDetails.blanks",
+      // The parts themselves are in the box, in brackets, where the case opens.
+      message: `${blanks.length === 1 ? "1 bracketed part" : `${blanks.length} bracketed parts`} to write.`,
+    });
 
   /*
    * ── Parity with the single filing: a case clears only if every section would ──
@@ -1217,7 +1251,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         where: "Case",
         level: "hold",
         at: `section.${step}`,
-        message: "This section is not complete by the filing rules.",
+        message: "This section is incomplete.",
       });
   }
 

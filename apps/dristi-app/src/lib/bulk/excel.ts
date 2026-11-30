@@ -171,8 +171,16 @@ export async function buildTemplate(): Promise<Blob> {
 
 /* ───────────────────────────── Reading ───────────────────────────── */
 
-/** A sheet's rows, without the template's guide rows; `discarded` counts those. */
-export type Sheet = { name: string; headers: string[]; rows: string[][]; discarded: number };
+/**
+ * A sheet's rows, without the template's guide rows; `discarded` counts those. `rowNumbers`
+ * holds each kept row's own number in the file, which the case's draft number carries
+ * (BLK-04b: B7-R12 is row 12 of the file). Absent on sheets built before it existed.
+ */
+export type Sheet = { name: string; headers: string[]; rows: string[][]; discarded: number; rowNumbers?: number[] };
+
+/** The file's own number for a kept row. */
+export const rowNumberOf = (sheet: Sheet, index: number) =>
+  sheet.rowNumbers?.[index] ?? index + 2 + (sheet.discarded ?? 0);
 
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return "";
@@ -193,15 +201,19 @@ function readSheet(ws: Worksheet): Sheet {
   const headers: string[] = [];
   ws.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => (headers[col - 1] = cellText(cell.value)));
   const rows: string[][] = [];
+  const rowNumbers: number[] = [];
   let discarded = 0;
   ws.eachRow({ includeEmpty: false }, (row, n) => {
     if (n === 1) return;
     const out = headers.map((_, i) => cellText(row.getCell(i + 1).value));
     if (!out.some(Boolean)) return;
     if (isGuideRow(out)) discarded += 1;
-    else rows.push(out);
+    else {
+      rows.push(out);
+      rowNumbers.push(n);
+    }
   });
-  return { name: ws.name, headers, rows, discarded };
+  return { name: ws.name, headers, rows, discarded, rowNumbers };
 }
 
 export type Workbookish = { cases: Sheet };
@@ -216,11 +228,19 @@ export async function readWorkbook(file: File): Promise<Workbookish> {
   const data = await file.arrayBuffer();
   if (/\.csv$/i.test(file.name)) {
     const text = new TextDecoder().decode(data);
-    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    const lines = text.split(/\r?\n/).map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.trim());
     const split = (l: string) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.slice(0, -1).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim());
-    const [h, ...all] = lines.map(split);
-    const r = all.filter((row) => !isGuideRow(row));
-    return { cases: { name: file.name, headers: h ?? [], rows: r, discarded: all.length - r.length } };
+    const [h, ...all] = lines.map(({ l, n }) => ({ cells: split(l), n }));
+    const kept = all.filter((row) => !isGuideRow(row.cells));
+    return {
+      cases: {
+        name: file.name,
+        headers: h?.cells ?? [],
+        rows: kept.map((x) => x.cells),
+        discarded: all.length - kept.length,
+        rowNumbers: kept.map((x) => x.n),
+      },
+    };
   }
   await wb.xlsx.load(data);
   const sheets = wb.worksheets.map(readSheet);
@@ -420,7 +440,19 @@ export function unmatchedRequired(headers: string[], map: ColumnMap): Column[] {
 }
 
 /** list → raw value as written → list value chosen by the filer. */
-export type ValueMap = Partial<Record<ListName, Record<string, string>>>;
+/**
+ * The filer's answers on Match values: court field key → the file's word → the court's
+ * option ("" for left unanswered). Each field is its own decision (BLK-39). Uploads saved
+ * before answers were per field keyed them by list name; those are still read as a fallback.
+ */
+export type ValueMap = Partial<Record<string, Record<string, string>>>;
+
+/** The filer's answer for a word in a field, or null: the field's own answer, else an old per-list one. */
+export function answerFor(values: ValueMap, column: Column, word: string): string | null {
+  const own = values[column.key]?.[word];
+  if (own !== undefined) return own || null;
+  return (column.list && values[column.list]?.[word]) || null;
+}
 
 /** Values in list columns that the list does not know, by list, across every instance. */
 export function unknownValues(
@@ -474,7 +506,9 @@ function reader(row: string[], headers: string[], map: ColumnMap, values: ValueM
     const c = COL[key];
     const v = raw(key, instance);
     if (!v || !c.list) return "";
-    return listValue(c.list, v) ?? values[c.list]?.[v] ?? v;
+    // A word the court's list does not know, and the filer did not match, is invalid: the
+    // field is left empty, and a required one sends the case to Needs fixing (BLK-39a, BLK-34).
+    return listValue(c.list, v) ?? answerFor(values, c, v) ?? "";
   };
   /** Whether this instance has anything in this row (optional sections). */
   const any = (group: GroupId, instance: Instance) =>
@@ -546,7 +580,9 @@ export function buildRequest(
     const firstCheque: Instance = [1];
     const otherPending = yesNo(r.list("otherPending", one));
     return {
-      reference: r.raw("reference", one) || `Row ${n + 2}`,
+      // No reference column (BLK-07 withdrawn): the row number stands in, and the case's
+      // draft number is its batch and this row (BLK-04b).
+      reference: `R${rowNumberOf(book.cases, n)}`,
       accused: used("accused").map(([a]) => accusedFrom(r, a, inst)),
       cheques: used("cheque").map((i) => ({
         number: r.raw("chequeNumber", i),
@@ -615,6 +651,39 @@ export function buildRequest(
 
 /* ───────────────────────────── Does a column fit its field ───────────────────────────── */
 
+/** A row of the file that won't become a case, and why, in the filer's words. */
+export type RowProblem = { index: number; row: number; who: string; why: string };
+
+/**
+ * The rows that can't become cases, for exactly two reasons (BLK-37): a row with no accused
+ * name, and a row repeating the cheque number and amount of a row higher in the file.
+ * Anything else a row lacks is a gap its case is created with and fixed in the filing form
+ * on Case details, so a missing cheque date never costs the filer the whole row.
+ */
+export function rowsThatCannotBeCreated(
+  book: Workbookish,
+  map: ColumnMap,
+  values: ValueMap = {},
+): RowProblem[] {
+  const { headers, rows } = book.cases;
+  const first: Instance = [1];
+  const cheques = new Map<string, number>();
+  const problems: RowProblem[] = [];
+  rows.forEach((row, index) => {
+    const r = reader(row, headers, map, values);
+    const sheetRow = rowNumberOf(book.cases, index);
+    const who = r.raw("accusedName", first);
+    const number = r.raw("chequeNumber", first);
+    const amount = r.raw("chequeAmount", first).replace(/[^\d.]/g, "");
+    const say = (why: string) => problems.push({ index, row: sheetRow, who, why });
+    if (!who) return say("No accused name");
+    const cheque = number && amount ? `${number}|${Number(amount)}` : "";
+    if (cheque && cheques.has(cheque)) return say(`Same cheque number and amount as row ${cheques.get(cheque)}`);
+    if (cheque) cheques.set(cheque, sheetRow);
+  });
+  return problems;
+}
+
 export type ColumnFit = { ok: true } | { ok: false; note: string };
 
 const FIT_SHARE = 0.8;
@@ -636,6 +705,7 @@ export function columnFit(column: Column, values: string[]): ColumnFit {
   };
   const digits = (v: string) => v.replace(/^\+?91[\s-]?/, "").replace(/\D/g, "");
   if (/Pin$/.test(column.key)) return test((v) => /^\d{6}$/.test(v.replace(/\s/g, "")), "6-digit pincodes");
+  if (column.key === "chequeNumber") return test((v) => /^\d{6}$/.test(v.replace(/\s/g, "")), "6-digit cheque numbers");
   if (/Ifsc$/.test(column.key)) return test((v) => /^[A-Z]{4}0[A-Z0-9]{6}$/i.test(v.trim()), "IFSC codes");
   if (/Email$/.test(column.key)) return test((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "email addresses");
   switch (column.kind) {

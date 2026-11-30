@@ -19,7 +19,7 @@ import type { Address, FilingDraft, UserProfile } from "@/lib/filing/types";
 import { bulkFetch } from "@/components/bulk/api";
 import { demoPdf } from "@/components/bulk/demo-fill";
 
-import { CLIENTS } from "./clients";
+import { CLIENTS, OFFICE_ADVOCATES } from "./clients";
 
 const KEY = (id: string) => `bulk-setup:${id}`;
 
@@ -29,6 +29,14 @@ export function createSetupDraft(profile: UserProfile | null): FilingDraft {
   // Only the complainants' documents are set up here; each case's own come after.
   draft.intake.cheques = [];
   draft.intake.notices = [];
+  // Prototype: the signed-in advocate (the shell's own user) files the batch when the
+  // filing profile hasn't been set up yet, so the setup never starts with nobody on record.
+  const first = draft.advocates[0];
+  const you = OFFICE_ADVOCATES.find((a) => a.you);
+  if (first && !first.barNumber.trim() && you) {
+    first.name = you.name;
+    first.barNumber = you.barNumber;
+  }
   return draft;
 }
 
@@ -44,8 +52,8 @@ const DEMO_PLACES: Record<string, Pick<Address, "district" | "state">> = {
  * complainant filled in (`lib/bulk/clients.ts`, Tata Capital) and its identity proof
  * attached. The advocates, and the vakalatnama that names them, are left to the filer.
  */
-export async function prefillKnownComplainant(draft: FilingDraft): Promise<void> {
-  const src = CLIENTS[0].complainant;
+export async function prefillKnownComplainant(draft: FilingDraft, clientId = CLIENTS[0].id): Promise<void> {
+  const src = (CLIENTS.find((c) => c.id === clientId) ?? CLIENTS[0]).complainant;
   const addr = (a: { line1: string; city: string; pin: string }): Address => ({
     ...a,
     district: DEMO_PLACES[a.pin]?.district ?? "",
@@ -79,6 +87,25 @@ export async function prefillKnownComplainant(draft: FilingDraft): Promise<void>
   await new BulkSetupRepository(draft.id).putFile({ ...ref, blob: file, createdAt: new Date().toISOString() });
   const slot = draft.intake.parties[0]?.slots.find((x) => x.docType === "id-proof");
   if (slot) slot.file = ref;
+}
+
+const AGAIN = (id: string) => `bulk-again:${id}`;
+
+/**
+ * An upload made to replace a created batch's drafts (BLK-40): its setup carries the
+ * batch's Common details, and Create replaces that batch instead of making a new one.
+ */
+export function markUploadAgain(setupId: string, batchId: string): void {
+  window.sessionStorage.setItem(AGAIN(setupId), batchId);
+}
+
+/** The batch this upload replaces the drafts of, or `null` for a new batch. */
+export function uploadAgainFor(setupId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(AGAIN(setupId));
+  } catch {
+    return null;
+  }
 }
 
 export function readSetupRaw(id: string): string | null {
@@ -159,4 +186,47 @@ export class BulkSetupRepository implements FilingRepository {
   putProfile(profile: UserProfile): Promise<void> {
     return this.local.putProfile(profile);
   }
+}
+
+/**
+ * A created batch's Common details, opened on the same sections they were filled on and
+ * locked (owner, 2026-11-11: a step reopens where it was, never as a summary). Read from the
+ * batch, written nowhere: a case's own parties change in that case (`BLK-06`). Files come
+ * from the bulk file store, as the setup's did.
+ */
+export class BatchCommonRepository extends BulkSetupRepository {
+  constructor(
+    private readonly draft: FilingDraft,
+  ) {
+    super(draft.id);
+  }
+
+  async listDrafts(): Promise<FilingDraft[]> {
+    return [this.draft];
+  }
+
+  async getDraft(): Promise<FilingDraft | null> {
+    return this.draft;
+  }
+
+  async putDraft(): Promise<void> {}
+
+  async deleteDraft(): Promise<void> {}
+}
+
+/** The draft the locked sections read: a blank one carrying the batch's Common details. */
+export function commonDraft(batchId: string, common: {
+  complainants: FilingDraft["complainants"];
+  advocates: FilingDraft["advocates"];
+  documents: FilingDraft["intake"]["parties"];
+  adr: FilingDraft["adr"]["adr"];
+}): FilingDraft {
+  const draft = createBlankDraft(`common-${batchId}`, null);
+  draft.complainants = structuredClone(common.complainants);
+  draft.advocates = structuredClone(common.advocates);
+  draft.intake.parties = structuredClone(common.documents);
+  draft.intake.cheques = [];
+  draft.intake.notices = [];
+  draft.adr.adr = common.adr;
+  return draft;
 }

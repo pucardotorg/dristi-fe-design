@@ -2,11 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  ChevronRightIcon,
-  FlagIcon,
-  WalletIcon,
-} from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 
 import { money } from "@/lib/filing/format";
 import { cn } from "@/lib/utils";
@@ -20,7 +16,7 @@ import {
   tableRowClass,
 } from "@/components/chrome/table-plate";
 import { OutcomeAmount, OutcomeHeader, StatusLine } from "@/components/feedback";
-import { PaymentFacts } from "@/components/payment/payment-steps";
+import { GATEWAY_MS, PaymentFacts } from "@/components/payment/payment-steps";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -28,6 +24,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardAction,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog } from "@/components/ui/dialog";
@@ -42,9 +39,26 @@ import {
 } from "@/components/ui/table";
 
 import { bulkApi, type BatchView } from "./api";
-import { PaymentGateway } from "./payment-gateway";
+import { PayCourtFees, PayProcessing, type FeePart } from "./payment-gateway";
+import { BatchFooter } from "./batch-footer";
 import type { BatchCtx } from "./batch-screen";
-import { CaseBadge } from "./stage";
+import { RemoveCaseMenu, useRemoveCase } from "./remove-case";
+import { Pager, pageOf } from "./case-list-tools";
+import { ListBox, dockHead, useFitRows, useListDock } from "./list-dock";
+import { FilingFooter } from "@/components/filing/filing-footer";
+import { STATE_ORDER, StatusWord } from "./stage";
+import { bulkStepTitle, type BulkStepId } from "./bulk-steps";
+import { caseState, type CaseState } from "./batch-marks";
+import type { TabId } from "./batch-screen";
+
+/** Where a case still waits, by its state: the tab that opens it and its step's name. */
+const WAITS_ON: Record<Exclude<CaseState, "filed">, { tab: TabId; step: BulkStepId }> = {
+  fix: { tab: "scrutiny", step: "details" },
+  check: { tab: "scrutiny", step: "details" },
+  docs: { tab: "documents", step: "documents" },
+  complete: { tab: "sign", step: "sign" },
+  signed: { tab: "pay", step: "pay" },
+};
 
 const ist = (iso: string) =>
   `${new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST`;
@@ -86,7 +100,7 @@ function Receipts({
               <TableCell
                 className={cn(TABLE_CELL, "pl-4 font-medium tabular-nums")}
               >
-                {c.reference}
+                {c.draftNumber}
               </TableCell>
               <TableCell className={cn(TABLE_CELL, "tabular-nums")}>
                 {c.receiptNumber}
@@ -117,6 +131,7 @@ function Receipts({
  * exactly as it does for a single filing.
  */
 export function PayTab({ batch, setBatch, go }: BatchCtx) {
+  const { ask: askRemove, dialog: removeDialog } = useRemoveCase(batch, setBatch);
   const due = batch.cases.filter((c) => c.stage === "signed");
   // Arriving from signing, only the cases just signed are ticked; otherwise every one due.
   const asked = useSearchParams().get("case")?.split(",").filter(Boolean) ?? [];
@@ -141,27 +156,49 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
 
   const chosen = due.filter((c) => picked.has(c.id));
   const total = chosen.reduce((s, c) => s + c.fee, 0);
+  // The fee's parts across the chosen cases: each shown as cases × rate when every case
+  // pays the same, else as a sum the list breaks down (round 3: one unexplained lump).
+  const parts: FeePart[] = (
+    [
+      ["court", "Court fee"],
+      ["condonation", "Delay condonation fee"],
+      ["process", "Process fee"],
+      ["delivery", "Summons delivery"],
+    ] as const
+  )
+    .map(([key, label]) => {
+      const paying = chosen.filter((c) => (c.feeParts?.[key] ?? 0) > 0);
+      const amounts = paying.map((c) => c.feeParts[key]);
+      const sum = amounts.reduce((n, a) => n + a, 0);
+      const rate = amounts.length && amounts.every((a) => a === amounts[0]) ? amounts[0] : null;
+      return { key, label, sum, n: paying.length, rate };
+    })
+    .filter((p) => p.sum > 0);
+  // Payments recorded before the parts existed fall back to the one sum.
+  const unexplained = total - parts.reduce((n, p) => n + p.sum, 0);
+  const [listOpen, setListOpen] = React.useState(false);
+  // Read in pages of what the window holds under the pinned headings, as every bulk list
+  // is (`useFitRows`); the card's head scrolls away with the page.
+  const [listPage, setListPage] = React.useState(0);
+  const list = useListDock();
+  const fit = useFitRows(list.dock, { onFit: (from, to) => setListPage((p) => Math.floor((p * from) / to)) });
+  const { pages, at, shown } = pageOf(due, listPage, fit.size);
   const last = batch.payments.at(-1);
   // What the batch still has to do after this payment, shown on the success screen.
   const pendingAfter = batch.cases.filter((c) => c.stage !== "filed");
-  /** The step a case waits on: paying, fixing or checking, or signing. */
-  const openPending = (c: (typeof pendingAfter)[number]) => {
-    setDialog(null);
-    go(c.stage === "signed" ? "pay" : c.flags.length ? "scrutiny" : "sign");
-    window.setTimeout(
-      () =>
-        document
-          .getElementById(`bulk-case-${c.id}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      300,
-    );
-  };
+  // The pending cases told by where they wait, not one by one (design-mode 20).
+  const waiting = STATE_ORDER.flatMap((state) => {
+    if (state === "filed") return [];
+    const n = pendingAfter.filter((c) => caseState(c) === state).length;
+    return n ? [{ state, n, ...WAITS_ON[state] }] : [];
+  });
 
   const pay = async () => {
     setDialog("processing");
     setError(null);
     try {
-      await new Promise((r) => setTimeout(r, 1800));
+      // The gateway's round trip, as long as e-filing's.
+      await new Promise((r) => setTimeout(r, GATEWAY_MS));
       setBatch(
         await bulkApi.act(batch.id, {
           action: "pay",
@@ -170,39 +207,104 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
       );
       setDialog("done");
     } catch (e) {
+      // Said in the window, on the bill it came from (DS: inside a dialog, StatusLine).
       setError((e as Error).message);
-      setDialog(null);
+      setDialog("confirm");
     }
   };
 
   return (
     <div className="flex flex-col gap-6">
-      {error ? (
-        <StatusLine tone="error">{error}</StatusLine>
-      ) : null}
-
       {due.length === 0 ? (
-        <Card variant="raised">
-          <CardContent className="text-body-compact text-muted-foreground">
-            Nothing to pay yet. Sign the cases first.
-          </CardContent>
-        </Card>
+        <>
+          <Card variant="raised">
+            <CardContent className="text-body-compact text-muted-foreground">
+              Nothing to pay yet. Cases come here once every party has signed them.{" "}
+              <button type="button" className="text-foreground underline" onClick={() => go("sign")}>
+                Go to Sign
+              </button>
+            </CardContent>
+          </Card>
+          <BatchFooter>
+            <FilingFooter showSaveState={false} onBack={() => go("sign")} continueLabel="Pay" continueDisabled />
+          </BatchFooter>
+        </>
       ) : (
-        <Card variant="raised" className="gap-0 py-0">
-          <CardHeader className="px-6 py-4">
-            <CardTitle className="text-body font-semibold">
-              Signed, waiting for payment
-            </CardTitle>
-            <CardDescription>
-              Fees for each case. One payment covers every case you tick.
-            </CardDescription>
-          </CardHeader>
-          <div className="overflow-x-auto px-2">
+        <>
+          {/* As in individual filing, the court fee waits for the complainant's oath. */}
+          {!batch.oath.takenAt ? (
+            <StatusLine
+              tone="neutral"
+              still
+              title="Pay opens after the complainant's oath"
+              action={
+                <Button variant="outline" onClick={() => go("oath")}>
+                  Go to the oath
+                </Button>
+              }
+            >
+              {batch.oath.sentAt ? "Waiting for their oath." : "Send them the oath link first."}
+            </StatusLine>
+          ) : null}
+          {/* The fees first, as one sum (v8); the cases it covers behind "Review the list". */}
+          <Card variant="raised">
+            <CardHeader>
+              <CardTitle className="text-body font-semibold">Fees</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <dl className="flex flex-col gap-2 text-body-compact">
+                {parts.map((p) => (
+                  <div key={p.key} className="flex items-baseline justify-between gap-4">
+                    <dt>
+                      {p.label}
+                      <span className="text-muted-foreground tabular-nums">
+                        {" "}
+                        · {p.n} {p.n === 1 ? "case" : "cases"}
+                        {p.rate !== null ? ` × ${money(p.rate)}` : ", varies by case"}
+                      </span>
+                    </dt>
+                    <dd className="tabular-nums">{money(p.sum)}</dd>
+                  </div>
+                ))}
+                {unexplained > 0 ? (
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt>Fees</dt>
+                    <dd className="tabular-nums">{money(unexplained)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
+                <span className="text-title-s font-semibold">Total</span>
+                <span className="text-title-s font-semibold tabular-nums">{money(total)}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* overflow-visible: a clipping card would make the pinned headings inert. */}
+          <Card variant="raised" className={cn("overflow-visible", listOpen && "gap-4")}>
+            <CardHeader>
+              <CardTitle className="text-body font-semibold tabular-nums">
+                {chosen.length === due.length
+                  ? `All ${due.length} signed ${due.length === 1 ? "case" : "cases"}`
+                  : `${chosen.length} of ${due.length} signed cases`}
+              </CardTitle>
+              <CardDescription>
+                {listOpen ? "Untick any to pay for later." : "One payment files every ticked case."}
+              </CardDescription>
+              <CardAction>
+                <Button variant="outline" size="sm" onClick={() => setListOpen((v) => !v)}>
+                  {listOpen ? "Hide the list" : "Review the list"}
+                </Button>
+              </CardAction>
+            </CardHeader>
+            {listOpen ? (
+          <div className="px-2 pb-2">
+          <ListBox list={list}>
             <Table
               className="border-separate border-spacing-0"
               aria-label="Cases to pay for"
             >
-              <TableHeader>
+              <TableHeader {...dockHead(list.dock)}>
                 <TableRow className={TABLE_HEAD_ROW}>
                   <TableHead className={cn(TABLE_HEAD, "w-12 pl-4")}>
                     <Checkbox
@@ -223,15 +325,18 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                       aria-label="Select every case"
                     />
                   </TableHead>
-                  <TableHead className={TABLE_HEAD}>Reference</TableHead>
-                  <TableHead className={TABLE_HEAD}>Parties</TableHead>
-                  <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>
+                  <TableHead className={TABLE_HEAD}>Accused</TableHead>
+                  <TableHead className={TABLE_HEAD}>Draft number</TableHead>
+                  <TableHead className={cn(TABLE_HEAD, "text-right")}>
                     Fees
+                  </TableHead>
+                  <TableHead className={cn(TABLE_HEAD, "w-12 pr-4")}>
+                    <span className="sr-only">More</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={tableBodyClass({ selectable: true })}>
-                {due.map((c) => (
+                {shown.map((c) => (
                   <TableRow
                     key={c.id}
                     className={tableRowClass({ selectable: true })}
@@ -248,48 +353,56 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                             return next;
                           })
                         }
-                        aria-label={`Select ${c.reference}`}
+                        aria-label={`Select ${c.draftNumber}`}
                       />
                     </TableCell>
-                    <TableCell
-                      className={cn(TABLE_CELL, "font-medium tabular-nums")}
-                    >
-                      {c.reference}
-                    </TableCell>
-                    <TableCell className={cn(TABLE_CELL, "whitespace-normal")}>
-                      {c.title}
-                    </TableCell>
-                    <TableCell
-                      className={cn(TABLE_CELL, "pr-4 text-right tabular-nums")}
-                    >
-                      {money(c.fee)}
+                    <TableCell className={cn(TABLE_CELL, "whitespace-normal")}>{c.accused || c.title}</TableCell>
+                    <TableCell className={cn(TABLE_CELL, "font-mono")}>{c.draftNumber}</TableCell>
+                    <TableCell className={cn(TABLE_CELL, "text-right tabular-nums")}>{money(c.fee)}</TableCell>
+                    <TableCell className={cn(TABLE_CELL, "w-12 pr-4")}>
+                      <RemoveCaseMenu c={c} onSelect={askRemove} />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+          </ListBox>
+          <Pager
+            total={due.length}
+            at={at}
+            pages={pages}
+            onPage={setListPage}
+            size={fit.size}
+            sizes={fit.sizes}
+            onSize={(n) => {
+              setListPage(Math.floor((at * fit.size) / n));
+              fit.pick(n);
+            }}
+          />
           </div>
-          <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center">
-            <div className="flex flex-col">
-              <span className="text-caption text-muted-foreground">
-                <span className="tabular-nums">{chosen.length}</span> case
-                {chosen.length === 1 ? "" : "s"}, one transaction
-              </span>
-              <span className="text-title-s font-semibold tabular-nums">
-                {money(total)}
-              </span>
-            </div>
-            <Button
-              size="lg"
-              className="sm:ml-auto"
-              disabled={!chosen.length || !!batch.clubbedInto}
-              onClick={() => setDialog("confirm")}
-            >
-              <WalletIcon data-icon="inline-start" aria-hidden />
-              Pay {money(total)}
-            </Button>
-          </div>
-        </Card>
+            ) : null}
+          </Card>
+
+          {removeDialog}
+
+          <BatchFooter>
+            <FilingFooter
+              showSaveState={false}
+              onBack={() => go("oath")}
+              status={
+                <span className="text-body-compact text-muted-foreground">
+                  You&apos;ll go to the payment gateway and come back here.
+                </span>
+              }
+              continueLabel={`Pay ${money(total)}`}
+              continueDisabled={!chosen.length || !!batch.clubbedInto || !batch.oath.takenAt}
+              onContinue={() => {
+                setError(null);
+                setDialog("confirm");
+              }}
+            />
+          </BatchFooter>
+        </>
       )}
 
       {batch.counts.filed ? (
@@ -310,14 +423,19 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
         open={!!dialog}
         onOpenChange={(v) => !v && dialog !== "processing" && setDialog(null)}
       >
-        {/* Capped to the viewport: a batch's receipts can run to hundreds of rows. */}
+        {/* One window, e-filing's three: the bill, the gateway's round trip, the outcome.
+            Capped to the viewport: a batch's receipts can run to hundreds of rows. */}
         <ChromeDialogContent
           onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => dialog === "processing" && event.preventDefault()}
           mobileSheet
-          showCloseButton={dialog !== "done"}
+          showCloseButton={dialog === "confirm"}
           className={cn(
-            // The gateway and the outcome each lay out their own edges: no dialog padding.
-            "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
+            "sm:max-w-xl",
+            dialog === "done"
+              ? // The outcome lays out its own edges: no dialog padding.
+                "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0"
+              : "grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)]",
           )}
         >
           {dialog === "done" && last ? (
@@ -373,53 +491,32 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                   </TabsContent>
                   {pendingAfter.length ? (
                     <TabsContent value="pending">
+                      {/* Where the rest wait, a line each, opening that step: a note, not a list. */}
                       <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-lg border border-hairline">
-                        {pendingAfter.map((c) => (
-                          <li key={c.id}>
-                            {/* Each opens the step the case waits on, scrolled to it. */}
+                        {waiting.map((w) => (
+                          <li key={w.state}>
                             <button
                               type="button"
-                              onClick={() => openPending(c)}
-                              className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
+                              onClick={() => {
+                                setDialog(null);
+                                go(w.tab);
+                              }}
+                              className="flex min-h-12 w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
                             >
-                              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                <span className="flex flex-wrap items-center gap-2">
-                                  <span className="text-body-compact font-medium tabular-nums">
-                                    {c.reference}
-                                  </span>
-                                  <CaseBadge c={c} />
-                                </span>
-                                {c.flags.slice(0, 2).map((f) => (
-                                  <span
-                                    key={f.id}
-                                    className="flex items-start gap-1.5 text-caption text-muted-foreground"
-                                  >
-                                    <FlagIcon
-                                      className={cn(
-                                        "mt-0.5 size-3 shrink-0",
-                                        f.level === "hold"
-                                          ? "text-destructive-ink"
-                                          : "text-warning-ink",
-                                      )}
-                                      aria-label={
-                                        f.level === "hold"
-                                          ? "Needs fixing"
-                                          : "To check"
-                                      }
-                                    />
-                                    {f.message}
-                                  </span>
-                                ))}
-                                {c.flags.length > 2 ? (
-                                  <span className="text-caption text-muted-foreground tabular-nums">
-                                    and {c.flags.length - 2} more
-                                  </span>
-                                ) : null}
+                              <span className="min-w-0 flex-1">
+                                <StatusWord
+                                  state={w.state}
+                                  reason={
+                                    <span className="tabular-nums">
+                                      {w.n} {w.n === 1 ? "case" : "cases"}
+                                    </span>
+                                  }
+                                />
                               </span>
-                              <ChevronRightIcon
-                                className="size-4 shrink-0 text-muted-foreground"
-                                aria-hidden
-                              />
+                              <span className="flex shrink-0 items-center gap-1 text-body-compact text-muted-foreground">
+                                {bulkStepTitle(w.step)}
+                                <ChevronRightIcon className="size-4" aria-hidden />
+                              </span>
                             </button>
                           </li>
                         ))}
@@ -466,13 +563,16 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                   </Button>
               </footer>
             </>
+          ) : dialog === "processing" ? (
+            <PayProcessing />
           ) : (
-            /* A sandbox payment gateway: UPI, card or NEFT, each ending in the payment. */
-            <PaymentGateway
+            <PayCourtFees
               amount={total}
-              cases={chosen.length}
-              onPaid={() => void pay()}
-              onCancel={() => setDialog(null)}
+              count={chosen.length}
+              parts={parts}
+              unexplained={unexplained}
+              error={error}
+              onPay={() => void pay()}
             />
           )}
         </ChromeDialogContent>

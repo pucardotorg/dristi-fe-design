@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { InfoIcon } from "lucide-react";
+import { CheckIcon, InfoIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import {
 } from "@/components/filing/posture";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { defectState } from "@/lib/tasks/defects";
+import { inferEmpty, useMissingField } from "@/components/filing/missing-fields";
 
 const SourceFieldLabel = React.createContext("this field");
 export function useSourceFieldLabel() { return React.useContext(SourceFieldLabel); }
@@ -87,6 +88,7 @@ export function FormField({
   help,
   helpPlacement = "below",
   error: ownError,
+  empty: emptyProp,
   asGroup = false,
   className,
   children,
@@ -105,6 +107,12 @@ export function FormField({
   helpPlacement?: "above" | "below";
   /** What is wrong with the current value. Shown under the control, read out with it. */
   error?: React.ReactNode;
+  /**
+   * Whether a required field is still empty, for the footer's count of what is left
+   * (`missing-fields.tsx`). Read from the one control's `value` when not passed; pass it
+   * where the field holds a group or its value is not the answer.
+   */
+  empty?: boolean;
   asGroup?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -113,7 +121,13 @@ export function FormField({
   const instance = useCorrectionInstance();
   // A host's check on this field (bulk filing), when the section has nothing of its own to say.
   const policy = useFieldPolicy();
-  const error = ownError ?? (policy && name ? policy.issueAt(instance, name) : null) ?? undefined;
+  const { missing, flagged } = useMissingField(
+    required && !optional ? (emptyProp ?? inferEmpty(children)) : null,
+  );
+  const hostIssue = policy && name ? policy.issueAt(instance, name) : null;
+  // Put right earlier in this visit: it stays where the filer fixed it, saying so.
+  const hostFixed = !hostIssue && !!policy && !!name && !!policy.fixedAt?.(instance, name);
+  const error = ownError ?? hostIssue ?? (flagged ? "Required" : undefined);
   const defect =
     correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const locked = !!correction && !defect;
@@ -172,7 +186,12 @@ export function FormField({
   );
 
   const field = (
-    <Field className={cn(asGroup ? "gap-3" : "gap-2", className)} data-invalid={error ? true : undefined}>
+    <Field
+      className={cn(asGroup ? "gap-3" : "gap-2", className)}
+      data-invalid={error ? true : undefined}
+      data-missing-field={missing || undefined}
+      data-flagged={hostIssue || hostFixed ? true : undefined}
+    >
       {asGroup ? (
         <FieldTitle className="text-body-compact">{labelBody}</FieldTitle>
       ) : (
@@ -184,9 +203,17 @@ export function FormField({
       </SourceFieldLabel.Provider>
       {help && helpPlacement === "below" ? <FieldDescription>{help}</FieldDescription> : null}
       {error ? <FieldError>{error}</FieldError> : null}
+      {hostFixed && !error ? (
+        <p className="flex items-center gap-1.5 text-body-compact text-success-ink">
+          <CheckIcon aria-hidden className="size-4 shrink-0" />
+          Fixed
+        </p>
+      ) : null}
     </Field>
   );
 
+  // A host showing only what it flagged (bulk's case flow): the rest steps out.
+  if (!correction && policy?.focus && !hostIssue && !hostFixed) return null;
   if (!correction) return field;
 
   if (defect) {

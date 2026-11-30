@@ -5,6 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { LeaveGuardProvider } from "@/components/filing/leave-guard";
 import { PolicyLock, useFieldPolicy } from "@/components/filing/field-policy";
+import { MissingFieldsProvider } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { SectionsRail, SectionsTrigger } from "@/components/filing/sections-rail";
 
@@ -28,26 +29,29 @@ export function useSourceRailSlot(): HTMLElement | null {
 export function FilingShell({
   children,
   banner = null,
+  rail = true,
 }: {
   children: React.ReactNode;
   /** A host's own strip above every section (bulk filing: which case of the batch this is). */
   banner?: React.ReactNode;
+  /** Off where the host carries its own navigation (bulk filing's upload: its step row). */
+  rail?: boolean;
 }) {
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
 
   return (
     <LeaveGuardProvider>
       <SourceRailSlot.Provider value={slot}>
-        <SectionsRail />
+        {rail ? <SectionsRail /> : null}
 
         {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
         <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-          <SectionsTrigger />
+          {rail ? <SectionsTrigger /> : null}
           {banner}
-          {children}
+          <MissingFieldsProvider>{children}</MissingFieldsProvider>
         </main>
 
         {/* Zero-width until a source or signing rail mounts into it. */}
@@ -101,8 +105,20 @@ export function FilingMain({
    */
   const inCorrection = useInCorrection();
   // A section a host has set for every case (bulk filing's advocates) is locked whole.
-  const locked = useFieldPolicy()?.lockedAt(null) ?? null;
-  const body = locked ? <PolicyLock reason={locked}>{children}</PolicyLock> : children;
+  const policy = useFieldPolicy();
+  const locked = policy?.lockedAt(null) ?? null;
+  const centered = policy?.centered === true;
+  const body = locked ? (
+    policy?.lockReasonUnderTitle ? (
+      <fieldset disabled className="contents">
+        {children}
+      </fieldset>
+    ) : (
+      <PolicyLock reason={locked}>{children}</PolicyLock>
+    )
+  ) : (
+    children
+  );
 
   if (inCorrection) {
     return (
@@ -112,6 +128,8 @@ export function FilingMain({
 
   return (
     <div
+      // Lets a host strip above the column match its gutter (bulk filing's case strip).
+      data-source-open={sourceOpen || undefined}
       className={cn(
         /* 24px gutters at every width, the page frame's own (`PAGE_GUTTER`): at 16 the
            title sat tighter to the glass than on any other screen. The cards give the
@@ -125,12 +143,16 @@ export function FilingMain({
       <div
         className={cn(
           "flex w-full flex-col gap-6",
-          width === "default" && "max-w-4xl",
-          width === "wide" && "max-w-5xl",
+          centered && "mx-auto",
+          // Bulk's setup (`centered`) uses its flow's one column on every page, so the page
+          // title starts on the same line as the steps above it.
+          centered && width !== "narrow" ? "max-w-5xl" : width === "default" && "max-w-4xl",
+          !centered && width === "wide" && "max-w-5xl",
           width === "narrow" && "mx-auto max-w-2xl"
         )}
       >
         {body}
+        {policy?.belowForm ?? null}
       </div>
     </div>
   );

@@ -181,9 +181,6 @@ export type Column = {
 };
 
 export const COLUMNS: Column[] = [
-  /* Case */
-  { key: "reference", group: "case", header: "Case reference", sheet: "Case reference", field: "BLK-07", kind: "text", required: "Yes, unique in the file", aliases: ["LAN", "Loan account number", "Loan account no", "Reference", "Ref no", "Account number"], example: "EXAMPLE-0001" },
-
   /* Accused N */
   { key: "accusedType", group: "accused", header: "Accused type", sheet: "Accused {n} type", field: "ACC-1", kind: "list", list: "accusedType", required: "Yes", aliases: ["Borrower type", "Party type"], example: "Individual" },
   { key: "accusedName", group: "accused", header: "Accused name", sheet: "Accused {n} name", field: "ACC-2", kind: "text", required: "Yes", aliases: ["Borrower name", "Borrower", "Drawer name", "Customer name", "Name of accused"], example: "Bhavesh N. Thakkar" },
@@ -260,11 +257,16 @@ export const CASES_SHEET = "Cases";
 export const LISTS_SHEET = "Lists";
 
 /** The value for a label in a list, read leniently (case, spacing and punctuation ignored). */
+/**
+ * The list value a cell means, matched ignoring letter case only (BLK-33): "insufficient
+ * funds" is "Funds insufficient"'s list entry, but "A/C-CLOSED" is not "Account closed".
+ * Anything else goes to Match values, for the filer to choose rather than for us to guess.
+ */
 export function listValue(list: ListName, label: string): string | null {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const norm = (s: string) => s.trim().toLowerCase();
   const n = norm(label);
   if (!n) return null;
-  const hit = LISTS[list].find((o) => norm(o.label) === n || norm(o.value) === n);
+  const hit = LISTS[list].find((o) => norm(o.label) === n);
   return hit?.value ?? null;
 }
 
@@ -281,7 +283,7 @@ export function toSheetDate(iso: string): string {
 
 /* ───────────────────────────── Guide rows ───────────────────────────── */
 
-/** An example row's Case reference starts with this; upload skips such rows. */
+/** A value starting with this marks a guide row; upload skips such rows. */
 export const EXAMPLE_PREFIX = "EXAMPLE";
 
 /** What a column takes, in a few words: "Date, DD-MM-YYYY. Required". */
@@ -317,10 +319,9 @@ export function formatHint(c: Column): string {
  * The template's own guide rows, which upload discards. A row is one when any of these
  * holds, so the example is caught even if someone edits part of it:
  *
- * - a value starts with EXAMPLE (the example's Case reference);
+ * - a value starts with EXAMPLE;
  * - three or more values are format hints (the format row);
- * - most of its distinctive values are the example's own (an example with the reference
- *   changed). Distinctive means not a Yes/No or list value any real case would share.
+ * - most of its distinctive values are the example's own (an example partly edited). Distinctive means not a Yes/No or list value any real case would share.
  */
 export function isGuideRow(cells: string[]): boolean {
   const filled = cells.map((c) => c.trim()).filter(Boolean);
@@ -328,7 +329,7 @@ export function isGuideRow(cells: string[]): boolean {
   if (filled.some((c) => c.toUpperCase().startsWith(EXAMPLE_PREFIX))) return true;
   const hints = new Set(COLUMNS.map(formatHint));
   if (filled.filter((c) => hints.has(c)).length >= 3) return true;
-  const distinctive = COLUMNS.filter((c) => c.kind !== "list" && c.example && c.key !== "reference").map((c) => c.example);
+  const distinctive = COLUMNS.filter((c) => c.kind !== "list" && c.example).map((c) => c.example);
   const hits = distinctive.filter((v) => filled.includes(v)).length;
   return hits >= Math.ceil(distinctive.length * 0.6);
 }
@@ -364,6 +365,18 @@ const SHEET_PATTERNS = COLUMNS.map((c) => ({
  * is not a numbered template header ("Accused 2 address 1 pincode" → accused pincode, `[2, 1]`).
  */
 export function matchTemplateHeader(header: string): { column: Column; instance: Instance } | null {
+  // Pure and asked of the same few hundred headers on every change to a setup (each
+  // keystroke in the facts editor rebuilt the request: ~1s of regex in dev), so cached.
+  // Callers only read the result.
+  if (MATCHED.has(header)) return MATCHED.get(header)!;
+  const found = matchHeaderOnce(header);
+  MATCHED.set(header, found);
+  return found;
+}
+
+const MATCHED = new Map<string, { column: Column; instance: Instance } | null>();
+
+function matchHeaderOnce(header: string): { column: Column; instance: Instance } | null {
   const h = normHeader(header);
   for (const { c, re } of SHEET_PATTERNS) {
     const m = re.exec(h);
@@ -402,7 +415,8 @@ const keysOf = (...groups: GroupId[]) => COLUMNS.filter((c) => groups.includes(c
 const byKey = (...keys: string[]) => keys.map((k) => COLUMNS.find((c) => c.key === k)!);
 
 /**
- * The template's columns in order (PRD §4.3): the case reference; each accused with its
+ * The template's columns in order (PRD §4.3). There is no case reference column: a case is
+ * known by its draft number, its batch and Excel row (BLK-04b; BLK-07 withdrawn). Each accused with its
  * addresses and persons responsible; the cheques; the notices; jurisdiction and the other
  * pending cases; the prayers and additional details; the witnesses.
  */
@@ -411,7 +425,6 @@ export function templateColumns(counts: Partial<Record<GroupId, number>> = TEMPL
   const out: TemplateColumn[] = [];
   const add = (cols: Column[], instance: Instance) =>
     cols.forEach((c) => out.push({ column: c, instance, header: headerFor(c, instance) }));
-  add(byKey("reference"), []);
   for (let a = 1; a <= n("accused"); a += 1) {
     add(keysOf("accused").filter((c) => c.key !== "accusedJurisdiction"), [a]);
     for (let m = 1; m <= n("address"); m += 1) add(keysOf("address"), [a, m]);

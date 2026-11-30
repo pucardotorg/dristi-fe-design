@@ -10,7 +10,11 @@
  *
  *
  *   demo-files/tata-capital-bulk-filing-template.xlsx   follows the template (no matching)
- *   demo-files/tata-capital-recovery-mis.xlsx           the lender's own layout (matching screens)
+ *   demo-files/tata-capital-recovery-mis.xlsx           the lender's own layout (matching screens),
+ *                                                       with two rows Check leaves out
+ *   demo-files/tata-capital-template-with-stories.xlsx  the template again, with four rows that
+ *                                                       bring their own facts of the case
+ *                                                       (Additional details) and eight that don't
  *
  * The lender's layout has no cheque date and no presentation date: a recovery MIS records
  * the bounce, not those. Both are required, so every case it brings arrives held and has
@@ -37,6 +41,7 @@ import {
   type ListName,
 } from "../src/lib/bulk/excel-spec";
 import { FINAL_RELIEF_TEMPLATE, INTERIM_RELIEF_TEMPLATE } from "../src/lib/filing/options";
+import { scaleCases, type ScaleCase } from "../src/lib/bulk/sandbox-scale";
 
 const OUT = path.join(import.meta.dirname, "..", "..", "..", "demo-files");
 
@@ -50,7 +55,7 @@ const dmy = (d: Date, sep = "-") =>
   `${String(d.getUTCDate()).padStart(2, "0")}${sep}${String(d.getUTCMonth() + 1).padStart(2, "0")}${sep}${d.getUTCFullYear()}`;
 const label = (list: ListName, value: string) => LISTS[list].find((o) => o.value === value)!.label;
 
-type Demo = {
+type Demo = Partial<Pick<ScaleCase, "story" | "missing" | "oddReason">> & {
   ref: string;
   name: string;
   type: "individual" | "institution";
@@ -151,7 +156,26 @@ function texts(c: Demo) {
   return { interim, final, affidavit };
 }
 
-async function templateFile() {
+/**
+ * Facts of the case an advocate wrote into the sheet for some rows (owner, 2026-11-12): the
+ * rest are left empty and take the batch's text on Facts of the case.
+ */
+const STORIES: Record<string, string> = {
+  "TCL-AHD-PL-1001":
+    "The accused approached the complainant's C G Road branch in March 2025 for a personal loan to meet the costs of his daughter's wedding, and was sanctioned the loan after verification of his salary slips and bank statements.\n\nThe accused paid the first eleven instalments regularly and thereafter stopped paying. When the branch followed up, the accused admitted the outstanding amount in writing and issued the cheque in question towards part discharge of it.",
+  "TCL-AHD-BL-1003":
+    "The first accused, the proprietor of Solanki Packaging, availed a business loan from the complainant to buy a corrugation machine, with the second accused, his wife, joining as co-borrower.\n\nAfter the unit lost its main buyer, both accused met the complainant's officers at the Ashram Road branch and agreed a revised repayment schedule. The cheque in question was issued under that schedule and was returned unpaid.",
+  "TCL-AHD-PL-1007":
+    "The accused, then working in Ahmedabad, took the loan in his own name and has since moved to Vadodara. He was informed of the default by telephone and by letter on several occasions before the cheque in question was presented.",
+  "TCL-AHD-BL-1012":
+    "The accused firm availed a working-capital loan for its fabrication business. Its partner, Mahesh B. Anand, signed the loan agreement and the cheque in question on behalf of the firm and was in charge of and responsible for the conduct of its business at the time of the offence.",
+};
+
+async function templateFile(
+  name = "tata-capital-bulk-filing-template.xlsx",
+  stories: Record<string, string> = {},
+  cases: Demo[] = CASES,
+) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "SARAS 2.0 bulk filing (demo)";
   const ws = wb.addWorksheet(CASES_SHEET);
@@ -174,7 +198,8 @@ async function templateFile() {
     r.eachCell({ includeEmpty: true }, (cell) => (cell.fill = grey));
   }
 
-  for (const c of CASES) {
+  for (const c of cases) {
+    const miss = new Set(c.missing ?? []);
     const t = timeline(c);
     const x = texts(c);
     const row: Record<string, string | number> = {};
@@ -189,10 +214,9 @@ async function templateFile() {
       set("accusedAddress", [n, 1], c.address);
       set("accusedCity", [n, 1], c.city);
       set("accusedPin", [n, 1], c.pin);
-      set("accusedPolice", [n, 1], c.police);
+      set("accusedPolice", [n, 1], miss.has("police") ? "" : c.police);
       set("accusedJurisdiction", [n], "Yes");
     };
-    set("reference", [], c.ref);
     accused(1, c);
     if (c.person) {
       set("personName", [1, 1], c.person[0]);
@@ -206,13 +230,13 @@ async function templateFile() {
     if (c.coAccused) accused(2, { type: "individual", ...c.coAccused });
     const cheque = (n: number, number: string, amount: number) => {
       set("chequeNumber", [n], number);
-      set("chequeDate", [n], dmy(t.dated));
+      set("chequeDate", [n], miss.has("chequeDate") ? "" : dmy(t.dated));
       set("chequeAmount", [n], amount);
       set("chequeIfsc", [n], c.ifsc);
       set("chequeAccount", [n], c.account);
-      set("presentDate", [n], dmy(t.presented));
+      set("presentDate", [n], miss.has("presentDate") ? "" : dmy(t.presented));
       set("returnDate", [n], dmy(t.returned));
-      set("returnReason", [n], label("returnReason", c.reason));
+      set("returnReason", [n], c.oddReason ?? label("returnReason", c.reason));
       set("payeeIfsc", [n], "HDFC0000060");
       set("payeePolice", [n], "Navrangpura Police Station");
     };
@@ -223,7 +247,7 @@ async function templateFile() {
     set("mode", [1], label("modeOfService", c.mode));
     set("tracking", [1], `RG${c.cheque}11IN`);
     set("delivered", [1], c.delivered ? "Yes" : "No");
-    set("deliveryDate", [1], c.delivered ? dmy(t.served) : "");
+    set("deliveryDate", [1], c.delivered && !miss.has("deliveryDate") ? dmy(t.served) : "");
     set("noticeReturnDate", [1], c.delivered ? "" : dmy(t.served));
     set("nonDelivery", [1], c.delivered ? "" : label("nonDelivery", "unclaimed"));
     set("replied", [1], c.replied ? "Yes" : "No");
@@ -238,6 +262,7 @@ async function templateFile() {
     set("interimRelief", [], x.interim);
     set("finalRelief", [], x.final);
     set("affidavit", [], x.affidavit);
+    if (stories[c.ref] ?? c.story) set("otherDetails", [], stories[c.ref] ?? c.story!);
     (c.witnesses ?? []).forEach((w, i) => {
       const n = i + 1;
       set("witnessName", [n], w.name);
@@ -251,7 +276,7 @@ async function templateFile() {
     ws.addRow(row);
   }
 
-  const file = path.join(OUT, "tata-capital-bulk-filing-template.xlsx");
+  const file = path.join(OUT, name);
   await wb.xlsx.writeFile(file);
   return file;
 }
@@ -266,7 +291,7 @@ const MIS_REASON: Record<string, string> = {
   "account-closed": "A/C CLOSED",
 };
 
-async function misFile() {
+async function misFile(cases: Demo[] = CASES, name = "tata-capital-recovery-mis.xlsx") {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Tata Capital recovery MIS (demo)";
   const ws = wb.addWorksheet("NI 138 MIS");
@@ -280,9 +305,9 @@ async function misFile() {
   ];
   ws.columns = cols.map((h) => ({ header: h, key: h, width: Math.max(14, h.length + 4) }));
   header(ws);
-  CASES.forEach((c, i) => {
+  const rowOf = (c: Demo, i: number) => {
     const t = timeline(c);
-    ws.addRow({
+    return {
       "Sr No": i + 1,
       "Loan A/c No": c.ref,
       Product: c.ref.includes("-PL-") ? "Personal Loan" : c.ref.includes("-BL-") ? "Business Loan" : "Two Wheeler Loan",
@@ -320,15 +345,154 @@ async function misFile() {
             "Bounce Reason_2": MIS_REASON[c.reason],
           }
         : {}),
+    };
+  };
+  cases.forEach((c, i) => ws.addRow(rowOf(c, i)));
+  // Two rows a real export carries and the upload leaves out on Check (owner and PM,
+  // 2026-11-04): the first case exported twice, and a row with a cheque but nothing that
+  // says whose case it is.
+  ws.addRow(rowOf(cases[0], cases.length));
+  ws.addRow({ "Sr No": CASES.length + 2, "Chq No": "498120", "Chq Amount (Rs)": "75,000", "Bounce Reason": "INSUFFICIENT FUNDS" });
+  // At scale, a few more of each: repeated exports and rows with no name (BLK-37).
+  if (cases.length > CASES.length) {
+    for (const k of [40, 120, 210]) ws.addRow(rowOf(cases[k], cases.length + k));
+    for (const k of [1, 2]) ws.addRow({ "Sr No": cases.length + 10 + k, "Chq No": String(498120 + k), "Chq Amount (Rs)": "75,000", "Bounce Reason": "INSUFFICIENT FUNDS" });
+  }
+  const file = path.join(OUT, name);
+  await wb.xlsx.writeFile(file);
+  return file;
+}
+
+/* ─────────────── 4. A collection agency's messy export (worst case) ─────────────── */
+
+/**
+ * The worst a vendor file gets (owner, 2026-11-20): a collection agency's dump with its own
+ * abbreviations for every column, distractor columns that look like cheque dates and
+ * amounts (sanction date, EMI, loan amount), and its own words for every list: return
+ * reasons in bank-code style, party categories, modes, delivery status, yes/no as Y/1/TRUE.
+ * Dates and amounts come in several formats. Up to three cheques, numbered "_2", "_3".
+ * About half the list columns carry a name the court knows (Party Type, Notice Mode), so
+ * their own words land on Match values at once; the rest (Rtn Rsn, the cheque, the
+ * accused) have to be aligned by hand first, and bring more words when they are.
+ */
+const VENDOR_REASON: Record<string, string[]> = {
+  "funds-insufficient": ["INSUFF FUNDS", "01 - FUNDS INSUFFICIENT", "Insufficient Bal", "FUNDS INSUFF."],
+  "exceeds-arrangement": ["EXCEEDS ARRNGMT", "02 - EXCEEDS ARRANGEMENT"],
+  "payment-stopped": ["STOP PYMT", "PAYMENT STOPPED BY DRAWER", "STOPPED"],
+  "account-closed": ["A/C CLSD", "ACCT CLOSED"],
+};
+const VENDOR_CATEGORY = ["IND", "INDIVIDUAL", "Indiv.", "PROP", "PVT LTD", "PARTNERSHIP FIRM", "LLP", "HUF"];
+const VENDOR_MODE: Record<string, string[]> = { rpad: ["RPAD", "Regd A.D.", "REGD POST"], speed: ["SPD PST", "Speed Post", "SP"] };
+const VENDOR_DEBT = ["PL", "BL", "Two Wheeler Loan", "Consumer Durable", "Gold Loan"];
+const VENDOR_YES = ["Y", "YES", "1", "TRUE"];
+const VENDOR_NO = ["N", "No", "0", "FALSE"];
+const VENDOR_UNSERVED = ["Door Locked", "Addressee Moved", "Refused", "Insufficient Address", "Unclaimed"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.xlsx") {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Sahyog Collections (demo)";
+  const ws = wb.addWorksheet("DUMP_NOV");
+  const cheque = (n: number) =>
+    n === 1
+      ? ["Instr #", "Instr Dt", "Instr Amt", "Drawee IFSC Code", "Drawer Acct", "Dep Dt", "Rtn Dt", "Rtn Rsn"]
+      : [`Instr #_${n}`, `Instr Dt_${n}`, `Instr Amt_${n}`, `Drawee IFSC Code_${n}`, `Drawer Acct_${n}`, `Dep Dt_${n}`, `Rtn Dt_${n}`, `Rtn Rsn_${n}`];
+  const cols = [
+    "S.No", "LAN", "Zone", "Branch", "Agent Nm", "Bucket", "DPD", "Loan Amt", "EMI", "Sanction Dt", "Disb Dt",
+    "Cust_Nm", "Party Type", "Auth Signatory", "Contact #", "E-mail Addr", "Addr Ln1", "Town/City", "Postal", "Thana",
+    "Within Jurisdiction", ...cheque(1), "Coll Br IFSC", "Deposited in own account", ...cheque(2), ...cheque(3),
+    "Debt Type", "LN Dt", "Notice Mode", "LN Consignment", "Notice Served", "LN Served Dt", "Undelivered Reason", "Reply Received",
+    "Paid Post LN", "Paid Amt", "Other Case Pending", "Remarks",
+  ];
+  ws.columns = cols.map((h) => ({ header: h, key: h, width: Math.max(12, h.length + 3) }));
+  header(ws);
+  // Dates and amounts in whatever format each agent's desk typed them.
+  const date = (d: Date, i: number) => {
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const yy = d.getUTCFullYear();
+    return [`${dd}/${mm}/${yy}`, `${dd}-${MONTHS[d.getUTCMonth()]}-${String(yy).slice(2)}`, `${yy}.${mm}.${dd}`, `${dd}-${mm}-${yy}`][i % 4];
+  };
+  const money = (n: number, i: number) => [`Rs. ${n.toLocaleString("en-IN")}/-`, `${n}.00`, n.toLocaleString("en-IN"), `INR ${n}`][i % 4];
+  const pick = <T,>(xs: T[], i: number) => xs[i % xs.length];
+  cases.forEach((c, i) => {
+    const t = timeline(c);
+    const chq = (k: number, no: string, amt: number) => {
+      const [num, dt, am, ifsc, acct, dep, rtn, rsn] = cheque(k);
+      return {
+        [num]: no,
+        [dt]: date(t.dated, i + k),
+        [am]: money(amt, i + k),
+        [ifsc]: i % 5 === 0 ? c.ifsc.toLowerCase() : c.ifsc,
+        [acct]: c.account,
+        [dep]: date(t.presented, i + k + 1),
+        [rtn]: date(t.returned, i + k + 2),
+        [rsn]: pick(VENDOR_REASON[c.reason] ?? VENDOR_REASON["funds-insufficient"], i + k),
+      };
+    };
+    const sanction = daysAgo(c.served + 400);
+    ws.addRow({
+      "S.No": i + 1,
+      LAN: c.ref.replace("TCL", "SAH"),
+      Zone: "WEST",
+      Branch: "AHMEDABAD-CG ROAD",
+      "Agent Nm": pick(["R. Patel", "S. Desai", "M. Khan"], i),
+      Bucket: pick(["B3", "B4", "NPA"], i),
+      DPD: 90 + (i % 7) * 15,
+      "Loan Amt": money(c.amount * 4, i),
+      EMI: money(Math.round(c.amount / 12), i),
+      "Sanction Dt": date(sanction, i),
+      "Disb Dt": date(daysAgo(c.served + 390), i + 1),
+      Cust_Nm: c.name,
+      "Party Type": c.type === "individual" ? pick(VENDOR_CATEGORY.slice(0, 3), i) : pick(VENDOR_CATEGORY.slice(3), i),
+      "Auth Signatory": c.person?.[0] ?? "",
+      "Contact #": i % 3 ? `+91-${c.mobile}` : `0${c.mobile}`,
+      "E-mail Addr": c.email,
+      "Addr Ln1": c.address,
+      "Town/City": i % 2 ? c.city.toUpperCase() : c.city,
+      Postal: i % 11 === 7 ? c.pin.slice(0, 5) : c.pin,
+      Thana: c.police.replace(" Police Station", " PS"),
+      "Within Jurisdiction": pick(VENDOR_YES, i),
+      ...chq(1, c.cheque, c.amount),
+      "Coll Br IFSC": "HDFC0000060",
+      "Deposited in own account": pick(VENDOR_YES, i + 1),
+      ...(c.second ? chq(2, c.second.cheque, c.second.amount) : {}),
+      ...(i % 9 === 4 ? chq(3, String(Number(c.cheque) + 7), Math.round(c.amount / 3)) : {}),
+      "Debt Type": pick(VENDOR_DEBT, i),
+      "LN Dt": date(t.dispatched, i + 2),
+      "Notice Mode": pick(VENDOR_MODE[c.mode], i),
+      "LN Consignment": `EK${c.cheque}${i}IN`,
+      "Notice Served": c.delivered ? pick(["DLVD", "Delivered", "SERVED"], i) : pick(["RTO", "Returned", "UNDELIVERED"], i),
+      "LN Served Dt": c.delivered ? date(t.served, i + 3) : "",
+      "Undelivered Reason": c.delivered ? "" : pick(VENDOR_UNSERVED, i),
+      "Reply Received": c.replied ? pick(VENDOR_YES, i) : pick(VENDOR_NO, i),
+      "Paid Post LN": c.paid ? pick(["PART PAID", "Partial"], i) : pick(["NIL", "No Payment", "-"], i),
+      "Paid Amt": c.paid ? money(c.paid, i) : "",
+      "Other Case Pending": c.otherCase ? "Y" : pick(VENDOR_NO, i),
+      Remarks: i % 6 === 0 ? "Customer not traceable" : "",
     });
   });
-  const file = path.join(OUT, "tata-capital-recovery-mis.xlsx");
+  const file = path.join(OUT, name);
   await wb.xlsx.writeFile(file);
   return file;
 }
 
 mkdirSync(OUT, { recursive: true });
-const files = [await templateFile(), await misFile()];
+// `--only=<file name>` writes just that file, leaving the other samples (and their dates) as they are.
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length);
+const builders: [string, () => Promise<string>][] = [
+  ["tata-capital-bulk-filing-template.xlsx", () => templateFile()],
+  ["tata-capital-recovery-mis.xlsx", () => misFile()],
+  ["tata-capital-template-with-stories.xlsx", () => templateFile("tata-capital-template-with-stories.xlsx", STORIES)],
+  // At scale (owner, 2026-11-16): 300 cases each, the three scenarios of `sandbox-scale.ts`.
+  ["scale-300-clean-template.xlsx", () => templateFile("scale-300-clean-template.xlsx", {}, scaleCases("clean"))],
+  ["scale-300-lender-export-with-gaps.xlsx", () => misFile(scaleCases("gaps"), "scale-300-lender-export-with-gaps.xlsx")],
+  ["scale-300-every-edge.xlsx", () => templateFile("scale-300-every-edge.xlsx", {}, scaleCases("mixed"))],
+  ["sahyog-collections-ni138-dump.xlsx", () => vendorFile(scaleCases("mixed", 40))],
+];
+const files: string[] = [];
+for (const [name, build] of builders) if (!only || only === name) files.push(await build());
+
 for (const f of files) console.log(`Wrote ${path.relative(process.cwd(), f)}`);
 
 // The upload's sample buttons serve the same two files as static assets, so they work

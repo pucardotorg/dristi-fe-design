@@ -18,6 +18,8 @@ import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { FilingFooter } from "@/components/filing/filing-footer";
+import { BatchFooter } from "./batch-footer";
 import {
   Card,
   CardContent,
@@ -69,11 +71,16 @@ export function FiledTab({ batch, go }: BatchCtx) {
 
   if (filed.length === 0) {
     return (
-      <Card variant="raised">
-        <CardContent className="text-body-compact text-muted-foreground">
-          Nothing filed yet. Cases show here once they are paid for.
-        </CardContent>
-      </Card>
+      <>
+        <Card variant="raised">
+          <CardContent className="text-body-compact text-muted-foreground">
+            Nothing filed yet. Cases appear here once paid.
+          </CardContent>
+        </Card>
+      <BatchFooter>
+        <FilingFooter showSaveState={false} onBack={() => go("pay")} continueLabel="All batches" continueHref="/filings/bulk" />
+      </BatchFooter>
+      </>
     );
   }
 
@@ -88,7 +95,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
           still
           title={<span className="tabular-nums">{`${filed.length} of ${batch.total} cases filed`}</span>}
         >
-            Each case now goes to the court on its own for checking.
+            Each case now goes to court scrutiny on its own.
             {left ? (
               <>
                 {" "}
@@ -161,7 +168,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                             setOpenId(c.id);
                           }}
                         >
-                          {c.reference}
+                          {c.draftNumber}
                         </button>
                       </TableCell>
                       <TableCell
@@ -201,7 +208,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                   {opened.title}
                 </DialogTitle>
                 <DialogDescription className="tabular-nums">
-                  {opened.reference} · Case file {opened.caseFileNumber} ·
+                  {opened.draftNumber} · Case file {opened.caseFileNumber} ·
                   Receipt {opened.receiptNumber}
                 </DialogDescription>
               </div>
@@ -222,6 +229,9 @@ export function FiledTab({ batch, go }: BatchCtx) {
           ) : null}
         </ChromeDialogContent>
       </Dialog>
+      <BatchFooter>
+        <FilingFooter showSaveState={false} onBack={() => go("pay")} continueLabel="All batches" continueHref="/filings/bulk" />
+      </BatchFooter>
     </div>
   );
 }

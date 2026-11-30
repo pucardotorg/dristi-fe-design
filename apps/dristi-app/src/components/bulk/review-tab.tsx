@@ -8,10 +8,11 @@ import { FilingFooter } from "@/components/filing/filing-footer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { bulkFetch, type CaseView } from "./api";
+import { bulkFetch } from "./api";
+import { BatchFooter } from "./batch-footer";
 import type { BatchCtx } from "./batch-screen";
 import { CaseList } from "./case-list";
-import { detailFlags } from "./scrutiny-tab";
+import { batchTallies } from "./batch-marks";
 import { StatusLine } from "@/components/feedback";
 
 /**
@@ -54,14 +55,7 @@ export function ReviewTab({ batch, go }: BatchCtx) {
   const c = open.find((x) => x.id === selectedId) ?? open[0];
   const at = open.indexOf(c);
   // Complete cases can be signed now, without waiting for the rest.
-  const ready = batch.cases.filter(
-    (x) => x.stage === "ready" && x.flags.length === 0,
-  ).length;
-  const stateOf = (x: CaseView) => {
-    const f = detailFlags(x);
-    const holds = f.filter((y) => y.level === "hold").length;
-    return { holds, checks: f.length - holds };
-  };
+  const ready = batchTallies(batch).clear;
   const move = (k: number) => {
     setSelectedId(open[k].id);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -77,7 +71,6 @@ export function ReviewTab({ batch, go }: BatchCtx) {
           cases={open}
           selectedId={c.id}
           onSelect={setSelectedId}
-          stateOf={stateOf}
         />
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -99,12 +92,14 @@ export function ReviewTab({ batch, go }: BatchCtx) {
           )}
         </div>
       </div>
-      <FilingFooter
+      <BatchFooter>
+        <FilingFooter
         showSaveState={false}
         onBack={at > 0 ? () => move(at - 1) : undefined}
         backLabel="Previous case"
         // Two ways on from any case: the next case, or signing the cases already complete
         // (only those; the rest stay). With none complete, Sign says why instead.
+        stackExtra
         extra={
           at < open.length - 1 ? (
             <Button variant="outline" size="lg" onClick={() => move(at + 1)}>
@@ -114,16 +109,16 @@ export function ReviewTab({ batch, go }: BatchCtx) {
         }
         continueLabel={
           ready
-            ? `Sign ${ready} complete case${ready === 1 ? "" : "s"}`
+            ? `Sign ${ready} case${ready === 1 ? "" : "s"}`
             : "Sign"
         }
         continueBlocked={!ready}
-        continueHint="No case is complete yet"
+        continueHint="No case is ready to sign yet"
         onContinue={() => {
           if (ready) go("sign");
         }}
-        className="-mx-6 -mb-6 md:-mx-8 md:-mb-8"
       />
+      </BatchFooter>
     </div>
   );
 }
