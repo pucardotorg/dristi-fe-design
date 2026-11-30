@@ -27,14 +27,11 @@ import { sectionComplete, signatories } from "@/lib/filing/selectors";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
-import { getStep, neighbours, type StepId } from "@/lib/filing/steps";
+import { neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
-import {
-  participantSteps,
-  stepForValidationField,
-  type ValidationError,
-} from "@/lib/filing/validation";
+import { participantSteps, type ValidationError } from "@/lib/filing/validation";
+import { MissingDetailsList } from "@/components/filing/missing-details-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -925,39 +922,14 @@ export function PreviewSection() {
 
           {/* Scrolls on its own when the list is long, so the header and footer stay put. */}
           <DialogBody>
-            <ul className="flex flex-col divide-y divide-hairline">
-              {problems?.map((p, i) => {
-                const step = stepForValidationField(p.field, p.message, participantStepById);
-                return (
-                  <li
-                    key={`${p.field}-${i}`}
-                    className="flex items-start justify-between gap-3 py-3"
-                  >
-                    <span className="flex min-w-0 items-start gap-2 text-body-compact">
-                      <TriangleAlertIcon
-                        className="mt-0.5 size-4 shrink-0 text-warning-ink"
-                        aria-hidden
-                      />
-                      {p.message}
-                    </span>
-                    {step ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="shrink-0"
-                        onClick={() => {
-                          setProblems(null);
-                          router.push(hrefFor(step));
-                        }}
-                      >
-                        {t("previewSection_goToTitle", { title: getStep(step).title })}
-                      </Button>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+            <MissingDetailsList
+              problems={problems ?? []}
+              participantSteps={participantStepById}
+              onGo={(step) => {
+                setProblems(null);
+                router.push(hrefFor(step));
+              }}
+            />
           </DialogBody>
 
           <DialogFooter>
