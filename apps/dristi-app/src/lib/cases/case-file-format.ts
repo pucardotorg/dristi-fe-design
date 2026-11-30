@@ -248,11 +248,11 @@ const DOCUMENTS: Doc[] = [
     }),
   ),
 
-  /* The two document indexes came in with applications that are not in this
+  /* The two exhibit indexes came in with applications that are not in this
      pack, so they sit here rather than under an application. */
-  { id: "exhibit-index-p1-p6", name: "Index of complainant documents", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
+  { id: "exhibit-index-p1-p6", name: "Complainant exhibit index P1–P6", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
   { id: "signed-statement-accused", name: "Signed statement of accused", href: PDF.examinationAccused, page: 4, category: "other-documents" },
-  { id: "exhibit-index-d1-d3", name: "Index of defence documents", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  { id: "exhibit-index-d1-d3", name: "Defence exhibit index D1–D3", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
   { id: "memo-cheque-calculation", name: "Memo of calculation of cheque amount and interest", href: "/case-file/10-memo-cheque-calculation.pdf", category: "other-documents" },
 ];
 

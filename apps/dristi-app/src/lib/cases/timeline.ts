@@ -132,7 +132,7 @@ function featuredEvents(record: CaseRecord): DatedEvent[] {
       id: "complainant-exhibit-index",
       on: "2026-07-20",
       type: "document.filed",
-      label: "Index of complainant documents filed",
+      label: "Complainant exhibit index P1–P6 filed",
       ref: "documents",
     },
     {
