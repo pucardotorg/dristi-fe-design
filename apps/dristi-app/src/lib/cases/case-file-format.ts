@@ -289,11 +289,26 @@ FORMAT["punjab-haryana"] = [
   ...FORMAT.kerala.filter((s) => s.category !== "synopsis" && s.category !== "orders"),
 ];
 
-/** §6.1: Exhibits splits by party only where evidence is marked separately by party. */
-const EVIDENCE_BY_PARTY: Record<CourtId, boolean> = {
-  gujarat: false,
-  "punjab-haryana": false,
-  kerala: true,
+type ExhibitSequence = { id: string; label: string; perWitness?: boolean };
+
+/**
+ * evidence-marking.md §6: each state's exhibit sequences, in the order its
+ * format gives them (CFL-07). A sequence built on the witness number runs
+ * separately for each witness, so it gives one sub-section per witness.
+ */
+const EXHIBIT_SEQUENCES: Record<CourtId, ExhibitSequence[]> = {
+  kerala: [
+    { id: "Ext.P", label: "Ext.P1, Ext.P2 …" },
+    { id: "Ext.D", label: "Ext.D1, Ext.D2 …" },
+    { id: "Ext.C", label: "Ext.C1, Ext.C2 …" },
+    { id: "M.O.", label: "M.O.1, M.O.2 …" },
+  ],
+  gujarat: [{ id: "E", label: "E1, E2 …" }],
+  "punjab-haryana": [
+    { id: "E", label: "E1, E2 …" },
+    { id: "CW", label: "CW", perWitness: true },
+    { id: "DW", label: "DW", perWitness: true },
+  ],
 };
 
 const COPY = "@";
@@ -406,55 +421,83 @@ function numbered(
   );
 }
 
-/** Party of an exhibit from its prefix: P complainant, D accused, anything else other. */
-function exhibitParty(exhibit: string): "complainant" | "accused" | "other" {
-  if (/^P\d/i.test(exhibit)) return "complainant";
-  if (/^D\d/i.test(exhibit)) return "accused";
-  return "other";
-}
-
-const PARTY_ORDER = { complainant: 0, accused: 1, other: 2 } as const;
-
-function byExhibit(exhibitFor: ExhibitFor) {
-  return (a: Doc, b: Doc) => {
-    const x = exhibitFor(a.id) ?? "";
-    const y = exhibitFor(b.id) ?? "";
-    const party = PARTY_ORDER[exhibitParty(x)] - PARTY_ORDER[exhibitParty(y)];
-    return party || x.localeCompare(y, undefined, { numeric: true });
-  };
-}
-
 export type ExhibitFor = (docId: string) => string | undefined;
+
+/**
+ * Exhibit numbers are stored as P1, P2 … and D1, D2 … (the marking dialog and
+ * the sample register). The case file shows them in the state's own
+ * sequences (evidence-marking.md §6). Display only; marking is unchanged.
+ * - Kerala: Ext.P1 …, Ext.D1 …
+ * - Gujarat: one E1, E2 … run, the complainant's documents first.
+ * - Punjab & Haryana: the complainant's documents E1, E2 …; the accused's
+ *   DW1/1, DW1/2 …, as the sample brings them in through DW-1.
+ */
+function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
+  const marked = DOCUMENTS.flatMap((doc) => {
+    const match = /^([PD])(\d+)$/.exec(stored(doc.id) ?? "");
+    return match ? [{ id: doc.id, side: match[1], n: Number(match[2]) }] : [];
+  }).sort((a, b) => (a.side === b.side ? a.n - b.n : a.side === "P" ? -1 : 1));
+  const shown = new Map<string, string>();
+  let e = 0;
+  for (const { id, side, n } of marked) {
+    if (court === "kerala") shown.set(id, `Ext.${side}${n}`);
+    else if (court === "gujarat" || side === "P") shown.set(id, `E${++e}`);
+    else shown.set(id, `DW1/${n}`);
+  }
+  return (id) => shown.get(id) ?? stored(id);
+}
+
+/** The sequence an exhibit number belongs to, the witness for a witness-based one, and its running number. */
+function sequenceOf(exhibit: string): { sequence: string; group: string; n: number } {
+  const witness = /^(CW|DW)(\d+)\/(\d+)$/.exec(exhibit);
+  if (witness) return { sequence: witness[1], group: `${witness[1]}${witness[2]}`, n: Number(witness[3]) };
+  const plain = /^(Ext\.[PDC]|M\.O\.|E)(\d+)$/.exec(exhibit);
+  if (plain) return { sequence: plain[1], group: plain[1], n: Number(plain[2]) };
+  return { sequence: "", group: exhibit, n: 0 };
+}
 
 /**
  * The case file for a state, numbered as shown (CFL-01, CFL-02, CFL-08).
  * `exhibitFor` gives a document's exhibit number, if it has one.
  */
-export function caseFileTree(court: CourtId, exhibitFor: ExhibitFor): CaseFileNode[] {
+export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): CaseFileNode[] {
+  const exhibitFor = stateExhibits(court, storedExhibitFor);
   return FORMAT[court].map(({ category }, index): CaseFileNode => {
     const number = String(index + 1);
     const label = CATEGORY_LABEL[category];
 
     if (category === "exhibits") {
-      const marked = DOCUMENTS.filter((doc) => markable(doc) && exhibitFor(doc.id)).sort(
-        byExhibit(exhibitFor),
-      );
-      if (!EVIDENCE_BY_PARTY[court]) {
-        return folder(category, number, label, numbered(marked, number, category, exhibitFor, category));
+      /* CFL-07: one sub-section per sequence used on the case, in the state's
+         order; CFL-09: exhibit-number order within each. */
+      const marked = DOCUMENTS.filter((doc) => markable(doc) && exhibitFor(doc.id));
+      const seq = (doc: Doc) => sequenceOf(exhibitFor(doc.id) ?? "");
+      const groups: { id: string; label: string; docs: Doc[] }[] = [];
+      for (const sequence of EXHIBIT_SEQUENCES[court]) {
+        const inSequence = marked.filter((doc) => seq(doc).sequence === sequence.id);
+        if (sequence.perWitness) {
+          const witnesses = [...new Set(inSequence.map((doc) => seq(doc).group))].sort(
+            (a, b) => Number(a.slice(sequence.id.length)) - Number(b.slice(sequence.id.length)),
+          );
+          for (const witness of witnesses) {
+            groups.push({
+              id: witness,
+              label: `${witness}/1, ${witness}/2 …`,
+              docs: inSequence.filter((doc) => seq(doc).group === witness),
+            });
+          }
+        } else if (inSequence.length > 0) {
+          groups.push({ id: sequence.id, label: sequence.label, docs: inSequence });
+        }
       }
-      const parts = [
-        { id: "complainant", label: "Evidence of the complainant" },
-        { id: "accused", label: "Evidence of the accused" },
-        { id: "other", label: "Other evidence" },
-      ] as const;
       return folder(
         category,
         number,
         label,
-        parts.map((part, partIndex) => {
-          const sub = `${number}.${partIndex + 1}`;
-          const docs = marked.filter((doc) => exhibitParty(exhibitFor(doc.id) ?? "") === part.id);
-          return folder(`${category}-${part.id}`, sub, part.label, numbered(docs, sub, category, exhibitFor, category));
+        groups.map((group, groupIndex) => {
+          const sub = `${number}.${groupIndex + 1}`;
+          const docs = [...group.docs].sort((a, b) => seq(a).n - seq(b).n);
+          const id = `${category}-${group.id.replace(/[^A-Za-z0-9]/g, "")}`;
+          return folder(id, sub, group.label, numbered(docs, sub, category, exhibitFor, category));
         }),
       );
     }
