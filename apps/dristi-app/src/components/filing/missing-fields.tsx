@@ -11,6 +11,11 @@
  *
  * Nothing is marked before it is asked for, so a half-filled section does not open red.
  * The count is of the fields on screen: a branch not taken asks for nothing.
+ *
+ * Preview stays locked until every section is complete (`previewLocked`), so a section
+ * opened to fix it, and the last section before Preview, lead on to the next unfinished
+ * section rather than to the next one in the walk; once nothing is left, to Preview
+ * (`useFixRoute`, owner 2026-11-30).
  */
 
 import * as React from "react";
@@ -20,6 +25,12 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { useFieldPolicy } from "@/components/filing/field-policy";
+import { useCourtText } from "@/components/court/court-provider";
+import { nextToFix } from "@/lib/filing/selectors";
+import { previewLocked } from "@/lib/filing/sign-readiness";
+import { getStep, neighbours, stepFromPathname, type StepId } from "@/lib/filing/steps";
+import { useFiling } from "@/lib/filing/store";
+import type { FilingDraft } from "@/lib/filing/types";
 
 /**
  * TEMPORARY (owner, 2026-11-10; brought to main for issue #82 on 2026-11-30): the
@@ -28,8 +39,17 @@ import { useFieldPolicy } from "@/components/filing/field-policy";
  */
 export const TRY_GUIDE_IN_SINGLE_FILING = true;
 
+/** Where a section's primary action goes instead of the next step in the walk. */
+export type FixRoute =
+  | { kind: "next"; href: string; label: string }
+  | { kind: "preview"; href: string; label: string }
+  /** Only this section is left: pressing it marks what is still empty here. */
+  | { kind: "blocked"; label: string; reveal: () => void };
+
 type MissingFields = {
   revealed: boolean;
+  /** Where the footer's primary action goes instead of the walk's next step. */
+  route: FixRoute | null;
   count: number;
   report: (id: string, empty: boolean | null) => void;
   reveal: () => void;
@@ -40,6 +60,12 @@ const Ctx = React.createContext<MissingFields | null>(null);
 /** A section's address that opens with its empty required fields marked. */
 export function withMissing(href: string): string {
   return `${href}${href.includes("?") ? "&" : "?"}missing=1`;
+}
+
+/** Where to send someone who reached a locked Preview or Sign: the first unfinished section. */
+export function firstToFixHref(draft: FilingDraft, hrefFor: (step: StepId) => string): string {
+  const step = nextToFix(draft, null);
+  return step ? withMissing(hrefFor(step)) : hrefFor("preview");
 }
 
 /** Put the first empty required field in the middle of the screen, focused. */
@@ -60,6 +86,7 @@ function Provider({ children }: { children: React.ReactNode }) {
   const empties = React.useRef(new Set<string>());
   const [count, setCount] = React.useState(0);
   const [revealed, setRevealed] = React.useState(false);
+  const [fixing, setFixing] = React.useState(false);
 
   const report = React.useCallback((id: string, empty: boolean | null) => {
     const set = empties.current;
@@ -89,13 +116,41 @@ function Provider({ children }: { children: React.ReactNode }) {
       window.history.replaceState(window.history.state, "", url);
     }
     // A frame on, once the section's fields have reported themselves.
-    const frame = requestAnimationFrame(reveal);
+    const frame = requestAnimationFrame(() => {
+      setFixing(true);
+      reveal();
+    });
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
+  const t = useTranslations();
+  const courtText = useCourtText();
+  const { draft, hrefFor } = useFiling();
+  const pathname = usePathname();
+  const current = stepFromPathname(pathname);
+  const route = React.useMemo((): FixRoute | null => {
+    const locked = previewLocked(draft);
+    const walkNext = current ? neighbours(current).next : null;
+    const nextIsLocked = locked && (walkNext === "preview" || walkNext === "sign");
+    if (!fixing && !nextIsLocked) return null;
+    const step = nextToFix(draft, current);
+    if (step) {
+      const section = courtText(getStep(step).title);
+      return {
+        kind: "next",
+        href: withMissing(hrefFor(step)),
+        label: t("missingFields_nextToFix", { section }),
+      };
+    }
+    const label = t("missingFields_continueToPreview");
+    return locked
+      ? { kind: "blocked", label, reveal }
+      : { kind: "preview", href: hrefFor("preview"), label };
+  }, [draft, current, fixing, hrefFor, t, courtText, reveal]);
+
   const value = React.useMemo(
-    () => ({ revealed, count, report, reveal }),
-    [revealed, count, report, reveal],
+    () => ({ revealed, route, count, report, reveal }),
+    [revealed, route, count, report, reveal],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -111,6 +166,14 @@ export function MissingFieldsProvider({ children }: { children: React.ReactNode 
 
 export function useMissingFields() {
   return React.useContext(Ctx);
+}
+
+/**
+ * The footer's way on while Preview is locked: from a section opened to fix it, or from the
+ * last section before Preview. `null` where the walk's own next step is right.
+ */
+export function useFixRoute(): FixRoute | null {
+  return React.useContext(Ctx)?.route ?? null;
 }
 
 /**
@@ -137,18 +200,12 @@ export function MissingFieldsButton() {
   const ctx = React.useContext(Ctx);
   if (!ctx || ctx.count === 0) return null;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={ctx.reveal}
-      className="-ml-2 h-auto min-h-10 px-2 text-body-compact font-normal text-foreground"
-    >
-      <TriangleAlertIcon className="text-warning-ink" data-icon="inline-start" aria-hidden />
-      <span className="underline decoration-muted-foreground underline-offset-4">
-        {ctx.count === 1
-          ? t("missingFields_oneRequiredFieldStillNeeded")
-          : t("missingFields_countRequiredFieldsStillNeeded", { count: String(ctx.count) })}
-      </span>
+    <Button type="button" variant="ghost" onClick={ctx.reveal} className="text-muted-foreground">
+      {/* Preview's "sections incomplete" control, so the two read as one thing. */}
+      <TriangleAlertIcon data-icon="inline-start" aria-hidden />
+      {ctx.count === 1
+        ? t("missingFields_oneRequiredFieldStillNeeded")
+        : t("missingFields_countRequiredFieldsStillNeeded", { count: String(ctx.count) })}
     </Button>
   );
 }

@@ -57,9 +57,8 @@ import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
 import { useSignReadiness } from "@/lib/filing/use-sign-readiness";
-import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { previewLocked } from "@/lib/filing/sign-readiness";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
-import { participantSteps } from "@/lib/filing/validation";
 import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
 import {
@@ -129,8 +128,7 @@ import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
-import { withMissing } from "@/components/filing/missing-fields";
-import { MissingDetailsList } from "@/components/filing/missing-details-list";
+import { firstToFixHref } from "@/components/filing/missing-fields";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -478,29 +476,27 @@ export function SignSection() {
     reload: reloadPackage,
   } = useSigningPackage(caseEsign ? draft.caseId : undefined);
   /*
-   * Sign can be opened from the steps menu without Preview's "Continue to sign" (issue
-   * #82). The menu stays open; this step checks on arrival instead, and until the case is
-   * complete and prepared, its signing action says what is missing or prepares it.
+   * A complete case opened from the steps menu, not Preview's "Continue to sign" (issue
+   * #82), has no signing copy yet: its signing action prepares it first.
    */
-  const { readiness, recheck, prepare, preparing, prepareError } = useSignReadiness({
+  const { readiness, prepare, preparing, prepareError } = useSignReadiness({
     caseEsign,
     caseId: draft.caseId,
     pkg: packageState,
     reloadPackage,
   });
-  const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
   /*
    * Locked in the steps menu until the filing is complete; reached anyway (a bookmark, a
-   * reload), it goes back to Preview, which lists what is left. A backend case that came
+   * reload), it goes to the first unfinished section. A backend case that came
    * through "Continue to sign" has its signing copy and stays: the backend found it
    * complete, whatever the hints here say.
    */
   const lockedHere =
-    signStepLocked(draft) &&
+    previewLocked(draft) &&
     (!caseEsign || (packageState.status === "ready" && packageState.pkg === null));
   React.useEffect(() => {
-    if (lockedHere) router.replace(hrefFor("preview"));
-  }, [lockedHere, router, hrefFor]);
+    if (lockedHere) router.replace(firstToFixHref(draft, hrefFor));
+  }, [lockedHere, router, draft, hrefFor]);
   const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
   const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
     .filter((slot) => !sign.signed[slot])
@@ -1070,36 +1066,11 @@ export function SignSection() {
       {tr("signSection_addAComplainantOrAnAdvocate")}
     </p>
   ) : readiness.status === "checking" ? (
-    /* ── Opened without Continue to sign: finding out whether it can be signed ── */
+    /* ── Opened without Continue to sign: reading whether the case has its copy ── */
     <p className="flex items-center gap-2 text-body-compact text-muted-foreground">
       <Spinner aria-hidden />
       {tr("signSection_checkingTheFiling")}
     </p>
-  ) : readiness.status === "missing" ? (
-    /* ── Incomplete: what the court needs, each with the way to its section. Set apart
-          from the roster above: it is about the filing, not about who has signed. ── */
-    <div className="flex flex-col gap-1 border-t border-hairline pt-4">
-      <SectionNotice title={tr("signSection_someDetailsAreStillNeeded")}>
-        {tr("signSection_theCourtNeedsTheseBeforeAnyone")}
-      </SectionNotice>
-      <MissingDetailsList
-        problems={readiness.problems}
-        participantSteps={participantStepById}
-        onGo={(step) => {
-          const href = withMissing(hrefFor(step));
-          if (!guardLeaving(href)) router.push(href);
-        }}
-      />
-    </div>
-  ) : readiness.status === "check-failed" ? (
-    <div className="flex flex-col gap-3">
-      <SectionNotice variant="destructive" title={tr("signSection_couldntCheckTheFiling")}>
-        {caseFilingErrorMessage(readiness.error)}
-      </SectionNotice>
-      <Button type="button" variant="outline" className="w-full" onClick={recheck}>
-        {tr("filingNotices_tryAgain")}
-      </Button>
-    </div>
   ) : readiness.status === "unprepared" ? (
     /* ── Complete but not prepared: the step's own button prepares it, then asks ── */
     <div className="flex flex-col gap-3">

@@ -18,7 +18,7 @@ import {
   sectionState,
   type SectionState,
 } from "@/lib/filing/selectors";
-import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { previewLocked } from "@/lib/filing/sign-readiness";
 import {
   FILING_STEPS,
   getStep,
@@ -49,9 +49,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
-import { withMissing } from "@/components/filing/missing-fields";
 import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
+import { withMissing } from "@/components/filing/missing-fields";
 import { useTranslations } from "next-intl";
 
 /**
@@ -171,12 +171,13 @@ function StepRow({
   }
 
   /*
-   * Signing waits for a complete filing, as paying waits for signing (issue #82). The row
-   * goes nowhere, but pressing it (mouse, touch or keyboard) opens why, with the way to
-   * Preview, which lists what is left and holds the way in ("Continue to sign"). A hover
-   * tooltip would leave touch users with a row that silently does nothing.
+   * Preview and the complaint PDF open only once the filing is complete (e-filing PRD §5),
+   * and signing comes after Preview (issue #82). The rows go nowhere, but pressing one
+   * (mouse, touch or keyboard) opens why, with what is left, each opening with its empty
+   * fields marked. A hover tooltip would leave touch users with a row that silently does
+   * nothing.
    */
-  if (step.id === "sign" && !active && signStepLocked(draft)) {
+  if ((step.id === "preview" || step.id === "sign") && !active && previewLocked(draft)) {
     return (
       <li>
         <Popover>
@@ -191,11 +192,11 @@ function StepRow({
           <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
             <PopoverHeader className="px-2 pt-2">
               <PopoverTitle className="text-body-compact font-semibold">
-                {t("sectionsRail_signLockedTitle")}
+                {step.id === "preview"
+                  ? t("sectionsRail_previewLockedTitle")
+                  : t("sectionsRail_signLockedTitle")}
               </PopoverTitle>
             </PopoverHeader>
-            {/* What is left, each opening with its empty fields marked: one step from here
-                to the fix. Preview stays the way into signing once they are done. */}
             <ul className="flex max-h-64 flex-col overflow-y-auto">
               {incompleteSections(draft).map((id) => {
                 const to = withMissing(hrefFor(id));
@@ -217,9 +218,7 @@ function StepRow({
                         }}
                       >
                         <span className="min-w-0 flex-1 truncate text-left">
-                          {id === "upload"
-                            ? t("sectionsRail_uploadedDocuments")
-                            : courtText(getStep(id).title)}
+                          {courtText(getStep(id).title)}
                         </span>
                         <ChevronRightIcon aria-hidden className="text-muted-foreground" />
                       </Link>
@@ -228,20 +227,6 @@ function StepRow({
                 );
               })}
             </ul>
-            <Button asChild variant="outline" size="sm" className="mx-2 mb-2 self-start">
-              <Link
-                href={hrefFor("preview")}
-                onClick={(event) => {
-                  if (blocked(hrefFor("preview"))) {
-                    event.preventDefault();
-                    return;
-                  }
-                  onNavigate();
-                }}
-              >
-                {t("sectionsRail_openPreview")}
-              </Link>
-            </Button>
           </PopoverContent>
         </Popover>
       </li>
