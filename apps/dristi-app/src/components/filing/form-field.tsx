@@ -79,6 +79,7 @@ export function FormField({
   helpPlacement = "below",
   error: ownError,
   empty: emptyProp,
+  missingError,
   asGroup = false,
   className,
   children,
@@ -103,6 +104,11 @@ export function FormField({
    * where the field holds a group or its value is not the answer.
    */
   empty?: boolean;
+  /**
+   * What the field says once the guide marks it, where "Required" would be wrong: the box
+   * holds text that is not an answer yet (a search not followed by a choice).
+   */
+  missingError?: React.ReactNode;
   asGroup?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -118,7 +124,7 @@ export function FormField({
   const error =
     ownError ??
     (policy && name ? policy.issueAt(instance, name) : null) ??
-    (flagged ? t("formField_requiredError") : undefined);
+    (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const locked = !!correction && !defect;
 
