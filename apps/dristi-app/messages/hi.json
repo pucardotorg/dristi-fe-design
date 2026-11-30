@@ -6109,6 +6109,8 @@
   "signSection_checkingTheFiling": "Checking the filing…",
   "signSection_someDetailsAreStillNeeded": "Some details are still needed",
   "signSection_theCourtNeedsTheseBeforeAnyone": "The court needs these before anyone can sign.",
+  "signSection_finishTheseSectionsBeforeAnyone": "Finish these sections before anyone can sign.",
+  "signSection_uploadedDocuments": "Uploaded documents",
   "signSection_couldntCheckTheFiling": "Couldn't check the filing with the court's server",
   "signSection_couldntPrepareTheComplaint": "Couldn't prepare the complaint for signing",
   "signSection_preparingTheDocument": "Preparing the document…",

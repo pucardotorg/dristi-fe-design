@@ -6,11 +6,13 @@
  * (issue #82). The steps menu stays open on purpose: instead of blocking the click, Sign
  * checks on arrival and says where to go. The check only reads; freezing the case stays
  * an act the filer chooses (the step's own "Continue to signing"), never a side effect of
- * opening a step.
+ * opening a step. A draft that never reached the backend (the design sandbox) is judged by
+ * its own sections, the rule Preview's "sections incomplete" uses.
  */
 
 import { isNotIntegratedError } from "@/lib/data/source";
 
+import type { StepId } from "./steps";
 import type { SigningPackageState } from "./use-signing-package";
 import type { ValidationError } from "./validation";
 
@@ -30,6 +32,8 @@ export type SignReadiness =
   | { status: "checking" }
   /** The court needs these first; each names the section it belongs to. */
   | { status: "missing"; problems: ValidationError[] }
+  /** A draft not on the backend yet, with sections still to finish. */
+  | { status: "incomplete"; steps: StepId[] }
   /** Complete, but not yet frozen with its signing copy. */
   | { status: "unprepared" }
   /** The check could not run (offline, session ended). */
@@ -40,12 +44,31 @@ export function needsEntryCheck(caseEsign: boolean, pkg: SigningPackageState): b
   return caseEsign && pkg.status === "ready" && pkg.pkg === null;
 }
 
-export function signReadiness(
-  caseEsign: boolean,
-  pkg: SigningPackageState,
-  check: EntryCheck,
-): SignReadiness {
-  // Drafts that never reached the backend, scrutiny corrections and filed cases sign as before.
+export type SignReadinessInput = {
+  /** Saved on the backend case and still to be signed (not filed, not a correction). */
+  caseEsign: boolean;
+  /** Never reached the backend, and still to be signed: judged by its own sections. */
+  localDraft: boolean;
+  /** Sections not complete yet (`incompleteSections`), for a local draft. */
+  incompleteSteps: StepId[];
+  pkg: SigningPackageState;
+  check: EntryCheck;
+};
+
+export function signReadiness({
+  caseEsign,
+  localDraft,
+  incompleteSteps,
+  pkg,
+  check,
+}: SignReadinessInput): SignReadiness {
+  // With no backend to ask, the draft's own completeness rule (Preview's) decides.
+  if (localDraft) {
+    return incompleteSteps.length > 0
+      ? { status: "incomplete", steps: incompleteSteps }
+      : { status: "ready" };
+  }
+  // Filed cases and scrutiny corrections sign as before.
   if (!caseEsign) return { status: "ready" };
   if (pkg.status === "loading" || pkg.status === "idle") return { status: "checking" };
   // An open package is the proof the case was checked and prepared. A package that could

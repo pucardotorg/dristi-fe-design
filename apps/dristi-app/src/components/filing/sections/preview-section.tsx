@@ -9,12 +9,10 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   PencilLineIcon,
   PrinterIcon,
   TriangleAlertIcon,
@@ -31,7 +29,10 @@ import { neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
 import { participantSteps, type ValidationError } from "@/lib/filing/validation";
-import { MissingDetailsList } from "@/components/filing/missing-details-list";
+import {
+  IncompleteSectionsList,
+  MissingDetailsList,
+} from "@/components/filing/missing-details-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -398,22 +399,7 @@ function IncompleteSections({
             {t("previewSection_openASectionToFinishIt")}
           </PopoverDescription>
         </PopoverHeader>
-        <ul className="flex flex-col">
-          {sections.map((s) => (
-            <li key={s.key}>
-              <Button
-                asChild
-                variant="ghost"
-                className="h-10 w-full justify-start gap-2 px-2 font-normal"
-              >
-                <Link href={s.href}>
-                  <span className="min-w-0 flex-1 truncate text-left">{s.title}</span>
-                  <ChevronRightIcon aria-hidden className="text-muted-foreground" />
-                </Link>
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <IncompleteSectionsList sections={sections} />
       </PopoverContent>
     </Popover>
   );
