@@ -8,6 +8,7 @@ import {
   ChevronRightIcon,
   CircleDashedIcon,
   FilesIcon,
+  LockIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
 
@@ -19,6 +20,7 @@ import {
   stepTitle,
   type FilingStep,
 } from "@/lib/filing/steps";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +33,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
@@ -151,6 +161,53 @@ function StepRow({
             {PLACEHOLDER_NOTE[step.id] ?? t("sectionsRail_notAScreenOfItsOwn")}
           </TooltipContent>
         </Tooltip>
+      </li>
+    );
+  }
+
+  /*
+   * Signing waits for a complete filing, as paying waits for signing (issue #82). The row
+   * goes nowhere, but pressing it (mouse, touch or keyboard) opens why, with the way to
+   * Preview, which lists what is left and holds the way in ("Continue to sign"). A hover
+   * tooltip would leave touch users with a row that silently does nothing.
+   */
+  if (step.id === "sign" && !active && signStepLocked(draft)) {
+    return (
+      <li>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="ghost" className={cn(ROW, ROW_PLACEHOLDER)}>
+              <Icon aria-hidden />
+              <span className="min-w-0 truncate">{courtText(step.title)}</span>
+              <LockIcon aria-hidden className="ml-auto" />
+              <span className="sr-only">{t("sectionsRail_locked")}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-3 p-4">
+            <PopoverHeader>
+              <PopoverTitle className="text-body-compact font-semibold">
+                {t("sectionsRail_signLockedTitle")}
+              </PopoverTitle>
+              <PopoverDescription className="text-body-compact">
+                {t("sectionsRail_signLockedBody")}
+              </PopoverDescription>
+            </PopoverHeader>
+            <Button asChild variant="outline" size="sm" className="self-start">
+              <Link
+                href={hrefFor("preview")}
+                onClick={(event) => {
+                  if (blocked(hrefFor("preview"))) {
+                    event.preventDefault();
+                    return;
+                  }
+                  onNavigate();
+                }}
+              >
+                {t("sectionsRail_openPreview")}
+              </Link>
+            </Button>
+          </PopoverContent>
+        </Popover>
       </li>
     );
   }
