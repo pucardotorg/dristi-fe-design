@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckIcon,
   ChevronDownIcon,
+  LockIcon,
   ChevronRightIcon,
   PencilLineIcon,
   PrinterIcon,
@@ -24,6 +25,8 @@ import { joinDot } from "@/lib/filing/format";
 import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories } from "@/lib/filing/selectors";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { notify } from "@/components/feedback";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
@@ -502,6 +505,11 @@ export function PreviewSection() {
   };
 
   const signAhead = steps.includes("sign");
+  /*
+   * A draft not on the backend has no server to ask, so its own sections decide, and Sign
+   * stays locked as in the steps menu (issue #82). A backend case is asked on the press.
+   */
+  const signLocked = signAhead && !draft.caseId && signStepLocked(draft);
   const continueHref = next ? hrefFor(next) : undefined;
 
   /**
@@ -511,6 +519,10 @@ export function PreviewSection() {
    * filing (no sign step here) and local-only drafts just continue.
    */
   const continueToSign = async () => {
+    if (signLocked) {
+      notify.neutral(t("previewSection_finishEverySectionToSign"), { icon: LockIcon });
+      return;
+    }
     const caseId = draft.caseId;
     if (!signAhead || !caseId) {
       if (continueHref) router.push(continueHref);
@@ -944,6 +956,8 @@ export function PreviewSection() {
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={continueToSign}
         continueDisabled={validating}
+        continueBlocked={signLocked}
+        continueHint={signLocked ? t("previewSection_finishEverySectionToSign") : undefined}
         continueLabel={
           preparing
             ? t("previewSection_preparingTheDocument")

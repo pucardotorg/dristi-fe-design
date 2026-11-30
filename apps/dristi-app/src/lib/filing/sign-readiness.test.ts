@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 
 import { NotIntegratedError } from "@/lib/data/source";
 
-import { needsEntryCheck, signReadiness, type EntryCheck } from "./sign-readiness";
+import { createBlankDraft } from "./blank";
+import { needsEntryCheck, signReadiness, signStepLocked, type EntryCheck } from "./sign-readiness";
 import type { SigningPackage } from "./types";
 import type { SigningPackageState } from "./use-signing-package";
 
@@ -69,5 +70,31 @@ describe("signReadiness", () => {
     assert.deepEqual(signReadiness(true, { status: "failed", error: new Error("x") }, IDLE), {
       status: "ready",
     });
+  });
+});
+
+describe("signStepLocked", () => {
+  it("locks Sign while the filing is not complete", () => {
+    assert.equal(signStepLocked(createBlankDraft("d1")), true);
+  });
+
+  it("never hides signatures already in progress", () => {
+    const requested = createBlankDraft("d2");
+    requested.sign.requestedAt = "2026-11-30T10:00:00.000Z";
+    assert.equal(signStepLocked(requested), false);
+
+    const signed = createBlankDraft("d3");
+    signed.sign.signed = { you: { at: "2026-11-30T10:00:00.000Z", with: "aadhaar" } };
+    assert.equal(signStepLocked(signed), false);
+  });
+
+  it("keeps Sign open for a filed complaint and a scrutiny correction", () => {
+    const filed = createBlankDraft("d4");
+    filed.status = "filed";
+    assert.equal(signStepLocked(filed), false);
+
+    const returned = createBlankDraft("d5");
+    returned.scrutinyReturn = { resubmittedAt: null };
+    assert.equal(signStepLocked(returned), false);
   });
 });

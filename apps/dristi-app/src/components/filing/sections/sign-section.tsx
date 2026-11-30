@@ -57,6 +57,7 @@ import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
 import { useSignReadiness } from "@/lib/filing/use-sign-readiness";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { participantSteps } from "@/lib/filing/validation";
 import { discardStoredFile } from "@/lib/filing/files";
@@ -487,6 +488,18 @@ export function SignSection() {
     reloadPackage,
   });
   const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
+  /*
+   * Locked in the steps menu until the filing is complete; reached anyway (a bookmark, a
+   * reload), it goes back to Preview, which lists what is left. A backend case that came
+   * through "Continue to sign" has its signing copy and stays: the backend found it
+   * complete, whatever the hints here say.
+   */
+  const lockedHere =
+    signStepLocked(draft) &&
+    (!caseEsign || (packageState.status === "ready" && packageState.pkg === null));
+  React.useEffect(() => {
+    if (lockedHere) router.replace(hrefFor("preview"));
+  }, [lockedHere, router, hrefFor]);
   const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
   const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
     .filter((slot) => !sign.signed[slot])
@@ -740,7 +753,8 @@ export function SignSection() {
     !onPaper &&
     everyone.length > 0 &&
     !allSigned &&
-    readiness.status === "ready";
+    readiness.status === "ready" &&
+    !lockedHere;
   /** Asked already on this visit — a close is not undone by a re-render. */
   const askedThisVisit = React.useRef(false);
   React.useEffect(() => {
@@ -1061,8 +1075,9 @@ export function SignSection() {
       {tr("signSection_checkingTheFiling")}
     </p>
   ) : readiness.status === "missing" ? (
-    /* ── Incomplete: what the court needs, each with the way to its section ── */
-    <div className="flex flex-col gap-1">
+    /* ── Incomplete: what the court needs, each with the way to its section. Set apart
+          from the roster above: it is about the filing, not about who has signed. ── */
+    <div className="flex flex-col gap-1 border-t border-hairline pt-4">
       <SectionNotice title={tr("signSection_someDetailsAreStillNeeded")}>
         {tr("signSection_theCourtNeedsTheseBeforeAnyone")}
       </SectionNotice>
