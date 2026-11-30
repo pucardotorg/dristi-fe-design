@@ -254,6 +254,18 @@ const DOCUMENTS: Doc[] = [
   { id: "signed-statement-accused", name: "Signed statement of accused", href: PDF.examinationAccused, page: 4, category: "other-documents" },
   { id: "exhibit-index-d1-d3", name: "Defence exhibit index D1–D3", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
   { id: "memo-cheque-calculation", name: "Memo of calculation of cheque amount and interest", href: "/case-file/10-memo-cheque-calculation.pdf", category: "other-documents" },
+
+  /* The exhibits the pack's two exhibit indexes list (P5, P6, D1–D3) that
+     are not documents above. Each points at the index page that lists it. */
+  { id: "invoice-delivery-acknowledgement", name: "Invoice and delivery acknowledgement", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
+  { id: "bank-statement-extract", name: "Bank statement extract", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
+  { id: "cash-receipt", name: "Cash receipt - 20 April 2025", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  { id: "internal-ledger-extract", name: "Internal ledger extract", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  { id: "email-printout-reconciliation", name: "Email printout on account reconciliation", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  /* Not in the pack: added so Kerala's court exhibit and material object
+     sequences have something in them. */
+  { id: "bank-record-called-by-court", name: "Account record called for by the court from the drawee bank", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  { id: "cheque-book-accused", name: "Cheque book of the accused", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
 ];
 
 type Section = { category: CategoryId };
@@ -430,21 +442,55 @@ export type ExhibitFor = (docId: string) => string | undefined;
  * sequences (evidence-marking.md §6). Display only; marking is unchanged.
  * - Kerala: Ext.P1 …, Ext.D1 …
  * - Gujarat: one E1, E2 … run, the complainant's documents first.
- * - Punjab & Haryana: the complainant's documents CW1/1, CW1/2 … and the
- *   accused's DW1/1, DW1/2 …, as the sample brings them in through CW-1 and
- *   DW-1. E1, E2 … is a fallback, so the sample puts nothing in it.
+ * - Punjab & Haryana: the complainant's documents CW1/n and the accused's
+ *   DW1/n. E1, E2 … is a fallback, so nothing is put in it.
+ * The sample case's own exhibits come from SAMPLE_EXHIBITS; a document
+ * marked in the demo takes the next number after them.
  */
+/**
+ * The sample case's exhibits in each state's sequences, so every sequence
+ * the state has shows in the case file. P1–P6 and D1–D3 are the pack's own
+ * exhibit indexes (P1–P5 identified by PW-1, P6 marked through PW-2, D1–D3
+ * through DW-1). In Punjab & Haryana, E1, E2 … is a fallback, so the
+ * court's document and the material object are not marked there.
+ */
+const SAMPLE_EXHIBITS: Record<CourtId, Record<string, string>> = {
+  kerala: {
+    "dishonoured-cheque": "Ext.P1", "cheque-return-memo": "Ext.P2", "legal-demand-notice": "Ext.P3",
+    "proof-of-dispatch": "Ext.P4", "invoice-delivery-acknowledgement": "Ext.P5", "bank-statement-extract": "Ext.P6",
+    "cash-receipt": "Ext.D1", "internal-ledger-extract": "Ext.D2", "email-printout-reconciliation": "Ext.D3",
+    "bank-record-called-by-court": "Ext.C1", "cheque-book-accused": "M.O.1",
+  },
+  gujarat: {
+    "dishonoured-cheque": "E1", "cheque-return-memo": "E2", "legal-demand-notice": "E3",
+    "proof-of-dispatch": "E4", "invoice-delivery-acknowledgement": "E5", "bank-statement-extract": "E6",
+    "cash-receipt": "E7", "internal-ledger-extract": "E8", "email-printout-reconciliation": "E9",
+    "bank-record-called-by-court": "E10", "cheque-book-accused": "E11",
+  },
+  "punjab-haryana": {
+    "dishonoured-cheque": "CW1/1", "cheque-return-memo": "CW1/2", "legal-demand-notice": "CW1/3",
+    "proof-of-dispatch": "CW1/4", "invoice-delivery-acknowledgement": "CW1/5", "bank-statement-extract": "CW2/1",
+    "cash-receipt": "DW1/1", "internal-ledger-extract": "DW1/2", "email-printout-reconciliation": "DW1/3",
+  },
+};
+
 function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
-  const marked = DOCUMENTS.flatMap((doc) => {
+  const sample = SAMPLE_EXHIBITS[court];
+  /* A document marked in the demo (stored as P/D) takes the next number after the sample's. */
+  const next: Record<string, number> = {};
+  for (const exhibit of Object.values(sample)) {
+    const { group, n } = sequenceOf(exhibit);
+    next[group] = Math.max(next[group] ?? 0, n);
+  }
+  const marked = DOCUMENTS.filter((doc) => !sample[doc.id]).flatMap((doc) => {
     const match = /^([PD])(\d+)$/.exec(stored(doc.id) ?? "");
     return match ? [{ id: doc.id, side: match[1], n: Number(match[2]) }] : [];
   }).sort((a, b) => (a.side === b.side ? a.n - b.n : a.side === "P" ? -1 : 1));
-  const shown = new Map<string, string>();
-  let e = 0;
-  for (const { id, side, n } of marked) {
-    if (court === "kerala") shown.set(id, `Ext.${side}${n}`);
-    else if (court === "gujarat") shown.set(id, `E${++e}`);
-    else shown.set(id, `${side === "P" ? "CW" : "DW"}1/${n}`);
+  const shown = new Map<string, string>(Object.entries(sample));
+  for (const { id, side } of marked) {
+    const group = court === "kerala" ? `Ext.${side}` : court === "gujarat" ? "E" : `${side === "P" ? "CW" : "DW"}1`;
+    const n = (next[group] = (next[group] ?? 0) + 1);
+    shown.set(id, court === "punjab-haryana" ? `${group}/${n}` : `${group}${n}`);
   }
   return (id) => shown.get(id) ?? stored(id);
 }
