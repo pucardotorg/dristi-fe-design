@@ -6,7 +6,8 @@ import { caseFileBaseId, caseFileTree, isMarkableCaseFileDoc } from "./case-file
 import { SandboxCasesRepository } from "./data/sandbox";
 import type { CaseFileDocument } from "./types";
 
-const label = (key: string) => key.replace("casesCaseFile_", "");
+const label = (key: string, values?: Record<string, string>) =>
+  key.replace("casesCaseFile_", "") + (values?.witness ? ` ${values.witness}` : "");
 const none = () => undefined;
 
 const DOCS: CaseFileDocument[] = [
@@ -80,6 +81,15 @@ describe("case file format (case-file.md §2, §6.2)", () => {
     assert.ok(!kerala.some((node) => node.id === "roznamas"));
   });
 
+  it("puts Orders second in Punjab & Haryana, after Synopsis", () => {
+    const pnh = caseFileTree("punjab-haryana", DOCS, none, label);
+    assert.equal(pnh.length, 14);
+    assert.deepEqual(
+      pnh.slice(0, 3).map((node) => node.id),
+      ["synopsis", "orders", "complaint"],
+    );
+  });
+
   it("numbers a single-document section as the section, with its linked orders below", () => {
     const complaint = byNumber(caseFileTree("kerala", DOCS, none, label), "2");
     assert.equal(complaint?.id, "complaint");
@@ -130,24 +140,30 @@ describe("case file format (case-file.md §2, §6.2)", () => {
     );
   });
 
-  it("names a marked document with its exhibit number and copies it to Exhibits (CFL-09, CFL-31)", () => {
+  it("shows a marked document's number in the state's sequence and copies it to Exhibits (CFL-07, CFL-09, CFL-31)", () => {
+    /* Stored as P1; the sample's own exhibits take the first numbers of each sequence. */
     const exhibit = (id: string) => (id === "cheque" ? "P1" : undefined);
     const gujarat = caseFileTree("gujarat", DOCS, exhibit, label);
-    assert.equal(byNumber(gujarat, "4.1")?.label, "Cheque (P1)");
-    const exhibits = gujarat.find((node) => node.id === "exhibits");
+    assert.equal(byNumber(gujarat, "4.1")?.label, "Cheque (E12)");
+    const exhibits = gujarat.find((node) => node.id === "exhibits")?.children;
     assert.deepEqual(
-      exhibits?.children?.map((node) => node.id),
-      ["cheque@exhibits"],
+      exhibits?.map((part) => [part.label, part.children?.map((node) => node.id)]),
+      [["exhibits", ["cheque@exhibits"]]],
     );
     const kerala = caseFileTree("kerala", DOCS, exhibit, label);
-    const parts = kerala.find((node) => node.id === "exhibits")?.children;
     assert.deepEqual(
-      parts?.map((part) => [part.label, part.children?.length]),
-      [
-        ["evidenceOfTheComplainant", 1],
-        ["evidenceOfTheAccused", 0],
-        ["otherEvidence", 0],
-      ],
+      kerala
+        .find((node) => node.id === "exhibits")
+        ?.children?.map((part) => [part.label, part.children?.map((node) => node.label)]),
+      [["exhibitsOfTheComplainant", ["Cheque (Ext.P7)"]]],
+      "only sequences used on the case get a sub-section",
+    );
+    const pnh = caseFileTree("punjab-haryana", DOCS, exhibit, label);
+    assert.deepEqual(
+      pnh
+        .find((node) => node.id === "exhibits")
+        ?.children?.map((part) => [part.label, part.children?.map((node) => node.label)]),
+      [["exhibitsThroughWitness CW1", ["Cheque (CW1/6)"]]],
     );
   });
 
@@ -182,5 +198,25 @@ describe("case file sandbox data", () => {
     const leaves = flattenLeaves(caseFileTree("gujarat", documents, none, label));
     assert.ok(leaves.length > documents.length, "copies are shown in more than one place");
     for (const leaf of leaves) assert.ok(leaf.href, leaf.id);
+  });
+
+  it("has an exhibit in every sequence each state uses (CFL-07)", async () => {
+    const documents = await new SandboxCasesRepository().getCaseFile("c-1001");
+    const subSections = (court: "kerala" | "gujarat" | "punjab-haryana") =>
+      caseFileTree(court, documents, none, label)
+        .find((node) => node.id === "exhibits")
+        ?.children?.map((part) => [part.label, part.children?.length]);
+    assert.deepEqual(subSections("kerala"), [
+      ["exhibitsOfTheComplainant", 6],
+      ["exhibitsOfTheAccused", 3],
+      ["courtExhibits", 1],
+      ["materialObjects", 1],
+    ]);
+    assert.deepEqual(subSections("gujarat"), [["exhibits", 11]]);
+    assert.deepEqual(subSections("punjab-haryana"), [
+      ["exhibitsThroughWitness CW1", 5],
+      ["exhibitsThroughWitness CW2", 1],
+      ["exhibitsThroughWitness DW1", 3],
+    ]);
   });
 });

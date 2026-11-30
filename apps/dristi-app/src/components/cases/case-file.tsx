@@ -193,7 +193,7 @@ function CaseFileReady({
         court,
         documents,
         (id) => evidenceTarget(id).number ?? undefined,
-        (key) => t(key),
+        (key, values) => t(key, values),
       ),
     [court, documents, evidenceTarget, t],
   );
