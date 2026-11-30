@@ -3641,6 +3641,8 @@
   "formField_corrected": "सुधारा गया",
   "formField_flagged": "चिह्नित",
   "formField_moreAboutThisField": "इस फ़ील्ड के बारे में अधिक",
+  "missingFields_oneRequiredFieldStillNeeded": "1 required field still needed",
+  "missingFields_countRequiredFieldsStillNeeded": "{count} required fields still needed",
   "formField_optional": "वैकल्पिक",
   "formField_required": "आवश्यक",
   "formField_requiredError": "आवश्यक",

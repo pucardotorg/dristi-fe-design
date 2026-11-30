@@ -15,8 +15,8 @@ import {
 } from "@/components/filing/posture";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { defectState } from "@/lib/tasks/defects";
-import { useTranslations } from "next-intl";
 import { inferEmpty, useMissingField } from "@/components/filing/missing-fields";
+import { useTranslations } from "next-intl";
 
 /** The `*` / "optional" marker after a label. */
 export function RequiredMark({ optional }: { optional?: boolean }) {

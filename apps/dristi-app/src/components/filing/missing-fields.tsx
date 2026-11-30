@@ -5,8 +5,9 @@
  *
  * Every required `FormField` reports whether it is empty. The footer counts them ("3
  * required fields still needed") and the count is a button: pressed, each empty required
- * field shows the field error "Required" and the first is scrolled to and focused. A
- * link with `?missing=1` does the same on arrival (owner, 2026-11-10).
+ * field shows the field error "Required" and the first is scrolled to and focused. The
+ * preview's "sections incomplete" rows open a section with `?missing=1`, which does the
+ * same on arrival (owner, 2026-11-10).
  *
  * Nothing is marked before it is asked for, so a half-filled section does not open red.
  * The count is of the fields on screen: a branch not taken asks for nothing.
@@ -15,9 +16,17 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { TriangleAlertIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { useFieldPolicy } from "@/components/filing/field-policy";
+
+/**
+ * TEMPORARY (owner, 2026-11-10; brought to main for issue #82 on 2026-11-30): the
+ * missing-fields guide in the single filing, on trial until the owner decides. Bulk
+ * filing has its own checks under the fields and is unaffected.
+ */
+export const TRY_GUIDE_IN_SINGLE_FILING = true;
 
 type MissingFields = {
   revealed: boolean;
@@ -86,13 +95,12 @@ function Provider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/**
- * Around a filing's sections; a fresh count and an unrevealed screen per section. Only
- * where the host asks for it (`FieldPolicy.guideFields`): bulk filing's Common details.
- */
+/** Around a filing's sections; a fresh count and an unrevealed screen per section. */
 export function MissingFieldsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (!useFieldPolicy()?.guideFields) return <>{children}</>;
+  // A host (bulk filing) has its own checks under the fields; the trial is the single filing's.
+  const host = useFieldPolicy();
+  if (host || !TRY_GUIDE_IN_SINGLE_FILING) return <>{children}</>;
   return <Provider key={pathname}>{children}</Provider>;
 }
 
@@ -120,6 +128,7 @@ export function useMissingField(empty: boolean | null): { missing: boolean; flag
 
 /** The footer's count, as the way to what it counts. */
 export function MissingFieldsButton() {
+  const t = useTranslations();
   const ctx = React.useContext(Ctx);
   if (!ctx || ctx.count === 0) return null;
   return (
@@ -131,7 +140,9 @@ export function MissingFieldsButton() {
     >
       <TriangleAlertIcon className="text-warning-ink" data-icon="inline-start" aria-hidden />
       <span className="underline decoration-muted-foreground underline-offset-4">
-        {ctx.count} required field{ctx.count === 1 ? "" : "s"} still needed
+        {ctx.count === 1
+          ? t("missingFields_oneRequiredFieldStillNeeded")
+          : t("missingFields_countRequiredFieldsStillNeeded", { count: String(ctx.count) })}
       </span>
     </Button>
   );
