@@ -25,6 +25,12 @@ in orientation docs until PUCAR confirms them.
   backend case. A draft does not follow the filer to another device, and clearing the
   browser's data loses it while its backend case remains. Options and the questions for
   the backend team are tracked in issue #52.
+- Filing Preview on an incomplete filing: the e-filing PRD (§5 Gating, §16) opens Preview
+  only once every mandatory field is filled, so the complaint PDF is never rendered from
+  incomplete data. The app keeps Preview open (owner, 2026-11-30): its summary is drawn
+  from the draft and lists what is left, and its Complaint PDF tab asks the backend first
+  and fetches no PDF while anything is missing. Signing stays locked until the filing is
+  complete (issue #82). Does the PM accept this, or should the PRD change?
 
 ## Evidence still needed
 

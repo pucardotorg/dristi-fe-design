@@ -57,7 +57,7 @@ import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
 import { useSignReadiness } from "@/lib/filing/use-sign-readiness";
-import { previewLocked } from "@/lib/filing/sign-readiness";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
@@ -128,7 +128,6 @@ import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
-import { firstToFixHref } from "@/components/filing/missing-fields";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -487,16 +486,16 @@ export function SignSection() {
   });
   /*
    * Locked in the steps menu until the filing is complete; reached anyway (a bookmark, a
-   * reload), it goes to the first unfinished section. A backend case that came
+   * reload), it goes back to Preview, which lists what is left. A backend case that came
    * through "Continue to sign" has its signing copy and stays: the backend found it
    * complete, whatever the hints here say.
    */
   const lockedHere =
-    previewLocked(draft) &&
+    signStepLocked(draft) &&
     (!caseEsign || (packageState.status === "ready" && packageState.pkg === null));
   React.useEffect(() => {
-    if (lockedHere) router.replace(firstToFixHref(draft, hrefFor));
-  }, [lockedHere, router, draft, hrefFor]);
+    if (lockedHere) router.replace(hrefFor("preview"));
+  }, [lockedHere, router, hrefFor]);
   const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
   const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
     .filter((slot) => !sign.signed[slot])

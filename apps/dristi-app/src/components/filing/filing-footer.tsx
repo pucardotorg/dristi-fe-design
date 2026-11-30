@@ -84,22 +84,20 @@ export function FilingFooter({
     if (status === undefined) status = <MissingFieldsButton />;
     else if (leading === undefined) leading = <MissingFieldsButton />;
   }
-  // While Preview is locked, the way on is the next unfinished section (`useFixRoute`).
+  // A section opened to fix it leads to the next fix, and back to Preview (`useFixRoute`).
   const fix = useFixRoute();
   if (fix) {
-    continueLabel = fix.label;
-    continueHint = undefined;
+    continueHref = fix.next.href;
+    continueLabel = fix.next.label;
     continueDisabled = false;
-    if (fix.kind === "blocked") {
-      continueHref = undefined;
-      continueBlocked = true;
-      onContinue = fix.reveal;
-    } else {
-      continueHref = fix.href;
-      continueBlocked = false;
-      onContinue = undefined;
-    }
+    continueBlocked = false;
+    continueHint = undefined;
+    onContinue = undefined;
+    backHref = fix.back.href;
+    backLabel = fix.back.label;
+    onBack = undefined;
   }
+
   // A host can send the primary action somewhere else (`FieldPolicy.next`).
   const hostNext = useFieldPolicy()?.next ?? null;
   if (hostNext) {

@@ -12,20 +12,9 @@ import {
   PanelLeftOpenIcon,
 } from "lucide-react";
 
-import {
-  draftProgress,
-  incompleteSections,
-  sectionState,
-  type SectionState,
-} from "@/lib/filing/selectors";
-import { previewLocked } from "@/lib/filing/sign-readiness";
-import {
-  FILING_STEPS,
-  getStep,
-  stepFromPathname,
-  stepGroups,
-  type FilingStep,
-} from "@/lib/filing/steps";
+import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +30,7 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -51,7 +41,6 @@ import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy"
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
 import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
-import { withMissing } from "@/components/filing/missing-fields";
 import { useTranslations } from "next-intl";
 
 /**
@@ -171,13 +160,15 @@ function StepRow({
   }
 
   /*
-   * Preview and the complaint PDF open only once the filing is complete (e-filing PRD §5),
-   * and signing comes after Preview (issue #82). The rows go nowhere, but pressing one
-   * (mouse, touch or keyboard) opens why, with what is left, each opening with its empty
-   * fields marked. A hover tooltip would leave touch users with a row that silently does
-   * nothing.
+   * Signing waits for a complete filing, as paying waits for signing (issue #82). The row
+   * goes nowhere, but pressing it (mouse, touch or keyboard) opens why, with the way to
+   * Preview, which lists what is left and holds the way in ("Continue to sign"). The rail
+   * above already marks the unfinished sections, so the popover does not list them a third
+   * time (owner, 2026-11-30). A hover tooltip would leave touch users with a row that
+   * silently does nothing.
    */
-  if ((step.id === "preview" || step.id === "sign") && !active && previewLocked(draft)) {
+  if (step.id === "sign" && !active && signStepLocked(draft)) {
+    const preview = hrefFor("preview");
     return (
       <li>
         <Popover>
@@ -189,44 +180,27 @@ function StepRow({
               <span className="sr-only">{t("sectionsRail_locked")}</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
-            <PopoverHeader className="px-2 pt-2">
+          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-3">
+            <PopoverHeader>
               <PopoverTitle className="text-body-compact font-semibold">
-                {step.id === "preview"
-                  ? t("sectionsRail_previewLockedTitle")
-                  : t("sectionsRail_signLockedTitle")}
+                {t("sectionsRail_signLockedTitle")}
               </PopoverTitle>
+              <PopoverDescription>{t("sectionsRail_signLockedBody")}</PopoverDescription>
             </PopoverHeader>
-            <ul className="flex max-h-64 flex-col overflow-y-auto">
-              {incompleteSections(draft).map((id) => {
-                const to = withMissing(hrefFor(id));
-                return (
-                  <li key={id}>
-                    <Button
-                      asChild
-                      variant="ghost"
-                      className="h-10 w-full justify-start gap-2 px-2 font-normal"
-                    >
-                      <Link
-                        href={to}
-                        onClick={(event) => {
-                          if (blocked(to)) {
-                            event.preventDefault();
-                            return;
-                          }
-                          onNavigate();
-                        }}
-                      >
-                        <span className="min-w-0 flex-1 truncate text-left">
-                          {courtText(getStep(id).title)}
-                        </span>
-                        <ChevronRightIcon aria-hidden className="text-muted-foreground" />
-                      </Link>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
+            <Button asChild variant="outline" size="sm" className="self-start">
+              <Link
+                href={preview}
+                onClick={(event) => {
+                  if (blocked(preview)) {
+                    event.preventDefault();
+                    return;
+                  }
+                  onNavigate();
+                }}
+              >
+                {t("sectionsRail_openPreview")}
+              </Link>
+            </Button>
           </PopoverContent>
         </Popover>
       </li>
