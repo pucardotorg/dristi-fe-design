@@ -10,27 +10,20 @@ import {
   type EntryCheck,
   type SignReadiness,
 } from "./sign-readiness";
-import type { StepId } from "./steps";
 import type { SigningPackageState } from "./use-signing-package";
 
 /**
  * Sign's arrival check (see `sign-readiness.ts`): when the case has no signing copy, ask
- * the backend whether it is complete, and let the filer prepare it once it is. A draft
- * that never reached the backend is judged by its own sections instead. Only this
+ * the backend whether it is complete, and let the filer prepare it once it is. Only this
  * tab needs the answer; it is asked again on every visit.
  */
 export function useSignReadiness({
   caseEsign,
-  localDraft,
-  incompleteSteps,
   caseId,
   pkg,
   reloadPackage,
 }: {
   caseEsign: boolean;
-  /** Not on the backend and nothing sent for signature yet: judged by its own sections. */
-  localDraft: boolean;
-  incompleteSteps: StepId[];
   caseId: string | undefined;
   pkg: SigningPackageState;
   /** Read the package again once it has been prepared, so the step opens on it. */
@@ -90,7 +83,7 @@ export function useSignReadiness({
   }, [caseId, reloadPackage]);
 
   return {
-    readiness: signReadiness({ caseEsign, localDraft, incompleteSteps, pkg, check }),
+    readiness: signReadiness(caseEsign, pkg, check),
     recheck,
     prepare,
     preparing,
