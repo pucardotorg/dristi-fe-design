@@ -44,6 +44,7 @@ import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, HalfWidth } from "@/components/filing/form-card";
+import { useCourtText } from "@/components/court/court-provider";
 import { FormField } from "@/components/filing/form-field";
 import { ComboField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
@@ -60,6 +61,7 @@ const MAX_ADVOCATES = 6;
 
 export function AdvocateSection() {
   const t = useTranslations();
+  const courtText = useCourtText();
   const { draft, update, hrefFor } = useFiling();
   const { prev, next } = neighbours("advocate");
   const { profile } = useProfile();
@@ -426,7 +428,16 @@ export function AdvocateSection() {
                     </FormField>
                   ) : (
                     // Not on the register yet: none chosen, whatever is typed in the search.
-                    <FormField label={t("advocateSection_advocate")} required empty>
+                    <FormField
+                      label={t("advocateSection_advocate")}
+                      required
+                      empty
+                      missingError={
+                        queries[a.id]?.trim()
+                          ? courtText(t("advocateSection_chooseARegisteredAdvocate"))
+                          : undefined
+                      }
+                    >
                       <ComboField
                         value={queries[a.id] ?? ""}
                         onChange={(v: string) => {

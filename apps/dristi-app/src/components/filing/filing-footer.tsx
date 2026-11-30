@@ -221,8 +221,10 @@ export function FilingFooter({
           {leading}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-3 sm:gap-4">
-          {showSaveState ? <SavingIndicator /> : null}
+          {/* What the step says first, then the save state: a tick beside "1 required field
+              still needed" read as that field's tick (owner, 2026-11-30). */}
           {status}
+          {showSaveState ? <SavingIndicator /> : null}
           {extra}
           {primary}
         </div>
