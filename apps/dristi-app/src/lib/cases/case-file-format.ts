@@ -429,8 +429,9 @@ export type ExhibitFor = (docId: string) => string | undefined;
  * sequences (evidence-marking.md §6). Display only; marking is unchanged.
  * - Kerala: Ext.P1 …, Ext.D1 …
  * - Gujarat: one E1, E2 … run, the complainant's documents first.
- * - Punjab & Haryana: the complainant's documents E1, E2 …; the accused's
- *   DW1/1, DW1/2 …, as the sample brings them in through DW-1.
+ * - Punjab & Haryana: the complainant's documents CW1/1, CW1/2 … and the
+ *   accused's DW1/1, DW1/2 …, as the sample brings them in through CW-1 and
+ *   DW-1. E1, E2 … is a fallback, so the sample puts nothing in it.
  */
 function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
   const marked = DOCUMENTS.flatMap((doc) => {
@@ -441,8 +442,8 @@ function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
   let e = 0;
   for (const { id, side, n } of marked) {
     if (court === "kerala") shown.set(id, `Ext.${side}${n}`);
-    else if (court === "gujarat" || side === "P") shown.set(id, `E${++e}`);
-    else shown.set(id, `DW1/${n}`);
+    else if (court === "gujarat") shown.set(id, `E${++e}`);
+    else shown.set(id, `${side === "P" ? "CW" : "DW"}1/${n}`);
   }
   return (id) => shown.get(id) ?? stored(id);
 }
