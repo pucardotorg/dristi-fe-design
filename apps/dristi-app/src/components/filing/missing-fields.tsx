@@ -37,6 +37,11 @@ type MissingFields = {
 
 const Ctx = React.createContext<MissingFields | null>(null);
 
+/** A section's address that opens with its empty required fields marked. */
+export function withMissing(href: string): string {
+  return `${href}${href.includes("?") ? "&" : "?"}missing=1`;
+}
+
 /** Put the first empty required field in the middle of the screen, focused. */
 function goToFirst() {
   const first = Array.from(document.querySelectorAll<HTMLElement>("[data-missing-field]")).find(

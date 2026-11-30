@@ -118,7 +118,7 @@ export function FormField({
   const error =
     ownError ??
     (policy && name ? policy.issueAt(instance, name) : null) ??
-    (flagged ? t("formField_required") : undefined);
+    (flagged ? t("formField_requiredError") : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const locked = !!correction && !defect;
 

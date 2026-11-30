@@ -12,9 +12,20 @@ import {
   PanelLeftOpenIcon,
 } from "lucide-react";
 
-import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
+import {
+  draftProgress,
+  incompleteSections,
+  sectionState,
+  type SectionState,
+} from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
+import {
+  FILING_STEPS,
+  getStep,
+  stepFromPathname,
+  stepGroups,
+  type FilingStep,
+} from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +41,6 @@ import {
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -39,6 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
+import { withMissing } from "@/components/filing/missing-fields";
 import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
 import { useTranslations } from "next-intl";
@@ -177,16 +188,47 @@ function StepRow({
               <span className="sr-only">{t("sectionsRail_locked")}</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-3 p-4">
-            <PopoverHeader>
+          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
+            <PopoverHeader className="px-2 pt-2">
               <PopoverTitle className="text-body-compact font-semibold">
                 {t("sectionsRail_signLockedTitle")}
               </PopoverTitle>
-              <PopoverDescription className="text-body-compact">
-                {t("sectionsRail_signLockedBody")}
-              </PopoverDescription>
             </PopoverHeader>
-            <Button asChild variant="outline" size="sm" className="self-start">
+            {/* What is left, each opening with its empty fields marked: one step from here
+                to the fix. Preview stays the way into signing once they are done. */}
+            <ul className="flex max-h-64 flex-col overflow-y-auto">
+              {incompleteSections(draft).map((id) => {
+                const to = withMissing(hrefFor(id));
+                return (
+                  <li key={id}>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      className="h-10 w-full justify-start gap-2 px-2 font-normal"
+                    >
+                      <Link
+                        href={to}
+                        onClick={(event) => {
+                          if (blocked(to)) {
+                            event.preventDefault();
+                            return;
+                          }
+                          onNavigate();
+                        }}
+                      >
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          {id === "upload"
+                            ? t("sectionsRail_uploadedDocuments")
+                            : courtText(getStep(id).title)}
+                        </span>
+                        <ChevronRightIcon aria-hidden className="text-muted-foreground" />
+                      </Link>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+            <Button asChild variant="outline" size="sm" className="mx-2 mb-2 self-start">
               <Link
                 href={hrefFor("preview")}
                 onClick={(event) => {

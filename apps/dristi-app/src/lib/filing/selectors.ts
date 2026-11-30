@@ -854,6 +854,13 @@ export function draftTitle(draft: FilingDraft): string {
   return "Untitled filing";
 }
 
+/** The sections before Preview that are not complete yet, in walk order. */
+export function incompleteSections(draft: FilingDraft): StepId[] {
+  return WALK_ORDER.filter((s) => s !== "preview" && s !== "sign").filter(
+    (s) => !sectionComplete(draft, s),
+  );
+}
+
 /** Whether a section has everything it needs — drives the sidebar progress. */
 export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
   switch (step) {
@@ -898,9 +905,7 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
       // step has been opened.
       return !draft.affidavitProvided || richTextFilled(draft.affidavit);
     case "preview":
-      return WALK_ORDER.filter((s) => s !== "preview" && s !== "sign").every((s) =>
-        sectionComplete(draft, s),
-      );
+      return incompleteSections(draft).length === 0;
     case "sign":
       return draft.status === "filed";
     default:
