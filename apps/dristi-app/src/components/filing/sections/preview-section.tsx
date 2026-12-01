@@ -38,7 +38,9 @@ import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { getStep, neighbours, WALK_ORDER, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import type { FilingDraft } from "@/lib/filing/types";
+import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
+import { FilePreviewDialog } from "@/components/filing/upload/file-preview-dialog";
+import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
 import {
   participantSteps,
   stepForValidationField,
@@ -672,6 +674,11 @@ export function PreviewSection() {
   const done = (key: PanelKey) => sectionComplete(draft, panels[key].step);
   const finishTitle = useFinishTitle();
   const [flash, setFlash] = React.useState(false);
+  /** The uploaded file being looked at from the Documents card. */
+  const [previewDoc, setPreviewDoc] = React.useState<{
+    file: StoredFileRef;
+    label: string;
+  } | null>(null);
   const flashTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const showIncomplete = () => {
     setFlash(true);
@@ -1099,13 +1106,34 @@ export function PreviewSection() {
                       rows={documentGroups.map((g) => ({
                         term: g.label,
                         value: (
-                          <span className="flex flex-col gap-1.5">
+                          <span className="flex flex-col gap-3">
                             {g.docs.map((d) => (
-                              <span key={d.id} className="flex items-start justify-between gap-3">
-                                <span
-                                  className={cn(!d.file && "font-normal text-muted-foreground")}
-                                >
-                                  {d.name}
+                              /* The file itself, to check it is the right one (owner,
+                               2026-12-02): its picture, which opens the same preview the
+                               Documents step uses, here to look at only. */
+                              <span key={d.id} className="flex items-center gap-3">
+                                <ThumbnailWell>
+                                  {d.file ? (
+                                    <SlotThumbnail
+                                      file={d.file}
+                                      label={d.name}
+                                      onPreview={() =>
+                                        d.file && setPreviewDoc({ file: d.file, label: d.name })
+                                      }
+                                    />
+                                  ) : null}
+                                </ThumbnailWell>
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                  <span
+                                    className={cn(!d.file && "font-normal text-muted-foreground")}
+                                  >
+                                    {d.name}
+                                  </span>
+                                  {d.file ? (
+                                    <span className="truncate text-caption font-normal text-muted-foreground">
+                                      {d.file.name}
+                                    </span>
+                                  ) : null}
                                 </span>
                                 {d.file ? null : <RequiredTag />}
                               </span>
@@ -1146,6 +1174,15 @@ export function PreviewSection() {
                       },
                     ]}
                   />
+                  {/* The text as it will be sworn, in full, as Relief shows its own: the filer
+                    swears to the amounts and dates in it, so a summary of it is no check. */}
+                  {affidavitParagraphs(draft).length ? (
+                    <div className="flex max-w-[70ch] flex-col gap-3 text-body-compact text-foreground">
+                      {affidavitParagraphs(draft).map((para, n) => (
+                        <p key={n}>{para}</p>
+                      ))}
+                    </div>
+                  ) : null}
                 </FormCard>
               </PreviewCard>
             </TabsContent>
@@ -1215,6 +1252,13 @@ export function PreviewSection() {
           </DialogFooter>
         </ChromeDialogContent>
       </Dialog>
+
+      {/* ── An uploaded file, to look at; changing it happens in Documents ── */}
+      <FilePreviewDialog
+        file={previewDoc?.file ?? null}
+        label={previewDoc?.label ?? ""}
+        onClose={() => setPreviewDoc(null)}
+      />
 
       {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}
       <Dialog

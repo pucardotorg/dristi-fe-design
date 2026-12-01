@@ -60,7 +60,8 @@ type FilePreviewDialogProps = {
   /** What the document is, for the dialog's description. */
   label: string;
   onClose: () => void;
-  onReplace: () => void;
+  /** Left out where the file is only being looked at (Preview): no Replace then. */
+  onReplace?: () => void;
   /** Offered only where a document may be removed. */
   onDelete?: () => void;
   /** Said under the preview — a readability verdict, for one. */
@@ -104,9 +105,11 @@ export function FilePreviewDialog({
             </Button>
           ) : null}
           <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-            <Button type="button" variant="outline" onClick={onReplace}>
-              {t("filePreviewDialog_replaceFile")}
-            </Button>
+            {onReplace ? (
+              <Button type="button" variant="outline" onClick={onReplace}>
+                {t("filePreviewDialog_replaceFile")}
+              </Button>
+            ) : null}
             <Button type="button" onClick={onClose}>
               {t("filePreviewDialog_done")}
             </Button>
