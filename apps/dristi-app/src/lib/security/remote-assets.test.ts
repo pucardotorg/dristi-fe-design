@@ -49,11 +49,33 @@ describe("findRemoteAssetRefs — finds what a browser would fetch from elsewher
     );
   });
 
+  it("checks every srcset candidate, not just the first", () => {
+    assert.deepEqual(
+      matches(
+        [
+          `<img srcset="/images/local.webp 1x, https://cdn.example.com/image.webp 2x">`,
+          `<img srcset='https://cdn.example.org/a.webp 1x, /b.webp 2x'>`,
+          `<link rel="preload" as="image" imagesrcset="/a.webp 1x,//cdn.example.org/b.webp 2x">`,
+          `<img SRCSET="/a.webp 480w, /b.webp 800w, http://img.example.org/c.webp 1200w">`,
+        ].join("\n"),
+      ),
+      [
+        `https://cdn.example.com/image.webp`,
+        `https://cdn.example.org/a.webp`,
+        `//cdn.example.org/b.webp`,
+        `http://img.example.org/c.webp`,
+      ],
+    );
+  });
+
   it("gives the line each reference is on", () => {
-    const refs = findRemoteAssetRefs(`a {}\n\nb { background: url(https://x.example/y.png); }`);
+    const refs = findRemoteAssetRefs(
+      `a {}\n\nb { background: url(https://x.example/y.png); }\n` +
+        `<img srcset="/a.webp 1x,\n  /b.webp 2x,\n  https://x.example/c.webp 3x">`,
+    );
     assert.deepEqual(
       refs.map((r) => r.line),
-      [3],
+      [3, 6],
     );
   });
 
@@ -67,6 +89,7 @@ describe("findRemoteAssetRefs — finds what a browser would fetch from elsewher
           `.a { background: url(/img/a.png); mask: url("data:image/svg+xml;utf8,<svg/>"); }`,
           `/* tokens synced from https://example.org/ds */`,
           `<a data-href="x" href-lang="en">`,
+          `<img srcset="/a.webp 1x, /b,c.webp 2x" src="/a.webp">`,
         ].join("\n"),
       ),
       [],
@@ -101,7 +124,7 @@ describe("the app's own stylesheets, SVGs and HTML load nothing from elsewhere",
     assert.deepEqual(
       found,
       [],
-      "Serve these from the app instead (issue #44, docs/self-hosted-assets.md)",
+      "Serve these from the app instead (issue #44, docs/engineering/self-hosted-assets.md)",
     );
   });
 });
