@@ -2,10 +2,11 @@ name: CI
 
 # Required checks for every pull request (set them as required in branch protection for
 # main): formatting, lint, types, tests, agent rails and a production build. The checks
-# against the base branch's data rules run in data-rules.yml.
+# against the base branch's data rules run in data-rules.yml. Design pushes straight to
+# the `design` branch without a PR, so pushes there run the same checks.
 on:
   push:
-    branches: [main]
+    branches: [main, design]
   pull_request:
     branches: ["**"]
 
