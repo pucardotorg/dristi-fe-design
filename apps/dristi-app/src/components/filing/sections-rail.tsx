@@ -12,9 +12,20 @@ import {
   PanelLeftOpenIcon,
 } from "lucide-react";
 
-import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
+import {
+  draftProgress,
+  incompleteSections,
+  sectionState,
+  type SectionState,
+} from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
+import {
+  FILING_STEPS,
+  getStep,
+  stepFromPathname,
+  stepGroups,
+  type FilingStep,
+} from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -30,17 +41,16 @@ import {
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
 import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
+import { withMissing } from "@/components/filing/missing-fields";
 import { useTranslations } from "next-intl";
 
 /**
@@ -63,10 +73,6 @@ const ROW_ACTIVE = RAIL_ROW_ACTIVE;
 const ROW_PLACEHOLDER = "text-muted-foreground";
 
 /** Where each listed-but-screenless step is really carried out. */
-const PLACEHOLDER_NOTE: Record<string, string> = {
-  "pay-fees": "paid on the sign screen, after signing",
-};
-
 function useActiveStep(): FilingStep | undefined {
   const pathname = usePathname();
   const id = stepFromPathname(pathname);
@@ -135,40 +141,27 @@ function StepRow({
   const issues = useFieldPolicy()?.countFor(step.id) ?? 0;
   const Icon = step.icon;
 
-  if (step.placeholder) {
-    return (
-      <li>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-disabled="true"
-              className={cn(ROW, ROW_PLACEHOLDER)}
-            >
-              <Icon aria-hidden />
-              <span className="min-w-0 truncate">{courtText(step.title)}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {courtText(step.title)}:{" "}
-            {PLACEHOLDER_NOTE[step.id] ?? t("sectionsRail_notAScreenOfItsOwn")}
-          </TooltipContent>
-        </Tooltip>
-      </li>
-    );
-  }
-
   /*
-   * Signing waits for a complete filing, as paying waits for signing (issue #82). The row
-   * goes nowhere, but pressing it (mouse, touch or keyboard) opens why, with the way to
-   * Preview, which lists what is left and holds the way in ("Continue to sign"). The rail
-   * above already marks the unfinished sections, so the popover does not list them a third
-   * time (owner, 2026-11-30). A hover tooltip would leave touch users with a row that
-   * silently does nothing.
+   * Locked rows: Sign until the filing is complete (issue #82), and Pay fees, which has no
+   * screen of its own and is paid on Sign once everyone has signed. The row goes nowhere,
+   * but pressing it (mouse, touch or keyboard) opens why, beside the row, with the way on.
+   * While Sign is locked, both list what is left, each a link that opens the section with
+   * its empty fields marked: the answer where the question is asked, rather than a trip to
+   * Preview (UX review, owner 2026-12-01). A hover tooltip would leave touch users with a
+   * row that silently does nothing, and a modal would put a second Preview over the form.
    */
-  if (step.id === "sign" && !active && signStepLocked(draft)) {
+  const signLocked = signStepLocked(draft);
+  if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
+    const left = signLocked ? incompleteSections(draft) : [];
+    const sign = hrefFor("sign");
     const preview = hrefFor("preview");
+    const go = (to: string) => (event: React.MouseEvent) => {
+      if (blocked(to)) {
+        event.preventDefault();
+        return;
+      }
+      onNavigate();
+    };
     return (
       <li>
         <Popover>
@@ -180,26 +173,49 @@ function StepRow({
               <span className="sr-only">{t("sectionsRail_locked")}</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-3">
-            <PopoverHeader>
+          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
+            <PopoverHeader className="px-2 pt-2">
               <PopoverTitle className="text-body-compact font-semibold">
-                {t("sectionsRail_signLockedTitle")}
+                {left.length > 0
+                  ? left.length === 1
+                    ? t("sectionsRail_finishOneSectionToSign")
+                    : t("sectionsRail_finishCountSectionsToSign", { count: String(left.length) })
+                  : t("sectionsRail_feesArePaidAfterSigning")}
               </PopoverTitle>
-              <PopoverDescription>{t("sectionsRail_signLockedBody")}</PopoverDescription>
             </PopoverHeader>
-            <Button asChild variant="outline" size="sm" className="self-start">
-              <Link
-                href={preview}
-                onClick={(event) => {
-                  if (blocked(preview)) {
-                    event.preventDefault();
-                    return;
-                  }
-                  onNavigate();
-                }}
-              >
-                {t("sectionsRail_openPreview")}
-              </Link>
+            {left.length > 0 ? (
+              <ul className="flex max-h-64 flex-col overflow-y-auto">
+                {left.map((id) => {
+                  const to = withMissing(hrefFor(id));
+                  return (
+                    <li key={id}>
+                      <Button
+                        asChild
+                        variant="ghost"
+                        className="h-10 w-full justify-start gap-2 px-2 font-normal"
+                      >
+                        <Link href={to} onClick={go(to)}>
+                          <span className="min-w-0 flex-1 truncate text-left">
+                            {courtText(getStep(id).title)}
+                          </span>
+                          <ChevronRightIcon aria-hidden className="text-muted-foreground" />
+                        </Link>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            <Button asChild variant="outline" size="sm" className="m-2 mt-1 self-start">
+              {left.length > 0 ? (
+                <Link href={preview} onClick={go(preview)}>
+                  {t("sectionsRail_openPreview")}
+                </Link>
+              ) : (
+                <Link href={sign} onClick={go(sign)}>
+                  {t("sectionsRail_goToSign", { step: courtText(getStep("sign").title) })}
+                </Link>
+              )}
             </Button>
           </PopoverContent>
         </Popover>
