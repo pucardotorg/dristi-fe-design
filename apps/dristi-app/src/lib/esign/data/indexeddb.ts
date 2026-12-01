@@ -20,11 +20,13 @@ import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ApiError } from "@/lib/api";
 
 import { SANDBOX_PROVIDER_PATH } from "../esign-flow";
-import type {
-  EsignTransaction,
-  SandboxSigningOutcome,
-  SigningRequest,
-  StartSigningInput,
+import {
+  AADHAAR_SIGNING_METHOD,
+  type EsignTransaction,
+  type SandboxSigningOutcome,
+  type SigningMethod,
+  type SigningRequest,
+  type StartSigningInput,
 } from "../types";
 import type { EsignRepository } from "./repository";
 
@@ -104,7 +106,19 @@ function publicView(t: StoredTransaction): EsignTransaction {
   };
 }
 
+/**
+ * What the sandbox offers: Aadhaar e-sign only, as the dev backend does today. The DSC is
+ * not listed until it signs through the backend.
+ */
+const SANDBOX_METHODS: SigningMethod[] = [
+  { method: AADHAAR_SIGNING_METHOD, completion: "CALLBACK" },
+];
+
 export class IndexedDbEsignRepository implements EsignRepository {
+  async listSigningMethods(): Promise<SigningMethod[]> {
+    return SANDBOX_METHODS.map((m) => ({ ...m }));
+  }
+
   async startSigning(input: StartSigningInput): Promise<SigningRequest> {
     const p = input.placeholder;
     if (!input.fileId.trim()) {

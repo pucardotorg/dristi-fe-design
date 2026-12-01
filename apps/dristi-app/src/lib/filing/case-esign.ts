@@ -22,9 +22,10 @@ import {
   providerForm,
   type ProviderForm,
 } from "@/lib/esign/esign-flow";
-import type { EsignTransaction } from "@/lib/esign/types";
+import { AADHAAR_SIGNING_METHOD, type EsignTransaction } from "@/lib/esign/types";
 
 import { getCaseFilingRepository, getRepository } from "./data";
+import type { CaseFilingRepository } from "./data/repository";
 import {
   mySignatories,
   nextSignature,
@@ -33,6 +34,7 @@ import {
   type SigningFailure,
 } from "./signing-package";
 import type { FilingDraft, SigningPackage, UserProfile } from "./types";
+import type { ValidationError } from "./validation";
 
 /** `module` the backend records the attempt under. */
 export const ESIGN_MODULE = "esign";
@@ -40,14 +42,42 @@ export const ESIGN_MODULE = "esign";
 /** "The case is not a draft in progress": it is frozen for signing already. */
 const E_NOT_A_DRAFT = "E07004";
 
+/** The case-filing calls getting a case to Sign and locking it there make. */
+export type SigningCases = Pick<
+  CaseFilingRepository,
+  "getSigningPackage" | "validateCase" | "submitForSigning" | "prepareSigningPackage"
+>;
+
+/** Whether a case can go on to Sign, and if not, what the court still needs. */
+export type SigningReadiness =
+  { kind: "ready" } | { kind: "incomplete"; problems: ValidationError[] };
+
 /**
- * Get the case ready to sign, on "Continue to sign" once it has passed validation: an
- * open package is used as it is; otherwise the case is frozen for signing and the copy
- * everyone signs is prepared. Freezing a case that is frozen already (a package never got
- * prepared, say) is refused with E07004, which is fine here: the copy is prepared anyway.
+ * The check before Sign opens, wherever the person asks for it ("Continue to sign" on
+ * Preview, or Sign in the steps rail): the backend says whether the filing is complete.
+ * Nothing is locked or created here. The case stays a draft until a way to sign is chosen
+ * on Sign (`lockForSigning`), because the backend keeps a signing copy made from a draft
+ * even after the draft is edited again.
  */
-export async function prepareCaseForSigning(caseId: string): Promise<SigningPackage> {
-  const cases = getCaseFilingRepository();
+export async function readyForSigning(
+  caseId: string,
+  { cases = getCaseFilingRepository() }: { cases?: SigningCases } = {},
+): Promise<SigningReadiness> {
+  const { isValid, errors } = await cases.validateCase(caseId);
+  return isValid ? { kind: "ready" } : { kind: "incomplete", problems: errors };
+}
+
+/**
+ * Lock the case for signing and create the copy everyone signs, once a way to sign is
+ * chosen ("Sign digitally", or the reason for uploading a scanned copy). A case with a copy
+ * already is locked already and goes on as it is. Locking comes first: if creating the copy
+ * fails, trying again finds the case locked (E07004, fine here) and only creates the copy,
+ * whereas a copy made first and a lock then refused would leave a copy on a draft.
+ */
+export async function lockForSigning(
+  caseId: string,
+  { cases = getCaseFilingRepository() }: { cases?: SigningCases } = {},
+): Promise<SigningPackage> {
   const open = await cases.getSigningPackage(caseId);
   if (open) return open;
   try {
@@ -85,9 +115,14 @@ export type EsignStart =
   /** Every box of theirs is already signed. */
   | { kind: "already-signed" }
   /** The backend's provider address could not be trusted with the form. */
-  | { kind: "bad-provider" };
+  | { kind: "bad-provider" }
+  /** The backend does not offer Aadhaar e-sign right now (`GET /esign/methods`). */
+  | { kind: "method-not-offered" };
 
-/** Open a signing attempt for the signed-in person's next box on this case. */
+/**
+ * Open a signing attempt for the signed-in person's next box on this case, by Aadhaar
+ * e-sign, named the way the backend's list of signing methods names it.
+ */
 export async function beginCaseEsign(
   caseId: string,
   draft: FilingDraft,
@@ -102,7 +137,11 @@ export async function beginCaseEsign(
       : { kind: "not-a-signer" };
   }
   const { placeholder } = next;
-  const request = await getEsignRepository().startSigning({
+  const esign = getEsignRepository();
+  const methods = await esign.listSigningMethods();
+  const aadhaar = methods.find((m) => m.method === AADHAAR_SIGNING_METHOD);
+  if (!aadhaar) return { kind: "method-not-offered" };
+  const request = await esign.startSigning({
     module: ESIGN_MODULE,
     entityType: "CASE_FILING",
     entityId: caseId,
@@ -120,6 +159,7 @@ export async function beginCaseEsign(
     },
     // The court's backend id is not known to the app yet; the backend accepts none.
     organizationId: null,
+    signingMethod: aadhaar.method,
   });
   const form = providerForm(request);
   return form ? { kind: "redirect", form } : { kind: "bad-provider" };

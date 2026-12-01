@@ -22,6 +22,8 @@ export function useSigningPackage(caseId: string | undefined): {
   reload: () => void;
   /** The case went back to draft: there is no package any more, without asking again. */
   clear: () => void;
+  /** The case was just locked and this is its package, without asking again. */
+  adopt: (pkg: SigningPackage) => void;
 } {
   const [state, setState] = React.useState<SigningPackageState>(
     caseId ? { status: "loading" } : { status: "idle" },
@@ -50,6 +52,7 @@ export function useSigningPackage(caseId: string | undefined): {
   }, []);
 
   const clear = React.useCallback(() => setState({ status: "ready", pkg: null }), []);
+  const adopt = React.useCallback((pkg: SigningPackage) => setState({ status: "ready", pkg }), []);
 
-  return { state, reload, clear };
+  return { state, reload, clear, adopt };
 }

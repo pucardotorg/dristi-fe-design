@@ -25,33 +25,13 @@ import { IS_SANDBOX } from "@/lib/data/source";
 import { fillRequiredForSandbox } from "@/lib/filing/sample-drafts";
 import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
-import {
-  incompleteSections,
-  sectionComplete,
-  signatories,
-  witnessEntered,
-} from "@/lib/filing/selectors";
-import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { notify } from "@/components/feedback";
-import { prepareCaseForSigning } from "@/lib/filing/case-esign";
-import { getCaseFilingRepository } from "@/lib/filing/data";
+import { sectionComplete, signatories } from "@/lib/filing/selectors";
+import { readyForSigning } from "@/lib/filing/case-esign";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
-import { getStep, neighbours, WALK_ORDER, type StepId } from "@/lib/filing/steps";
+import { neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
-import { FilePreviewDialog } from "@/components/filing/upload/file-preview-dialog";
-import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
-import {
-  participantSteps,
-  stepForValidationField,
-  type ValidationError,
-} from "@/lib/filing/validation";
-import {
-  SectionsToFinishList,
-  UnplacedDetails,
-  useFinishTitle,
-  type SectionToFinish,
-} from "@/components/filing/sections-to-finish";
+import type { FilingDraft } from "@/lib/filing/types";
+import type { ValidationError } from "@/lib/filing/validation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -63,13 +43,7 @@ import {
   DescriptionTerm,
 } from "@/components/ui/description-list";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
@@ -79,6 +53,7 @@ import { withMissing } from "@/components/filing/missing-fields";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard } from "@/components/filing/form-card";
+import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog";
 import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
@@ -630,8 +605,6 @@ export function PreviewSection() {
   } | null>(null);
   /** The check itself could not run (offline, session ended, draft expired). */
   const [validateError, setValidateError] = React.useState<string | null>(null);
-  /** Complete, and now being frozen for signing with its signing copy prepared. */
-  const [preparing, setPreparing] = React.useState(false);
 
   const complainants = complainantSummaries(draft);
   const advocates = advocateSummaries(draft);
@@ -657,9 +630,6 @@ export function PreviewSection() {
     .filter((g) => g.docs.length > 0);
 
   const panels = React.useMemo(() => buildPanels(draft), [draft]);
-  // A per-participant validate error names its case_participant_id; the saved ids say which
-  // step it belongs to (`participants.<uuid>` → complainant / accused / witness).
-  const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
   const panel = editKey ? panels[editKey] : null;
 
   /**
@@ -774,8 +744,9 @@ export function PreviewSection() {
   /**
    * "Continue to sign" asks the court's server whether the filing is complete before going
    * on to sign. If it is, the filer continues; if not, the missing items are listed and they
-   * stay here — the backend is the authority on completeness (not the hints above). Bulk
-   * filing (no sign step here) and local-only drafts just continue.
+   * stay here — the backend is the authority on completeness (not the hints above). The
+   * case stays a draft: it is locked on Sign, once a way to sign is chosen. Bulk filing (no
+   * sign step here) and local-only drafts just continue.
    */
   const continueToSign = async () => {
     if (signLocked) {
@@ -790,20 +761,16 @@ export function PreviewSection() {
     setValidating(true);
     setValidateError(null);
     try {
-      const { isValid, errors } = await getCaseFilingRepository().validateCase(caseId);
-      if (!isValid) {
-        setFinish(backendFinish(errors));
+      const ready = await readyForSigning(caseId);
+      if (ready.kind === "incomplete") {
+        setProblems(ready.problems);
         return;
       }
-      // Complete: freeze the case and prepare the copy everyone signs, before going on.
-      setPreparing(true);
-      await prepareCaseForSigning(caseId);
       if (continueHref) router.push(continueHref);
     } catch (err) {
       setValidateError(caseFilingErrorMessage(err));
     } finally {
       setValidating(false);
-      setPreparing(false);
     }
   };
 
@@ -1273,41 +1240,13 @@ export function PreviewSection() {
         </ChromeDialogContent>
       </Dialog>
 
-      {/* ── An uploaded file, to look at; changing it happens in Documents ── */}
-      <FilePreviewDialog
-        file={previewDoc?.file ?? null}
-        label={previewDoc?.label ?? ""}
-        onClose={() => setPreviewDoc(null)}
+      {/* ── Continue to sign was blocked: what the court still needs ── */}
+      <MissingDetailsDialog
+        problems={problems}
+        draft={draft}
+        onClose={() => setProblems(null)}
+        onGoTo={(step) => router.push(hrefFor(step))}
       />
-
-      {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}
-      <Dialog
-        open={!!finish}
-        onOpenChange={(open) => {
-          if (!open) setFinish(null);
-        }}
-      >
-        <ChromeDialogContent pinned mobileSheet className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{finishTitle(finish?.sections.length ?? 0)}</DialogTitle>
-          </DialogHeader>
-
-          {/* Scrolls on its own when the list is long, so the header and footer stay put. */}
-          <DialogBody className="flex flex-col gap-3">
-            <SectionsToFinishList
-              sections={finish?.sections ?? []}
-              onNavigate={() => setFinish(null)}
-            />
-            <UnplacedDetails lines={finish?.unplaced ?? []} />
-          </DialogBody>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setFinish(null)}>
-              {t("common_close")}
-            </Button>
-          </DialogFooter>
-        </ChromeDialogContent>
-      </Dialog>
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
@@ -1316,16 +1255,14 @@ export function PreviewSection() {
         // Dimmed while anything is left, for every draft; pressing it says what (the dialog).
         continueBlocked={signLocked}
         continueLabel={
-          preparing
-            ? t("previewSection_preparingTheDocument")
-            : validating
-              ? t("previewSection_checking")
-              : // A host that signs elsewhere (bulk filing signs the batch at once) is gone back to.
-                !steps.includes("sign")
-                ? t("previewSection_backToAllCases")
-                : yourOathAhead
-                  ? t("previewSection_continueToSignAndOath")
-                  : t("previewSection_continueToSign")
+          validating
+            ? t("previewSection_checking")
+            : // A host that signs elsewhere (bulk filing signs the batch at once) is gone back to.
+              !steps.includes("sign")
+              ? t("previewSection_backToAllCases")
+              : yourOathAhead
+                ? t("previewSection_continueToSignAndOath")
+                : t("previewSection_continueToSign")
         }
         showSaveState={false}
         status={
