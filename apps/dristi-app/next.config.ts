@@ -16,7 +16,7 @@ const isStaticExport = process.env.STATIC_EXPORT === "true";
  * another origin (issue #44, `src/lib/security/csp.ts`). Read at build time, like the
  * `NEXT_PUBLIC_*` values it depends on. A static export has no server to send headers
  * (Next ignores them there and warns), so the web server in front must set the policy;
- * see docs/self-hosted-assets.md.
+ * see docs/engineering/self-hosted-assets.md.
  */
 const securityHeaders: Pick<NextConfig, "headers"> = isStaticExport
   ? {}

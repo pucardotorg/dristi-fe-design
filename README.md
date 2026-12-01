@@ -124,7 +124,7 @@ npx simple-git-hooks
 - [docs/working-in-one-repo.md](docs/working-in-one-repo.md): how design and engineering
   work in one repository: the data modes, adding data, the checks and what changes for
   each team.
-- [docs/self-hosted-assets.md](docs/self-hosted-assets.md): every script, style, font, image and
+- [docs/engineering/self-hosted-assets.md](docs/engineering/self-hosted-assets.md): every script, style, font, image and
   video is served by the app, never a CDN; the checks and the Content-Security-Policy.
 - [AGENTS.md](AGENTS.md): coding standards and the data rules, shared by both teams and
   read by coding agents ([CLAUDE.md](CLAUDE.md) includes it for Claude Code).
