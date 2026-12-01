@@ -1161,28 +1161,25 @@ export function PreviewSection() {
                     />
                   }
                 >
+                  {/* The text as it will be sworn, in full, in a row like Interim and Final
+                    relief: the filer swears to the amounts and dates in it, so a summary of
+                    it is no check. */}
                   <KeyValues
                     rows={[
                       {
                         term: t("affidavitSection_affidavit"),
-                        // What kind of text it is; the text itself is in the Complaint PDF.
-                        value: !draft.affidavitProvided
-                          ? t("previewSection_affidavitStandardText")
-                          : affidavitParagraphs(draft).length
-                            ? t("previewSection_affidavitYourOwnText")
-                            : NOT_PROVIDED,
+                        value: affidavitParagraphs(draft).length ? (
+                          <span className="flex flex-col gap-3">
+                            {affidavitParagraphs(draft).map((para, n) => (
+                              <span key={n}>{para}</span>
+                            ))}
+                          </span>
+                        ) : (
+                          NOT_PROVIDED
+                        ),
                       },
                     ]}
                   />
-                  {/* The text as it will be sworn, in full, as Relief shows its own: the filer
-                    swears to the amounts and dates in it, so a summary of it is no check. */}
-                  {affidavitParagraphs(draft).length ? (
-                    <div className="flex max-w-[70ch] flex-col gap-3 text-body-compact text-foreground">
-                      {affidavitParagraphs(draft).map((para, n) => (
-                        <p key={n}>{para}</p>
-                      ))}
-                    </div>
-                  ) : null}
                 </FormCard>
               </PreviewCard>
             </TabsContent>
