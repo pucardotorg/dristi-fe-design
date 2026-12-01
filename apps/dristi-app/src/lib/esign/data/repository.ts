@@ -14,11 +14,15 @@
 import type {
   EsignTransaction,
   SandboxSigningOutcome,
+  SigningMethod,
   SigningRequest,
   StartSigningInput,
 } from "../types";
 
 export interface EsignRepository {
+  /** The ways to sign the backend offers right now (Aadhaar e-sign as `cdac`, …). */
+  listSigningMethods(signal?: AbortSignal): Promise<SigningMethod[]>;
+
   /** Open a signing attempt; returns the form the browser posts to the provider. */
   startSigning(input: StartSigningInput): Promise<SigningRequest>;
 

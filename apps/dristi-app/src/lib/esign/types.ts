@@ -36,7 +36,23 @@ export type StartSigningInput = {
   placeholder: SignPlaceholder;
   /** The court, when known; the backend accepts none. */
   organizationId?: string | null;
+  /** How to sign, as `listSigningMethods` names it (`cdac` for Aadhaar e-sign). */
+  signingMethod?: string;
 };
+
+/**
+ * A way to sign the backend offers (`GET /esign/methods`). Kept as the backend's own words,
+ * so a method added there arrives without a change here: `cdac` is Aadhaar e-sign through
+ * C-DAC; `dsc` (a Digital Signature Certificate) is expected next.
+ */
+export type SigningMethod = {
+  method: string;
+  /** How the backend learns the outcome: `CALLBACK` when the provider calls it back. */
+  completion: string;
+};
+
+/** Aadhaar e-sign through C-DAC, as `listSigningMethods` names it. */
+export const AADHAAR_SIGNING_METHOD = "cdac";
 
 /** The form the browser posts to the signing provider, exactly as the backend built it. */
 export type SigningRequest = {

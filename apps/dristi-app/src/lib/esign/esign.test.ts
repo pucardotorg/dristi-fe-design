@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { toSigningRequest, toStartSigningBody, toTransaction } from "./esign-api";
+import { toSigningMethods, toSigningRequest, toStartSigningBody, toTransaction } from "./esign-api";
 import { isSettled, parseEsignReturn, providerForm } from "./esign-flow";
 import type { SigningRequest } from "./types";
 
@@ -42,6 +42,45 @@ describe("toStartSigningBody", () => {
       file_id: "file-1",
       sign_placeholder: { page: 6, x: 48, y: 140, width: 240, height: 60, reason: "Complainant 1" },
     });
+  });
+});
+
+describe("toStartSigningBody signing_method", () => {
+  const input = {
+    module: "esign",
+    entityType: "CASE_FILING" as const,
+    entityId: "case-1",
+    fileId: "file-1",
+    placeholder: { page: 1, x: 0, y: 0, width: 10, height: 10 },
+  };
+
+  it("sends the chosen signing method", () => {
+    const body = toStartSigningBody({ ...input, signingMethod: "cdac" });
+    assert.equal(body.signing_method, "cdac");
+  });
+
+  it("leaves the key out when no method is given", () => {
+    assert.equal("signing_method" in toStartSigningBody(input), false);
+  });
+});
+
+describe("toSigningMethods", () => {
+  it("reads the methods the backend offers", () => {
+    assert.deepEqual(toSigningMethods({ methods: [{ method: "cdac", completion: "CALLBACK" }] }), [
+      { method: "cdac", completion: "CALLBACK" },
+    ]);
+  });
+
+  it("skips an entry without a method name and keeps the rest", () => {
+    assert.deepEqual(
+      toSigningMethods({ methods: [{ completion: "CALLBACK" }, null, { method: "dsc" }] }),
+      [{ method: "dsc", completion: "" }],
+    );
+  });
+
+  it("refuses a response without a list", () => {
+    assert.throws(() => toSigningMethods({}));
+    assert.throws(() => toSigningMethods(null));
   });
 });
 

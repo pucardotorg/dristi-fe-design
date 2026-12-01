@@ -10,6 +10,7 @@ import {
   nextSignature,
   signedSlots,
   signingFailure,
+  signsOnBackend,
   slotFor,
   toSigningPackage,
   voidedSlots,
@@ -195,8 +196,18 @@ describe("leavingSignAsks", () => {
     assert.equal(leavingSignAsks({ anySigned: true, requested: false, backendCase: false }), true);
   });
 
-  it("does not ask on the backend case when 'Sign digitally' was only chosen", () => {
-    assert.equal(leavingSignAsks({ anySigned: false, requested: true, backendCase: true }), false);
+  it("asks on the backend case once it is locked for signing", () => {
+    assert.equal(
+      leavingSignAsks({ anySigned: false, requested: false, backendCase: true, locked: true }),
+      true,
+    );
+  });
+
+  it("lets a backend case that is not locked go without asking", () => {
+    assert.equal(
+      leavingSignAsks({ anySigned: false, requested: true, backendCase: true, locked: false }),
+      false,
+    );
     assert.equal(leavingSignAsks({ anySigned: false, requested: false, backendCase: true }), false);
   });
 
@@ -206,6 +217,25 @@ describe("leavingSignAsks", () => {
       leavingSignAsks({ anySigned: false, requested: false, backendCase: false }),
       false,
     );
+  });
+});
+
+describe("signsOnBackend", () => {
+  it("signs on the backend once the draft is saved there", () => {
+    assert.equal(signsOnBackend({ caseId: "case-1", status: "draft" }), true);
+  });
+
+  it("keeps a local draft, a scrutiny correction and a filed case off the backend", () => {
+    assert.equal(signsOnBackend({ status: "draft" }), false);
+    assert.equal(
+      signsOnBackend({
+        caseId: "case-1",
+        status: "draft",
+        scrutinyReturn: { resubmittedAt: null },
+      }),
+      false,
+    );
+    assert.equal(signsOnBackend({ caseId: "case-1", status: "filed" }), false);
   });
 });
 

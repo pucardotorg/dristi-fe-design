@@ -31,6 +31,7 @@ export function esignProblemMessage(t: Translate, problem: EsignProblem): string
     case "stale-copy":
       return t("esign_complaintChanged");
     case "unavailable":
+    case "method-not-offered":
       return t("esign_unavailable");
     case "session-ended":
       return t("esign_sessionEnded");
