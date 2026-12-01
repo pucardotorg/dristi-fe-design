@@ -41,6 +41,7 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -51,6 +52,7 @@ import { useLeaveBlocked } from "@/components/filing/leave-guard";
 import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
 import { withMissing } from "@/components/filing/missing-fields";
+import { SectionsToFinishList, useFinishTitle } from "@/components/filing/sections-to-finish";
 import { useTranslations } from "next-intl";
 
 /**
@@ -150,6 +152,7 @@ function StepRow({
    * Preview (UX review, owner 2026-12-01). A hover tooltip would leave touch users with a
    * row that silently does nothing, and a modal would put a second Preview over the form.
    */
+  const finishTitle = useFinishTitle();
   const signLocked = signStepLocked(draft);
   if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
     const left = signLocked ? incompleteSections(draft) : [];
@@ -175,36 +178,28 @@ function StepRow({
           </PopoverTrigger>
           <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
             <PopoverHeader className="px-2 pt-2">
+              {/* Answer what was pressed: Pay fees speaks to fees first. */}
               <PopoverTitle className="text-body-compact font-semibold">
-                {left.length > 0
-                  ? left.length === 1
-                    ? t("sectionsRail_finishOneSectionToSign")
-                    : t("sectionsRail_finishCountSectionsToSign", { count: String(left.length) })
-                  : t("sectionsRail_feesArePaidAfterSigning")}
+                {step.placeholder
+                  ? t("sectionsRail_feesArePaidAfterSigning")
+                  : finishTitle(left.length)}
               </PopoverTitle>
+              {step.placeholder && left.length > 0 ? (
+                <PopoverDescription>{finishTitle(left.length)}</PopoverDescription>
+              ) : null}
             </PopoverHeader>
             {left.length > 0 ? (
-              <ul className="flex max-h-64 flex-col overflow-y-auto">
-                {left.map((id) => {
-                  const to = withMissing(hrefFor(id));
-                  return (
-                    <li key={id}>
-                      <Button
-                        asChild
-                        variant="ghost"
-                        className="h-10 w-full justify-start gap-2 px-2 font-normal"
-                      >
-                        <Link href={to} onClick={go(to)}>
-                          <span className="min-w-0 flex-1 truncate text-left">
-                            {courtText(getStep(id).title)}
-                          </span>
-                          <ChevronRightIcon aria-hidden className="text-muted-foreground" />
-                        </Link>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <SectionsToFinishList
+                sections={left.map((id) => ({
+                  key: id,
+                  title: courtText(getStep(id).title),
+                  href: withMissing(hrefFor(id)),
+                }))}
+                onNavigate={(to) => {
+                  if (blocked(to)) return true;
+                  onNavigate();
+                }}
+              />
             ) : null}
             <Button asChild variant="outline" size="sm" className="m-2 mt-1 self-start">
               {left.length > 0 ? (
