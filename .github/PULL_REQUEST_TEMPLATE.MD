@@ -1,7 +1,7 @@
 <!-- Moving an older feature's data out of browser storage? Use the data-move template:
 add ?template=data-move.md to the compare URL, or follow the link that
 npm run new:data -- <feature> --move prints.
-Bringing the `design` branch into main? Use the design-sync template: add
+Bringing the `fe-design` branch into main? Use the design-sync template: add
 ?template=design-sync.md to the compare URL. -->
 
 ## Issue

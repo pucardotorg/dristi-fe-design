@@ -1,6 +1,6 @@
 <!--
-Design → main: brings the design work collected on the `design` branch into main.
-Open it from the compare URL with ?template=design-sync.md, base `main`, compare `design`.
+fe-design → main: brings the design work collected on the `fe-design` branch into main.
+Open it from the compare URL with ?template=design-sync.md, base `main`, compare `fe-design`.
 Tag the developer who will take it forward on the first line: they own it from here
 (review, integration, merge).
 -->
@@ -23,5 +23,5 @@ Before/after for changed screens, including a phone-width view.
 
 ## Checklist
 
-- [ ] `design` has the latest `main` merged in, and CI on `design` is green.
+- [ ] `fe-design` has the latest `main` merged in, and CI on `fe-design` is green.
 - [ ] Tested in the running app (`npm run dev:sandbox`).
