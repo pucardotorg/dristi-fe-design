@@ -1,8 +1,8 @@
 /**
  * The Content-Security-Policy every response carries (`next.config.ts`). The browser
  * refuses any script, style, font, image, video, worker or frame from another origin, so
- * nothing is loaded from a public CDN (issue #44, docs/self-hosted-assets.md). Data calls
- * may reach only the origins in `connectOrigins`.
+ * nothing is loaded from a public CDN (issue #44, docs/engineering/self-hosted-assets.md).
+ * Data calls may reach only the origins in `connectOrigins`.
  *
  * `next.config.ts` imports this file, so it uses no `@/` imports.
  */
@@ -56,6 +56,10 @@ export function contentSecurityPolicy({ dev, connectOrigins }: CspOptions): stri
     // inherits this policy.
     ["object-src", ["'self'", "blob:"]],
     ["base-uri", ["'self'"]],
+    // No `form-action`, on purpose: Aadhaar e-sign posts a form straight to C-DAC, a
+    // top-level POST to the provider URL the backend returns
+    // (`components/esign/post-provider-form.ts`). `form-action 'self'` would block it, so a
+    // form-action added later must name C-DAC's origin. `csp.test.ts` holds this.
   ];
   return directives
     .map(([name, sources]) => `${name} ${[...new Set(sources)].join(" ")}`)

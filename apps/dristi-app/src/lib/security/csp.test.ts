@@ -59,6 +59,16 @@ describe("contentSecurityPolicy — nothing loads from another origin", () => {
     }
   });
 
+  it("leaves form posts unrestricted, for Aadhaar e-sign's post to C-DAC", () => {
+    for (const dev of [false, true]) {
+      const policy = parse(contentSecurityPolicy({ dev, connectOrigins: [] }));
+      assert.ok(
+        !policy.has("form-action"),
+        "form-action 'self' blocks the e-sign post to C-DAC (components/esign/post-provider-form.ts); a form-action must name C-DAC's origin",
+      );
+    }
+  });
+
   it("allows eval and the HMR socket in dev only", () => {
     const prod = parse(contentSecurityPolicy({ dev: false, connectOrigins: [] }));
     const dev = parse(contentSecurityPolicy({ dev: true, connectOrigins: [] }));
