@@ -79,12 +79,7 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard } from "@/components/filing/form-card";
 import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
-import {
-  ComplaintPanel,
-  ComplaintPdf,
-  PanelAction,
-} from "@/components/filing/sections/preview/complaint-pdf";
-import { ComposedDocumentViewer } from "@/components/cases/pdf-viewer";
+import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import {
   NOT_PROVIDED,
   accusedSummaries,
@@ -812,6 +807,10 @@ export function PreviewSection() {
                 {t("previewSection_complaintPdf")}
               </TabsTrigger>
             </TabsList>
+            <Button type="button" variant="outline" onClick={printFile} className="sm:mb-2">
+              <PrinterIcon data-icon="inline-start" aria-hidden />
+              {t("previewSection_printOrSaveAsPdf")}
+            </Button>
           </div>
 
           {/* ── Synopsis ── */}
@@ -1154,32 +1153,14 @@ export function PreviewSection() {
 
           {/* ── Court document ── */}
           <TabsContent value="document">
-            {/* The complaint in a panel, as the case file's record dialogs show a document:
-                its name and one action in a strip, the pages under it. The
-                backend renders the PDF from the saved case, complete or not (devs,
-                2026-12-02): signing, not the PDF, waits for a complete filing. A draft that
-                never reached the backend (bulk filing signs elsewhere) shows the sheet built
-                in the browser, which prints to save. */}
+            {/* As on main. The backend renders the PDF from the saved case, complete or not
+                (devs, 2026-12-02), so it is not gated on completeness here; a draft that
+                never reached the backend (bulk filing signs elsewhere) keeps the sheet
+                built in the browser. */}
             {signAhead && draft.caseId ? (
-              <ComplaintPdf caseId={draft.caseId} validate={false} framed />
+              <ComplaintPdf caseId={draft.caseId} validate={false} />
             ) : (
-              <ComplaintPanel
-                action={
-                  <PanelAction label={t("previewSection_printOrSaveAsPdf")}>
-                    <button type="button" onClick={printFile}>
-                      <PrinterIcon aria-hidden />
-                    </button>
-                  </PanelAction>
-                }
-              >
-                {/* The browser's sheet is itself the paper; it sits on the well as a page does. */}
-                <ComposedDocumentViewer
-                  title={t("previewSection_complaintPdf")}
-                  className="h-[70svh] min-h-96 rounded-none"
-                >
-                  <CourtDocument draft={draft} />
-                </ComposedDocumentViewer>
-              </ComplaintPanel>
+              <CourtDocument draft={draft} />
             )}
           </TabsContent>
         </Tabs>

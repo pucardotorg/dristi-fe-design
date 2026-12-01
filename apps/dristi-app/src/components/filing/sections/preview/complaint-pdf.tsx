@@ -22,10 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusLine } from "@/components/ui/status-line";
 import { PdfViewer } from "@/components/cases/pdf-viewer";
-import { DownloadIcon } from "lucide-react";
-
-import { Card } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type ComplaintPdfProps = {
   caseId: string;
@@ -39,11 +35,6 @@ type ComplaintPdfProps = {
   validate?: boolean;
   /** What the backend reported missing: the screen lists it in its own dialog. */
   onProblems?: (problems: ValidationError[]) => void;
-  /**
-   * Show it in a `ComplaintPanel`: its name and Download over the pages, as the case
-   * file's record dialogs show a document. Preview uses it; Sign keeps its bare well.
-   */
-  framed?: boolean;
 };
 
 type LoadState =
@@ -53,12 +44,7 @@ type LoadState =
   | { status: "not-connected" }
   | { status: "failed" };
 
-export function ComplaintPdf({
-  caseId,
-  validate = true,
-  onProblems,
-  framed = false,
-}: ComplaintPdfProps) {
+export function ComplaintPdf({ caseId, validate = true, onProblems }: ComplaintPdfProps) {
   const t = useTranslations();
   const [state, setState] = React.useState<LoadState>({ status: "loading" });
   // Bumped by "Try again" so the effect runs the load once more.
@@ -144,71 +130,11 @@ export function ComplaintPdf({
       </StatusLine>
     );
   }
-  if (framed) {
-    return (
-      <ComplaintPanel
-        action={
-          <PanelAction label={t("orderRecordDialog_download")}>
-            <a href={state.url} download={`${t("complaintPanel_complaint")}.pdf`}>
-              <DownloadIcon aria-hidden />
-            </a>
-          </PanelAction>
-        }
-      >
-        <PdfViewer
-          src={state.url}
-          title={t("complaintPdf_title")}
-          className="h-[70svh] min-h-96 rounded-none"
-        />
-      </ComplaintPanel>
-    );
-  }
   return (
     <PdfViewer
       src={state.url}
       title={t("complaintPdf_title")}
       className="h-[calc(100vh-18rem)] min-h-96"
     />
-  );
-}
-
-/**
- * The complaint as one document in a panel, the way the case file's record dialogs show
- * a document: its name and its one action in a strip, the pages on the sunken well under
- * it, edge to edge, so there is no frame inside the frame (owner, 2026-12-02).
- */
-export function ComplaintPanel({
-  action,
-  children,
-}: {
-  /** The strip's icon action: Download for the backend PDF, Print for the browser sheet. */
-  action: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const t = useTranslations();
-  return (
-    <Card variant="raised" className="gap-0 overflow-hidden py-0">
-      <div className="flex items-center gap-2 border-b border-hairline py-3 pr-3 pl-6">
-        <h3 className="min-w-0 flex-1 truncate text-body-compact font-semibold">
-          {t("complaintPanel_complaint")}
-        </h3>
-        {action}
-      </div>
-      {children}
-    </Card>
-  );
-}
-
-/** An icon action in the panel's strip, named for touch and screen readers alike. */
-export function PanelAction({ label, children }: { label: string; children: React.ReactElement }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" asChild aria-label={label}>
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
   );
 }
