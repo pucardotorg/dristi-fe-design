@@ -3,8 +3,8 @@
 /**
  * What is still empty on the screen, and the way to it.
  *
- * Every required `FormField` reports whether it is empty. The footer counts them ("3
- * required fields still needed") and the count is a button: pressed, each empty required
+ * Every required `FormField` reports whether it is empty. The footer counts them ("3 fields
+ * left") and the count is a button: pressed, each empty required
  * field shows the field error "Required" and the first is scrolled to and focused. The
  * preview's "sections incomplete" rows open a section with `?missing=1`, which does the
  * same on arrival (owner, 2026-11-10).
@@ -188,8 +188,8 @@ export function MissingFieldsButton() {
       {/* Preview's "sections incomplete" control, so the two read as one thing. */}
       <TriangleAlertIcon data-icon="inline-start" aria-hidden />
       {ctx.count === 1
-        ? t("missingFields_oneRequiredFieldStillNeeded")
-        : t("missingFields_countRequiredFieldsStillNeeded", { count: String(ctx.count) })}
+        ? t("missingFields_oneFieldLeft")
+        : t("missingFields_countFieldsLeft", { count: String(ctx.count) })}
     </Button>
   );
 }
