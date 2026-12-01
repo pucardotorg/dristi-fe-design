@@ -6756,6 +6756,7 @@
   "yesNoChoice_no": "No",
   "yesNoChoice_yes": "Yes",
   "complaintPdf_title": "Complaint PDF",
+  "complaintPanel_complaint": "Complaint",
   "complaintPdf_building": "Building the complaint PDF…",
   "complaintPdf_opensOnceComplete": "The PDF opens once the filing is complete",
   "complaintPdf_someDetailsAreMissing": "Some details the court needs are still missing.",
