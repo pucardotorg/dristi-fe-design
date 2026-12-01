@@ -860,16 +860,9 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async getComplaintPdf(caseId: string): Promise<Blob> {
     return this.serial(async () => {
-      const errors = missingPieces(await this.forRead(caseId));
-      if (errors.length > 0) {
-        throw new ApiError({
-          kind: "http",
-          status: 400,
-          message: "The case is not complete yet.",
-          code: "E07005",
-          fieldErrors: Object.fromEntries(errors.map((e) => [e.field, [e.message]])),
-        });
-      }
+      // As the backend does (devs, 2026-12-02): the PDF renders from the saved case
+      // whether or not it is complete; only signing waits for a complete filing.
+      await this.forRead(caseId);
       const response = await fetch(SAMPLE_COMPLAINT_PDF);
       if (!response.ok) throw refused(500, "The complaint PDF could not be built.", "E04011");
       return response.blob();

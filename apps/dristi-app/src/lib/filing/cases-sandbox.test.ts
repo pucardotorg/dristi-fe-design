@@ -373,11 +373,4 @@ describe("signing in the sandbox", () => {
     assert.equal(pkg?.status, "COMPLETE");
     await rejectsWith(api.recordSignature(caseId, participantId, "signed-file-2"), 409);
   });
-
-  it("refuses the complaint PDF while the case is incomplete", async () => {
-    const api = sandbox();
-    const { caseId } = await api.startDraft();
-    await api.addParty(caseId, "complainants", complainantBodies(complainant())[0]);
-    await rejectsWith(api.getComplaintPdf(caseId), 400, "E07005");
-  });
 });
