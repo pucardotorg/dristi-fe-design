@@ -15,7 +15,8 @@
 import * as React from "react";
 
 import { affidavitFromCase } from "./case-details-read";
-import { caseFilingApi, caseFilingErrorMessage } from "./data/cases-api";
+import { getCaseFilingRepository } from "./data";
+import { caseFilingErrorMessage } from "./data/cases-api";
 import { useFiling } from "./store";
 import type { FilingDraft } from "./types";
 import { useLoadFromCase } from "./use-load-from-case";
@@ -26,7 +27,6 @@ export type SaveResult = { ok: boolean; error?: string };
 export function useAffidavit(standardOf: (draft: FilingDraft) => string) {
   const { draft } = useFiling();
   useLoadFromCase((read, d) => affidavitFromCase(read, d, standardOf(d)));
-  const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   /** PUT the affidavit text. `ok` is false on a failure. */
@@ -34,21 +34,18 @@ export function useAffidavit(standardOf: (draft: FilingDraft) => string) {
     async (affidavit: string): Promise<SaveResult> => {
       const caseId = draft.caseId;
       if (!caseId) return { ok: true };
-      setSaving(true);
       setError(null);
       try {
-        await caseFilingApi.saveAffidavit(caseId, affidavit);
+        await getCaseFilingRepository().saveAffidavit(caseId, affidavit);
         return { ok: true };
       } catch (err) {
         const message = caseFilingErrorMessage(err);
         setError(message);
         return { ok: false, error: message };
-      } finally {
-        setSaving(false);
       }
     },
     [draft],
   );
 
-  return { save, saving, error, clearError: () => setError(null) };
+  return { save, error, clearError: () => setError(null) };
 }

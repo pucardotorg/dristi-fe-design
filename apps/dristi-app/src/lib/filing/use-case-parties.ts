@@ -16,12 +16,8 @@
 import * as React from "react";
 
 import { accusedFromCase, complainantsFromCase, witnessesFromCase } from "./case-read";
-import {
-  caseFilingApi,
-  caseFilingErrorMessage,
-  isCaseNotYetSaved,
-  type PartyRole,
-} from "./data/cases-api";
+import { getCaseFilingRepository } from "./data";
+import { caseFilingErrorMessage, isCaseNotYetSaved, type PartyRole } from "./data/cases-api";
 import {
   accusedBodies,
   complainantBodies,
@@ -46,6 +42,7 @@ import type {
   UserProfile,
   Witness,
 } from "./types";
+import { onBlurAutosave } from "./use-autosave";
 import { syncAdvocates } from "./use-case-advocates";
 import { linkSavedDocuments } from "./use-case-documents";
 import { runStepSave, useStepSync } from "./use-step-sync";
@@ -110,9 +107,11 @@ export function removePartyFromCase(party: Party) {
   // The backend takes a complainant's PoA holder off with them.
   lastPoa.delete(party.id);
   for (const id of ids) {
-    caseFilingApi.removeParticipant(id).catch((error) => {
-      console.warn("[filing] couldn't remove a party from the case", id, error);
-    });
+    getCaseFilingRepository()
+      .removeParticipant(id)
+      .catch((error) => {
+        console.warn("[filing] couldn't remove a party from the case", id, error);
+      });
   }
 }
 
@@ -129,7 +128,7 @@ async function loadFromCase(
   update: (recipe: (d: FilingDraft) => void) => void,
   profile: UserProfile | null,
 ): Promise<Set<string>> {
-  const read = await caseFilingApi.getCase(caseId);
+  const read = await getCaseFilingRepository().getCase(caseId);
   const caughtUp = (d: FilingDraft) => {
     // A save the draft has not caught up with yet is what the case is compared against.
     for (const p of partiesOf(d, kind)) {
@@ -236,7 +235,7 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
       }
       if (!party.syncError && !partyChanged(bodies, saved)) continue;
 
-      const result = await saveParty(caseFilingApi, caseId, ROLE[kind], bodies, saved);
+      const result = await saveParty(getCaseFilingRepository(), caseId, ROLE[kind], bodies, saved);
       const before = saved.caseParticipantIds?.[0];
       if (before && before !== result.caseParticipantIds[0]) reAdded = true;
       lastSaved.set(party.id, {
@@ -282,7 +281,7 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
       const json = body ? JSON.stringify(body) : undefined;
       if (!c.poaSyncError && saved?.body === json && saved?.forParticipantId === forId) continue;
 
-      const result = await savePoaHolder(caseFilingApi, caseId, body, forId, saved);
+      const result = await savePoaHolder(getCaseFilingRepository(), caseId, body, forId, saved);
       lastPoa.set(c.id, result.saved);
       if (!latest().complainants.some((p) => p.id === c.id)) continue;
       recordComplainant(c.id, (p) => {
@@ -290,6 +289,16 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
         p.poaSyncError = result.error ? caseFilingErrorMessage(result.error) : undefined;
       });
     }
+
+    // A PoA holder's identity proof is often uploaded before the holder is on the case.
+    await linkSavedDocuments(latest, update, {
+      participantIdOf: (c) => savedParticipantIds(c)[0],
+      poaHolderIdOf: (c) => {
+        if (c.poa !== "yes") return undefined;
+        const saved = lastPoa.has(c.id) ? lastPoa.get(c.id) : c.savedPoaHolder;
+        return saved?.participantId;
+      },
+    });
   });
 
   // The complainant step waits for the profile before its first save (above); read the
@@ -304,5 +313,9 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
       : []
   ) as PartyOf<K>[];
 
-  return { unsaved, retryUnsaved: sync };
+  // `sync` is the per-record engine (`runStepSave`): one save at a time, skip-unchanged, and
+  // it waits for a new party's id before updating it. So leaving a field just asks it to run.
+  const autosaveProps = onBlurAutosave(() => void sync());
+
+  return { unsaved, retryUnsaved: sync, autosaveProps };
 }

@@ -132,9 +132,13 @@ export function chequesFromCase(read: CaseRead, local: ChequeDetails[]): ChequeD
 /* ────────────────────────────────── Demand notices ──────────────────────────────── */
 
 function noticeFrom(e: EvidenceRead, base: DemandNotice | undefined): DemandNotice {
+  const saved = noticeFromEvidence(e.evidence_info);
   return {
     ...(base ?? blankNotice()),
-    ...noticeFromEvidence(e.evidence_info),
+    ...saved,
+    // A notice saved before the backend held the "other" description (LDN-1a) has none
+    // there: keep this browser's, so the next save sends it rather than losing it.
+    natureDebtOther: saved.natureDebtOther || (base?.natureDebtOther ?? ""),
     noticeEvidenceId: e.case_evidence_id,
   };
 }
@@ -226,6 +230,19 @@ export function adrFromCase(read: CaseRead, draft: FilingDraft): void {
  * case as the parties and cheques change.
  */
 export function affidavitFromCase(read: CaseRead, draft: FilingDraft, standard: string): void {
-  if (read.affidavit === null) return;
-  draft.affidavit = read.affidavit === standard ? "" : read.affidavit;
+  if (read.affidavit === null) {
+    // Never saved: keep tracking the standard text (first visit shows it live).
+    draft.affidavitProvided = false;
+    return;
+  }
+  if (read.affidavit === standard) {
+    // Saved as the standard text: keep tracking it (empty locally = the standard).
+    draft.affidavit = "";
+    draft.affidavitProvided = false;
+    return;
+  }
+  // The filer's own affidavit — including one they cleared to empty, which must come back
+  // empty rather than snapping to the standard text.
+  draft.affidavit = read.affidavit;
+  draft.affidavitProvided = true;
 }

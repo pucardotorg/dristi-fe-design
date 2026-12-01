@@ -97,6 +97,8 @@ export type IntakeDocType =
   | "notice-reply"
   | "id-proof"
   | "poa"
+  /** The complainant's PoA holder's own identity proof (`DCM-10`). */
+  | "poa-holder-id-proof"
   | "vakalatnama"
   | "other"
   | "supporting";
@@ -323,6 +325,7 @@ export type ChequeField =
   | "ifsc"
   | "bankName"
   | "bankBranch"
+  | "accountNumber"
   | "presentDate"
   | "returnDate"
   | "returnReason";
@@ -336,6 +339,11 @@ export type ChequeDetails = {
   ifsc: string;
   bankName: string;
   bankBranch: string;
+  /**
+   * The drawer's account the cheque is drawn on (`CHQ-7a`), 9 to 18 digits. Required by
+   * the form, as the bulk-upload spec requires it; the backend schema still accepts none.
+   */
+  accountNumber: string;
   presentDate: ISODate;
   returnDate: ISODate;
   returnReason: string;
@@ -349,11 +357,16 @@ export type ChequeDetails = {
 /* ───────────────────────────── Demand notice & debt ─────────────────────────────── */
 
 export type NoticeField =
-  "natureDebt" | "dispatchDate" | "tracking" | "modeService" | "deliveryDate";
+  "natureDebt" | "natureDebtOther" | "dispatchDate" | "tracking" | "modeService" | "deliveryDate";
 
 export type DemandNotice = {
   id: string;
   natureDebt: string;
+  /**
+   * What the liability is, when the nature of debt is "other" (`LDN-1a`). Kept in this
+   * browser only until the backend's demand-notice schema has a field for it.
+   */
+  natureDebtOther: string;
   dispatchDate: ISODate;
   modeService: string;
   tracking: string;
@@ -642,9 +655,17 @@ export type FilingDraft = {
   witnesses: Witness[];
   /**
    * The affidavit as the filer edited it (HTML). Empty means it is still the standard
-   * text, which is composed from the case — see `affidavitBody`.
+   * text, which is composed from the case — see `affidavitBody` — *unless*
+   * `affidavitProvided` is set, when empty means the filer cleared it.
    */
   affidavit: string;
+  /**
+   * Whether the filer has given the affidavit its own value on the case (saved at least
+   * once as something other than the standard text) — including clearing it to empty. This
+   * tells a cleared affidavit (show it empty) from one never filled in (show the standard
+   * text), which otherwise look alike (both empty). Absent on older drafts: not provided.
+   */
+  affidavitProvided?: boolean;
   documents: DocumentGroup[];
   sign: SignState;
   dismissed: DismissedNotices;
@@ -659,6 +680,55 @@ export type FilingDraft = {
    * carried over from an earlier round (`OTH-5`, `SCR-14`).
    */
   scrutinyReturn?: { resubmittedAt: string | null; signingFrom?: string };
+};
+
+/* ──────────────────────────── Signing package (backend) ─────────────────────────── */
+
+/**
+ * One person who signs the complaint, as the backend's signing package lists them
+ * (`POST /cases/{id}/complaint-pdf`). Today that is each complainant and PoA holder.
+ */
+export type PackageSignatory = {
+  caseParticipantId: string;
+  name: string;
+  /** "Complainant 1", "PoA holder for Complainant 2". */
+  label: string;
+  hasSigned: boolean;
+  /**
+   * The signed-in person signs as this participant. Only when the backend says so; until
+   * it does, the app works it out from the draft (`mySignatories`).
+   */
+  isMe?: boolean;
+};
+
+/** Where one signatory's signature goes, as the backend computed it. */
+export type PackagePlaceholder = {
+  caseParticipantId: string;
+  /** 1-based page number. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  signerName: string;
+  reason: string;
+};
+
+/**
+ * The frozen copy of the complaint that every signatory signs, one signature on top of
+ * the last. `currentFileId` is what the next signer signs.
+ */
+export type SigningPackage = {
+  caseId: string;
+  signingRound: number;
+  status: string;
+  complaintFileId: string;
+  signingFileId: string;
+  currentFileId: string;
+  pageCount: number;
+  affidavitPage: number;
+  signatories: PackageSignatory[];
+  placeholders: PackagePlaceholder[];
 };
 
 /* ─────────────────────────────────── Profile ────────────────────────────────────── */

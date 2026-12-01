@@ -148,6 +148,51 @@ describe("noticesFromCase", () => {
     assert.deepEqual({ ...n, id: "" }, { ...typed, id: "", noticeEvidenceId: "n1" });
   });
 
+  it("reads the 'other' debt's description back from the case (LDN-1a)", () => {
+    const typed: DemandNotice = {
+      ...notice(),
+      natureDebt: "other",
+      natureDebtOther: "Rent arrears",
+    };
+    const read = caseOf({
+      evidence: [evidence("n1", "LEGAL_DEMAND_NOTICE", 1, demandNoticeEvidenceInfo(typed))],
+    });
+    const [n] = noticesFromCase(read, [blankNotice()]);
+    assert.equal(n.natureDebt, "other");
+    assert.equal(n.natureDebtOther, "Rent arrears");
+  });
+
+  it("takes the case's description over this browser's", () => {
+    const local: DemandNotice = {
+      ...notice(),
+      natureDebt: "other",
+      natureDebtOther: "Old words",
+      noticeEvidenceId: "n1",
+    };
+    const info = { ...demandNoticeEvidenceInfo(local), nature_of_debt_other: "Rent arrears" };
+    const [n] = noticesFromCase(
+      caseOf({ evidence: [evidence("n1", "LEGAL_DEMAND_NOTICE", 1, info)] }),
+      [local],
+    );
+    assert.equal(n.natureDebtOther, "Rent arrears");
+  });
+
+  it("keeps this browser's description for a notice saved before the case held one", () => {
+    const local: DemandNotice = {
+      ...notice(),
+      natureDebt: "other",
+      natureDebtOther: "Rent arrears",
+      noticeEvidenceId: "n1",
+    };
+    // What an older save sent: the nature, with no description.
+    const older = demandNoticeEvidenceInfo({ ...local, natureDebtOther: "" });
+    const [n] = noticesFromCase(
+      caseOf({ evidence: [evidence("n1", "LEGAL_DEMAND_NOTICE", 1, older)] }),
+      [local],
+    );
+    assert.equal(n.natureDebtOther, "Rent arrears");
+  });
+
   it("reads an undelivered notice's return date and reason", () => {
     const typed: DemandNotice = {
       ...notice(),
@@ -251,8 +296,10 @@ describe("affidavitFromCase", () => {
     const draft = createBlankDraft("d1");
     affidavitFromCase(caseOf({ affidavit: "<p>Standard</p>" }), draft, "<p>Standard</p>");
     assert.equal(draft.affidavit, "");
+    assert.equal(draft.affidavitProvided, false, "the standard text keeps tracking the case");
     affidavitFromCase(caseOf({ affidavit: "<p>My own</p>" }), draft, "<p>Standard</p>");
     assert.equal(draft.affidavit, "<p>My own</p>");
+    assert.equal(draft.affidavitProvided, true, "the filer's own text is marked provided");
   });
 
   it("keeps this browser's affidavit while the case has none", () => {
@@ -260,5 +307,13 @@ describe("affidavitFromCase", () => {
     draft.affidavit = "<p>Typed</p>";
     affidavitFromCase(caseOf({ affidavit: null }), draft, "<p>Standard</p>");
     assert.equal(draft.affidavit, "<p>Typed</p>");
+    assert.equal(draft.affidavitProvided, false);
+  });
+
+  it("brings back a cleared affidavit empty rather than re-showing the standard text", () => {
+    const draft = createBlankDraft("d1");
+    affidavitFromCase(caseOf({ affidavit: "" }), draft, "<p>Standard</p>");
+    assert.equal(draft.affidavit, "");
+    assert.equal(draft.affidavitProvided, true, "an empty-but-saved affidavit is still provided");
   });
 });

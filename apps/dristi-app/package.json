@@ -9,7 +9,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import tsx --test src/lib/rich-text/*.test.ts src/lib/auth/*.test.ts src/lib/tasks/*.test.ts src/lib/filing/*.test.ts src/lib/advocate/*.test.ts src/lib/locale/*.test.ts src/lib/nav/*.test.ts src/lib/registration/*.test.ts src/lib/employee/*.test.ts src/lib/employee/scrutiny/*.test.ts src/lib/applications/*.test.ts src/lib/cms/*.test.ts src/lib/security/*.test.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --import tsx --test src/lib/rich-text/*.test.ts src/lib/auth/*.test.ts src/lib/tasks/*.test.ts src/lib/filing/*.test.ts src/lib/advocate/*.test.ts src/lib/locale/*.test.ts src/lib/nav/*.test.ts src/lib/registration/*.test.ts src/lib/employee/*.test.ts src/lib/employee/scrutiny/*.test.ts src/lib/applications/*.test.ts src/lib/cms/*.test.ts src/components/filing/sections/preview/*.test.ts src/lib/security/*.test.ts",
+    "check:tokens": "node scripts/check-tokens.mjs",
+    "check:ds-fresh": "node scripts/check-ds-fresh.mjs",
+    "check:typography": "node scripts/check-typography.mjs",
+    "check:ui-sync": "node scripts/check-ui-sync.mjs",
+    "check:spacing": "node scripts/check-spacing.mjs",
+    "check:table-rows": "node scripts/check-table-rows.mjs",
+    "check:ds-retired": "node scripts/check-ds-retired.mjs",
+    "sync:ui": "node scripts/sync-ui-from-ds.mjs",
     "assets:runtime": "node scripts/copy-runtime-assets.mjs"
   },
   "dependencies": {

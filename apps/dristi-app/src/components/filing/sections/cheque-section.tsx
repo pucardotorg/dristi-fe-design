@@ -9,11 +9,10 @@
  */
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { CreditCardIcon } from "lucide-react";
 
 import { blankCheque } from "@/lib/filing/blank";
-import type { IfscResult } from "@/lib/filing/lookups";
+import { accountNumberInvalid, type IfscResult } from "@/lib/filing/lookups";
 import { RETURN_REASONS, S138_SAFE_REASONS } from "@/lib/filing/options";
 import {
   chequeComplete,
@@ -26,6 +25,7 @@ import {
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useChequeEvidence } from "@/lib/filing/use-cheque-evidence";
+import { useContinue } from "@/lib/filing/use-continue";
 import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
 import type { ChequeField } from "@/lib/filing/types";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
@@ -65,8 +65,7 @@ export function ChequeSection() {
   const { draft, update, hrefFor } = useFiling();
   const removeRecord = useRemoveCaseRecord();
   const { prev, next } = neighbours("cheque");
-  const router = useRouter();
-  const { save, saving, error } = useChequeEvidence();
+  const { save, error, autosaveProps } = useChequeEvidence();
   const cheques = draft.cheques;
 
   const [active, setActive] = React.useState(0);
@@ -164,14 +163,11 @@ export function ChequeSection() {
   /* Save every complete cheque and return memo to the case, then move on. A save failure
      keeps the filer here with the reason, so the data loss is visible. */
   const continueHref = next ? hrefFor(next) : undefined;
-  const handleContinue = async () => {
-    const result = await save();
-    if (result.ok && continueHref) router.push(continueHref);
-  };
+  const { continuing, onContinue } = useContinue(save, continueHref);
 
   return (
     <>
-      <FilingMain sourceOpen={sourceOpen}>
+      <FilingMain sourceOpen={sourceOpen} {...autosaveProps}>
         <FilingPageHeader
           title={t("chequeSection_chequeReturnMemoTitle")}
           description={t("chequeSection_addTheDishonouredChequeSAnd")}
@@ -302,6 +298,27 @@ export function ChequeSection() {
                     />
                   </FormField>
                 </FormRow>
+                <HalfWidth>
+                  <FormField
+                    label={t("chequeSection_bankAccountNumber")}
+                    name="accountNumber"
+                    required
+                    tip={t("chequeSection_theAccountNumberPrintedOnThe")}
+                    error={
+                      accountNumberInvalid(cheque.accountNumber)
+                        ? t("chequeSection_enterTheAccountNumberAs9To18Digits")
+                        : undefined
+                    }
+                  >
+                    <TextField
+                      value={cheque.accountNumber}
+                      onChange={(v) => editField("accountNumber", v)}
+                      placeholder={t("chequeSection_9To18Digits")}
+                      inputMode="numeric"
+                      autoComplete="off"
+                    />
+                  </FormField>
+                </HalfWidth>
               </>
             ) : null}
 
@@ -397,9 +414,9 @@ export function ChequeSection() {
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
-        onContinue={continueHref ? handleContinue : undefined}
-        continueDisabled={saving}
-        continueLabel={saving ? t("chequeSection_saving") : t("chequeSection_continue")}
+        onContinue={continueHref ? onContinue : undefined}
+        continueDisabled={continuing}
+        continueLabel={continuing ? t("chequeSection_saving") : t("chequeSection_continue")}
       />
 
       <ConfirmDialog

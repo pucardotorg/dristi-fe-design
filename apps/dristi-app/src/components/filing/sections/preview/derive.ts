@@ -8,7 +8,6 @@
 
 import {
   addressToString,
-  formatINR,
   joinDot,
   plural,
   rupees,
@@ -18,16 +17,17 @@ import {
 import {
   ACCUSED_TYPES,
   MODE_OF_SERVICE,
-  NATURE_OF_DEBT,
   NON_DELIVERY_REASONS,
   PAYMENT_STATUS,
   RETURN_REASONS,
   type Option,
 } from "@/lib/filing/options";
+import { chequeBank } from "@/lib/filing/evidence";
 import {
   advocateName,
   documentsProgress,
   limitationView,
+  natureOfDebtText,
   totalChequeAmount,
 } from "@/lib/filing/selectors";
 import type {
@@ -96,6 +96,20 @@ export function complainantSummary(c: Complainant | undefined) {
     poa: c?.poa === "yes" ? "Appointed" : "Not appointed",
     age: (c?.age ?? "").trim(),
   };
+}
+
+export type ComplainantSummary = ReturnType<typeof complainantSummary> & {
+  key: string;
+  label: string;
+};
+
+/** Every complainant on the case — a filing may have co-complainants. */
+export function complainantSummaries(draft: FilingDraft): ComplainantSummary[] {
+  return draft.complainants.map((c, i) => ({
+    key: c.id,
+    label: `Complainant ${i + 1}`,
+    ...complainantSummary(c),
+  }));
 }
 
 export type AdvocateSummary = {
@@ -182,6 +196,8 @@ export type ChequeSummary = {
   drawerBank: string;
   bankName: string;
   bankBranch: string;
+  /** `CHQ-7a`; inherited, like the bank, when the cheque shares the previous one's. */
+  accountNumber: string;
   presentDate: string;
   returnDate: string;
   returnReason: string;
@@ -202,6 +218,7 @@ export function chequeSummaries(draft: FilingDraft): ChequeSummary[] {
       drawerBank: orNot(commaJoin(c.bankName, c.bankBranch)),
       bankName: orNot(c.bankName),
       bankBranch: orNot(c.bankBranch),
+      accountNumber: orNot(chequeBank(draft.cheques, i).accountNumber),
       presentDate: displayDate(c.presentDate),
       returnDate: displayDate(c.returnDate),
       returnReason: orNot(reason),
@@ -220,19 +237,21 @@ export function firstReturnReason(draft: FilingDraft): string {
 }
 
 /**
- * What the complaint asks for, in one line each. Both follow the prayer templates in
- * options.ts: the interim figure is the statute's ceiling (S-143A), the final relief is
- * the cheque amount itself — so it is only stated in rupees once cheques have been typed.
+ * What the complaint asks for, read back from the prayer the filer actually wrote — not a
+ * canonical summary. These rich-text fields are stored as HTML; the synopsis flattens each
+ * to one line (its paragraphs joined by a space) and says "Not provided" when the field is
+ * empty, while the court sheet renders the same values as full paragraphs. See issue #61.
  */
-export const INTERIM_RELIEF_SUMMARY =
-  "Interim compensation of up to 20% of the cheque amount (S-143A)";
+export function otherDetailsText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.otherDetails).join(" "));
+}
 
-export function finalReliefSummary(draft: FilingDraft): string {
-  const total = chequeTotal(draft);
-  const compensation = total
-    ? `compensation of ₹${formatINR(total)} together with interest`
-    : "compensation equal to the cheque amount together with interest";
-  return `Conviction under S-138, ${compensation}, and process/summons`;
+export function interimReliefText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.interimRelief).join(" "));
+}
+
+export function finalReliefText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.finalRelief).join(" "));
 }
 
 /** "₹52,05,000 (2 cheques)" — the filing summary's headline figure. */
@@ -253,7 +272,7 @@ export function noticeSummary(n: DemandNotice | undefined) {
   const payment = optionLabel(PAYMENT_STATUS, n?.paymentStatus ?? "");
   const partAmount = rupees(n?.partAmount ?? "");
   return {
-    nature: orNot(optionLabel(NATURE_OF_DEBT, n?.natureDebt ?? "")),
+    nature: orNot(natureOfDebtText(n)),
     dispatched: orNot(
       joinDot(
         toDisplayDate(n?.dispatchDate ?? ""),
@@ -272,6 +291,20 @@ export function noticeSummary(n: DemandNotice | undefined) {
         : orNot(payment),
     paidYesNo: n?.paymentStatus === "part" ? "previewDerive_yesInPart" : "No",
   };
+}
+
+export type NoticeSummary = ReturnType<typeof noticeSummary> & {
+  key: string;
+  label: string;
+};
+
+/** Every demand notice on the case — a filing may rely on more than one. */
+export function noticeSummaries(draft: FilingDraft): NoticeSummary[] {
+  return draft.notices.map((n, i) => ({
+    key: n.id,
+    label: `Demand notice ${i + 1}`,
+    ...noticeSummary(n),
+  }));
 }
 
 /**

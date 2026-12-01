@@ -22,9 +22,15 @@ import {
   accusedContactUnknownDeclared,
   accusedHasContact,
   accusedLabel,
+  filingAdvocateMobile,
 } from "@/lib/filing/selectors";
+import { useProfile } from "@/lib/filing/profile";
 import { nameList } from "@/lib/filing/format";
-import { firstAccusedClash, mobileConflicts } from "@/lib/filing/mobile-conflicts";
+import {
+  advocateMobileClashes,
+  firstAccusedClash,
+  mobileConflicts,
+} from "@/lib/filing/mobile-conflicts";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { removePartyFromCase, useCaseParties } from "@/lib/filing/use-case-parties";
@@ -61,9 +67,10 @@ import { useTranslations } from "next-intl";
 export function AccusedSection() {
   const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
+  const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const router = useRouter();
   const { prev, next } = neighbours("accused");
-  const { unsaved, retryUnsaved } = useCaseParties("accused");
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused");
 
   // Tracked by id, so removing an accused cannot leave the tabs pointing at a stale index.
   const [activeId, setActiveId] = React.useState(() => draft.accused[0]?.id ?? "");
@@ -80,7 +87,9 @@ export function AccusedSection() {
   const isIndividual = a.type === "individual";
 
   const conflicts = mobileConflicts(draft);
-  const clashAt = firstAccusedClash(conflicts);
+  const partyClashAt = firstAccusedClash(conflicts);
+  // A party with the advocate's own number stops the step the same way.
+  const clashAt = partyClashAt ?? advocateMobileClashes(draft, advocateMobile).accused;
   const conflictMessage = useMobileConflictMessage();
 
   const confirmCheckboxId = React.useId();
@@ -173,7 +182,7 @@ export function AccusedSection() {
 
   return (
     <>
-      <FilingMain>
+      <FilingMain {...autosaveProps}>
         <FilingPageHeader
           title={t("accusedSection_accusedDetails")}
           description={t("accusedSection_addThePersonOrEntityThis")}
@@ -266,7 +275,11 @@ export function AccusedSection() {
               title={t("accusedSection_whoIsSummonedForTheEntity")}
               description={t("accusedSection_directorsPartnersOrOfficersInCharge")}
             >
-              <RepresentativeList reps={a.reps} onChange={(reps) => setField("reps", reps)} />
+              <RepresentativeList
+                reps={a.reps}
+                onChange={(reps) => setField("reps", reps)}
+                advocateMobile={advocateMobile}
+              />
             </FormCard>
           )}
 
@@ -278,6 +291,7 @@ export function AccusedSection() {
             <ContactList
               contacts={a.contacts}
               onChange={(contacts) => setField("contacts", contacts)}
+              advocateMobile={advocateMobile}
               mobileConflicts={conflicts.accused[index]?.map((other) => conflictMessage(other))}
             />
           </FormCard>
@@ -323,7 +337,11 @@ export function AccusedSection() {
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={handleContinue}
         continueBlocked={clashAt !== undefined}
-        continueHint={t("mobileConflict_continueHint")}
+        continueHint={t(
+          partyClashAt !== undefined
+            ? "mobileConflict_continueHint"
+            : "mobileConflict_advocateContinueHint",
+        )}
       />
 
       {/* Continue while some accused — named here — has no phone or email. */}
