@@ -16,9 +16,10 @@
  * arrow keys, Page Up and Page Down).
  *
  * At Fit the page sits whole inside a 24px inset, centred both ways, and it refits as the
- * panel resizes until the person zooms or pans (owner, 2026-12-03). The toolbar is a band
- * under the canvas, not floating over the page; its readout is the real zoom (rendered
- * pixels per source pixel), and page controls appear only for more than one page.
+ * panel resizes until the person zooms or pans (owner, 2026-12-03). The zoom tools are a
+ * small pill floating on the canvas (the panel's earlier look, which the owner kept); its
+ * readout is the real zoom (rendered pixels per source pixel). Page controls appear only
+ * for more than one page, in a matching pill at the top corner.
  */
 
 import * as React from "react";
@@ -49,6 +50,12 @@ const INSET = 24;
 const PAGE_GAP = 32;
 /** The canvas dots' spacing, in screen pixels: fixed, so zooming never swells them. */
 const DOT = 16;
+
+/** A small raised pill floating on the canvas: one object, its controls inside. */
+const PILL =
+  "flex items-center gap-0.5 rounded-full border border-hairline bg-card p-1 shadow-raised";
+/** The pill's readout (the zoom, the page): a value, so foreground, with steady digits. */
+const READOUT = "min-w-12 px-1 text-center text-body-compact text-foreground tabular-nums";
 
 /** Each page's place down the stack, in page pixels. */
 type Geometry = { width: number; tops: number[]; heights: number[] };
@@ -302,167 +309,165 @@ export function ZoomablePreview({
   const many = pages.length > 1;
 
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-surface-sunken">
+    <div className={cn("relative min-h-0 overflow-hidden bg-surface-sunken", className)}>
+      <div
+        ref={frame}
+        role="img"
+        aria-label={t("zoomablePreview_pageLabel", { name: alt })}
+        aria-roledescription={t("zoomablePreview_zoomablePage")}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={(e) => {
+          if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === "touch") {
+            return;
+          }
+          toggleZoomAt(local(e.clientX, e.clientY));
+        }}
+        /* A dotted canvas: it says the surface moves, and the dots move with the page
+           so panning reads as moving through it, not paper sliding over a table. */
+        style={{
+          backgroundImage: "radial-gradient(circle, var(--color-hairline) 1px, transparent 1.5px)",
+          backgroundSize: `${DOT}px ${DOT}px`,
+          backgroundPosition: view ? `${view.x % DOT}px ${view.y % DOT}px` : undefined,
+        }}
+        className="absolute inset-0 cursor-grab touch-none outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
+      >
         <div
-          ref={frame}
-          role="img"
-          aria-label={t("zoomablePreview_pageLabel", { name: alt })}
-          aria-roledescription={t("zoomablePreview_zoomablePage")}
-          tabIndex={0}
-          onKeyDown={onKeyDown}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onDoubleClick={(e) => {
-            if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === "touch") {
-              return;
-            }
-            toggleZoomAt(local(e.clientX, e.clientY));
-          }}
-          /* A dotted canvas: it says the surface moves, and the dots move with the page
-             so panning reads as moving through it, not paper sliding over a table. */
-          style={{
-            backgroundImage:
-              "radial-gradient(circle, var(--color-hairline) 1px, transparent 1.5px)",
-            backgroundSize: `${DOT}px ${DOT}px`,
-            backgroundPosition: view ? `${view.x % DOT}px ${view.y % DOT}px` : undefined,
-          }}
-          className="absolute inset-0 cursor-grab touch-none outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
-        >
-          <div
-            style={
-              view && geo
-                ? {
-                    width: geo.width,
-                    height: total,
-                    transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-                  }
-                : { opacity: 0 }
-            }
-            className="absolute top-0 left-0 origin-top-left"
-          >
-            {pages.map((src, i) => (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                key={src}
-                src={src}
-                alt=""
-                draggable={false}
-                onError={() => setBroken(true)}
-                onLoad={(e) => {
-                  const size = {
-                    w: e.currentTarget.naturalWidth || 1,
-                    h: e.currentTarget.naturalHeight || 1,
-                  };
-                  setSizes((all) => all.map((z, n) => (n === i ? size : z)));
-                }}
-                style={
-                  loaded && geo
-                    ? {
-                        top: geo.tops[i],
-                        left: (geo.width - known[i].w) / 2,
-                        width: known[i].w,
-                        height: known[i].h,
-                      }
-                    : undefined
+          style={
+            view && geo
+              ? {
+                  width: geo.width,
+                  height: total,
+                  transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
                 }
-                className="absolute max-w-none bg-card shadow-raised"
-              />
-            ))}
-          </div>
+              : { opacity: 0 }
+          }
+          className="absolute top-0 left-0 origin-top-left"
+        >
+          {pages.map((src, i) => (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              key={src}
+              src={src}
+              alt=""
+              draggable={false}
+              onError={() => setBroken(true)}
+              onLoad={(e) => {
+                const size = {
+                  w: e.currentTarget.naturalWidth || 1,
+                  h: e.currentTarget.naturalHeight || 1,
+                };
+                setSizes((all) => all.map((z, n) => (n === i ? size : z)));
+              }}
+              style={
+                loaded && geo
+                  ? {
+                      top: geo.tops[i],
+                      left: (geo.width - known[i].w) / 2,
+                      width: known[i].w,
+                      height: known[i].h,
+                    }
+                  : undefined
+              }
+              className="absolute max-w-none bg-card shadow-raised"
+            />
+          ))}
         </div>
-
-        {broken ? (
-          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-body-compact text-muted-foreground">
-            {t("sourcePanel_noPreviewForThisFileType")}
-          </p>
-        ) : null}
       </div>
 
-      {/* One band under the canvas: pages (only when there are several), then zoom. */}
-      <div
-        role="toolbar"
-        aria-label={t("zoomablePreview_pageAndZoom")}
-        className="flex shrink-0 items-center gap-1 border-t border-hairline bg-card px-2 py-1"
-      >
-        {many ? (
-          <>
-            <ToolButton
-              label={t("zoomablePreview_previousPage")}
-              disabled={current === 0}
-              onClick={() => goPage(current - 1)}
-            >
-              <ChevronLeftIcon aria-hidden />
-            </ToolButton>
-            <span
-              aria-live="polite"
-              className="min-w-12 text-center text-body-compact text-muted-foreground tabular-nums"
-            >
-              {t("zoomablePreview_pageOfShort", {
-                page: String(current + 1),
-                count: String(pages.length),
-              })}
-            </span>
-            <ToolButton
-              label={t("zoomablePreview_nextPage")}
-              disabled={current >= pages.length - 1}
-              onClick={() => goPage(current + 1)}
-            >
-              <ChevronRightIcon aria-hidden />
-            </ToolButton>
-          </>
-        ) : null}
-        <span className="flex-1" />
-        <ToolButton
-          label={t("zoomablePreview_zoomOut")}
-          disabled={!view || view.scale <= minScale + 0.001}
-          onClick={() => zoomBy(1 / STEP)}
+      {broken ? (
+        <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-body-compact text-muted-foreground">
+          {t("sourcePanel_noPreviewForThisFileType")}
+        </p>
+      ) : null}
+
+      {/* Pages, only when there are several: a pill of its own at the page's top corner. */}
+      {many && view ? (
+        <div
+          role="group"
+          aria-label={t("zoomablePreview_pages")}
+          className={cn(PILL, "absolute top-3 left-3")}
         >
-          <MinusIcon aria-hidden />
-        </ToolButton>
-        <span
-          aria-live="polite"
-          className="min-w-12 text-center text-body-compact text-muted-foreground tabular-nums"
+          <ToolButton
+            label={t("zoomablePreview_previousPage")}
+            disabled={current === 0}
+            onClick={() => goPage(current - 1)}
+          >
+            <ChevronLeftIcon aria-hidden />
+          </ToolButton>
+          <span aria-live="polite" className={READOUT}>
+            {t("zoomablePreview_pageOfShort", {
+              page: String(current + 1),
+              count: String(pages.length),
+            })}
+          </span>
+          <ToolButton
+            label={t("zoomablePreview_nextPage")}
+            disabled={current >= pages.length - 1}
+            onClick={() => goPage(current + 1)}
+          >
+            <ChevronRightIcon aria-hidden />
+          </ToolButton>
+        </div>
+      ) : null}
+
+      {/* The zoom rides the page, not the panel's foot, so it is next to what it acts on. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
+        <div
+          role="group"
+          aria-label={t("zoomablePreview_zoom")}
+          className={cn(PILL, "pointer-events-auto")}
         >
-          {percent !== null ? `${percent}%` : ""}
-        </span>
-        <ToolButton
-          label={t("zoomablePreview_zoomIn")}
-          disabled={!view || view.scale >= maxScale - 0.001}
-          onClick={() => zoomBy(STEP)}
-        >
-          <PlusIcon aria-hidden />
-        </ToolButton>
-        <span aria-hidden className="mx-1 h-5 w-px bg-hairline" />
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={atFit}
-          onClick={fit}
-          className="max-sm:h-11"
-        >
-          <ShrinkIcon data-icon="inline-start" aria-hidden />
-          {t("zoomablePreview_fit")}
-        </Button>
-        {fileUrl ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button asChild variant="ghost" size="icon" className="max-sm:size-11">
-                <a
-                  href={fileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={t("zoomablePreview_openOriginal")}
-                >
-                  <ArrowUpRightIcon aria-hidden />
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t("zoomablePreview_openOriginal")}</TooltipContent>
-          </Tooltip>
-        ) : null}
+          <ToolButton
+            label={t("zoomablePreview_zoomOut")}
+            disabled={!view || view.scale <= minScale + 0.001}
+            onClick={() => zoomBy(1 / STEP)}
+          >
+            <MinusIcon aria-hidden />
+          </ToolButton>
+          <span aria-live="polite" className={READOUT}>
+            {percent !== null ? `${percent}%` : ""}
+          </span>
+          <ToolButton
+            label={t("zoomablePreview_zoomIn")}
+            disabled={!view || view.scale >= maxScale - 0.001}
+            onClick={() => zoomBy(STEP)}
+          >
+            <PlusIcon aria-hidden />
+          </ToolButton>
+          <ToolButton label={t("zoomablePreview_fit")} disabled={atFit} onClick={fit}>
+            <ShrinkIcon aria-hidden />
+          </ToolButton>
+          {fileUrl ? (
+            <>
+              <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-hairline" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon"
+                    className="rounded-full max-sm:size-11"
+                  >
+                    <a
+                      href={fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t("zoomablePreview_openOriginal")}
+                    >
+                      <ArrowUpRightIcon aria-hidden />
+                    </a>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t("zoomablePreview_openOriginal")}</TooltipContent>
+              </Tooltip>
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -495,7 +500,7 @@ function ToolButton({
           type="button"
           variant="ghost"
           size="icon"
-          className="max-sm:size-11"
+          className="rounded-full max-sm:size-11"
           aria-label={label}
           disabled={disabled}
           onClick={onClick}
