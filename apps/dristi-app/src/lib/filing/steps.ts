@@ -121,18 +121,8 @@ export const FILING_STEPS: FilingStep[] = [
   },
 ];
 
-/** The intake step that precedes the form. */
-export const UPLOAD_STEP: FilingStep = {
-  id: "upload",
-  title: "Documents",
-  group: "Documents",
-  segment: "upload",
-  icon: FileTextIcon,
-};
-
 /** Steps that have a screen, in walking order (used for Back / Continue). */
 export const WALK_ORDER: StepId[] = [
-  "upload",
   "complainant",
   "advocate",
   "accused",
@@ -148,8 +138,12 @@ export const WALK_ORDER: StepId[] = [
 ];
 
 export function getStep(id: StepId): FilingStep {
-  if (id === "upload") return UPLOAD_STEP;
-  const s = FILING_STEPS.find((x) => x.id === id);
+  /*
+   * The intake screen before the form is gone (owner, 2026-12-03): its documents are on
+   * the Documents step. "upload" survives only as an id older records still carry (a
+   * draft's `lastStep`, a scrutiny defect's target), so it resolves to that step.
+   */
+  const s = FILING_STEPS.find((x) => x.id === (id === "upload" ? "documents" : id));
   if (!s) throw new Error(`Unknown filing step: ${id}`);
   return s;
 }

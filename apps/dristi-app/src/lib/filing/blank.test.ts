@@ -114,7 +114,20 @@ describe("migrateDraft — drafts written by another branch", () => {
   it("reopens on the first screen when lastStep is an id no branch's migration named", () => {
     const draft = createBlankDraft("draft-unknown-step");
     draft.lastStep = "not-a-real-step" as FilingDraft["lastStep"];
-    assert.equal(migrateDraft(draft).lastStep, "upload");
+    assert.equal(migrateDraft(draft).lastStep, "complainant");
+  });
+});
+
+/* The intake screen before the form is gone (owner, 2026-12-03). */
+describe("the first screen of a draft", () => {
+  it("opens a new draft on Complainant", () => {
+    assert.equal(createBlankDraft("draft-new").lastStep, "complainant");
+  });
+
+  it("reopens a draft left on the old intake screen on Complainant", () => {
+    const draft = createBlankDraft("draft-left-on-intake");
+    draft.lastStep = "upload";
+    assert.equal(migrateDraft(draft).lastStep, "complainant");
   });
 });
 
