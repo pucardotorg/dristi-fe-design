@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { UploadSection } from "@/components/filing/sections/upload-section";
+import { stepHref } from "@/lib/filing/steps";
 
-export const metadata: Metadata = { title: "Add your case documents" };
-
-/** Intake sits outside `FilingShell`, so the page carries its own `main` landmark. */
-export default function Page() {
-  return (
-    <main className="flex min-w-0 flex-1 flex-col">
-      <UploadSection />
-    </main>
-  );
+/**
+ * The intake screen before the form is gone (owner, 2026-12-03). Its documents are on the
+ * Documents step, so an old link or bookmark lands there.
+ */
+export default async function Page({ params }: { params: Promise<{ draftId: string }> }) {
+  const { draftId } = await params;
+  redirect(stepHref(decodeURIComponent(draftId), "documents"));
 }
