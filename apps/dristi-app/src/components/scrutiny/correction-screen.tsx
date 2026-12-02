@@ -210,7 +210,11 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
         .map((d) =>
           d.target.kind === "field" && d.valueAtReturn
             ? { ...d, valueAtReturn: localizeCourtText(d.valueAtReturn, court) }
-            : d,
+            : // A document flagged on the old intake screen is fixed on the Documents step,
+              // where its slot now lives (owner, 2026-12-03).
+              d.target.kind === "doc" && d.target.step === "upload"
+              ? { ...d, target: { ...d.target, step: "documents" as const } }
+              : d,
         )
         .sort(formOrder),
     [task.returned, court],

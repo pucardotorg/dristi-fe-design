@@ -15,7 +15,7 @@
 
 import * as React from "react";
 
-import { FILING_STEPS, UPLOAD_STEP, type FilingStep } from "@/lib/filing/steps";
+import { FILING_STEPS, type FilingStep } from "@/lib/filing/steps";
 import { CORRECTABLE_SECTIONS } from "@/components/scrutiny/section-body";
 import type { StepId } from "@/lib/filing/types";
 import { cn } from "@/lib/utils";
@@ -36,14 +36,10 @@ const ROW_ACTIVE =
   "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
 /**
- * The correction round walks the intake step too — a whole-document defect lives there.
- * It is titled "Case documents" here: the filing's own list of documents is a separate
- * step further down, and two rows reading "Documents" is a rail that cannot be used.
+ * The filing's own sections. A whole-document defect lives on the Documents step: the
+ * intake screen that used to hold it is gone (owner, 2026-12-03).
  */
-export const CORRECTION_STEPS: FilingStep[] = [
-  { ...UPLOAD_STEP, title: "Case documents" },
-  ...FILING_STEPS,
-];
+export const CORRECTION_STEPS: FilingStep[] = FILING_STEPS;
 
 export function SectionRail({
   step,
