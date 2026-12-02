@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { createBlankDraft } from "./blank";
-import { incompleteSections, nextToFix } from "./selectors";
-import { signStepLocked, signReadiness } from "./sign-readiness";
+import { filerUnrelated, incompleteSections, nextToFix } from "./selectors";
+import { documentsLocked, signStepLocked, signReadiness } from "./sign-readiness";
 import type { SigningPackage } from "./types";
 import type { SigningPackageState } from "./use-signing-package";
 
@@ -71,5 +71,60 @@ describe("nextToFix", () => {
     assert.equal(nextToFix(draft, null), left[0]);
     assert.equal(nextToFix(draft, left[0]), left[1]);
     assert.equal(nextToFix(draft, left[left.length - 1]), left[0]);
+  });
+});
+
+describe("documentsLocked", () => {
+  it("leaves a draft's documents open", () => {
+    assert.equal(documentsLocked(createBlankDraft("d-open")), false);
+  });
+
+  it("locks them once the filing has gone out for signature", () => {
+    const draft = createBlankDraft("d-sent");
+    draft.sign.requestedAt = "2026-12-03T10:00:00.000Z";
+    assert.equal(documentsLocked(draft), true);
+  });
+
+  it("locks them on a filed case", () => {
+    const draft = createBlankDraft("d-filed");
+    draft.status = "filed";
+    assert.equal(documentsLocked(draft), true);
+  });
+});
+
+describe("filerUnrelated (FIL-06)", () => {
+  const advocate = {
+    role: "ADVOCATE" as const,
+    name: "A",
+    mobile: "9876543210",
+    email: "",
+    barNumber: "KL/1/2020",
+  };
+
+  it("is false for an advocate on record", () => {
+    const draft = createBlankDraft("d-fil06");
+    draft.advocates[0].barNumber = "kl/1/2020";
+    assert.equal(filerUnrelated(draft, advocate), false);
+  });
+
+  it("is true once the filing advocate is taken off the case", () => {
+    const draft = createBlankDraft("d-fil06-gone");
+    draft.advocates[0].barNumber = "KL/9/2019";
+    assert.equal(filerUnrelated(draft, advocate), true);
+  });
+
+  it("does not judge a clerk, or an account it could not read", () => {
+    const draft = createBlankDraft("d-fil06-clerk");
+    assert.equal(filerUnrelated(draft, { ...advocate, role: "CLERK" }), false);
+    assert.equal(filerUnrelated(draft, null), false);
+  });
+
+  it("finds a litigant among the complainants by mobile", () => {
+    const draft = createBlankDraft("d-fil06-litigant");
+    const litigant = { ...advocate, role: "LITIGANT" as const, barNumber: "" };
+    draft.complainants[0].mobile = "";
+    assert.equal(filerUnrelated(draft, litigant), true);
+    draft.complainants[0].mobile = "9876543210";
+    assert.equal(filerUnrelated(draft, litigant), false);
   });
 });
