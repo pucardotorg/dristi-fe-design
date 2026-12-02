@@ -644,7 +644,8 @@ export function createBlankDraft(id: string, profile?: UserProfile | null): Fili
     id,
     caseType: "s138",
     status: "draft",
-    lastStep: "upload",
+    // The intake screen before the form is gone: a new draft opens on Complainant.
+    lastStep: "complainant",
     visited: [],
     intake: {
       cheques: [intakeChequeGroup(1)],
@@ -751,7 +752,9 @@ export function migrateDraft(draft: FilingDraft): FilingDraft {
   // Oath stopped being a step of its own: it is taken during signing now. A draft left
   // there reopens on the screen that used to come after it.
   if ((draft.lastStep as string) === "oath") draft.lastStep = "affidavit";
-  if (!WALK_ORDER.includes(draft.lastStep)) draft.lastStep = "upload";
+  // The intake screen is gone too (owner, 2026-12-03): a draft left on it opens on
+  // Complainant, where a new draft starts.
+  if (!WALK_ORDER.includes(draft.lastStep)) draft.lastStep = "complainant";
 
   draft.intake ??= {
     cheques: [intakeChequeGroup(1)],

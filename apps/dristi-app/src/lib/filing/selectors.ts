@@ -104,20 +104,6 @@ export function documentGroupForParty(
   return groups.find((g) => g.docs.some((d) => !!d.intakeKey && keys.has(d.intakeKey)));
 }
 
-/** Required-document progress for the intake step (supporting docs are optional). */
-export function intakeProgress(intake: Intake) {
-  const required = [
-    ...intake.cheques.flatMap((g) => g.slots),
-    ...intake.notices.flatMap((g) => g.slots),
-    ...intake.parties.flatMap((g) => g.slots),
-  ].filter((s) => s.required);
-  const done = required.filter((s) => s.file).length;
-  const total = required.length;
-  const remaining = total - done;
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  return { done, total, remaining, pct };
-}
-
 /** Files already uploaded at intake — feeds the sidebar count and the documents drawer. */
 export function uploadedIntakeSlots(intake: Intake): IntakeSlot[] {
   return intakeSlots(intake).filter((s) => !!s.file);
@@ -855,12 +841,11 @@ export function draftTitle(draft: FilingDraft): string {
 }
 
 /**
- * The sections that hold Preview back, not complete yet, in walk order. The upload intake
- * is not one: it never blocks, and the Documents section is where a missing required
- * document holds the filing (e-filing PRD §22, §14).
+ * The sections that hold signing back, not complete yet, in walk order. The Documents
+ * section is where a missing required document holds the filing (e-filing PRD §22, §14).
  */
 export function incompleteSections(draft: FilingDraft): StepId[] {
-  return WALK_ORDER.filter((s) => s !== "upload" && s !== "preview" && s !== "sign").filter(
+  return WALK_ORDER.filter((s) => s !== "preview" && s !== "sign").filter(
     (s) => !sectionComplete(draft, s),
   );
 }
@@ -879,8 +864,6 @@ export function nextToFix(draft: FilingDraft, current: StepId | null): StepId | 
 /** Whether a section has everything it needs — drives the sidebar progress. */
 export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
   switch (step) {
-    case "upload":
-      return intakeProgress(draft.intake).remaining === 0;
     case "complainant":
       return draft.complainants.length > 0 && draft.complainants.every(complainantComplete);
     case "advocate":
@@ -910,6 +893,8 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
       // Optional — a witness with nothing entered is no witness — but any witness the
       // filer has started must be complete.
       return draft.witnesses.filter(witnessEntered).every(witnessComplete);
+    // "upload" is the intake screen's old id, now the Documents step (`getStep`).
+    case "upload":
     case "documents":
       return documentsProgress(draft.documents).remaining === 0;
     case "affidavit":
@@ -954,9 +939,8 @@ export function sectionState(draft: FilingDraft, step: StepId): SectionState {
 
 /**
  * The sections progress is counted over: the ones that ask the person for something.
- * Left out are the intake upload (a shortcut the person may skip — the Documents section
- * holds the same requirements), witnesses (optional), the affidavit (composed for them),
- * and the preview (a reading of everything else, so counting it would count twice).
+ * Left out are witnesses (optional), the affidavit (composed for them), and the preview
+ * (a reading of everything else, so counting it would count twice).
  */
 export const PROGRESS_STEPS: StepId[] = [
   "complainant",

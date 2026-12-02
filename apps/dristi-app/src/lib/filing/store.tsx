@@ -66,7 +66,7 @@ const SAVE_DEBOUNCE_MS = 300;
 type LoadState =
   { status: "loading" } | { status: "missing" } | { status: "ready"; draft: FilingDraft };
 
-const ALL_STEPS: StepId[] = ["upload", ...FILING_STEPS.map((s) => s.id)];
+const ALL_STEPS: StepId[] = FILING_STEPS.map((s) => s.id);
 
 export function FilingProvider({
   draftId,
