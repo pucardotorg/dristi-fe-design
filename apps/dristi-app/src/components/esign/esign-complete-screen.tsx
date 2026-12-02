@@ -4,8 +4,9 @@
  * Where the browser lands after Aadhaar e-sign: the backend redirects here from C-DAC's
  * result with `?transaction_id=…&status=…`. The query is only a hint; the screen asks the
  * backend for the outcome, records the signature on the case, and takes the person back
- * to the complaint's Sign step, where the signing window opens on "Signature added".
- * When it cannot, it says what happened and offers the way back.
+ * to the complaint's Sign step, where the signing window opens on the outcome: "Signature
+ * added", or what went wrong with the way forward. Only when this browser holds no draft
+ * for the case does the page say the outcome itself.
  */
 
 import * as React from "react";
@@ -16,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { isNotIntegratedError } from "@/lib/data/source";
 import { parseEsignReturn } from "@/lib/esign/esign-flow";
 import { finishCaseEsign, type EsignFinish } from "@/lib/filing/case-esign";
+import { outcomeOfFinish } from "@/lib/filing/esign-outcome";
 import { useProfile } from "@/lib/filing/profile";
 import { signingFailure } from "@/lib/filing/signing-package";
 import { FILINGS_HOME, stepHref } from "@/lib/filing/steps";
@@ -47,10 +49,15 @@ export function EsignCompleteScreen() {
     finishCaseEsign(back.transactionId, profile, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return;
+        // Every outcome goes back to the complaint's Sign step, where the signing window
+        // opens on it with the way forward. This page speaks only when there is no draft
+        // in this browser to go back to.
+        if (result.draftId) {
+          router.replace(`${stepHref(result.draftId, "sign")}?esign=${outcomeOfFinish(result)}`);
+          return;
+        }
         if (result.kind === "signed") {
-          router.replace(
-            result.draftId ? `${stepHref(result.draftId, "sign")}?esign=signed` : FILINGS_HOME,
-          );
+          router.replace(FILINGS_HOME);
           return;
         }
         setState({ status: "done", result });

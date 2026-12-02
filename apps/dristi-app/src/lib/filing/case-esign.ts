@@ -25,7 +25,7 @@ import {
 import { AADHAAR_SIGNING_METHOD, type EsignTransaction } from "@/lib/esign/types";
 
 import { getCaseFilingRepository, getRepository } from "./data";
-import type { CaseFilingRepository } from "./data/repository";
+import { outcomeOnArrival, type EsignOutcome } from "./esign-outcome";
 import {
   mySignatories,
   nextSignature,
@@ -107,7 +107,7 @@ export async function returnCaseToDraft(caseId: string): Promise<ReturnToDraftRe
 }
 
 export type EsignStart =
-  | { kind: "redirect"; form: ProviderForm }
+  | { kind: "redirect"; form: ProviderForm; transactionId: string }
   /** The case has no open signing package: it was returned to draft, or never prepared. */
   | { kind: "no-package" }
   /** The signed-in person signs as nobody on the package (an advocate, today). */
@@ -162,7 +162,18 @@ export async function beginCaseEsign(
     signingMethod: aadhaar.method,
   });
   const form = providerForm(request);
-  return form ? { kind: "redirect", form } : { kind: "bad-provider" };
+  return form
+    ? { kind: "redirect", form, transactionId: request.transactionId }
+    : { kind: "bad-provider" };
+}
+
+/** Where an attempt remembered on the draft stands now, for Sign to say on arrival. */
+export async function readEsignAttempt(
+  transactionId: string,
+  signal?: AbortSignal,
+): Promise<EsignOutcome | "finish"> {
+  const transaction = await getEsignRepository().getTransaction(transactionId, signal);
+  return outcomeOnArrival(transaction.status);
 }
 
 export type EsignFinish =

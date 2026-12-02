@@ -1,0 +1,54 @@
+/**
+ * What the Sign step says about an Aadhaar e-sign attempt that did not end in a recorded
+ * signature. C-DAC opens in the same tab, so every way back lands on Sign: the landing
+ * route sends the result there (`?esign=…`), and an attempt the person walked away from is
+ * found again from the draft (`sign.esignAttempt`). Either way the signing window opens on
+ * the outcome, with the way forward, instead of a separate page with a Back link.
+ */
+
+import type { EsignFinish } from "./case-esign";
+import type { TransactionStatus } from "@/lib/esign/types";
+
+/**
+ * - `unfinished`: the person left C-DAC's page before signing (Back, a closed page).
+ * - `failed`: C-DAC reported a failure, including a cancel on its page.
+ * - `expired`: the attempt ran out of time.
+ * - `pending`: C-DAC has not reported yet.
+ * - `not-recorded`: signed at C-DAC, but the signature could not be added to the case.
+ */
+export type EsignOutcome = "unfinished" | "failed" | "expired" | "pending" | "not-recorded";
+
+const OUTCOMES: readonly EsignOutcome[] = [
+  "unfinished",
+  "failed",
+  "expired",
+  "pending",
+  "not-recorded",
+];
+
+/** The `?esign=` the landing route sends back to Sign, or `null` for anything else. */
+export function parseEsignOutcome(value: string | null): EsignOutcome | "signed" | null {
+  if (value === "signed") return "signed";
+  return OUTCOMES.find((o) => o === value) ?? null;
+}
+
+/** The landing route's result, as Sign's `?esign=`. */
+export function outcomeOfFinish(result: EsignFinish): EsignOutcome | "signed" {
+  if (result.kind === "signed") return "signed";
+  if (result.kind === "pending") return "pending";
+  if (result.reason === "declined") return "failed";
+  if (result.reason === "expired") return "expired";
+  return "not-recorded";
+}
+
+/**
+ * An attempt still remembered on the draft, read again on arriving at Sign. An open one
+ * means the person came back without finishing; `finish` means it succeeded and only the
+ * landing route's recording is left to do.
+ */
+export function outcomeOnArrival(status: TransactionStatus): EsignOutcome | "finish" {
+  if (status === "SUCCESS") return "finish";
+  if (status === "FAILURE") return "failed";
+  if (status === "EXPIRED") return "expired";
+  return "unfinished";
+}
