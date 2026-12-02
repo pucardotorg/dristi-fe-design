@@ -531,8 +531,8 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
     draft.documents = buildDocumentGroups(draft);
     assert.deepEqual(rowNames(draft), [
       "ID card",
-      "ID card · PoA holder",
       "Power of attorney authorisation",
+      "ID card · PoA holder",
       "Vakalatnama",
     ]);
     assert.equal(holderRow(draft)?.required, true);
