@@ -13,7 +13,7 @@
  * - With a file it is the viewer: a switcher on a soft fill as its header, the page in an
  *   inset well with a small floating zoom pill, and the file with a quiet Replace (the
  *   picker, in place) and Remove under it — the panel's earlier look, which the owner
- *   kept (2026-12-03). Natively digital is set on the Documents step only.
+ *   kept (2026-12-03) — with the same Natively digital switch as the Documents step.
  * - The Documents step uses the same panel to view one document (`viewer`).
  *
  * From `xl` it is a column of the shell beside the form, as wide as the person drags it
@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { NATIVELY_DIGITAL } from "@/lib/filing/config";
 import type { ChecklistItem } from "@/lib/filing/document-checklist";
 import { formatBytes, useFilePages } from "@/lib/filing/files";
 import { useRoomForLabelledNav, useSourceDock } from "@/hooks/use-min-width";
@@ -61,6 +62,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
+import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/digital-switch";
 import { SlotRow, type SlotAccess } from "@/components/filing/documents/slot-row";
 import type { DocumentSlots } from "@/components/filing/documents/use-document-slots";
 import { useSourceCollapse, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -339,7 +341,6 @@ function PanelBody({
 
   const showDocument = p.viewer || anyFile;
 
-  // Natively digital is not offered here: it is set on the Documents step only.
   const row = (item: ChecklistItem) => (
     <SlotRow
       key={item.id}
@@ -449,6 +450,22 @@ function DocumentView({
   const confirming = slots.confirming === item.id;
   if (!file) return null;
 
+  /* The same flag as the Documents step's row, and hidden on the same terms: while the
+     file is still saving or its save failed, and when the deployment does not ask. */
+  const settled = !item.syncing && !item.syncError;
+  let digital: React.ReactNode = null;
+  if (NATIVELY_DIGITAL && editable && item.rowId && settled) {
+    digital = (
+      <DigitalSwitch
+        checked={item.digital}
+        onChange={(v) => slots.setDigital(item, v)}
+        name={item.name}
+      />
+    );
+  } else if (NATIVELY_DIGITAL && !editable && item.digital) {
+    digital = <DigitalReadout />;
+  }
+
   return (
     <>
       {/* The page takes the panel's height, in an inset well: the panel keeps its own
@@ -479,8 +496,9 @@ function DocumentView({
         </div>
       )}
 
-      {/* The file under the page, as facts; Replace beside them, rare, so quiet, and
-          Remove quieter still. */}
+      {/* The file under the page: its name and size as one quiet line, then one row of
+          what can be done — Natively digital on the left, Replace (rare, so outline)
+          and a quieter Remove on the right. */}
       <div className="flex shrink-0 flex-col gap-2 p-4">
         {confirming ? (
           <ConfirmRemove
@@ -489,45 +507,49 @@ function DocumentView({
             onRemove={() => slots.remove(item)}
           />
         ) : (
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-body-compact text-foreground" title={file.name}>
-                {file.name}
-              </p>
+          <>
+            <p className="flex min-w-0 gap-1 text-body-compact" title={file.name}>
+              <span className="min-w-0 truncate text-foreground">{file.name}</span>
               {file.size > 0 ? (
-                <p className="text-body-compact text-muted-foreground tabular-nums">
-                  {formatBytes(file.size)}
-                </p>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  · {formatBytes(file.size)}
+                </span>
               ) : null}
-            </div>
-            {editable ? (
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => slots.choose(item)}
-                  className="max-sm:h-11"
-                >
-                  {t("slotRow_replace")}
-                </Button>
-                <Tooltip>
-                  <TooltipTrigger asChild>
+            </p>
+            {editable || digital !== null ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {digital}
+                {editable ? (
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("slotRow_removeName", { name: item.name })}
-                      className="text-muted-foreground hover:text-destructive max-sm:size-11"
-                      onClick={() => slots.setConfirming(item.id)}
+                      variant="outline"
+                      onClick={() => slots.choose(item)}
+                      aria-label={t("slotRow_replaceName", { name: item.name })}
+                      className="max-sm:h-11"
                     >
-                      <Trash2Icon aria-hidden />
+                      {t("slotRow_replace")}
                     </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t("slotRow_remove")}</TooltipContent>
-                </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("slotRow_removeName", { name: item.name })}
+                          className="text-muted-foreground hover:text-destructive max-sm:size-11"
+                          onClick={() => slots.setConfirming(item.id)}
+                        >
+                          <Trash2Icon aria-hidden />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("slotRow_remove")}</TooltipContent>
+                    </Tooltip>
+                  </div>
+                ) : null}
               </div>
             ) : null}
-          </div>
+          </>
         )}
       </div>
     </>
