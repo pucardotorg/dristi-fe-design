@@ -16,7 +16,10 @@
  * arrow keys, Page Up and Page Down).
  *
  * At Fit the page sits whole inside a 24px inset, centred both ways, and it refits as the
- * panel resizes until the person zooms or pans (owner, 2026-12-03). The zoom tools are a
+ * panel resizes until the person zooms or pans (owner, 2026-12-03). The floating pills
+ * never cover a fitted page: the inset under it is the zoom pill's height plus a gap, and
+ * over it the page pill's when there is one. A zoomed page passes under them, and can
+ * always be moved clear of them. The zoom tools are a
  * small pill floating on the canvas (the panel's earlier look, which the owner kept); its
  * readout is the real zoom (rendered pixels per source pixel). Page controls appear only
  * for more than one page, in a matching pill at the top corner.
@@ -46,6 +49,10 @@ const STEP = 1.25;
 const PAN_STEP = 48;
 /** The margin round the page at Fit, and the most a panned page leaves at an edge. */
 const INSET = 24;
+/** The pills' distance from the frame's edge (`top-3`, `bottom-3`). */
+const PILL_OFFSET = 12;
+/** A fitted page's distance from a pill. */
+const PILL_GAP = 12;
 /** Between stacked pages, in page pixels. */
 const PAGE_GAP = 32;
 /** The canvas dots' spacing, in screen pixels: fixed, so zooming never swells them. */
@@ -60,14 +67,18 @@ const READOUT = "min-w-12 px-1 text-center text-body-compact text-foreground tab
 /** Each page's place down the stack, in page pixels. */
 type Geometry = { width: number; tops: number[]; heights: number[] };
 
-/** Fit page `i` whole inside the inset, centred both ways. */
-function fitView(box: Size, geo: Geometry, i: number): View {
+/** The inset above and below the page, which makes room for the pills. */
+type Pad = { top: number; bottom: number };
+
+/** Fit page `i` whole inside the inset, centred both ways within it. */
+function fitView(box: Size, geo: Geometry, i: number, pad: Pad): View {
   const h = geo.heights[i] ?? geo.heights[0];
-  const scale = Math.max(0.01, Math.min((box.w - 2 * INSET) / geo.width, (box.h - 2 * INSET) / h));
+  const room = box.h - pad.top - pad.bottom;
+  const scale = Math.max(0.01, Math.min((box.w - 2 * INSET) / geo.width, room / h));
   return {
     scale,
     x: (box.w - geo.width * scale) / 2,
-    y: (box.h - h * scale) / 2 - (geo.tops[i] ?? 0) * scale,
+    y: pad.top + (room - h * scale) / 2 - (geo.tops[i] ?? 0) * scale,
   };
 }
 
@@ -76,17 +87,19 @@ function fitView(box: Size, geo: Geometry, i: number): View {
  * otherwise never pulled more than the inset off an edge. The shortest page may still be
  * centred, so a fitted page is never pushed off its centre.
  */
-function clamp(view: View, box: Size, geo: Geometry): View {
+function clamp(view: View, box: Size, geo: Geometry, pad: Pad): View {
   const s = view.scale;
   const w = geo.width * s;
   const h = (geo.tops[geo.tops.length - 1] + geo.heights[geo.heights.length - 1]) * s;
   const shortest = Math.min(...geo.heights) * s;
   const mX = Math.max(INSET, (box.w - w) / 2);
-  const mY = Math.max(INSET, (box.h - shortest) / 2);
   const loX = box.w - w - mX;
-  const loY = box.h - h - mY;
   const x = loX > mX ? (loX + mX) / 2 : Math.min(mX, Math.max(loX, view.x));
-  const y = loY > mY ? (loY + mY) / 2 : Math.min(mY, Math.max(loY, view.y));
+  // Vertically the inset is uneven (the pills'), so the margins are each side's own.
+  const slack = Math.max(0, (box.h - pad.top - pad.bottom - shortest) / 2);
+  const hiY = pad.top + slack;
+  const loY = box.h - h - pad.bottom - slack;
+  const y = loY > hiY ? (loY + hiY) / 2 : Math.min(hiY, Math.max(loY, view.y));
   return { scale: s, x, y };
 }
 
@@ -124,6 +137,14 @@ export function ZoomablePreview({
   const [moved, setMoved] = React.useState<View | null>(null);
   /** The page a resting fit shows. */
   const [fitPage, setFitPage] = React.useState(0);
+  /** The zoom pill's height, measured: it grows to 44px buttons on a phone. */
+  const pill = React.useRef<HTMLDivElement>(null);
+  const [pillH, setPillH] = React.useState(0);
+  const many = pages.length > 1;
+  const reserve = (on: boolean) => (on && pillH ? PILL_OFFSET + pillH + PILL_GAP : INSET);
+  const padTop = reserve(many);
+  const padBottom = reserve(true);
+  const pad = React.useMemo<Pad>(() => ({ top: padTop, bottom: padBottom }), [padTop, padBottom]);
 
   // The frame's size follows the rail and the sheet, so it is measured, not assumed.
   React.useEffect(() => {
@@ -137,23 +158,31 @@ export function ZoomablePreview({
     return () => observer.disconnect();
   }, []);
 
+  React.useEffect(() => {
+    const el = pill.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setPillH(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const fitOf = React.useCallback(
-    (i: number) => (box && geo ? fitView(box, geo, i) : null),
-    [box, geo],
+    (i: number) => (box && geo ? fitView(box, geo, i, pad) : null),
+    [box, geo, pad],
   );
   const fitScale = fitOf(fitPage)?.scale ?? 1;
   const total = geo ? geo.tops[geo.tops.length - 1] + geo.heights[geo.heights.length - 1] : 0;
   /** Smallest: the whole stack inside the inset, or the fit if that is smaller. */
   const minScale =
     box && geo
-      ? Math.min(fitScale, (box.w - 2 * INSET) / geo.width, (box.h - 2 * INSET) / total)
+      ? Math.min(fitScale, (box.w - 2 * INSET) / geo.width, (box.h - pad.top - pad.bottom) / total)
       : 1;
   const maxScale = Math.max(MAX_REAL, fitScale * 4);
   /** The view on screen: the person's own, kept inside the frame as it resizes, or the fit. */
   const settle = React.useCallback(
     (m: View | null): View | null =>
-      box && geo ? (m ? clamp(m, box, geo) : fitView(box, geo, fitPage)) : null,
-    [box, geo, fitPage],
+      box && geo ? (m ? clamp(m, box, geo, pad) : fitView(box, geo, fitPage, pad)) : null,
+    [box, geo, fitPage, pad],
   );
   const view = settle(moved);
   const fit = () => setMoved(null);
@@ -173,10 +202,11 @@ export function ZoomablePreview({
           { scale: next, x: px - (px - v.x) * ratio, y: py - (py - v.y) * ratio },
           box,
           geo,
+          pad,
         );
       });
     },
-    [box, geo, maxScale, minScale, settle],
+    [box, geo, pad, maxScale, minScale, settle],
   );
   const zoomTo = (scale: number, at?: { x: number; y: number }) => zoom(() => scale, at);
   const zoomBy = React.useCallback(
@@ -189,10 +219,10 @@ export function ZoomablePreview({
       if (!box || !geo) return;
       setMoved((m) => {
         const v = settle(m);
-        return v ? clamp({ ...v, x: v.x + dx, y: v.y + dy }, box, geo) : m;
+        return v ? clamp({ ...v, x: v.x + dx, y: v.y + dy }, box, geo, pad) : m;
       });
     },
-    [box, geo, settle],
+    [box, geo, pad, settle],
   );
 
   /** The page under the frame's middle. */
@@ -205,7 +235,7 @@ export function ZoomablePreview({
       setFitPage(to);
       return;
     }
-    setMoved(clamp({ ...moved, y: INSET - geo.tops[to] * moved.scale }, box, geo));
+    setMoved(clamp({ ...moved, y: pad.top - geo.tops[to] * moved.scale }, box, geo, pad));
   };
 
   const local = (clientX: number, clientY: number) => {
@@ -306,7 +336,6 @@ export function ZoomablePreview({
   // The real zoom: rendered pixels per source pixel, so Fit reads what it is.
   const percent = view ? Math.round(view.scale * 100) : null;
   const atFit = !moved;
-  const many = pages.length > 1;
 
   return (
     <div className={cn("relative min-h-0 overflow-hidden bg-surface-sunken", className)}>
@@ -418,6 +447,7 @@ export function ZoomablePreview({
       {/* The zoom rides the page, not the panel's foot, so it is next to what it acts on. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
         <div
+          ref={pill}
           role="group"
           aria-label={t("zoomablePreview_zoom")}
           className={cn(PILL, "pointer-events-auto")}
