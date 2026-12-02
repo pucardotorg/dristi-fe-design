@@ -95,20 +95,50 @@ export function CaseStageBadges({ stage, subStages }: { stage: ReactNode; subSta
 }
 
 /**
- * The CSS variable the header publishes its height on, read by whatever has to
- * stick under it (the Case File viewer). On the page column, so it never leaks
- * past this one case.
+ * The CSS variables the pinned parts of a case page publish their heights on:
+ * the header, then the section tab row under it. Whatever sticks below them
+ * (the tab row, the Case File viewer) reads these. Set on the page column
+ * (`CASE_PAGE_ATTR`), so they never leak past this one case.
  */
 export const CASE_HEADER_HEIGHT_VAR = "--case-header-h";
+export const CASE_TABS_HEIGHT_VAR = "--case-tabs-h";
+export const CASE_PAGE_ATTR = "data-case-page";
+
+/** The desk layout's pinning: `md` with a mouse, or a tablet on its side. */
+export const DESK_STICKY =
+  "md:pointer-fine:sticky md:landscape:sticky md:pointer-fine:z-20 md:landscape:z-20";
+
+/**
+ * Publishes the element's height on its case page column, and keeps it current
+ * as the element wraps or the window resizes. Removed again on unmount.
+ */
+export function usePublishedHeight<T extends HTMLElement>(variable: string) {
+  const ref = useRef<T | null>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const column = node?.closest<HTMLElement>(`[${CASE_PAGE_ATTR}]`);
+    if (!node || !column) return;
+    const publish = () =>
+      column.style.setProperty(variable, `${node.getBoundingClientRect().height}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      column.style.removeProperty(variable);
+    };
+  }, [variable]);
+  return ref;
+}
 
 /**
  * The case header's shell: stays under the top bar while the page scrolls,
  * once the header holds only the name, the number and the actions (owner and
- * lead designer, Nov 30).
+ * lead designer, Nov 30). The section tabs pin right under it
+ * (`CaseSectionTabs`), so content scrolls away beneath the tabs' divider.
  *
- * Desk layout only, the same `md` with a mouse or tablet on its side that lays
- * the header out in one row. Held upright or on a phone the header stacks to
- * three rows, and pinning that would take a third of the screen from the case.
+ * Desk layout only. Held upright or on a phone the header stacks to three
+ * rows, and pinning that would take a third of the screen from the case.
  *
  * The negative margins put the page's own ground behind the header as far as
  * the column's padding, so content scrolling under it is cut off cleanly
@@ -116,27 +146,14 @@ export const CASE_HEADER_HEIGHT_VAR = "--case-header-h";
  * header sits exactly where it always did.
  */
 export function StickyCaseHeader({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLElement | null>(null);
-
-  useLayoutEffect(() => {
-    const node = ref.current;
-    const column = node?.parentElement;
-    if (!node || !column) return;
-    const publish = () =>
-      column.style.setProperty(CASE_HEADER_HEIGHT_VAR, `${node.getBoundingClientRect().height}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-      column.style.removeProperty(CASE_HEADER_HEIGHT_VAR);
-    };
-  }, []);
-
+  const ref = usePublishedHeight<HTMLElement>(CASE_HEADER_HEIGHT_VAR);
   return (
     <header
       ref={ref}
-      className="flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:sticky md:landscape:sticky md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:z-20 md:landscape:z-20 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-my-4 md:landscape:-my-4 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:py-4 md:landscape:py-4"
+      className={cn(
+        DESK_STICKY,
+        "flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-my-4 md:landscape:-my-4 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:py-4 md:landscape:py-4",
+      )}
     >
       {children}
     </header>

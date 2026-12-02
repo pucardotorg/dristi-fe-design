@@ -95,7 +95,12 @@ export function CaseDetail({
           {/* No "Back to cases" row: the trail above already carries that link. */}
           {/* The Pending tasks page's ground, so the white cards stand off it
           (owner, Sept 18). Dark keeps its own background. */}
-          <div className="flex min-w-0 flex-1 flex-col gap-6 bg-muted p-6 md:p-8 dark:bg-background">
+          {/* `data-case-page` is where the pinned header and tab row publish their
+              heights (`usePublishedHeight`), for whatever sticks below them. */}
+          <div
+            data-case-page=""
+            className="flex min-w-0 flex-1 flex-col gap-6 bg-muted p-6 md:p-8 dark:bg-background"
+          >
             <CaseHeader
               record={record}
               hideLongPendingFlag={origin === "long-pending"}

@@ -12,6 +12,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import {
+  CASE_TABS_HEIGHT_VAR,
+  DESK_STICKY,
+  usePublishedHeight,
+} from "@/components/cases/case-header-parts";
 import { OverflowTabsList } from "@/components/chrome/overflow-tabs";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
@@ -25,6 +30,27 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 
 const STRIP_LABEL = "caseSectionTabs_caseFileSections";
+
+/**
+ * Pins the tab row under the pinned header on the desk layout (owner, Dec 2):
+ * content scrolls away beneath the row's divider, so the way to the other
+ * sections never leaves the screen. The page ground behind it reaches the
+ * column's edges for the same clean cut as the header's.
+ */
+function PinnedStrip({ children }: { children: ReactNode }) {
+  const ref = usePublishedHeight<HTMLDivElement>(CASE_TABS_HEIGHT_VAR);
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        DESK_STICKY,
+        "bg-muted dark:bg-background md:pointer-fine:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:landscape:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8",
+      )}
+    >
+      <div className={STRIP_ROW}>{children}</div>
+    </div>
+  );
+}
 
 /** The scrolling gutter the row sits in, and the rule under it. Exported so
  *  a tab row inside a section (Notice/Process Status's people) is this row. */
@@ -99,7 +125,7 @@ export function CaseSectionTabs({
   if (!isNavSection(section)) {
     return (
       <div className="flex min-w-0 flex-col gap-4">
-        <div className={STRIP_ROW}>
+        <PinnedStrip>
           {/* `gap-1` and the transparent fill are the line TabsList's own
               metrics, so both rows land on the same grid. */}
           <nav
@@ -116,7 +142,7 @@ export function CaseSectionTabs({
               </Link>
             ))}
           </nav>
-        </div>
+        </PinnedStrip>
         {children}
       </div>
     );
@@ -131,7 +157,7 @@ export function CaseSectionTabs({
       }}
       className="flex min-w-0 flex-col gap-4"
     >
-      <div className={STRIP_ROW}>
+      <PinnedStrip>
         {/* The sections that fit stay in the row; the rest fold under More
             (owner, Sept 21), so nine destinations never scroll sideways. */}
         <OverflowTabsList
@@ -148,7 +174,7 @@ export function CaseSectionTabs({
             label: item.label,
           }))}
         />
-      </div>
+      </PinnedStrip>
 
       {/* Panels for the strip's own members only. An unlisted section never
           reaches here — it took the branch above. */}

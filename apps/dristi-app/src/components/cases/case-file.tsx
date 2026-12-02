@@ -247,11 +247,14 @@ function CaseFileReady({
     },
   };
 
-  /* On the desk layout the case header stays put (`StickyCaseHeader`), so the
-     viewer sticks under it and gives up its height, read off the variable the
-     header publishes. */
+  /* On the desk layout the case header and the tab row stay put
+     (`StickyCaseHeader`, `CaseSectionTabs`), so the viewer sticks just under
+     the tabs' divider and gives up their height, read off the variables they
+     publish. Less the gap above it and the page's bottom padding, it fits the
+     window exactly: the page itself never scrolls on this tab, only the list
+     and the document do. */
   return (
-    <div className="sticky top-0 z-10 flex h-[calc(100svh-theme(spacing.14)-theme(spacing.6))] w-full flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:landscape:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:pointer-fine:h-[calc(100svh-theme(spacing.14)-var(--case-header-h,0px)-theme(spacing.8))] md:landscape:h-[calc(100svh-theme(spacing.14)-var(--case-header-h,0px)-theme(spacing.8))] md:pointer-fine:gap-0 md:landscape:gap-0">
+    <div className="sticky top-0 z-10 flex h-[calc(100svh-theme(spacing.14)-theme(spacing.6))] w-full flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-[calc(theme(spacing.14)+var(--case-header-h,0px)+var(--case-tabs-h,0px))] md:landscape:top-[calc(theme(spacing.14)+var(--case-header-h,0px)+var(--case-tabs-h,0px))] md:pointer-fine:h-[calc(100svh-theme(spacing.14)-var(--case-header-h,0px)-var(--case-tabs-h,0px)-theme(spacing.4)-theme(spacing.8))] md:landscape:h-[calc(100svh-theme(spacing.14)-var(--case-header-h,0px)-var(--case-tabs-h,0px)-theme(spacing.4)-theme(spacing.8))] md:pointer-fine:gap-0 md:landscape:gap-0">
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetTrigger asChild>
           <Button
