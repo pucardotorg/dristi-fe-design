@@ -2369,6 +2369,8 @@
   "chequeSection_chequeFrontSide": "चेक (सामने की ओर)",
   "chequeSection_chequeNumber": "चेक संख्या",
   "chequeSection_chequeReturnMemo": "चेक वापसी मेमो",
+  "chequeSection_sourceTabCheque": "Cheque",
+  "chequeSection_sourceTabReturnMemo": "Return memo",
   "chequeSection_chequeReturnMemoDetails": "चेक वापसी मेमो का विवरण",
   "chequeSection_chequeReturnMemoTitle": "चेक और वापसी मेमो",
   "chequeSection_chequeValueDetails": "चेक {value} का विवरण",

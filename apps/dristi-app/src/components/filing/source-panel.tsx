@@ -11,7 +11,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 
-import { useFilePreview } from "@/lib/filing/files";
+import { formatBytes, useFilePreview } from "@/lib/filing/files";
 import type { StoredFileRef } from "@/lib/filing/types";
 import { useRoomForLabelledNav, useSourceDock } from "@/hooks/use-min-width";
 import { cn } from "@/lib/utils";
@@ -257,21 +257,19 @@ export function SourcePanelBody(
             onValueChange={(id) => tabs.find((c) => c.id === id)?.onClick()}
             className="min-w-0 flex-1"
           >
-            {/* Scrolls sideways when the names do not fit, rather than stacking. */}
-            <div className="-mb-px overflow-x-auto [scrollbar-width:none]">
-              <TabsList variant="line" className="h-11 gap-1">
-                {tabs.map((c) => (
-                  <TabsTrigger
-                    key={c.id}
-                    value={c.id}
-                    title={c.label}
-                    className="max-w-48 flex-none px-2 text-body-compact"
-                  >
-                    <span className="truncate">{c.label}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
+            {/* The tabs share the panel's width and cut a long name short, never stacking. */}
+            <TabsList variant="line" className="-mb-px h-11 w-full gap-1">
+              {tabs.map((c) => (
+                <TabsTrigger
+                  key={c.id}
+                  value={c.id}
+                  title={c.label}
+                  className="min-w-0 flex-1 px-2 text-body-compact"
+                >
+                  <span className="truncate">{c.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </Tabs>
         ) : (
           <p className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-foreground">
@@ -297,17 +295,19 @@ export function SourcePanelBody(
 
           {/* The page takes the rail's height: it is what the filer is reading from. */}
           {preview.status === "loading" ? (
-            <Skeleton className="m-4 min-h-80 flex-1 rounded-lg" />
+            <Skeleton className="mx-3 mt-3 min-h-80 flex-1 rounded-lg" />
           ) : imageUrl ? (
             <ZoomablePreview
               key={imageUrl}
               src={imageUrl}
               alt={p.imageAlt}
               fileUrl={fileUrl}
-              className="min-h-80 flex-1"
+              /* An inset well inside the white panel: the panel keeps its own lifted
+                 surface beside the warm canvas instead of reading as more canvas. */
+              className="mx-3 mt-3 min-h-80 flex-1 rounded-lg border border-hairline"
             />
           ) : (
-            <div className="m-4 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg bg-surface-sunken text-muted-foreground">
+            <div className="mx-3 mt-3 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken text-muted-foreground">
               <FileTextIcon className="size-8" aria-hidden />
               <p className="text-body-compact">{p.file.name}</p>
               <p className="text-caption">{t("sourcePanel_noPreviewForThisFileType")}</p>
@@ -322,17 +322,27 @@ export function SourcePanelBody(
             </div>
           )}
 
-          {/* Replacing is rare: available, quiet, and out of the way of reading. */}
-          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-6 py-3">
-            {p.note ? (
-              <p className="min-w-0 flex-1 text-caption text-muted-foreground">{p.note}</p>
-            ) : null}
-            <Button asChild variant="link" size="sm" className="h-auto px-0 text-muted-foreground">
-              <Link href={p.uploadHref}>
-                <UploadIcon data-icon="inline-start" aria-hidden />
-                {t("sourcePanel_replaceFile")}
-              </Link>
-            </Button>
+          {/* The file under the page, as facts, and Replace beside them: rare, so small. */}
+          <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
+            {p.note ? <p className="text-caption text-muted-foreground">{p.note}</p> : null}
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body-compact text-foreground" title={p.file.name}>
+                  {p.file.name}
+                </p>
+                {p.file.size > 0 ? (
+                  <p className="text-caption text-muted-foreground tabular-nums">
+                    {formatBytes(p.file.size)}
+                  </p>
+                ) : null}
+              </div>
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <Link href={p.uploadHref}>
+                  <UploadIcon data-icon="inline-start" aria-hidden />
+                  {t("sourcePanel_replace")}
+                </Link>
+              </Button>
+            </div>
           </div>
         </>
       )}

@@ -94,11 +94,13 @@ export function ChequeSection() {
       key: "front" as const,
       slot: frontSlot,
       fallbackLabel: t("chequeSection_chequeFrontSide"),
+      tab: t("chequeSection_sourceTabCheque"),
     },
     {
       key: "memo" as const,
       slot: memoSlot,
       fallbackLabel: t("chequeSection_chequeReturnMemo"),
+      tab: t("chequeSection_sourceTabReturnMemo"),
     },
   ].filter((d) => d.slot?.file);
   const sourceSlot = sourceDoc === "front" ? frontSlot : memoSlot;
@@ -439,7 +441,8 @@ export function ChequeSection() {
         }
         chips={sourceDocs.map((d) => ({
           id: d.key,
-          label: d.slot?.label ?? d.fallbackLabel,
+          // Short: the panel is narrow and the section already says which cheque.
+          label: d.tab,
           active: d.key === sourceDoc,
           onClick: () => setSourceDoc(d.key),
         }))}

@@ -2369,6 +2369,8 @@
   "chequeSection_chequeFrontSide": "Cheque (front side)",
   "chequeSection_chequeNumber": "Cheque number",
   "chequeSection_chequeReturnMemo": "Cheque return memo",
+  "chequeSection_sourceTabCheque": "Cheque",
+  "chequeSection_sourceTabReturnMemo": "Return memo",
   "chequeSection_chequeReturnMemoDetails": "Cheque return memo details",
   "chequeSection_chequeReturnMemoTitle": "Cheque & return memo",
   "chequeSection_chequeValueDetails": "Cheque {value} details",
