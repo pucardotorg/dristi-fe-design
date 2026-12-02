@@ -366,7 +366,7 @@ describe("syncIntakeCounts — form and documents stay in step", () => {
     assert.equal(draft.intake.cheques.length, 2);
     assert.ok(names(draft).includes("Cheque 2"));
     assert.ok(names(draft).includes("Cheque return memo 2"));
-    assert.ok(names(draft).includes("Demand notice"), "one notice stays unnumbered");
+    assert.ok(names(draft).includes("Legal demand notice"), "one notice stays unnumbered");
   });
 
   it("gives the form a notice once the upload step adds one", () => {
@@ -510,9 +510,7 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
   }
 
   function holderRow(draft: FilingDraft) {
-    return draft.documents
-      .flatMap((g) => g.docs)
-      .find((d) => d.name === "Identity proof: PoA holder");
+    return draft.documents.flatMap((g) => g.docs).find((d) => d.name === "ID card · PoA holder");
   }
 
   it("gives every party upload group a slot for it, after the power of attorney", () => {
@@ -532,9 +530,9 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
     draft.complainants[0].poa = "yes";
     draft.documents = buildDocumentGroups(draft);
     assert.deepEqual(rowNames(draft), [
-      "Identity proof: complainant",
-      "Power of attorney",
-      "Identity proof: PoA holder",
+      "ID card",
+      "ID card · PoA holder",
+      "Power of attorney authorisation",
       "Vakalatnama",
     ]);
     assert.equal(holderRow(draft)?.required, true);
@@ -567,5 +565,77 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
       ["p1id", "p1poa", "p1phid", "p1vak"],
     );
     assert.ok(holderRow(migrated));
+  });
+});
+
+/* The list of documents follows PRD §14 (`DCM-1`…`DCM-12`) and its names (owner, 2026-12-03). */
+describe("buildDocumentGroups — the PRD's checklist", () => {
+  const all = (d: FilingDraft) => buildDocumentGroups(d).flatMap((g) => g.docs);
+  const named = (d: FilingDraft, name: string) => all(d).find((x) => x.name === name);
+  const FILE = { id: "f", name: "x.pdf", size: 1, type: "application/pdf", ext: "PDF" };
+
+  it("uses the PRD's names, unnumbered for a single record", () => {
+    const draft = createBlankDraft("draft-names");
+    draft.complainants[0].pip = "no";
+    assert.deepEqual(
+      all(draft).map((x) => x.name),
+      [
+        "Cheque",
+        "Cheque return memo",
+        "Legal demand notice",
+        "Proof of dispatch of demand notice",
+        "Proof of delivery of demand notice (AD card or tracking report)",
+        "Proof of debt / liability",
+        "ID card",
+        "Vakalatnama",
+      ],
+    );
+  });
+
+  it("keeps delivery and proof of debt optional", () => {
+    const draft = createBlankDraft("draft-optional");
+    assert.equal(
+      named(draft, "Proof of delivery of demand notice (AD card or tracking report)")?.required,
+      false,
+    );
+    assert.equal(named(draft, "Proof of debt / liability")?.required, false);
+  });
+
+  it("lists the reply only once the accused replied, or while a file is on it", () => {
+    const draft = createBlankDraft("draft-reply");
+    draft.notices[0].replied = "no";
+    assert.equal(named(draft, "Reply to the demand notice"), undefined);
+    draft.notices[0].replied = "yes";
+    assert.equal(named(draft, "Reply to the demand notice")?.required, false);
+    draft.notices[0].replied = "no";
+    draft.intake.notices[0].slots.find((s) => s.docType === "notice-reply")!.file = FILE;
+    assert.ok(named(draft, "Reply to the demand notice"));
+  });
+
+  it("asks for the PoA authorisation only with a PoA", () => {
+    const draft = createBlankDraft("draft-poa-auth");
+    draft.complainants[0].poa = "no";
+    assert.equal(named(draft, "Power of attorney authorisation"), undefined);
+    draft.complainants[0].poa = "yes";
+    assert.equal(named(draft, "Power of attorney authorisation")?.required, true);
+  });
+
+  it("asks for no Vakalatnama from a party in person", () => {
+    const draft = createBlankDraft("draft-pip");
+    draft.complainants[0].pip = "yes";
+    assert.equal(named(draft, "Vakalatnama"), undefined);
+    draft.complainants[0].pip = "no";
+    assert.equal(named(draft, "Vakalatnama")?.required, true);
+  });
+
+  it("numbers a complainant's documents only when there are several", () => {
+    const draft = createBlankDraft("draft-two-complainants");
+    draft.complainants.push(blankComplainant());
+    syncIntakeCounts(draft);
+    draft.complainants[1].pip = "yes";
+    const names = all(draft).map((x) => x.name);
+    assert.ok(names.includes("ID card · Complainant 1"));
+    assert.ok(names.includes("ID card · Complainant 2"));
+    assert.equal(names.includes("Vakalatnama · Complainant 2"), false);
   });
 });

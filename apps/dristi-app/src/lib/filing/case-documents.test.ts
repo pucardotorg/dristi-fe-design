@@ -78,10 +78,20 @@ describe("caseUploadFor", () => {
   });
 
   it("leaves the tick out for a slot the list does not show", () => {
+    // No reply to the notice, so the list has no reply row (`DCM-6`).
     const draft = twoChequeDraft();
+    assert.deepEqual(caseUploadFor(draft, { kind: "slot", key: "n1rp" }), {
+      documentType: "REPLY_TO_DEMAND_NOTICE",
+      meta: { isDigital: undefined, caseEvidenceId: undefined },
+    });
+  });
+
+  it("sends the proof of debt row's tick with its slot (DCM-7)", () => {
+    const draft = twoChequeDraft();
+    rowNamed(draft, "Proof of debt / liability").digital = true;
     assert.deepEqual(caseUploadFor(draft, { kind: "slot", key: "sl" }), {
       documentType: "PROOF_OF_TRANSACTION",
-      meta: { isDigital: undefined },
+      meta: { isDigital: true },
     });
   });
 
@@ -393,10 +403,11 @@ describe("unsavedRows", () => {
     const cheque2 = draft.intake.cheques[1].slots[0];
     cheque2.file = FILE;
     cheque2.syncError = "Offline";
-    // The supporting slot is not on the list of documents, so the list never offers it.
-    const supporting = draft.intake.supporting[0];
-    supporting.file = FILE;
-    supporting.syncError = "Offline";
+    // With no reply to the notice the list has no reply row, so it never offers its file.
+    const reply = draft.intake.notices[0].slots.find((s) => s.docType === "notice-reply");
+    assert.ok(reply);
+    reply.file = FILE;
+    reply.syncError = "Offline";
 
     assert.deepEqual(
       unsavedRows(draft, draft.documents).map(({ label, target }) => ({ label, target })),

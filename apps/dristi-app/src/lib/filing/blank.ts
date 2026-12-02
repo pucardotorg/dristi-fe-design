@@ -674,8 +674,6 @@ function docRow(
   };
 }
 
-const POA_HOLDER_ID_NAME = "Identity proof: PoA holder";
-
 /**
  * The PoA holder's identity proof is listed, and required, only for a complainant who
  * acts through one (`DCM-10`). A file already uploaded keeps its row after the answer
@@ -687,46 +685,19 @@ export function poaHolderIdListed(c: Complainant, party: IntakeGroup | undefined
   return !!slot && (c.poa === "yes" || !!slot.file);
 }
 
-function poaHolderIdSpec(c: Complainant, party: IntakeGroup | undefined): DocSpec {
-  const key = party?.slots.find((s) => s.docType === "poa-holder-id-proof")?.key;
-  return { name: POA_HOLDER_ID_NAME, required: c.poa === "yes", intakeKey: key };
-}
-
 /**
- * PSS Act: the debit mandate is listed, and required, once the filer says it is filed
- * with the complaint (`MND-9`, `DCM-P1`). As with the PoA holder's proof, a file already
- * uploaded keeps its row after the answer changes.
+ * A document that only some cases need is listed when the case needs it, or while a file
+ * is still on it: a file saved on the case is never hidden by a changed answer.
  */
-export function mandateListed(draft: Pick<FilingDraft, "mandate" | "intake">): boolean {
-  const slot = draft.intake.supporting.find((s) => s.docType === "debit-mandate");
-  return !!slot && (draft.mandate.filed === "yes" || !!slot.file);
-}
-
-function mandateSpec(draft: Pick<FilingDraft, "mandate">, key: string | undefined): DocSpec {
-  return { name: "Debit mandate", required: draft.mandate.filed === "yes", intakeKey: key };
+function listedWhen(needed: boolean, group: IntakeGroup | undefined, docType: IntakeDocType) {
+  return needed || !!group?.slots.find((s) => s.docType === docType)?.file;
 }
 
 /**
- * PSS Act: the representative's authority is listed, and required, for an institution
- * complainant (`DCM-P3`). A file already uploaded keeps its row.
- */
-export function authorityListed(c: Complainant, party: IntakeGroup | undefined): boolean {
-  const slot = party?.slots.find((s) => s.docType === "representative-authority");
-  return !!slot && (c.type === "institution" || !!slot.file);
-}
-
-function authoritySpec(c: Complainant, party: IntakeGroup | undefined): DocSpec {
-  const key = party?.slots.find((s) => s.docType === "representative-authority")?.key;
-  return {
-    name: "Authority of the representative",
-    required: c.type === "institution",
-    intakeKey: key,
-  };
-}
-
-/**
- * The "List of documents" step, derived from the case: one row per document each cheque
- * and party needs, mirroring what intake already holds. Existing rows keep their id,
+ * The "List of documents", derived from the case: one row per document each cheque,
+ * notice and complainant needs (PRD §14, `DCM-1`…`DCM-12`), mirroring the upload slots
+ * that hold the files. Names are the PRD's; a record's number is added only when the
+ * record repeats, so a single cheque reads "Cheque" (§16.4). Existing rows keep their id,
  * digital flag and any file uploaded on that step; custom rows the person added are kept.
  */
 export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
@@ -750,70 +721,48 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
 
   const groups: DocumentGroup[] = [];
 
-  const pss = draft.caseType === "pss25";
-  const supportingKey = (docType: IntakeDocType) =>
-    draft.intake.supporting.find((s) => s.docType === docType)?.key;
-
-  // Case details — per cheque, then per demand notice (`DCM-1`…`DCM-6`). A PSS Act draft
-  // lists the mandate and one return memo per failed debit instead, and its loan papers
-  // after the notices (`DCM-P1`, `DCM-P2`, `DCM-P4`, `DCM-P5`).
+  // Case details — per cheque, then per demand notice (`DCM-1`…`DCM-6`), then the debt.
   const manyCheques = draft.intake.cheques.length > 1;
   const manyNotices = draft.intake.notices.length > 1;
-  const instrumentSpecs: DocSpec[] = pss
-    ? [
-        ...(mandateListed(draft) ? [mandateSpec(draft, supportingKey("debit-mandate"))] : []),
-        ...draft.intake.cheques.map((g) => ({
-          name: manyCheques ? `Return memo: failed debit ${g.n}` : "Return memo",
-          required: true,
-          intakeKey: keyIn(g, "return-memo"),
-        })),
-      ]
-    : draft.intake.cheques.flatMap((g) => {
-        const sfx = manyCheques ? ` ${g.n}` : "";
-        return [
-          { name: `Cheque${sfx}`, required: true, intakeKey: keyIn(g, "cheque-front") },
-          { name: `Cheque return memo${sfx}`, required: true, intakeKey: keyIn(g, "return-memo") },
-        ];
-      });
-  const loanSpecs: DocSpec[] = pss
-    ? [
-        {
-          name: "Loan account statement",
-          required: false,
-          intakeKey: supportingKey("loan-statement"),
-        },
-        {
-          name: "Loan agreement or sanction letter",
-          required: false,
-          intakeKey: supportingKey("loan-agreement"),
-        },
-      ].filter((spec) => !!spec.intakeKey)
-    : [];
+  const debt = draft.intake.supporting.find((s) => s.docType === "supporting");
   const caseSpecs: DocSpec[] = [
-    ...instrumentSpecs,
-    ...draft.intake.notices.flatMap((g) => {
-      const sfx = manyNotices ? ` ${g.n}` : "";
+    ...draft.intake.cheques.flatMap((g) => {
+      const sfx = manyCheques ? ` ${g.n}` : "";
       return [
-        { name: `Demand notice${sfx}`, required: true, intakeKey: keyIn(g, "demand-notice") },
+        { name: `Cheque${sfx}`, required: true, intakeKey: keyIn(g, "cheque-front") },
+        { name: `Cheque return memo${sfx}`, required: true, intakeKey: keyIn(g, "return-memo") },
+      ];
+    }),
+    ...draft.intake.notices.flatMap((g, i) => {
+      const sfx = manyNotices ? ` ${g.n}` : "";
+      const replied = draft.notices[i]?.replied === "yes";
+      return [
+        { name: `Legal demand notice${sfx}`, required: true, intakeKey: keyIn(g, "demand-notice") },
         {
-          name: `Proof of dispatch of demand notice (postal receipt)${sfx}`,
+          name: `Proof of dispatch of demand notice${sfx}`,
           required: true,
           intakeKey: keyIn(g, "dispatch-proof"),
         },
         {
           // Optional: the backend's completeness check does not require it (PRD DCM-5).
-          name: `Proof of delivery of demand notice (AD card)${sfx}`,
+          name: `Proof of delivery of demand notice (AD card or tracking report)${sfx}`,
           required: false,
           intakeKey: keyIn(g, "delivery-proof"),
         },
-        {
-          name: `Reply to the demand notice${sfx}`,
-          required: false,
-          intakeKey: keyIn(g, "notice-reply"),
-        },
+        // Only once the accused replied (`DCM-6`).
+        ...(listedWhen(replied, g, "notice-reply")
+          ? [
+              {
+                name: `Reply to the demand notice${sfx}`,
+                required: false,
+                intakeKey: keyIn(g, "notice-reply"),
+              },
+            ]
+          : []),
       ];
     }),
-    ...loanSpecs,
+    // Optional, and always offered (`DCM-7`).
+    ...(debt ? [{ name: "Proof of debt / liability", required: false, intakeKey: debt.key }] : []),
   ];
   const prevCase = prevGroups.get("case");
   groups.push({
@@ -826,22 +775,51 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
   });
 
   // One group per complainant, with the documents of the upload group in its place.
+  const manyComplainants = draft.complainants.length > 1;
   draft.complainants.forEach((c, i) => {
     const n = i + 1;
     const id = `complainant-${n}`;
     const party = draft.intake.parties[i];
+    const whose = manyComplainants ? ` · Complainant ${n}` : "";
     /*
      * Rows, ticks and custom rows follow the complainant, not the position: after
      * complainant 1 is removed, complainant 2's group is found by their slot keys. Only a
      * draft without upload groups (a bulk setup) falls back to the id.
      */
     const prev = party ? documentGroupForParty(draft.documents, party) : prevGroups.get(id);
+    const poa = c.poa === "yes";
+    const represented = c.pip !== "yes";
     const specs: DocSpec[] = [
-      { name: "Identity proof: complainant", required: true, intakeKey: keyIn(party, "id-proof") },
-      { name: "Power of attorney", required: c.poa === "yes", intakeKey: keyIn(party, "poa") },
-      ...(poaHolderIdListed(c, party) ? [poaHolderIdSpec(c, party)] : []),
-      ...(authorityListed(c, party) ? [authoritySpec(c, party)] : []),
-      { name: "Vakalatnama", required: c.pip !== "yes", intakeKey: keyIn(party, "vakalatnama") },
+      { name: `ID card${whose}`, required: true, intakeKey: keyIn(party, "id-proof") },
+      // The PoA holder's own ID card and their authorisation, only with a PoA (`DCM-10/11`).
+      ...(poaHolderIdListed(c, party)
+        ? [
+            {
+              name: `ID card · PoA holder${whose}`,
+              required: poa,
+              intakeKey: keyIn(party, "poa-holder-id-proof"),
+            },
+          ]
+        : []),
+      ...(listedWhen(poa, party, "poa")
+        ? [
+            {
+              name: `Power of attorney authorisation${whose}`,
+              required: poa,
+              intakeKey: keyIn(party, "poa"),
+            },
+          ]
+        : []),
+      // Not for a complainant who is a party in person (`DCM-12`).
+      ...(listedWhen(represented, party, "vakalatnama")
+        ? [
+            {
+              name: `Vakalatnama${whose}`,
+              required: represented,
+              intakeKey: keyIn(party, "vakalatnama"),
+            },
+          ]
+        : []),
     ];
     groups.push({
       id,
