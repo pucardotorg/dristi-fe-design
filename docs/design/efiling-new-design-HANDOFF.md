@@ -1,0 +1,151 @@
+# E-filing documents redesign: handoff
+
+Branch `feature/efiling-new-design` · last updated 2026-12-03 · owner: Abhiram (design)
+
+> **Status: experimental.** This branch exists so the PM, design and engineering can try
+> the redesign in the real app. It is **not** a merge candidate as it stands. It sits on
+> top of `fix/e-filing-changes`, which is still unmerged (see "What this branch contains").
+
+## How to try it
+
+```bash
+npm install
+npm run dev:sandbox
+```
+
+Open http://localhost:3000. Sign-in is the sandbox (any 6-digit code), and all data lives in your browser. Things to try:
+
+| Where                                                          | What to look at                                                                                                                                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Filings → start a new S-138 case                               | Opens on **Complainant**. The old "Add your case documents" screen is gone.                                                                                                    |
+| Cheque & return memo (or Demand notice, Complainant, Advocate) | The **Documents** strip on the right edge. Open it to add, view, replace or remove that section's own documents without leaving the form.                                      |
+| Sections → **Documents** (step 9)                              | The one screen that holds every document, in the order the court prints them.                                                                                                  |
+| Sections → **Preview**                                         | Always opens. A **What's left** list at the top shows missing fields, missing documents and whether you are on the case. The Complaint PDF opens even on an incomplete filing. |
+| Sections → Sign and oath / Pay fees                            | Locked until everything is in place. Hover or focus the row to see why.                                                                                                        |
+
+Phone (375px) and tablet (768px) are a priority for e-filing; please try both.
+
+## The problem we were solving
+
+The owner's review of the existing flow found that one set of files was handled in **four places**, none of them a home:
+
+1. An upload screen _before_ the form, outside the usual filing frame, with no Sections rail.
+2. A "List of documents" table at step 9, with different names, layout and actions.
+3. A side panel beside each section that could only view, and whose Replace and Add buttons jumped away to screen 1.
+4. A "View uploaded documents" panel that could only view, and listed only what was already uploaded.
+
+The symptoms:
+
+- Every button led somewhere different.
+- One document had several names ("Cheque (front side)", "Cheque", "Identity proof (complainant)").
+- Empty states stacked on top of each other.
+- Replace threw you out of the field you were filling.
+- On tablet, the List of documents cut off its Replace and Delete column.
+
+## What changed for users
+
+- **No upload screen before the form.** A new filing opens on Complainant. Old links to the upload screen go to Documents.
+- **One Documents screen, at step 9 (where the PRD puts it).**
+  - Rows, not a table, grouped and ordered exactly as the court's printed list of documents (PRD §16.4, 3.2).
+  - Names come from the PRD (§14), numbered only when a record repeats ("Cheque 2"). A single cheque reads "Cheque".
+  - Optional and conditional documents follow §14. For example, Proof of delivery is optional, and the reply appears only once a reply was received.
+  - One progress count, in the footer.
+  - "Add other document" asks for a name first, because the name prints.
+  - This screen never adds cheques, notices or complainants; those come from their own sections.
+- **Every file action happens in place.** Add, replace and remove use the file picker right where you are; nothing navigates away.
+- **Each section's side panel shows only that section's documents.** It is a strip when empty and opens to that section's slots. With a file, it shows the viewer, Replace and Remove.
+- **"View uploaded documents" is removed.** The section panel and the Documents step cover everything it did.
+- **The viewer:**
+  - fits the page inside a 24px margin, centred;
+  - shows the real zoom %;
+  - refits when the panel or window resizes;
+  - shows page controls only for multi-page files.
+- **The side panel** has one minimum width (360px) and the form never drops below 640px. Without room for both, the panel becomes a strip that opens as a sheet.
+- **Preview is never blocked.**
+  - It lists what's left, and the Complaint PDF can be fetched on an incomplete filing.
+  - Only **Sign** and **Pay fees** wait for everything to be in place, and they say why.
+- **States on each document row:** uploading, failed with Try again, too large, wrong type, a low-resolution warning (it never blocks), locked while signing (read-only), and scrutiny send-back (only flagged documents editable).
+
+### Product facts this rests on (confirmed by the owner, 2026-12-03)
+
+- **There is no OCR.** Uploading is filing hygiene, plus being able to view a file while typing. The design leaves room so OCR can arrive later without redesigning these screens. It would read inside each section's panel, above the fields it fills.
+- **No bulk or multi-file upload in v1.** One file per slot.
+- **Preview always opens; only signing and payment need everything** (owner, 2026-11-30 and 2026-12-03).
+
+## For the PM: decisions and open questions
+
+These are also logged in `docs/product/open-questions.md`.
+
+1. **PRD §5 says Preview is gated; the app keeps it open.** It lists what's left and fetches the PDF on an incomplete filing, by owner decision. Does the PRD change?
+2. **Upload limits and formats.** The app refuses files over 15 MB and anything but a photo (JPG, PNG, WEBP, HEIC) or PDF. This is a stand-in nobody has confirmed.
+3. **Multi-page documents.** Can several phone photos make one document (e.g. a two-page notice)?
+4. **"Natively digital."** What it means to a filer, whether the label may carry a definition, and which states turn it on. A new switch, `NATIVELY_DIGITAL` in `lib/filing/config.ts`, stands in for the PRD's `nativelyDigitalColumn`.
+5. **Reply to the demand notice (DCM-6).** Is it required once a reply is received? The app keeps it optional.
+6. **While signing, documents are locked (as built).** Should edits instead void the signatures (§20.2)?
+7. **FIL-06 wording.** The filer-not-on-the-case lines on Preview are placeholders until the PRD's text is used.
+8. **Copy.** All new copy is **draft** and needs sign-off. That covers row states, "What's left", the lock reasons, and the FIL-06 lines; the list is in the commit `6066bb81` and nearby commits. The per-slot hints are today's existing copy, unchanged.
+
+## For design: what to review
+
+- The Documents step and the section panel at 1440, 1280, 768 and 375, light and dark.
+- **Known rough edges:**
+  - On phone, a filled row is tall (about 180px) and Replace sits on its own line.
+  - The phone footer still stacks the count, Continue and Back; the shared footer forces a 12px count on phone.
+  - The browser tab title still reads "List of documents".
+  - Scrutiny send-back replaces files from the queue card, not on the row, and the officer's note isn't on the row.
+- **Not yet checked on the render:** dark mode, tablet, locked and send-back states, file refusals, and panel resizing.
+- **A fallback is held in reserve** in case the structure can't change yet: keep the upload screen, but only as a one-time onboarding that's never returned to, with the List of documents as the one place afterwards.
+
+## For engineering: implications
+
+**Data and backend.**
+
+- No change to the backend API or the filing data contract. Files still live in `draft.intake` slots, with the list rows mirroring them; there is no migration.
+- The links that tie documents to participants and evidence (`lib/filing/case-documents.ts`) are untouched. The backend case is still created by NewFiling (`startDraft`), not by any upload step.
+
+**Step order.**
+
+- New and migrated drafts start on Complainant. "upload" left the walk but stays in `StepId`, because stored drafts and scrutiny defects still carry it.
+- `getStep`/`stepHref` send it to Documents, and `/filings/<id>/upload` redirects there.
+- Scrutiny defects recorded against "upload" now show on Documents.
+
+**New shared logic** (each with tests):
+
+- `lib/filing/document-checklist.ts`: the checklist in print order, with names and conditions.
+- `lib/filing/whats-left.ts`: what's left before signing.
+- `lib/filing/complaint-pdf.ts`: tells a backend refusal apart from a failure.
+- `documentsLocked`.
+- `filerUnrelated`: FIL-06. An advocate whose bar number, or a litigant/PoA holder whose mobile, is no longer on the case. Clerks are never flagged.
+
+**Preview's PDF** is now requested on an incomplete draft. If the backend refuses to render it, the screen says so with no retry loop. Please confirm what the real endpoint does with an incomplete case.
+
+**Needs an engineering decision:**
+
+- **Proof of reasons for delay (DCM-8)** has no upload slot. Adding one needs a new entry in the document-type map in `lib/filing/data/cases-api.ts`, so it was left out.
+- **Proof of debt (DCM-7)** is still sent as `PROOF_OF_TRANSACTION`, not `PROOF_OF_DEBT`. Which is right?
+
+**Removed:**
+
+- `upload-section.tsx`, `upload/document-card.tsx` and `upload/slot-row.tsx`;
+- `documents-panel.tsx` and the "View uploaded documents" sidebar row and its context;
+- their messages.
+
+`lib/bulk` (bulk filing) is untouched.
+
+**CI:** `npm run check:data-moves` fails on `lib/filing/sample-drafts.ts`, a frozen old store. That failure is inherited from `fix/e-filing-changes`, and this branch doesn't touch the file. Format, lint, typecheck and 1,857 unit tests pass.
+
+## What this branch contains
+
+- **30 commits from `fix/e-filing-changes`** (unmerged, PR pending into `fe-design` on dristi-fe-develop). Highlights:
+  - **C-DAC e-sign edge cases.** Returning from C-DAC opens the signing window on what happened (unfinished, failed, expired, pending, not recorded). Try again resends the same attempt, and there is a sandbox path through C-DAC's page.
+  - **Contract additions:**
+    - `esign.retrySigning(transactionId)`, mapped to the backend's `/esign/transactions/{id}/_retry/`; `http.ts` is not wired yet;
+    - `"cancel"` as a sandbox signing outcome;
+    - optional `sign.esignAttempt` on the draft.
+  - **Preview and Sign locking.** Preview lists what's left; Sign is locked until complete.
+  - **The source panel's viewer:** canvas, zoom and pan, every page, the resizable rail.
+- **15 redesign commits on top**, from `88aa7b14` (start drafts on Complainant) to `35964f4c`.
+
+## Where the reasoning lives
+
+The full critique, the PRD check, the direction and the HTML mockups were worked out on 2026-12-03. They sit in the owner's local, git-ignored `docs/design/explorations/documents-rethink/`. Ask Abhiram for them if you need more than this summary.
