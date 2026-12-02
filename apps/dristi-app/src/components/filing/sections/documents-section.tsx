@@ -86,7 +86,8 @@ export function DocumentsSection() {
       ? correction.defectForSlot(correction.step, item.target.key)
       : null;
 
-  const row = (item: ChecklistItem) => {
+  /** `inContext`: the group's title names the record, so the row drops it from the name. */
+  const row = (item: ChecklistItem, inContext: boolean) => {
     if (naming && naming.id === item.id) {
       return (
         <NamingRow
@@ -125,6 +126,7 @@ export function DocumentsSection() {
         onDigitalChange={item.rowId ? (v) => slots.setDigital(item, v) : undefined}
         onRename={item.custom ? () => setNaming({ id: item.id, value: item.name }) : undefined}
         numbered
+        nameInContext={inContext}
       />
     );
     if (!correction) return slotRow;
@@ -164,7 +166,7 @@ export function DocumentsSection() {
         </div>
 
         {groups.map((g) => {
-          const items = g.items.map(row).filter(Boolean);
+          const items = g.items.map((x) => row(x, g.kind === "complainant")).filter(Boolean);
           const adding = canAddOther;
           if (!items.length && !adding) return null;
           return (
