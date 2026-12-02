@@ -128,6 +128,15 @@ export async function beginCaseEsign(
     : { kind: "bad-provider" };
 }
 
+/**
+ * Send an attempt that came back without a signature to C-DAC again, as the same
+ * transaction (the backend's retry, 2026-12-02). `null` when the provider's address
+ * cannot be trusted with the form.
+ */
+export async function retryCaseEsign(transactionId: string): Promise<ProviderForm | null> {
+  return providerForm(await getEsignRepository().retrySigning(transactionId));
+}
+
 /** Where an attempt remembered on the draft stands now, for Sign to say on arrival. */
 export async function readEsignAttempt(
   transactionId: string,

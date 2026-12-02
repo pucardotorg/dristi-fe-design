@@ -134,6 +134,31 @@ export class IndexedDbEsignRepository implements EsignRepository {
     };
   }
 
+  async retrySigning(transactionId: string): Promise<SigningRequest> {
+    const database = await db();
+    const stored = await database.get("transactions", transactionId);
+    if (!stored) throw refused(404, "No signing transaction with that id.", "E00404");
+    if (stored.status === "SUCCESS") {
+      throw refused(409, "This signing transaction is already complete.", "E03016");
+    }
+    // The same transaction, open again, with a fresh time limit.
+    const reopened: StoredTransaction = {
+      ...stored,
+      status: "SIGNING",
+      failureCode: null,
+      failureMessage: null,
+      expiresAt: new Date(Date.now() + TTL_MS).toISOString(),
+    };
+    await database.put("transactions", reopened);
+    return {
+      transactionId,
+      expiresAt: reopened.expiresAt,
+      url: SANDBOX_PROVIDER_PATH,
+      method: "GET",
+      fields: { transaction_id: transactionId },
+    };
+  }
+
   async getTransaction(transactionId: string): Promise<EsignTransaction> {
     const stored = await (await db()).get("transactions", transactionId);
     if (!stored) throw refused(404, "No signing transaction with that id.", "E00404");

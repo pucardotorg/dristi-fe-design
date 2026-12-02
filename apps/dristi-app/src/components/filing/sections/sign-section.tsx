@@ -540,8 +540,9 @@ export function SignSection() {
   React.useEffect(() => {
     if (!esignBack) return;
     router.replace(pathname);
-    // Said once: the attempt is settled, unless C-DAC has not reported yet.
-    if (esignBack !== "pending") {
+    // Signed: nothing left to say about the attempt. Otherwise it is kept until the window
+    // closes, so "Try again" sends the same attempt to C-DAC again.
+    if (esignBack === "signed") {
       update((d) => {
         d.sign.esignAttempt = null;
       });
@@ -567,9 +568,6 @@ export function SignSection() {
           router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(attemptId)}`);
           return;
         }
-        update((d) => {
-          d.sign.esignAttempt = null;
-        });
         setEsignOutcome(now);
         setFlowStart("attempt");
         setFlowOpen(true);
@@ -1459,6 +1457,13 @@ export function SignSection() {
           setFlowOpen(open);
           if (!open) {
             setReturnOutcome(false);
+            // Closing the window on an attempt's outcome is how the person stops: it is
+            // not asked about again.
+            if (esignOutcome) {
+              update((d) => {
+                d.sign.esignAttempt = null;
+              });
+            }
             setEsignOutcome(null);
           }
         }}

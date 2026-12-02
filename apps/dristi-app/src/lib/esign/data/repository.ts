@@ -22,6 +22,13 @@ export interface EsignRepository {
   /** Open a signing attempt; returns the form the browser posts to the provider. */
   startSigning(input: StartSigningInput): Promise<SigningRequest>;
 
+  /**
+   * Send an attempt that failed or was left unfinished back to the provider, as the same
+   * transaction; returns the form the browser posts to the provider again. Refused once
+   * the attempt has succeeded.
+   */
+  retrySigning(transactionId: string): Promise<SigningRequest>;
+
   /** One signing attempt and where it stands. */
   getTransaction(transactionId: string, signal?: AbortSignal): Promise<EsignTransaction>;
 

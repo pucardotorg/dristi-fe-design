@@ -54,7 +54,7 @@ import { CheckIcon, ClockIcon, FileTextIcon, SignatureIcon, UploadIcon } from "l
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
 import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
-import { beginCaseEsign, readEsignAttempt } from "@/lib/filing/case-esign";
+import { beginCaseEsign, readEsignAttempt, retryCaseEsign } from "@/lib/filing/case-esign";
 import type { EsignOutcome } from "@/lib/filing/esign-outcome";
 import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingFailure } from "@/lib/filing/signing-package";
@@ -537,39 +537,87 @@ function SignFlowBody({
     { status: "idle" } | { status: "opening" } | { status: "blocked"; problem: EsignProblem }
   >({ status: "idle" });
 
+  /** A new attempt on the signed-in person's next box, and off to C-DAC with it. */
+  const openNewAttempt = async (caseId: string) => {
+    const started = await beginCaseEsign(caseId, draft, profile);
+    if (started.kind !== "redirect") {
+      setEsign({ status: "blocked", problem: started.kind });
+      return;
+    }
+    // Remembered before the page leaves: C-DAC opens in this tab, and a person who comes
+    // back without finishing (the browser's Back) returns to a Sign step that would not
+    // otherwise know an attempt is open.
+    update((d) => {
+      d.sign.esignAttempt = {
+        transactionId: started.transactionId,
+        startedAt: new Date().toISOString(),
+      };
+    });
+    await flush();
+    // Kept "opening" while the browser leaves for the provider.
+    postProviderForm(started.form);
+  };
+
+  const blockedBy = (error: unknown) =>
+    setEsign({
+      status: "blocked",
+      problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
+    });
+
   const startAadhaar = async () => {
     const caseId = draft.caseId;
     if (!caseId || esign.status === "opening") return;
     setEsign({ status: "opening" });
     try {
-      const started = await beginCaseEsign(caseId, draft, profile);
-      if (started.kind !== "redirect") {
-        setEsign({ status: "blocked", problem: started.kind });
-        return;
-      }
-      // Remembered before the page leaves: C-DAC opens in this tab, and a person who comes
-      // back without finishing (the browser's Back) returns to a Sign step that would not
-      // otherwise know an attempt is open.
-      update((d) => {
-        d.sign.esignAttempt = {
-          transactionId: started.transactionId,
-          startedAt: new Date().toISOString(),
-        };
-      });
-      await flush();
-      // Kept "opening" while the browser leaves for the provider.
-      postProviderForm(started.form);
+      await openNewAttempt(caseId);
     } catch (error) {
-      setEsign({
-        status: "blocked",
-        problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
-      });
+      blockedBy(error);
     }
   };
 
   /*
-   * An attempt that came back without a signature. "Try again" opens a new one; the paper
-   * path stays one press away. Closing the window is how the person stops: there is no
+   * "Try again" on an attempt that came back without a signature: the same transaction,
+   * sent to C-DAC again through the backend's retry, so the backend keeps one attempt per
+   * signature rather than a new one each time (backend team, 2026-12-02). Signed at C-DAC
+   * but not added to the case: only the recording is tried again. A lapsed attempt, or a
+   * backend without the retry connected yet, starts a new one, as before.
+   */
+  const tryAgain = async () => {
+    const caseId = draft.caseId;
+    const id = sign.esignAttempt?.transactionId;
+    if (!caseId || esign.status === "opening") return;
+    if (attemptOutcome === "not-recorded" && id) {
+      router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
+      return;
+    }
+    setEsign({ status: "opening" });
+    try {
+      if (!id || attemptOutcome === "expired") {
+        await openNewAttempt(caseId);
+        return;
+      }
+      let form: Awaited<ReturnType<typeof retryCaseEsign>>;
+      try {
+        form = await retryCaseEsign(id);
+      } catch (error) {
+        if (!isNotIntegratedError(error)) throw error;
+        await openNewAttempt(caseId);
+        return;
+      }
+      if (!form) {
+        setEsign({ status: "blocked", problem: "bad-provider" });
+        return;
+      }
+      // The attempt on the draft is still this one; kept "opening" while the page leaves.
+      postProviderForm(form);
+    } catch (error) {
+      blockedBy(error);
+    }
+  };
+
+  /*
+   * An attempt that came back without a signature. "Try again" sends it to C-DAC again
+   * (`tryAgain`); the paper path stays one press away. Closing the window is how the person stops: there is no
    * separate "Stop signing", because the open attempt is the backend's to let go of.
    */
   const [attemptOutcome, setAttemptOutcome] = React.useState<EsignOutcome | null>(
@@ -588,12 +636,8 @@ function SignFlowBody({
         router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
         return;
       }
-      if (now !== "unfinished") {
-        update((d) => {
-          d.sign.esignAttempt = null;
-        });
-        setAttemptOutcome(now);
-      }
+      // Still kept on the draft: "Try again" sends this same attempt.
+      if (now !== "unfinished") setAttemptOutcome(now);
     } catch (error) {
       setEsign({
         status: "blocked",
@@ -886,7 +930,7 @@ function SignFlowBody({
           <Button
             type="button"
             disabled={esign.status === "opening"}
-            onClick={() => void startAadhaar()}
+            onClick={() => void tryAgain()}
           >
             {esign.status === "opening" ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {attemptOutcome === "unfinished"
