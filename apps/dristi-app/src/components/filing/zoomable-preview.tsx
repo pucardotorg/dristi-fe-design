@@ -17,7 +17,13 @@
  */
 
 import * as React from "react";
-import { ArrowUpRightIcon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  GalleryVerticalIcon,
+  MinusIcon,
+  MoveHorizontalIcon,
+  PlusIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
@@ -33,6 +39,10 @@ const STEP = 1.5;
 const PAN_STEP = 60;
 
 const PAGE_TOP = 16;
+/** Between stacked pages, in page pixels. */
+const PAGE_GAP = 32;
+/** The canvas dots' spacing, in screen pixels: fixed, so zooming never swells them. */
+const DOT = 16;
 
 /** Keep the page over the frame: centred across and near the top when smaller than it, never pulled off an edge. */
 function clamp(view: View, box: Size, page: Size): View {
@@ -46,12 +56,13 @@ function clamp(view: View, box: Size, page: Size): View {
 }
 
 export function ZoomablePreview({
-  src,
+  pages,
   alt,
   fileUrl,
   className,
 }: {
-  src: string;
+  /** Each page as an image, in order: one for a photo, every page for a PDF. */
+  pages: string[];
   alt: string;
   /** The original file, opened in a new tab from the toolbar. */
   fileUrl?: string | null;
@@ -60,7 +71,24 @@ export function ZoomablePreview({
   const t = useTranslations();
   const frame = React.useRef<HTMLDivElement>(null);
   const [box, setBox] = React.useState<Size | null>(null);
-  const [page, setPage] = React.useState<Size | null>(null);
+  /** Each page's natural size as it loads; the stack is measured once all are in. */
+  const [sizes, setSizes] = React.useState<(Size | null)[]>(() => pages.map(() => null));
+  const { known, loaded, page, tops } = React.useMemo(() => {
+    const known = sizes.filter((z): z is Size => z !== null);
+    const loaded = pages.length > 0 && known.length === pages.length;
+    const page: Size | null = loaded
+      ? {
+          w: Math.max(...known.map((z) => z.w)),
+          h: known.reduce((sum, z) => sum + z.h, 0) + PAGE_GAP * (known.length - 1),
+        }
+      : null;
+    /** Where each page starts down the stack, in page pixels. */
+    const tops: number[] = [];
+    if (loaded) {
+      known.forEach((z, i) => tops.push(i === 0 ? 0 : tops[i - 1] + known[i - 1].h + PAGE_GAP));
+    }
+    return { known, loaded, page, tops };
+  }, [sizes, pages.length]);
   /** The file is not an image the browser can draw (a damaged upload). */
   const [broken, setBroken] = React.useState(false);
   /** Where the person has moved the page to; `null` is the resting fit. */
@@ -89,6 +117,9 @@ export function ZoomablePreview({
   );
   const view = settle(moved);
   const fit = () => setMoved(null);
+  /** Every page at once: the stack fitted inside the frame. */
+  const fitAll = () =>
+    box && page ? setMoved(clamp({ scale: minScale, x: 0, y: 0 }, box, page)) : undefined;
 
   /** Zoom to a scale (or by a factor of the current one) around a point, the centre by default. */
   const zoom = React.useCallback(
@@ -242,17 +273,16 @@ export function ZoomablePreview({
           }
           toggleZoomAt(local(e.clientX, e.clientY));
         }}
+        /* A dotted canvas: it says the surface moves, and the dots move with the page
+           so panning reads as moving through it, not paper sliding over a table. */
+        style={{
+          backgroundImage: "radial-gradient(circle, var(--color-hairline) 1px, transparent 1.5px)",
+          backgroundSize: `${DOT}px ${DOT}px`,
+          backgroundPosition: view ? `${view.x % DOT}px ${view.y % DOT}px` : undefined,
+        }}
         className="absolute inset-0 cursor-grab touch-none outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          onError={() => setBroken(true)}
-          onLoad={(e) =>
-            setPage({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })
-          }
+        <div
           style={
             view && page
               ? {
@@ -262,13 +292,54 @@ export function ZoomablePreview({
                 }
               : { opacity: 0 }
           }
-          className="absolute top-0 left-0 max-w-none origin-top-left bg-card shadow-raised"
-        />
+          className="absolute top-0 left-0 origin-top-left"
+        >
+          {pages.map((src, i) => (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              key={src}
+              src={src}
+              alt=""
+              draggable={false}
+              onError={() => setBroken(true)}
+              onLoad={(e) => {
+                const size = {
+                  w: e.currentTarget.naturalWidth || 1,
+                  h: e.currentTarget.naturalHeight || 1,
+                };
+                setSizes((all) => all.map((z, n) => (n === i ? size : z)));
+              }}
+              style={
+                loaded && page
+                  ? {
+                      top: tops[i],
+                      left: (page.w - known[i].w) / 2,
+                      width: known[i].w,
+                      height: known[i].h,
+                    }
+                  : undefined
+              }
+              className="absolute max-w-none bg-card shadow-raised"
+            />
+          ))}
+        </div>
       </div>
 
       {broken ? (
         <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-body-compact text-muted-foreground">
           {t("sourcePanel_noPreviewForThisFileType")}
+        </p>
+      ) : null}
+
+      {pages.length > 1 && view ? (
+        <p className="pointer-events-none absolute top-3 left-3 rounded-full border border-hairline bg-card px-2.5 py-1 text-caption font-medium text-muted-foreground tabular-nums shadow-overlay">
+          {/* All of them in view: the count; otherwise the page under the middle. */}
+          {page && box && page.h * view.scale <= box.h + 1
+            ? t("zoomablePreview_pageCount", { count: String(pages.length) })
+            : t("zoomablePreview_pageOf", {
+                page: String(currentPage(tops, (box ? box.h / 2 : 0) - view.y, view.scale) + 1),
+                count: String(pages.length),
+              })}
         </p>
       ) : null}
 
@@ -296,8 +367,22 @@ export function ZoomablePreview({
             <PlusIcon aria-hidden />
           </ToolButton>
           <ToolButton label={t("zoomablePreview_fitWidth")} disabled={atFit} onClick={fit}>
-            <ScanIcon aria-hidden />
+            <MoveHorizontalIcon aria-hidden />
           </ToolButton>
+          {/* Only when the stack is taller than the frame: otherwise fit width shows it all. */}
+          {page && box && minScale < fitScale - 0.001 ? (
+            <ToolButton
+              label={
+                pages.length > 1
+                  ? t("zoomablePreview_fitAllPages")
+                  : t("zoomablePreview_fitWholePage")
+              }
+              disabled={!!view && Math.abs(view.scale - minScale) < 0.001}
+              onClick={fitAll}
+            >
+              <GalleryVerticalIcon aria-hidden />
+            </ToolButton>
+          ) : null}
           {fileUrl ? (
             <>
               <span aria-hidden className="mx-1 h-5 w-px bg-hairline" />
@@ -322,6 +407,16 @@ export function ZoomablePreview({
       </div>
     </div>
   );
+}
+
+/** Which page the frame's middle is on, from where each page starts. */
+function currentPage(tops: number[], screenY: number, scale: number): number {
+  const y = screenY / scale;
+  let current = 0;
+  tops.forEach((top, i) => {
+    if (y >= top - PAGE_GAP / 2) current = i;
+  });
+  return current;
 }
 
 function ToolButton({

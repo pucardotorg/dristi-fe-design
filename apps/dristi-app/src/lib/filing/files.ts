@@ -196,6 +196,89 @@ export type FilePreview =
       fileUrl: string | null;
     };
 
+/** Every page of a PDF as an image, up to `maxPages`, cached per file. */
+const pagesCache = new Map<string, Promise<string[]>>();
+
+export function renderPdfPageImages(
+  blob: Blob,
+  opts: { maxEdge?: number; cacheId?: string; maxPages?: number } = {},
+): Promise<string[]> {
+  const { maxEdge = 1600, cacheId, maxPages = 30 } = opts;
+  if (cacheId) {
+    const hit = pagesCache.get(cacheId);
+    if (hit) return hit;
+  }
+  const p = (async () => {
+    try {
+      const lib = await pdfjs();
+      const task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+      const doc = await task.promise;
+      const urls: string[] = [];
+      for (let n = 1; n <= Math.min(doc.numPages, maxPages); n += 1) {
+        const page = await doc.getPage(n);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({
+          scale: Math.min(4, maxEdge / Math.max(base.width, base.height)),
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) break;
+        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+        urls.push(canvas.toDataURL("image/png"));
+      }
+      await task.destroy();
+      return urls;
+    } catch {
+      return [];
+    }
+  })();
+  if (cacheId) pagesCache.set(cacheId, p);
+  return p;
+}
+
+/** A stored file's pages as images: one for an image, every page for a PDF, none otherwise. */
+export type FilePages =
+  { status: "loading" | "missing" } | { status: "ready"; pages: string[]; fileUrl: string | null };
+
+export function useFilePages(ref: StoredFileRef | null | undefined): FilePages {
+  const id = ref?.id ?? null;
+  const type = ref?.type ?? "";
+  const ext = ref?.ext ?? "";
+  const [result, setResult] = React.useState<{ id: string; pages: FilePages } | null>(null);
+
+  React.useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    (async () => {
+      const blob = await getFileBlob(id);
+      if (cancelled) return;
+      if (!blob) {
+        setResult({ id, pages: { status: "missing" } });
+        return;
+      }
+      const fileUrl = await getFileUrl(id);
+      if (cancelled) return;
+      const pages = type.startsWith("image/")
+        ? fileUrl
+          ? [fileUrl]
+          : []
+        : type === "application/pdf" || ext === "PDF"
+          ? await renderPdfPageImages(blob, { cacheId: id })
+          : [];
+      if (cancelled) return;
+      setResult({ id, pages: { status: "ready", pages, fileUrl } });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, type, ext]);
+
+  if (!id) return { status: "missing" };
+  return result && result.id === id ? result.pages : { status: "loading" };
+}
+
 /**
  * A displayable picture of a stored file: the image itself, page 1 of a PDF, or nothing
  * (unsupported type). `fileUrl` is the raw object URL for "open original".
