@@ -187,8 +187,9 @@ export function FilingFooter({
       <div className="flex flex-col gap-2 sm:hidden">
         {hasStatusLine ? (
           /* One quiet line. The save state always sits on the right (owner, Sept 22):
-             alone, or closing the line after the step's own statement on the left. */
-          <div className="flex items-center justify-between gap-3 text-caption [&_*]:text-caption">
+             alone, or closing the line after the step's own statement on the left. At
+             the 14px floor, as on wider screens: a count is read, not metadata. */
+          <div className="flex items-center justify-between gap-3 text-body-compact [&_*]:text-body-compact">
             {leading || status ? (
               <>
                 <div className="min-w-0">{leading ?? status}</div>
