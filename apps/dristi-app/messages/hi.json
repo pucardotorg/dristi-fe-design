@@ -7194,5 +7194,6 @@
   "linkedDocuments_pagesOf": "{name} के पृष्ठ",
   "linkedDocuments_previousPage": "पिछला पृष्ठ",
   "linkedDocuments_nextPage": "अगला पृष्ठ",
-  "linkedDocuments_ofCount": "/ {count}"
+  "linkedDocuments_ofCount": "/ {count}",
+  "railWidth_resize": "Resize the document panel"
 }

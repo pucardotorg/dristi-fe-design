@@ -7194,5 +7194,6 @@
   "linkedDocuments_pagesOf": "Pages of {name}",
   "linkedDocuments_previousPage": "Previous page",
   "linkedDocuments_nextPage": "Next page",
-  "linkedDocuments_ofCount": "of {count}"
+  "linkedDocuments_ofCount": "of {count}",
+  "railWidth_resize": "Resize the document panel"
 }

@@ -40,6 +40,7 @@ import { useInCorrection } from "@/components/filing/posture";
 import { SourcePanelBody } from "@/components/filing/source-panel";
 import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
 import { useChrome } from "@/components/shell/chrome";
+import { useRailWidth } from "@/components/filing/rail-width";
 
 /** The List of documents' groups, keeping only documents with a file on them. */
 function uploadedGroups(groups: DocumentGroup[]): DocumentGroup[] {
@@ -75,6 +76,7 @@ export function DocumentsPanel() {
   const slot = useSourceRailSlot();
   const roomy = useRoomForLabelledNav();
   const { foldNav } = useChrome();
+  const rail = useRailWidth();
 
   // Below `2xl` a third column leaves the form too narrow: the nav folds, as for the
   // source panel, once per opening.
@@ -91,9 +93,14 @@ export function DocumentsPanel() {
     return createPortal(
       <aside
         aria-label={t("documentsPanel_title")}
-        style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
+        style={{
+          top: TOP_BAR_HEIGHT,
+          height: `calc(100svh - ${TOP_BAR_HEIGHT})`,
+          ...(rail.width ? { width: rail.width } : {}),
+        }}
         className="sticky flex w-(--source-panel-w) shrink-0 flex-col self-start overflow-y-auto border-l border-hairline bg-card"
       >
+        {rail.handle}
         <DocumentsPanelBody onClose={() => setOpen(false)} />
       </aside>,
       slot,
