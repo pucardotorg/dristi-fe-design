@@ -28,7 +28,6 @@ import {
   filingAdvocateMobile,
   isCinOrPan,
   normaliseCinPan,
-  partySourceSlot,
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useProfile } from "@/lib/filing/profile";
@@ -79,23 +78,13 @@ import { RichTextEditor } from "@/components/filing/rich-text-editor";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { Segmented, YesNoSegmented } from "@/components/filing/segmented";
 import { YesNoChoice } from "@/components/filing/yes-no-choice";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
 import { useTranslations } from "next-intl";
-
-/** The documents uploaded for a complainant, in the order the panel offers them. */
-const PARTY_DOCS = ["id-proof", "poa", "vakalatnama"] as const;
-type PartyDoc = (typeof PARTY_DOCS)[number];
-
-/** Chip wording when a complainant was added beyond the documents intake asked for. */
-const PARTY_DOC_LABELS: Record<PartyDoc, string> = {
-  "id-proof": "Identity proof",
-  poa: "Power of attorney",
-  vakalatnama: "Vakalatnama",
-};
 
 const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
   { value: "individual", label: "Individual" },
@@ -129,8 +118,6 @@ export function ComplainantSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of the complainant's uploads the panel shows; the chips switch between them. */
-  const [sourceDoc, setSourceDoc] = React.useState<PartyDoc>("id-proof");
   const [pendingRemove, setPendingRemove] = React.useState<number | null>(null);
   /** The sandbox stand-in for mobile verification — see the dialog at the foot of the file. */
   const [otpOpen, setOtpOpen] = React.useState(false);
@@ -255,16 +242,9 @@ export function ComplainantSection() {
 
   /* ── source panel ────────────────────────────────────────────────────────── */
 
-  const partySlots = PARTY_DOCS.map((doc) => ({
-    doc,
-    slot: partySourceSlot(draft, active, doc),
-  }));
-  /* Only documents actually uploaded are offered; with none there is no rail at all. */
-  const uploadedDocs = partySlots.filter((s) => s.slot?.file);
-  const shownDoc = uploadedDocs.some((s) => s.doc === sourceDoc) ? sourceDoc : uploadedDocs[0]?.doc;
-  const sourceSlot = partySlots.find((s) => s.doc === shownDoc)?.slot;
-  /** The document in the rail, named as a person would name it, not by its file name. */
-  const sourceDocLabel = sourceSlot?.label ?? PARTY_DOC_LABELS[shownDoc ?? "id-proof"];
+  // This complainant's ID card and PoA papers, beside the form: the same slots the
+  // Documents step shows. The Vakalatnama is the Advocate section's.
+  const documents = useSectionDocuments("complainant", active);
   /** Appearing in person settles the PoA question — see the note on the control. */
   const inPerson = c.pip === "yes";
 
@@ -745,19 +725,17 @@ export function ComplainantSection() {
         )}
       />
 
+      {documents.slots.input}
+      {documents.slots.live}
       <SourcePanel
+        {...documents}
+        record={
+          complainants.length > 1
+            ? t("complainantSection_complainantN", { n: String(active + 1) })
+            : undefined
+        }
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        title={sourceDocLabel}
-        chips={uploadedDocs.map(({ doc, slot }) => ({
-          id: doc,
-          label: slot?.label ?? PARTY_DOC_LABELS[doc],
-          active: doc === shownDoc,
-          onClick: () => setSourceDoc(doc),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
       />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the

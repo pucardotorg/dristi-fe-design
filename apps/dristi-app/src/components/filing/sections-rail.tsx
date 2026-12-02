@@ -7,7 +7,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
-  FilesIcon,
   LockIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
@@ -49,8 +48,6 @@ import {
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
-import { UploadedCountBadge } from "@/components/filing/documents-panel";
-import { useDocumentsRail } from "@/components/filing/filing-shell";
 import { useCourtText } from "@/components/court/court-provider";
 import { withMissing } from "@/components/filing/missing-fields";
 import { SectionsToFinishList, useFinishTitle } from "@/components/filing/sections-to-finish";
@@ -283,22 +280,9 @@ function HostStepRow({ step, onNavigate }: { step: HostStep; onNavigate: () => v
   );
 }
 
-function DocsRow({ onOpen }: { onOpen: () => void }) {
-  const t = useTranslations();
-  return (
-    <Button type="button" variant="ghost" onClick={onOpen} className={ROW}>
-      <FilesIcon aria-hidden className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-left">
-        {t("sectionsRail_viewUploadedDocuments")}
-      </span>
-      <UploadedCountBadge />
-    </Button>
-  );
-}
-
 /* ───────────────────────────── Rail body ───────────────────────────── */
 
-function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDocs: () => void }) {
+function StepList({ onNavigate }: { onNavigate: () => void }) {
   const t = useTranslations();
   const courtText = useCourtText();
   const active = useActiveStep();
@@ -307,12 +291,6 @@ function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDo
 
   return (
     <nav aria-label={t("sectionsRail_filingSections")} className="flex flex-col gap-4 px-2">
-      <ul className="flex w-full flex-col gap-1">
-        <li>
-          <DocsRow onOpen={onOpenDocs} />
-        </li>
-      </ul>
-
       {groups.map((g) => (
         <div key={g.group} className="flex w-full flex-col gap-1">
           <h2 className="px-2 text-caption font-medium text-muted-foreground">
@@ -362,7 +340,7 @@ function ProgressBlock() {
 /* ───────────────────────────── Rail ────────────────────────────────── */
 
 /**
- * The filing's own navigation: progress, the uploaded documents, and every section
+ * The filing's own navigation: progress and every section
  * grouped as in the court form.
  *
  * Composed from primitives rather than the DS `Sidebar` on purpose — the app's main nav
@@ -377,9 +355,6 @@ function ProgressBlock() {
 export function SectionsRail() {
   const t = useTranslations();
   const { sectionsSheetOpen, setSectionsSheetOpen } = useFilingChrome();
-  // A toggle: pressing it again puts the source or signing rail back.
-  const docsRail = useDocumentsRail();
-  const setDocsOpen = (open: boolean) => docsRail.setOpen(open && !docsRail.open);
   const closeSheet = () => setSectionsSheetOpen(false);
 
   return (
@@ -397,7 +372,7 @@ export function SectionsRail() {
         </div>
 
         <div className="pb-4">
-          <StepList onNavigate={() => undefined} onOpenDocs={() => setDocsOpen(true)} />
+          <StepList onNavigate={() => undefined} />
         </div>
       </aside>
 
@@ -415,13 +390,7 @@ export function SectionsRail() {
             <ProgressBlock />
           </div>
           <div className="pb-6">
-            <StepList
-              onNavigate={closeSheet}
-              onOpenDocs={() => {
-                closeSheet();
-                setDocsOpen(true);
-              }}
-            />
+            <StepList onNavigate={closeSheet} />
           </div>
         </SheetContent>
       </Sheet>

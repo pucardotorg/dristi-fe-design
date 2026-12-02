@@ -18,7 +18,6 @@ import {
 } from "@/lib/filing/options";
 import {
   natureDebtOtherNeeded,
-  noticeSourceSlot,
   noticeComplete,
   noticeDispatchIssue,
   noticeDispatchLate,
@@ -42,19 +41,13 @@ import { OptionSelect, PrefixInput, TextField } from "@/components/filing/inputs
 import { SectionNotice } from "@/components/filing/notices";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
 import { useTranslations } from "next-intl";
-
-/** Chip wording when a notice was added beyond the documents intake asked for. */
-const DOC_LABELS = {
-  "demand-notice": "Demand notice",
-  "dispatch-proof": "Proof of dispatch",
-  "delivery-proof": "Proof of delivery",
-} as const;
 
 /** Tab ids are notice ids; `null` when a stale id arrives after a removal. */
 function indexOfId(notices: { id: string }[], id: string): number | null {
@@ -79,8 +72,6 @@ export function DemandNoticeSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of this notice's uploads the rail shows. */
-  const [sourceDoc, setSourceDoc] = React.useState<keyof typeof DOC_LABELS>("demand-notice");
 
   const index = Math.min(active, notices.length - 1);
   const notice = notices[index];
@@ -88,12 +79,9 @@ export function DemandNoticeSection() {
   /* A scrutiny defect on "Demand notice 1 › Tracking number" selects that tab first. */
   useCorrectionInstanceRequest("demand-notice", setActive);
 
-  // The three uploads behind this notice; any of them may not be uploaded yet.
-  const slots = {
-    "demand-notice": noticeSourceSlot(draft, index, "demand-notice"),
-    "dispatch-proof": noticeSourceSlot(draft, index, "dispatch-proof"),
-    "delivery-proof": noticeSourceSlot(draft, index, "delivery-proof"),
-  };
+  // This notice's papers and the proof of debt, beside its form: the same slots the
+  // Documents step shows. The reply's slot arrives once the accused replied (`DCM-6`).
+  const documents = useSectionDocuments("demand-notice", index);
 
   const set = <K extends keyof DemandNotice>(key: K, value: DemandNotice[K]) =>
     update((d) => {
@@ -104,12 +92,6 @@ export function DemandNoticeSection() {
     update((d) => {
       d.notices[index][key] = value;
     });
-
-  const sourceSlot = slots[sourceDoc];
-  /* Only uploaded documents are offered; with none there is no source rail at all. */
-  const uploadedDocs = (Object.keys(slots) as (keyof typeof slots)[]).filter(
-    (doc) => slots[doc]?.file,
-  );
 
   const addNotice = () => {
     update((d) => {
@@ -408,19 +390,17 @@ export function DemandNoticeSection() {
         onConfirm={confirmRemove}
       />
 
+      {documents.slots.input}
+      {documents.slots.live}
       <SourcePanel
+        {...documents}
+        record={
+          notices.length > 1
+            ? t("demandNoticeSection_demandNoticeN", { n: String(index + 1) })
+            : undefined
+        }
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        title={sourceSlot?.label ?? DOC_LABELS[sourceDoc]}
-        chips={uploadedDocs.map((doc) => ({
-          id: doc,
-          label: slots[doc]?.label ?? DOC_LABELS[doc],
-          active: doc === sourceDoc,
-          onClick: () => setSourceDoc(doc),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
       />
     </>
   );

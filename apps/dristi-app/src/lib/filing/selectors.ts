@@ -104,11 +104,6 @@ export function documentGroupForParty(
   return groups.find((g) => g.docs.some((d) => !!d.intakeKey && keys.has(d.intakeKey)));
 }
 
-/** Files already uploaded at intake — feeds the sidebar count and the documents drawer. */
-export function uploadedIntakeSlots(intake: Intake): IntakeSlot[] {
-  return intakeSlots(intake).filter((s) => !!s.file);
-}
-
 /* ───────────────────────────── Parties ─────────────────────────────── */
 
 export function complainantLabel(c: Complainant, index: number): string {

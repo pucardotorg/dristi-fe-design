@@ -23,12 +23,7 @@ import { blankAdvocate } from "@/lib/filing/blank";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { ADVOCATE_SEARCH_MIN_LENGTH, type FoundAdvocate } from "@/lib/filing/data/cases-api";
 import { useProfile } from "@/lib/filing/profile";
-import {
-  complainantChoices,
-  isPartyInPerson,
-  partySourceSlot,
-  representedIndices,
-} from "@/lib/filing/selectors";
+import { complainantChoices, isPartyInPerson, representedIndices } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { removeAdvocateFromCase, useCaseAdvocates } from "@/lib/filing/use-case-advocates";
@@ -49,6 +44,7 @@ import { FormField } from "@/components/filing/form-field";
 import { ComboField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import { RemoveButton } from "@/components/filing/repeat-lists";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   useSourceOpenState,
@@ -130,13 +126,9 @@ export function AdvocateSection() {
   const [queries, setQueries] = React.useState<Record<string, string>>({});
   const setQuery = (id: string, value: string) => setQueries((q) => ({ ...q, [id]: value }));
 
-  // One Vakalatnama is uploaded per complainant; show the one belonging to the complainant
-  // the first advocate acts for (clamped, since indices survive a complainant's removal).
-  const vakalatnamaParty = Math.min(
-    advocates[0]?.forComplainants[0] ?? 0,
-    Math.max(0, draft.complainants.length - 1),
-  );
-  const vakalatnama = partySourceSlot(draft, vakalatnamaParty, "vakalatnama");
+  // One Vakalatnama per complainant an advocate appears for (`DCM-12`), beside the form:
+  // the same slots the Documents step shows.
+  const documents = useSectionDocuments("advocate");
 
   /** By row id, not index: a search can come back after a row above it was removed. */
   const choose = React.useCallback(
@@ -529,26 +521,12 @@ export function AdvocateSection() {
         continueHref={next ? hrefFor(next) : undefined}
       />
 
+      {documents.slots.input}
+      {documents.slots.live}
       <SourcePanel
+        {...documents}
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        eyebrow={t("advocateSection_uploadedDocument")}
-        title={t("advocateSection_vakalatnama")}
-        chips={
-          vakalatnama?.file
-            ? [
-                {
-                  id: "vakalatnama",
-                  label: t("advocateSection_vakalatnama"),
-                  active: true,
-                  onClick: () => setSourceOpen(true),
-                },
-              ]
-            : []
-        }
-        file={vakalatnama?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt="Uploaded Vakalatnama"
         note={t("advocateSection_copyTheAdvocatesNameAndBar")}
       />
     </>

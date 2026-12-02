@@ -8,7 +8,6 @@ import { PolicyLock, useFieldPolicy } from "@/components/filing/field-policy";
 import { MissingFieldsProvider } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { SectionsRail, SectionsTrigger } from "@/components/filing/sections-rail";
-import { DocumentsPanel } from "@/components/filing/documents-panel";
 
 /**
  * Where the source rail mounts. `SourcePanel` is rendered deep inside a section, but the
@@ -20,21 +19,6 @@ const SourceRailSlot = React.createContext<HTMLElement | null>(null);
 
 export function useSourceRailSlot(): HTMLElement | null {
   return React.useContext(SourceRailSlot);
-}
-
-/**
- * Whether the documents rail ("View uploaded documents") is open. It shares the one rail
- * column with the source panel and the signing rail: while it is open it takes the column
- * and they step aside, so the screen never grows a fourth column.
- */
-type DocumentsRail = { open: boolean; setOpen: (open: boolean) => void };
-const DocumentsRailContext = React.createContext<DocumentsRail>({
-  open: false,
-  setOpen: () => undefined,
-});
-
-export function useDocumentsRail(): DocumentsRail {
-  return React.useContext(DocumentsRailContext);
 }
 
 /**
@@ -65,8 +49,6 @@ export function FilingShell({
   banner?: React.ReactNode;
 }) {
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
-  const [docsOpen, setDocsOpen] = React.useState(false);
-  const docs = React.useMemo(() => ({ open: docsOpen, setOpen: setDocsOpen }), [docsOpen]);
   const [sourceCollapsed, setSourceCollapsed] = React.useState(false);
   const collapse = React.useMemo(
     () => ({ collapsed: sourceCollapsed, setCollapsed: setSourceCollapsed }),
@@ -75,27 +57,24 @@ export function FilingShell({
 
   return (
     <LeaveGuardProvider>
-      <DocumentsRailContext.Provider value={docs}>
-        <SourceCollapseContext.Provider value={collapse}>
-          <SourceRailSlot.Provider value={slot}>
-            <SectionsRail />
+      <SourceCollapseContext.Provider value={collapse}>
+        <SourceRailSlot.Provider value={slot}>
+          <SectionsRail />
 
-            {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
+          {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
-            <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-              <SectionsTrigger />
-              {banner}
-              <MissingFieldsProvider>{children}</MissingFieldsProvider>
-            </main>
+          <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
+            <SectionsTrigger />
+            {banner}
+            <MissingFieldsProvider>{children}</MissingFieldsProvider>
+          </main>
 
-            {/* Zero-width until a source, documents or signing rail mounts into it. */}
-            <div ref={setSlot} className="flex shrink-0" />
-            <DocumentsPanel />
-          </SourceRailSlot.Provider>
-        </SourceCollapseContext.Provider>
-      </DocumentsRailContext.Provider>
+          {/* Zero-width until a source or signing rail mounts into it. */}
+          <div ref={setSlot} className="flex shrink-0" />
+        </SourceRailSlot.Provider>
+      </SourceCollapseContext.Provider>
     </LeaveGuardProvider>
   );
 }

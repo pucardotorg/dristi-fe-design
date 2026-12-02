@@ -135,7 +135,7 @@ import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { SectionNotice } from "@/components/filing/notices";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
-import { FilingMain, useDocumentsRail, useSourceRailSlot } from "@/components/filing/filing-shell";
+import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
 import { useCourt, useCourtText } from "@/components/court/court-provider";
 import { useLeaveGuard } from "@/components/filing/leave-guard";
 import { useTaskActions } from "@/components/tasks/use-task-actions";
@@ -405,10 +405,7 @@ export function SignSection() {
   const { prev } = neighbours("sign");
   const { input } = useFilePicker();
   const router = useRouter();
-  const sourceDock = useSourceDock();
-  // "View uploaded documents" takes the rail's column while it is open.
-  const docsRail = useDocumentsRail();
-  const docked = sourceDock && !docsRail.open;
+  const docked = useSourceDock();
   const slot = useSourceRailSlot();
 
   const [modal, setModal] = React.useState<ModalKey>(null);
