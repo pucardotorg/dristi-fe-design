@@ -43,10 +43,11 @@ export type DocumentSlots = {
   setDigital: (item: ChecklistItem, digital: boolean) => void;
   rename: (item: ChecklistItem, name: string) => void;
   /**
-   * An "Other document": its typed name first, then its file (DCM-13). `onAdded` runs once
-   * a file is taken; a refused or cancelled pick adds nothing.
+   * An "Other document" in a list group ("case", "complainant-2"): its typed name first,
+   * then its file (DCM-13). `onAdded` runs once a file is taken; a refused or cancelled
+   * pick adds nothing.
    */
-  addOther: (name: string, onAdded?: () => void) => void;
+  addOther: (name: string, group: string, onAdded?: () => void) => void;
   /** Why a file was refused, by item id (`NEW_OTHER` for an "Other document" being named). */
   problemOf: (id: string) => SlotProblem | null;
   /** The row asking "Remove …?", if any: one at a time. */
@@ -54,12 +55,7 @@ export type DocumentSlots = {
   setConfirming: (id: string | null) => void;
 };
 
-export function useDocumentSlots({
-  otherGroup = "case",
-}: {
-  /** The list group a new "Other document" row is kept in. */
-  otherGroup?: string;
-} = {}): DocumentSlots {
+export function useDocumentSlots(): DocumentSlots {
   const t = useTranslations();
   const { update } = useFiling();
   const { attachFile, clearFile, discard, updateDetails, retry: resave } = useCaseDocuments();
@@ -176,7 +172,7 @@ export function useDocumentSlots({
   );
 
   const addOther = React.useCallback(
-    (name: string, onAdded?: () => void) =>
+    (name: string, groupId: string, onAdded?: () => void) =>
       pick((file, error, refused) => {
         if (error) {
           refuse(NEW_OTHER, error, refused);
@@ -186,7 +182,7 @@ export function useDocumentSlots({
         if (!file) return;
         const id = uid("doc");
         update((d) => {
-          const group = d.documents.find((g) => g.id === otherGroup) ?? d.documents[0];
+          const group = d.documents.find((g) => g.id === groupId) ?? d.documents[0];
           group?.docs.push({
             id,
             name: name.trim(),
@@ -212,7 +208,7 @@ export function useDocumentSlots({
         onAdded?.();
         void take(item, file);
       }),
-    [otherGroup, pick, refuse, setProblem, take, update],
+    [pick, refuse, setProblem, take, update],
   );
 
   const problemOf = React.useCallback((id: string) => problems[id] ?? null, [problems]);

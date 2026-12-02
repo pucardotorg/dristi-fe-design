@@ -5,9 +5,11 @@
  * 2026-12-03).
  *
  * Slot rows, no table, grouped and ordered as the court's printed list (PRD §16.4 3.2):
- * cheques, the demand notice and debt, the complainants' documents, other documents. The
- * checklist is derived from the case; the step never adds a cheque, a notice or a
- * complainant — those come from their sections. One file per slot, chosen or dropped on
+ * "Case details" (each cheque and its memo, each notice and its proofs, the proof of
+ * debt), then one group per complainant, each group ending in its own other documents
+ * and its own "Add other document" (owner, 2026-12-03). The checklist is derived from the
+ * case; the step never adds a cheque, a notice or a complainant — those come from their
+ * sections. One file per slot, chosen or dropped on
  * that slot. One count, in the footer, and Continue never blocks: Preview lists what is
  * left, and only signing waits for it.
  *
@@ -23,7 +25,7 @@ import { useTranslations } from "next-intl";
 import {
   checklistProgress,
   documentChecklist,
-  type ChecklistGroupId,
+  type ChecklistGroup,
   type ChecklistItem,
 } from "@/lib/filing/document-checklist";
 import { documentsLocked } from "@/lib/filing/sign-readiness";
@@ -48,8 +50,11 @@ import { useCorrection } from "@/components/filing/posture";
 import { SourcePanel } from "@/components/filing/source-panel";
 import { MAX_UPLOAD_MB } from "@/components/filing/use-file-picker";
 
-/** A name being typed: for a new "Other document", or to rename one. */
-type Naming = { id: string | null; value: string };
+/**
+ * A name being typed: for a new "Other document" (`id` null, in list group `group`), or to
+ * rename one.
+ */
+type Naming = { id: string | null; group?: string; value: string };
 
 export function DocumentsSection() {
   const t = useTranslations();
@@ -59,13 +64,8 @@ export function DocumentsSection() {
 
   // A host may show only some of the list's groups (bulk filing: the complainants').
   const showGroup = useFieldPolicy()?.documentGroups;
-  const otherGroup =
-    (showGroup ? draft.documents.find((g) => showGroup(g.id)) : draft.documents[0])?.id ?? "case";
-  const slots = useDocumentSlots({ otherGroup });
-  const groups = documentChecklist(draft).map((g) => ({
-    ...g,
-    items: showGroup ? g.items.filter((x) => !x.sourceGroup || showGroup(x.sourceGroup)) : g.items,
-  }));
+  const slots = useDocumentSlots();
+  const groups = documentChecklist(draft).filter((g) => !showGroup || showGroup(g.id));
   const { done, total } = checklistProgress(
     showGroup ? { documents: draft.documents.filter((g) => showGroup(g.id)) } : draft,
   );
@@ -74,20 +74,10 @@ export function DocumentsSection() {
   const [naming, setNaming] = React.useState<Naming | null>(null);
   const all = groups.flatMap((g) => g.items);
 
-  const title = (id: ChecklistGroupId) => {
-    if (id === "cheques") {
-      return draft.intake.cheques.length > 1
-        ? t("documentsSection_cheques")
-        : t("documentsSection_cheque");
-    }
-    if (id === "notices") return t("documentsSection_demandNoticeAndDebt");
-    if (id === "complainants") {
-      return draft.complainants.length > 1
-        ? t("documentsSection_complainants")
-        : t("documentsSection_complainant");
-    }
-    return t("documentsSection_otherDocuments");
-  };
+  const title = (g: ChecklistGroup) =>
+    g.kind === "case"
+      ? t("documentsSection_caseDetails")
+      : t("documentsSection_complainantDocuments", { n: String((g.record ?? 0) + 1) });
 
   /** In a scrutiny round, the defect on a document, if the officer flagged it. */
   const defectOf = (item: ChecklistItem) =>
@@ -173,19 +163,19 @@ export function DocumentsSection() {
 
         {groups.map((g) => {
           const items = g.items.map(row).filter(Boolean);
-          const adding = g.id === "other" && canAddOther;
+          const adding = canAddOther;
           if (!items.length && !adding) return null;
           return (
-            <FormCard key={g.id} title={title(g.id)} contentClassName="gap-3">
+            <FormCard key={g.id} title={title(g)} contentClassName="gap-3">
               {items}
               {adding ? (
-                naming && naming.id === null ? (
+                naming && naming.id === null && naming.group === g.id ? (
                   <NamingRow
                     naming={naming}
                     onChange={(value) => setNaming({ ...naming, value })}
                     onCancel={() => setNaming(null)}
                     // The row stays until a file is taken, so a refusal is said on it.
-                    onSave={() => slots.addOther(naming.value, () => setNaming(null))}
+                    onSave={() => slots.addOther(naming.value, g.id, () => setNaming(null))}
                     isNew
                     slots={slots}
                   />
@@ -194,7 +184,7 @@ export function DocumentsSection() {
                     type="button"
                     variant="outline"
                     className="self-start max-sm:h-11 max-sm:w-full"
-                    onClick={() => setNaming({ id: null, value: "" })}
+                    onClick={() => setNaming({ id: null, group: g.id, value: "" })}
                   >
                     <PlusIcon data-icon="inline-start" aria-hidden />
                     {t("documentsSection_addOtherDocument")}
