@@ -907,9 +907,11 @@ function buildBundle(draft: FilingDraft, options: DraftReadOptions): BundleBuild
     return group(`docs-${g.id}`, "doc", `Documents · ${g.title}`, fields);
   });
 
-  // The supporting upload has no row on the List of documents step; it still went in.
+  // A supporting upload with no row on the List of documents (a draft from before the
+  // proof of debt was listed, `DCM-7`) still went in.
+  const listed = new Set(draft.documents.flatMap((g) => g.docs.map((d) => d.intakeKey)));
   for (const slot of draft.intake.supporting) {
-    if (!slot.file) continue;
+    if (!slot.file || listed.has(slot.key)) continue;
     push({ id: slot.key, name: slot.label, kind: "facsimile", sheet: SHEET_FOR[slot.docType] });
     docRow[slot.key] = `d-${slot.key}`;
     documentGroups[0]?.fields.push({
