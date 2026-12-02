@@ -32,12 +32,16 @@ const MAX_ZOOM = 5;
 const STEP = 1.5;
 const PAN_STEP = 60;
 
-/** Keep the page over the frame: centred when smaller than it, never pulled off an edge. */
+const PAGE_TOP = 16;
+
+/** Keep the page over the frame: centred across and near the top when smaller than it, never pulled off an edge. */
 function clamp(view: View, box: Size, page: Size): View {
   const w = page.w * view.scale;
   const h = page.h * view.scale;
   const x = w <= box.w ? (box.w - w) / 2 : Math.min(0, Math.max(box.w - w, view.x));
-  const y = h <= box.h ? (box.h - h) / 2 : Math.min(0, Math.max(box.h - h, view.y));
+  // A page shorter than the frame sits near its top, as a document does, not mid-air.
+  const y =
+    h <= box.h ? Math.min(PAGE_TOP, (box.h - h) / 2) : Math.min(0, Math.max(box.h - h, view.y));
   return { scale: view.scale, x, y };
 }
 
