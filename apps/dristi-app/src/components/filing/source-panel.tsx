@@ -13,7 +13,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 
-import { formatBytes, useFilePreview } from "@/lib/filing/files";
+import { formatBytes, useFilePages } from "@/lib/filing/files";
 import type { StoredFileRef } from "@/lib/filing/types";
 import { useRoomForLabelledNav, useSourceDock } from "@/hooks/use-min-width";
 import { cn } from "@/lib/utils";
@@ -47,7 +47,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useLocalStorageValue, writeLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { useInCorrection } from "@/components/filing/posture";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useTranslations } from "next-intl";
 
 /**
@@ -296,8 +302,9 @@ export function SourcePanelBody(
   },
 ) {
   const t = useTranslations();
-  const preview = useFilePreview(p.file);
-  const imageUrl = preview.status === "ready" ? preview.imageUrl : null;
+  // Every page, so a several-page PDF reads as itself, not as its first page.
+  const preview = useFilePages(p.file);
+  const pages = preview.status === "ready" ? preview.pages : [];
   const fileUrl = preview.status === "ready" ? preview.fileUrl : null;
   const tabs = p.chips && p.chips.length > 1 ? p.chips : null;
   const active = tabs?.find((c) => c.active)?.id;
@@ -311,10 +318,7 @@ export function SourcePanelBody(
         rail beside the form already says what it is.
       */}
       <div
-        className={cn(
-          "sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-card px-4",
-          tabs ? "pt-2" : "py-3",
-        )}
+        className={cn("sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-card px-4", "py-3")}
       >
         {p.onBack ? (
           <Button
@@ -329,25 +333,29 @@ export function SourcePanelBody(
           </Button>
         ) : null}
         {tabs ? (
-          <Tabs
-            value={active}
-            onValueChange={(id) => tabs.find((c) => c.id === id)?.onClick()}
-            className="min-w-0 flex-1"
-          >
-            {/* The tabs share the panel's width and cut a long name short, never stacking. */}
-            <TabsList variant="line" className="-mb-px h-11 w-full gap-1">
+          /* A dropdown, not tabs: it holds any number of documents and any length of
+             name in the panel's width (owner, 2026-12-02). */
+          <Select value={active} onValueChange={(id) => tabs.find((c) => c.id === id)?.onClick()}>
+            {/* Reads as a control, not a title: the DS select on a soft fill instead of
+                its field border (lighter beside the page), with how many documents it holds
+                beside the chevron. The DS has no borderless select yet. */}
+            <SelectTrigger
+              aria-label={t("sourcePanel_chooseDocument")}
+              className="w-full min-w-0 flex-1 border-transparent bg-surface-sunken text-body-compact hover:bg-accent dark:bg-surface-sunken"
+            >
+              <SelectValue />
+              <span className="ml-auto shrink-0 text-caption text-muted-foreground tabular-nums">
+                {t("sourcePanel_documentCount", { count: String(tabs.length) })}
+              </span>
+            </SelectTrigger>
+            <SelectContent position="popper" align="start">
               {tabs.map((c) => (
-                <TabsTrigger
-                  key={c.id}
-                  value={c.id}
-                  title={c.label}
-                  className="min-w-0 flex-1 px-2 text-body-compact"
-                >
-                  <span className="truncate">{c.label}</span>
-                </TabsTrigger>
+                <SelectItem key={c.id} value={c.id} className="text-body-compact">
+                  {c.label}
+                </SelectItem>
               ))}
-            </TabsList>
-          </Tabs>
+            </SelectContent>
+          </Select>
         ) : (
           <p className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-foreground">
             {p.field ?? p.chips?.[0]?.label ?? p.title}
@@ -373,10 +381,10 @@ export function SourcePanelBody(
           {/* The page takes the rail's height: it is what the filer is reading from. */}
           {preview.status === "loading" ? (
             <Skeleton className="mx-4 mt-2 min-h-80 flex-1 rounded-lg" />
-          ) : imageUrl ? (
+          ) : pages.length > 0 ? (
             <ZoomablePreview
-              key={imageUrl}
-              src={imageUrl}
+              key={p.file.id}
+              pages={pages}
               alt={p.imageAlt}
               fileUrl={fileUrl}
               /* An inset well inside the white panel: the panel keeps its own lifted
