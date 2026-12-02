@@ -58,8 +58,6 @@ export type SlotRowProps = {
   onDigitalChange?: (digital: boolean) => void;
   /** An "Other document" can be renamed. */
   onRename?: () => void;
-  /** In a section's panel: narrower, so the controls always sit under the name. */
-  compact?: boolean;
   className?: string;
 };
 
@@ -77,7 +75,6 @@ export function SlotRow({
   onView,
   onDigitalChange,
   onRename,
-  compact = false,
   className,
 }: SlotRowProps) {
   const t = useTranslations();
@@ -95,53 +92,53 @@ export function SlotRow({
   const file = item.file;
   const filled = !!file;
   const failed = filled && !item.syncing && !!item.syncError;
-  /* Stacked: on a phone always; in the panel and on an upright tablet, too narrow to put
-     the controls beside a long name. */
-  const stack = compact
-    ? "flex-col items-stretch"
-    : "flex-col items-stretch md:flex-row md:items-center";
+  /* The row reads its own width, not the window's: under ~42rem (a phone, the panel, a
+     crowded tablet) the controls stack under the name so the name keeps its width. */
+  const stack = "flex-col items-stretch @2xl:flex-row @2xl:items-center";
 
   if (confirming && file) {
     return (
-      <div
-        role="group"
-        aria-labelledby={nameId}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancelRemove();
-        }}
-        className={cn(
-          "flex gap-3 rounded-lg bg-destructive-muted py-3 pr-3 pl-4",
-          stack,
-          className,
-        )}
-      >
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span
-            id={nameId}
-            className="text-body-compact font-medium text-destructive-muted-foreground"
-          >
-            {t("slotRow_removeAsk", { name: item.name })}
-          </span>
-          <span className="truncate text-body-compact text-muted-foreground">{file.name}</span>
-        </div>
-        <div className="flex shrink-0 items-center justify-end gap-2">
-          <Button
-            ref={backRef}
-            type="button"
-            variant="outline"
-            className="max-sm:h-11 max-sm:flex-1"
-            onClick={onCancelRemove}
-          >
-            {t("slotRow_back")}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive-solid"
-            className="max-sm:h-11 max-sm:flex-1"
-            onClick={onRemove}
-          >
-            {t("slotRow_remove")}
-          </Button>
+      <div className="@container">
+        <div
+          role="group"
+          aria-labelledby={nameId}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onCancelRemove();
+          }}
+          className={cn(
+            "flex gap-3 rounded-lg bg-destructive-muted py-3 pr-3 pl-4",
+            stack,
+            className,
+          )}
+        >
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span
+              id={nameId}
+              className="text-body-compact font-medium text-destructive-muted-foreground"
+            >
+              {t("slotRow_removeAsk", { name: item.name })}
+            </span>
+            <span className="truncate text-body-compact text-muted-foreground">{file.name}</span>
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            <Button
+              ref={backRef}
+              type="button"
+              variant="outline"
+              className="max-sm:h-11 max-sm:flex-1"
+              onClick={onCancelRemove}
+            >
+              {t("slotRow_back")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive-solid"
+              className="max-sm:h-11 max-sm:flex-1"
+              onClick={onRemove}
+            >
+              {t("slotRow_remove")}
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -205,7 +202,7 @@ export function SlotRow({
         variant="outline"
         onClick={onChoose}
         aria-describedby={nameId}
-        className="max-md:h-11 max-md:w-full"
+        className="max-sm:h-11 @max-2xl:w-full"
       >
         {t("slotRow_addFile")}
       </Button>
@@ -221,7 +218,7 @@ export function SlotRow({
             name={item.name}
           />
         ) : null}
-        <span className="flex items-center gap-1 max-md:ml-auto">
+        <span className="flex items-center gap-1 @max-2xl:ml-auto">
           {failed ? (
             <Button type="button" variant="outline" onClick={onRetry} className="max-sm:h-11">
               <RotateCwIcon data-icon="inline-start" aria-hidden />
@@ -274,53 +271,57 @@ export function SlotRow({
   }
 
   return (
-    <div
-      role="group"
-      aria-labelledby={nameId}
-      {...(editable && !item.syncing ? dropProps : {})}
-      className={cn(
-        "flex min-w-0 gap-3 rounded-lg py-3 pr-3 pl-4 transition-shadow md:gap-4",
-        stack,
-        filled
-          ? editable
-            ? "bg-surface-sunken"
-            : "border border-hairline"
-          : editable
-            ? "border border-dashed border-input"
-            : "border border-hairline",
-        isOver && "ring-3 ring-focus-ring",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {filled ? (
-          <ThumbnailWell className="sm:h-12 sm:w-16">
-            {item.syncing ? (
-              <span className="flex size-full items-center justify-center text-muted-foreground">
-                <Spinner className="size-5" />
-              </span>
-            ) : (
-              <SlotThumbnail
-                file={file}
-                label={item.name}
-                onPreview={onView ?? (() => undefined)}
-              />
-            )}
-          </ThumbnailWell>
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={nameId} className="text-body-compact font-medium text-foreground">
-            {item.name || t("slotRow_otherDocument")}
-            {!item.required && !filled && !item.custom ? (
-              <span className="font-normal text-muted-foreground"> {t("slotRow_optional")}</span>
-            ) : null}
-          </span>
-          {detail}
+    <div className="@container">
+      <div
+        role="group"
+        aria-labelledby={nameId}
+        {...(editable && !item.syncing ? dropProps : {})}
+        className={cn(
+          "flex min-w-0 gap-3 rounded-lg py-3 pr-3 pl-4 transition-shadow @2xl:gap-4",
+          stack,
+          filled
+            ? editable
+              ? "bg-surface-sunken"
+              : "border border-hairline"
+            : editable
+              ? "border border-dashed border-input"
+              : "border border-hairline",
+          isOver && "ring-3 ring-focus-ring",
+          className,
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {filled ? (
+            <ThumbnailWell className="sm:h-12 sm:w-16">
+              {item.syncing ? (
+                <span className="flex size-full items-center justify-center text-muted-foreground">
+                  <Spinner className="size-5" />
+                </span>
+              ) : (
+                <SlotThumbnail
+                  file={file}
+                  label={item.name}
+                  onPreview={onView ?? (() => undefined)}
+                />
+              )}
+            </ThumbnailWell>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span id={nameId} className="text-body-compact font-medium text-foreground">
+              {item.name || t("slotRow_otherDocument")}
+              {!item.required && !filled && !item.custom ? (
+                <span className="font-normal text-muted-foreground"> {t("slotRow_optional")}</span>
+              ) : null}
+            </span>
+            {detail}
+          </div>
         </div>
+        {actions ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 @2xl:flex-nowrap">
+            {actions}
+          </div>
+        ) : null}
       </div>
-      {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap">{actions}</div>
-      ) : null}
     </div>
   );
 }
