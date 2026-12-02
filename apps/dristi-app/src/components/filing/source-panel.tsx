@@ -486,17 +486,17 @@ function DocumentView({
       {/* The page takes the panel's height, in an inset well: the panel keeps its own
           white surface instead of reading as more canvas. */}
       {preview.status === "loading" ? (
-        <Skeleton className="mx-4 mt-2 min-h-80 flex-1 rounded-lg" />
+        <Skeleton className="mx-4 mt-2 min-h-80 flex-1 rounded-xl" />
       ) : pages.length > 0 ? (
         <ZoomablePreview
           key={file.id}
           pages={pages}
           alt={item.name}
           fileUrl={fileUrl}
-          className="mx-4 mt-2 min-h-80 flex-1 rounded-lg border border-hairline"
+          className="mx-4 mt-2 min-h-80 flex-1 rounded-xl border border-hairline"
         />
       ) : (
-        <div className="mx-4 mt-2 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken p-4 text-center text-muted-foreground">
+        <div className="mx-4 mt-2 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-hairline bg-surface-sunken p-4 text-center text-muted-foreground">
           <FileTextIcon className="size-8" aria-hidden />
           <p className="text-body-compact break-all text-foreground">{file.name}</p>
           <p className="text-body-compact">{t("sourcePanel_noPreviewForThisFileType")}</p>
