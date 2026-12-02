@@ -340,6 +340,8 @@ function PanelBody({
     p.viewer ? p.onActiveChange?.(id) : setChosen({ id, on: here?.key ?? "" });
 
   const showDocument = p.viewer || anyFile;
+  /** The record the document on show belongs to. */
+  const home = active ? groups.find((g) => g.items.some((x) => x.id === active.id)) : undefined;
 
   /** `inContext`: the record's label is shown above, so the row drops it from the name. */
   const row = (item: ChecklistItem, inContext = false) => (
@@ -433,8 +435,15 @@ function PanelBody({
       ) : active.file ? (
         <DocumentView item={active} slots={slots} accessOf={p.accessOf} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-4">
-          {row(active)}
+        /* A missing document comes with the rest of its record (Cheque 2's memo with
+           Cheque 2), the one chosen first, so the panel is never one row over a void. */
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-2 pb-4">
+          {labelled && home?.label ? (
+            <h3 className="text-body-compact font-semibold text-muted-foreground">{home.label}</h3>
+          ) : null}
+          {[active, ...(home?.items.filter((x) => x.id !== active.id) ?? [])].map((x) =>
+            row(x, labelled && !!home?.label),
+          )}
         </div>
       )}
     </div>
