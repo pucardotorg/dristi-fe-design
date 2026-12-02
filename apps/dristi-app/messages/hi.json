@@ -6752,6 +6752,7 @@
   "slotRow_nativelyDigitalFor": "Natively digital, {name}",
   "slotRow_notAdded": "Not added",
   "slotRow_optional": "Optional",
+  "slotRow_printNumber": "Number {n} in the list of documents",
   "slotRow_otherDocument": "Other document",
   "slotRow_remove": "Remove",
   "slotRow_removeAsk": "Remove {name}?",
