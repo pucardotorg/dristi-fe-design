@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Identifier } from "@/components/chrome/identifier";
 import type { PastCaseNumber } from "@/lib/cases/header";
@@ -91,5 +91,54 @@ export function CaseStageBadges({ stage, subStages }: { stage: ReactNode; subSta
         ))}
       </span>
     </TooltipProvider>
+  );
+}
+
+/**
+ * The CSS variable the header publishes its height on, read by whatever has to
+ * stick under it (the Case File viewer). On the page column, so it never leaks
+ * past this one case.
+ */
+export const CASE_HEADER_HEIGHT_VAR = "--case-header-h";
+
+/**
+ * The case header's shell: stays under the top bar while the page scrolls,
+ * once the header holds only the name, the number and the actions (owner and
+ * lead designer, Nov 30).
+ *
+ * Desk layout only, the same `md` with a mouse or tablet on its side that lays
+ * the header out in one row. Held upright or on a phone the header stacks to
+ * three rows, and pinning that would take a third of the screen from the case.
+ *
+ * The negative margins put the page's own ground behind the header as far as
+ * the column's padding, so content scrolling under it is cut off cleanly
+ * rather than showing at its sides, and they cancel out at rest, where the
+ * header sits exactly where it always did.
+ */
+export function StickyCaseHeader({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const column = node?.parentElement;
+    if (!node || !column) return;
+    const publish = () =>
+      column.style.setProperty(CASE_HEADER_HEIGHT_VAR, `${node.getBoundingClientRect().height}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      column.style.removeProperty(CASE_HEADER_HEIGHT_VAR);
+    };
+  }, []);
+
+  return (
+    <header
+      ref={ref}
+      className="flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:sticky md:landscape:sticky md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:z-20 md:landscape:z-20 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-my-4 md:landscape:-my-4 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:py-4 md:landscape:py-4"
+    >
+      {children}
+    </header>
   );
 }
