@@ -6786,5 +6786,21 @@
   "esignSandbox_description": "यह C-DAC के आधार ओटीपी पेज की जगह है। कोई ओटीपी नहीं भेजा जाता और किसी चीज़ पर हस्ताक्षर नहीं होते। परिणाम चुनें।",
   "esignSandbox_signSuccessfully": "सफलतापूर्वक हस्ताक्षर करें",
   "esignSandbox_failTheSignature": "हस्ताक्षर विफल करें",
-  "esignSandbox_couldNotReport": "परिणाम दर्ज नहीं हो सका। फिर से प्रयास करें।"
+  "esignSandbox_couldNotReport": "परिणाम दर्ज नहीं हो सका। फिर से प्रयास करें।",
+  "esignSandbox_cancel": "Cancel",
+  "esignSandbox_orGoBack": "Or press the browser's Back to leave without finishing, as someone might on C-DAC's page.",
+  "esignOutcome_unfinishedTitle": "Your signature isn't finished",
+  "esignOutcome_unfinishedBody": "You left Aadhaar e-sign before signing, so nothing was signed.",
+  "esignOutcome_failedTitle": "The complaint wasn't signed",
+  "esignOutcome_failedBody": "Aadhaar e-sign was cancelled or didn't go through, so nothing was signed.",
+  "esignOutcome_expiredTitle": "The signing request ran out of time",
+  "esignOutcome_expiredBody": "Nothing was signed. Trying again starts a new request.",
+  "esignOutcome_pendingTitle": "Your signature isn't confirmed yet",
+  "esignOutcome_pendingBody": "Aadhaar e-sign hasn't reported back. Check again in a minute.",
+  "esignOutcome_notRecordedTitle": "Your signature couldn't be added",
+  "esignOutcome_notRecordedBody": "Aadhaar e-sign finished, but the complaint wasn't updated with your signature.",
+  "esignOutcome_tryAgain": "Try again",
+  "esignOutcome_continueWithAadhaarESign": "Continue with Aadhaar e-sign",
+  "esignOutcome_checkAgain": "Check again",
+  "esignOutcome_uploadASignedCopyInstead": "Upload a signed copy instead"
 }

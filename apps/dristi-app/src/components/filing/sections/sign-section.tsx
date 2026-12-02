@@ -52,7 +52,12 @@ import {
 
 import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
-import { returnCaseToDraft as reopenCaseOnBackend } from "@/lib/filing/case-esign";
+import {
+  readEsignAttempt,
+  returnCaseToDraft as reopenCaseOnBackend,
+} from "@/lib/filing/case-esign";
+import { parseEsignOutcome, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
@@ -411,11 +416,20 @@ export function SignSection() {
    */
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const [esignReturn] = React.useState(() => searchParams.get("esign") === "signed");
+  const [esignBack] = React.useState(() => parseEsignOutcome(searchParams.get("esign")));
+  const esignReturn = esignBack === "signed";
+  /*
+   * Back from Aadhaar e-sign without a signature (`?esign=failed`, …), or found on arrival
+   * from the attempt the draft remembers: the window opens on what happened, with the way
+   * forward, until it is closed.
+   */
+  const [esignOutcome, setEsignOutcome] = React.useState<EsignOutcome | null>(
+    esignBack && esignBack !== "signed" ? esignBack : null,
+  );
   /** The signing window, and the stage the complaint is actually at when it opens. */
-  const [flowOpen, setFlowOpen] = React.useState(esignReturn);
+  const [flowOpen, setFlowOpen] = React.useState(esignBack !== null);
   const [flowStart, setFlowStart] = React.useState<SignFlowStart>(
-    esignReturn ? "status" : "choose",
+    esignReturn ? "status" : esignBack ? "attempt" : "choose",
   );
   /** Where the person asked to go while this version is out for signature. */
   const [leaveTo, setLeaveTo] = React.useState<string | null>(null);
@@ -524,8 +538,66 @@ export function SignSection() {
   /** The window's outcome names the Aadhaar signature until it is first closed. */
   const [returnOutcome, setReturnOutcome] = React.useState(esignReturn);
   React.useEffect(() => {
-    if (esignReturn) router.replace(pathname);
-  }, [esignReturn, pathname, router]);
+    if (!esignBack) return;
+    router.replace(pathname);
+    // Said once: the attempt is settled, unless C-DAC has not reported yet.
+    if (esignBack !== "pending") {
+      update((d) => {
+        d.sign.esignAttempt = null;
+      });
+    }
+  }, [esignBack, pathname, router, update]);
+
+  /*
+   * Arriving with an attempt still remembered and no result from the landing route: the
+   * person left C-DAC's page some other way (the browser's Back, a closed tab). Ask the
+   * backend where it stands and say so, once.
+   */
+  const attemptId = sign.esignAttempt?.transactionId ?? null;
+  const askedAttempt = React.useRef(esignBack !== null);
+  React.useEffect(() => {
+    if (!attemptId || askedAttempt.current || filed) return;
+    // Marked asked only once the answer is in: an aborted read (a re-render) asks again.
+    const controller = new AbortController();
+    readEsignAttempt(attemptId, controller.signal).then(
+      (now) => {
+        if (controller.signal.aborted) return;
+        askedAttempt.current = true;
+        if (now === "finish") {
+          router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(attemptId)}`);
+          return;
+        }
+        update((d) => {
+          d.sign.esignAttempt = null;
+        });
+        setEsignOutcome(now);
+        setFlowStart("attempt");
+        setFlowOpen(true);
+      },
+      () => {
+        // The backend no longer knows it (a reset sandbox, say): nothing to say about it.
+        if (controller.signal.aborted) return;
+        askedAttempt.current = true;
+        update((d) => {
+          d.sign.esignAttempt = null;
+        });
+      },
+    );
+    return () => controller.abort();
+  }, [attemptId, filed, router, update]);
+
+  /*
+   * The browser's Back from C-DAC can restore this page exactly as it was left: the window
+   * open on "Opening Aadhaar e-sign…" for ever. Load it afresh instead, so it reads where
+   * the attempt stands.
+   */
+  React.useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   /** The bill, derived from this draft — see `feeBill` for what makes it specific. */
   // The selected state's schedule (`CourtSwitch`); Kerala's is the default.
@@ -743,7 +815,8 @@ export function SignSection() {
    * are, and then the question arrives over it.
    */
   const shouldAsk =
-    !esignReturn &&
+    esignBack === null &&
+    !esignOutcome &&
     !filed &&
     !requested &&
     !onPaper &&
@@ -1384,10 +1457,14 @@ export function SignSection() {
         start={flowStart}
         onOpenChange={(open) => {
           setFlowOpen(open);
-          if (!open) setReturnOutcome(false);
+          if (!open) {
+            setReturnOutcome(false);
+            setEsignOutcome(null);
+          }
         }}
         onPrint={printFile}
         justSigned={returnOutcome ? "aadhaar" : undefined}
+        esignOutcome={esignOutcome ?? undefined}
       />
 
       {/* ── Choose process & address ── */}

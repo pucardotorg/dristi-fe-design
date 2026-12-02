@@ -69,7 +69,18 @@ function SandboxProvider() {
         >
           {t("esignSandbox_failTheSignature")}
         </Button>
+        <Button
+          variant="ghost"
+          className="sm:flex-1"
+          disabled={busy || !transactionId}
+          onClick={() => void choose("cancel")}
+        >
+          {t("esignSandbox_cancel")}
+        </Button>
       </div>
+      {/* C-DAC's own page has no way back to the app but the browser's: the sandbox says
+          so, so leaving unfinished can be tried too. */}
+      <p className="text-body-compact text-muted-foreground">{t("esignSandbox_orGoBack")}</p>
     </main>
   );
 }

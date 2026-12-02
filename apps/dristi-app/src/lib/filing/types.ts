@@ -542,6 +542,9 @@ export type SignatureRecord = {
   with: SignInstrument;
 };
 
+/** One Aadhaar e-sign attempt, as the backend named it when it opened. */
+export type EsignAttempt = { transactionId: string; startedAt: string };
+
 export type SignState = {
   /**
    * How this complaint is signed, at the level of the filing: every party signs in the
@@ -572,6 +575,13 @@ export type SignState = {
    * paper draft means the confirmation has not been taken yet, so the window asks first.
    */
   paperFallback: PaperFallback | null;
+  /**
+   * The Aadhaar e-sign attempt this browser last sent to C-DAC, until its outcome has been
+   * shown here. C-DAC opens in this tab, so a person who comes back without finishing (the
+   * browser's Back, a closed page) returns to a Sign step that would otherwise not know an
+   * attempt is open on the backend. Absent on drafts from before it existed.
+   */
+  esignAttempt?: EsignAttempt | null;
   /**
    * Signatory id → phone confirmation, for the upload path only. Every complainant row
    * has to be confirmed before an uploaded copy can be submitted.

@@ -155,12 +155,19 @@ export class IndexedDbEsignRepository implements EsignRepository {
       "transactions",
       outcome === "success"
         ? { ...t, status: "SUCCESS", signedFileId: crypto.randomUUID() }
-        : {
-            ...t,
-            status: "FAILURE",
-            failureCode: "SANDBOX_DECLINED",
-            failureMessage: "Signing was cancelled on the sandbox provider page.",
-          },
+        : outcome === "cancel"
+          ? {
+              ...t,
+              status: "FAILURE",
+              failureCode: "SANDBOX_CANCELLED",
+              failureMessage: "Signing was cancelled on the sandbox provider page.",
+            }
+          : {
+              ...t,
+              status: "FAILURE",
+              failureCode: "SANDBOX_DECLINED",
+              failureMessage: "Signing failed on the sandbox provider page.",
+            },
     );
   }
 

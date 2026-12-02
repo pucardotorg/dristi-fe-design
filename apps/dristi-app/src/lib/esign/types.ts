@@ -66,5 +66,6 @@ export type EsignTransaction = {
   failureMessage: string | null;
 };
 
-/** The two results the sandbox's stand-in provider page offers. */
-export type SandboxSigningOutcome = "success" | "failure";
+/** The results the sandbox's stand-in provider page offers. A cancel on C-DAC's page comes
+ *  back as a failure too (backend team, 2026-11-30). */
+export type SandboxSigningOutcome = "success" | "failure" | "cancel";
