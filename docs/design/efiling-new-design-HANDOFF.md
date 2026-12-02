@@ -51,7 +51,7 @@ The symptoms:
   - Optional and conditional documents follow §14. For example, Proof of delivery is optional, and the reply appears only once a reply was received.
   - One progress count, in the footer.
   - Each group has its own "Add other document", which asks for a name first because the name prints.
-  - "Natively digital" is set on this screen only.
+  - Each uploaded row shows its **number in the court's printed list** (only uploaded documents are numbered, as in print), and a **"Natively digital" switch**. The same switch sits in the side panel; both set one value.
   - This screen never adds cheques, notices or complainants; those come from their own sections.
 - **Every file action happens in place.** Add, replace and remove use the file picker right where you are; nothing navigates away.
 - **Each section's side panel shows that section's documents.** It is a strip when empty and opens to that section's slots, with the record on screen listed first.
@@ -93,8 +93,8 @@ These are also logged in `docs/product/open-questions.md`.
 - The Documents step and the section panel at 1440, 1280, 768 and 375, light and dark.
 - **Known rough edges:**
   - On phone, a filled row is tall (about 180px) and Replace sits on its own line.
-  - The phone footer still stacks the count, Continue and Back; the shared footer forces a 12px count on phone.
-  - The browser tab title still reads "List of documents".
+  - The phone footer still stacks the count, Continue and Back.
+  - A switched-on "Natively digital" fills teal (the DS Switch default), so a list with many on shows several teal tracks against the DS "one teal action per view" rule. That is a question for the DS, not a local fix.
   - Scrutiny send-back replaces files from the queue card, not on the row, and the officer's note isn't on the row.
 - **Not yet checked on the render:** dark mode, tablet, locked and send-back states, file refusals, and panel resizing.
 - **A fallback is held in reserve** in case the structure can't change yet: keep the upload screen, but only as a one-time onboarding that's never returned to, with the List of documents as the one place afterwards.
