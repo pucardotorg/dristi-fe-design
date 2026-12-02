@@ -3,12 +3,12 @@
 /**
  * The docked document rail's width, set by dragging its left edge (owner, 2026-12-02).
  *
- * The form is what is being typed into, so it is protected: the rail never grows past
- * the point where the form column would drop below `FORM_MIN`, and it never shrinks
- * below `RAIL_MIN`, under which the page is too small to be worth showing (collapsing to
- * the strip is the move then). The limit is worked out from the window as it is now, so
- * a narrowing window narrows the rail, never the form. The width is this browser's (a UI
- * preference), shared by the source panel and the documents rail.
+ * One minimum, then the strip (owner, 2026-12-03). The rail never shrinks below
+ * `RAIL_MIN`, the width its own rows need (a long document name beside its controls); it
+ * never grows past the point where the form column would drop below `FORM_MIN`. When the
+ * window leaves the form its floor but not the rail its minimum, the rail does not squeeze
+ * either: it collapses to its strip and opens as a sheet (`fits`). The limits are worked
+ * out from the window as it is now. The width is this browser's (a UI preference).
  */
 
 import * as React from "react";
@@ -22,17 +22,25 @@ import {
 import { cn } from "@/lib/utils";
 
 const WIDTH_KEY = "dristi.filing.railWidth";
-/** Below this the page is too small to read; collapse instead. */
-export const RAIL_MIN = 320;
+/**
+ * The narrowest the rail is drawn at: what a slot row needs to keep a document's name
+ * readable beside "Add file" (about 360px, the mockup's measure).
+ */
+export const RAIL_MIN = 360;
 /** The form column's floor: two-column field rows and their margins stay whole. */
 const FORM_MIN = 640;
 const KEY_STEP = 16;
 
-/** The widest the rail may be with the window as it is: whatever leaves the form its floor. */
-function railMax(): number {
+/** The room the window leaves the rail once the form has its floor. */
+function railRoom(): number {
   if (typeof window === "undefined") return RAIL_MIN;
   const formLeft = document.querySelector("main")?.getBoundingClientRect().left ?? 0;
-  return Math.max(RAIL_MIN, window.innerWidth - formLeft - FORM_MIN);
+  return window.innerWidth - formLeft - FORM_MIN;
+}
+
+/** The widest the rail may be with the window as it is. */
+function railMax(): number {
+  return Math.max(RAIL_MIN, railRoom());
 }
 
 function useWindowWidth(): number {
@@ -48,17 +56,24 @@ function useWindowWidth(): number {
 }
 
 /**
- * The rail's width in pixels, or `null` for the default (`--source-panel-w`), and the
- * handle that sets it.
+ * The rail's width in pixels, or `null` for the default (`--source-panel-w`), the handle
+ * that sets it, and whether the window has room for the rail at all.
  */
-export function useRailWidth(): { width: number | null; handle: React.ReactNode } {
+export function useRailWidth(): {
+  width: number | null;
+  handle: React.ReactNode;
+  fits: boolean;
+} {
   const saved = Number(useLocalStorageValue(WIDTH_KEY)) || null;
   // Re-read on resize so the clamp follows the window.
-  useWindowWidth();
+  const windowWidth = useWindowWidth();
   const max = railMax();
   const width = saved ? Math.min(max, Math.max(RAIL_MIN, saved)) : null;
+  // Before the window is measured, assume room: the first paint is the docked layout.
+  const fits = windowWidth === 0 || railRoom() >= RAIL_MIN;
   return {
     width,
+    fits,
     handle: <RailResizeHandle width={width} max={max} />,
   };
 }
