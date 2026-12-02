@@ -15,6 +15,7 @@ Orientation for this repo. Docs describe the product; they are
 | **Feedback**       | How reviewers comment on the running app; feedback → GitHub issues                                                              | [feedback-widget.md](feedback-widget.md)         |
 | **Localization**   | Rules for adding and translating UI text                                                                                        | [localization.md](localization.md)               |
 | **One repository** | How design and engineering work together: data modes, adding data, the checks                                                   | [working-in-one-repo.md](working-in-one-repo.md) |
+| **CMS content**    | Draft copy for the CMS pages (terms, privacy, support), for editors to enter in the CMS                                         | [cms/README.md](cms/README.md)                   |
 
 ## Repo layers (outside `docs/`)
 
