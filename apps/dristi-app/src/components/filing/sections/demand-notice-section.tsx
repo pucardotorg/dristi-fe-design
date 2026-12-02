@@ -392,16 +392,7 @@ export function DemandNoticeSection() {
 
       {documents.slots.input}
       {documents.slots.live}
-      <SourcePanel
-        {...documents}
-        record={
-          notices.length > 1
-            ? t("demandNoticeSection_demandNoticeN", { n: String(index + 1) })
-            : undefined
-        }
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-      />
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
     </>
   );
 }

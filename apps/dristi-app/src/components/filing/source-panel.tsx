@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * A section's documents, beside its form: the in-place shortcut to that section's slots
- * for the record on screen (Cheque 2's cheque and memo, the notice's papers, a
- * complainant's ID card, the Vakalatnama). Every act writes to the same slot the
- * Documents step shows (`use-document-slots.tsx`), and no file act leaves the page.
+ * A section's documents, beside its form: the in-place shortcut to that section's slots,
+ * for every record of it (each cheque's cheque and memo, each notice's papers, each
+ * complainant's ID card, the Vakalatnamas), grouped by record and following the record on
+ * screen. Every act writes to the same slot the Documents step shows
+ * (`use-document-slots.tsx`), and no file act leaves the page.
  *
- * - With no file it is a labelled strip at the form's edge. Opened, it lists the
- *   section's slot rows with Add file in place — no "Nothing uploaded yet" and no link
- *   away.
- * - With a file it is the viewer, with a switcher when there are several documents, and
- *   Replace (the picker, in place) and Remove under the page.
+ * - With no file it is a labelled strip at the form's edge. Opened, it lists the slot
+ *   rows, the record on screen first, with Add file in place — no "Nothing uploaded yet"
+ *   and no link away.
+ * - With a file it is the viewer: a switcher on a soft fill as its header, the page in an
+ *   inset well with a small floating zoom pill, and the file with a quiet Replace (the
+ *   picker, in place) and Remove under it — the panel's earlier look, which the owner
+ *   kept (2026-12-03). Natively digital is set on the Documents step only.
  * - The Documents step uses the same panel to view one document (`viewer`).
  *
  * From `xl` it is a column of the shell beside the form, as wide as the person drags it
@@ -33,18 +36,18 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { NATIVELY_DIGITAL } from "@/lib/filing/config";
 import type { ChecklistItem } from "@/lib/filing/document-checklist";
 import { formatBytes, useFilePages } from "@/lib/filing/files";
 import { useRoomForLabelledNav, useSourceDock } from "@/hooks/use-min-width";
 import { useLocalStorageValue, writeLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -66,19 +69,27 @@ import { useRailWidth } from "@/components/filing/rail-width";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
 import { useChrome } from "@/components/shell/chrome";
 
-export type SourcePanelProps = {
-  /** That section's documents for the record on screen, in the list's order. */
+/** One record's documents in the panel ("Cheque 2"), or the whole case's. */
+export type PanelGroup = {
+  key: string;
+  /** Shown only when there are several records to tell apart. */
+  label?: string;
+  /** The record on screen, which the panel follows. */
+  current: boolean;
   items: ChecklistItem[];
-  /** Whose documents they are ("Cheque 2"), under the panel's title. */
-  record?: string;
+};
+
+export type SourcePanelProps = {
+  /** Every document the panel offers, in the list's order. */
+  items: ChecklistItem[];
+  /** The same documents by record; one unlabelled group when absent. */
+  groups?: PanelGroup[];
   slots: DocumentSlots;
   /** What may be done to a document; everything by default. */
   accessOf?: (item: ChecklistItem) => SlotAccess;
   /** Below the dock, or with no room for it: whether the sheet is open. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** A line under the page (the Advocate section's "copy the name and bar number"). */
-  note?: string;
   /**
    * The Documents step: the panel only views the document pressed (`activeId`), and
    * closing it ends the panel rather than leaving a strip.
@@ -272,7 +283,9 @@ function PanelSheet({
       >
         <SheetHeader className="sr-only">
           <SheetTitle>{t("sourcePanel_documents")}</SheetTitle>
-          <SheetDescription>{props.record ?? t("sourcePanel_documents")}</SheetDescription>
+          <SheetDescription>
+            {props.groups?.find((g) => g.current)?.label ?? t("sourcePanel_documents")}
+          </SheetDescription>
         </SheetHeader>
         {/* Room on the right of the header for the sheet's own close button. */}
         <PanelBody
@@ -299,16 +312,34 @@ function PanelBody({
   const { items, slots } = p;
   const accessOf = p.accessOf ?? (() => "edit" as const);
   const anyFile = items.some((x) => x.file);
+  const groups: PanelGroup[] = p.groups ?? [{ key: "all", current: true, items }];
+  const labelled = groups.some((g) => g.label);
+  const here: PanelGroup | undefined = groups.find((g) => g.current) ?? groups[0];
 
-  // The document on show: the one asked for, else the first with a file.
-  const [chosen, setChosen] = React.useState<string | null>(null);
-  const wanted = p.viewer ? (p.activeId ?? null) : chosen;
+  /*
+   * The document on show: the one asked for, else the record on screen's first with a
+   * file, else its first. A choice belongs to the record it was made on, so switching
+   * the section's tab brings the panel to the new record's documents.
+   */
+  const [chosen, setChosen] = React.useState<{ id: string; on: string } | null>(null);
+  const wanted = p.viewer
+    ? (p.activeId ?? null)
+    : chosen && chosen.on === here?.key
+      ? chosen.id
+      : null;
   const active =
-    items.find((x) => x.id === wanted) ?? items.find((x) => x.file) ?? items[0] ?? null;
-  const choose = (id: string) => (p.viewer ? p.onActiveChange?.(id) : setChosen(id));
+    items.find((x) => x.id === wanted) ??
+    here?.items.find((x) => x.file) ??
+    here?.items[0] ??
+    items.find((x) => x.file) ??
+    items[0] ??
+    null;
+  const choose = (id: string) =>
+    p.viewer ? p.onActiveChange?.(id) : setChosen({ id, on: here?.key ?? "" });
 
   const showDocument = p.viewer || anyFile;
 
+  // Natively digital is not offered here: it is set on the Documents step only.
   const row = (item: ChecklistItem) => (
     <SlotRow
       key={item.id}
@@ -323,41 +354,56 @@ function PanelBody({
       onRemove={() => slots.remove(item)}
       onDrop={(dropped) => slots.drop(item, dropped)}
       onView={() => choose(item.id)}
-      onDigitalChange={(v) => slots.setDigital(item, v)}
     />
   );
+
+  const option = (x: ChecklistItem) => (
+    <SelectItem key={x.id} value={x.id} className="text-body-compact">
+      {x.file ? x.name : t("sourcePanel_nameNotAdded", { name: x.name })}
+    </SelectItem>
+  );
+
+  /* Nothing added yet: the record on screen first, then what the others are missing. */
+  const listed = [
+    ...(here ? [here] : []),
+    ...groups
+      .filter((g) => g !== here)
+      .map((g) => ({ ...g, items: g.items.filter((x) => !x.file) })),
+  ].filter((g) => g.items.length > 0);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* The header names what is on show: the switcher when there are several, the
           document's name when there is one, "Documents" over the list. */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-4 py-3">
+      <div className="flex shrink-0 items-center gap-2 px-4 py-3">
         <div ref={headRef} tabIndex={-1} className="flex min-w-0 flex-1 items-center outline-none">
           {showDocument && active && items.length > 1 ? (
             <Select value={active.id} onValueChange={choose}>
+              {/* Reads as a control, not a title: the DS select on a soft fill instead of
+                  its field border, lighter beside the page. */}
               <SelectTrigger
                 aria-label={t("sourcePanel_chooseDocument")}
-                className="w-full min-w-0 flex-1 text-body-compact"
+                className="w-full min-w-0 flex-1 border-transparent bg-surface-sunken text-body-compact hover:bg-accent max-sm:h-11 dark:bg-surface-sunken"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" align="start">
-                {items.map((x) => (
-                  <SelectItem key={x.id} value={x.id} className="text-body-compact">
-                    {x.file ? x.name : t("sourcePanel_nameNotAdded", { name: x.name })}
-                  </SelectItem>
-                ))}
+                {labelled
+                  ? groups.map((g) => (
+                      <SelectGroup key={g.key}>
+                        {g.label ? (
+                          <SelectLabel className="text-body-compact">{g.label}</SelectLabel>
+                        ) : null}
+                        {g.items.map(option)}
+                      </SelectGroup>
+                    ))
+                  : items.map(option)}
               </SelectContent>
             </Select>
           ) : (
-            <div className="flex min-w-0 flex-col px-1">
-              <h2 className="truncate text-body font-semibold text-foreground">
-                {showDocument && active ? active.name : t("sourcePanel_documents")}
-              </h2>
-              {!showDocument && p.record ? (
-                <p className="truncate text-body-compact text-muted-foreground">{p.record}</p>
-              ) : null}
-            </div>
+            <h2 className="min-w-0 truncate px-1 text-body font-semibold text-foreground">
+              {showDocument && active ? active.name : t("sourcePanel_documents")}
+            </h2>
           )}
         </div>
         {trailing}
@@ -367,25 +413,33 @@ function PanelBody({
       <div data-slot="read-result" aria-hidden className="shrink-0" />
 
       {!showDocument || !active ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          {items.map(row)}
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-4">
+          {listed.map((g) => (
+            <div key={g.key} className="flex flex-col gap-3">
+              {labelled && g.label ? (
+                <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
+              ) : null}
+              {g.items.map(row)}
+            </div>
+          ))}
         </div>
       ) : active.file ? (
-        <DocumentView item={active} slots={slots} accessOf={p.accessOf} note={p.note} />
+        <DocumentView item={active} slots={slots} accessOf={p.accessOf} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">{row(active)}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-4">
+          {row(active)}
+        </div>
       )}
     </div>
   );
 }
 
-/** The page, then the file under it with what can be done to it. */
+/** The page in its well, then the file under it with what can be done to it. */
 function DocumentView({
   item,
   slots,
   accessOf,
-  note,
-}: Pick<SourcePanelProps, "slots" | "accessOf" | "note"> & { item: ChecklistItem }) {
+}: Pick<SourcePanelProps, "slots" | "accessOf"> & { item: ChecklistItem }) {
   const t = useTranslations();
   const preview = useFilePages(item.file);
   const pages = preview.status === "ready" ? preview.pages : [];
@@ -397,23 +451,25 @@ function DocumentView({
 
   return (
     <>
+      {/* The page takes the panel's height, in an inset well: the panel keeps its own
+          white surface instead of reading as more canvas. */}
       {preview.status === "loading" ? (
-        <Skeleton className="m-4 min-h-80 flex-1 rounded-lg" />
+        <Skeleton className="mx-4 mt-2 min-h-80 flex-1 rounded-lg" />
       ) : pages.length > 0 ? (
         <ZoomablePreview
           key={file.id}
           pages={pages}
           alt={item.name}
           fileUrl={fileUrl}
-          className="min-h-80 flex-1"
+          className="mx-4 mt-2 min-h-80 flex-1 rounded-lg border border-hairline"
         />
       ) : (
-        <div className="m-4 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken p-4 text-center text-muted-foreground">
+        <div className="mx-4 mt-2 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken p-4 text-center text-muted-foreground">
           <FileTextIcon className="size-8" aria-hidden />
-          <p className="text-body-compact break-all">{file.name}</p>
+          <p className="text-body-compact break-all text-foreground">{file.name}</p>
           <p className="text-body-compact">{t("sourcePanel_noPreviewForThisFileType")}</p>
           {fileUrl ? (
-            <Button asChild variant="outline" className="mt-2">
+            <Button asChild variant="outline" className="mt-2 max-sm:h-11">
               <a href={fileUrl} target="_blank" rel="noreferrer">
                 {t("sourcePanel_openOriginalSourceDocument")}
                 <ArrowUpRightIcon data-icon="inline-end" aria-hidden />
@@ -423,8 +479,9 @@ function DocumentView({
         </div>
       )}
 
-      <div className="flex shrink-0 flex-col gap-2 border-t border-hairline px-4 py-3">
-        {note ? <p className="text-body-compact text-muted-foreground">{note}</p> : null}
+      {/* The file under the page, as facts; Replace beside them, rare, so quiet, and
+          Remove quieter still. */}
+      <div className="flex shrink-0 flex-col gap-2 p-4">
         {confirming ? (
           <ConfirmRemove
             name={item.name}
@@ -432,8 +489,8 @@ function DocumentView({
             onRemove={() => slots.remove(item)}
           />
         ) : (
-          <>
-            <div className="min-w-0">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-body-compact text-foreground" title={file.name}>
                 {file.name}
               </p>
@@ -444,39 +501,33 @@ function DocumentView({
               ) : null}
             </div>
             {editable ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {NATIVELY_DIGITAL && item.rowId ? (
-                  <label className="flex h-10 cursor-pointer items-center gap-2 pr-2 text-body-compact max-sm:h-11">
-                    <Checkbox
-                      checked={item.digital}
-                      onCheckedChange={(v) => slots.setDigital(item, v === true)}
-                    />
-                    {t("slotRow_nativelyDigital")}
-                  </label>
-                ) : null}
-                <span className="ml-auto flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => slots.choose(item)}
-                    className="max-sm:h-11"
-                  >
-                    {t("slotRow_replace")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("slotRow_removeName", { name: item.name })}
-                    className="text-muted-foreground hover:text-destructive max-sm:size-11"
-                    onClick={() => slots.setConfirming(item.id)}
-                  >
-                    <Trash2Icon aria-hidden />
-                  </Button>
-                </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => slots.choose(item)}
+                  className="max-sm:h-11"
+                >
+                  {t("slotRow_replace")}
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("slotRow_removeName", { name: item.name })}
+                      className="text-muted-foreground hover:text-destructive max-sm:size-11"
+                      onClick={() => slots.setConfirming(item.id)}
+                    >
+                      <Trash2Icon aria-hidden />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("slotRow_remove")}</TooltipContent>
+                </Tooltip>
               </div>
             ) : null}
-          </>
+          </div>
         )}
       </div>
     </>

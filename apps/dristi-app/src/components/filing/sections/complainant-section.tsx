@@ -727,16 +727,7 @@ export function ComplainantSection() {
 
       {documents.slots.input}
       {documents.slots.live}
-      <SourcePanel
-        {...documents}
-        record={
-          complainants.length > 1
-            ? t("complainantSection_complainantN", { n: String(active + 1) })
-            : undefined
-        }
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-      />
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the
           dialog says so in place and the field afterwards says so too. */}

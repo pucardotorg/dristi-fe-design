@@ -413,12 +413,7 @@ export function ChequeSection() {
 
       {documents.slots.input}
       {documents.slots.live}
-      <SourcePanel
-        {...documents}
-        record={t("chequeSection_chequeN", { n: String(index + 1) })}
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-      />
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
     </>
   );
 }

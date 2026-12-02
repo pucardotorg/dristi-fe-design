@@ -523,12 +523,7 @@ export function AdvocateSection() {
 
       {documents.slots.input}
       {documents.slots.live}
-      <SourcePanel
-        {...documents}
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-        note={t("advocateSection_copyTheAdvocatesNameAndBar")}
-      />
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
     </>
   );
 }
