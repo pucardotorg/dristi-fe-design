@@ -341,9 +341,11 @@ function PanelBody({
 
   const showDocument = p.viewer || anyFile;
 
-  const row = (item: ChecklistItem) => (
+  /** `inContext`: the record's label is shown above, so the row drops it from the name. */
+  const row = (item: ChecklistItem, inContext = false) => (
     <SlotRow
       key={item.id}
+      nameInContext={inContext}
       item={item}
       access={accessOf(item)}
       problem={slots.problemOf(item.id)}
@@ -358,9 +360,13 @@ function PanelBody({
     />
   );
 
-  const option = (x: ChecklistItem) => (
+  const fullName = (x: ChecklistItem, name = x.name) =>
+    x.file ? name : t("sourcePanel_nameNotAdded", { name });
+  /* Under a record's label an option drops the record ("Cheque" under "Cheque 1"); the
+     closed trigger has no label beside it, so it keeps the full name. */
+  const option = (x: ChecklistItem, underLabel = false) => (
     <SelectItem key={x.id} value={x.id} className="text-body-compact">
-      {x.file ? x.name : t("sourcePanel_nameNotAdded", { name: x.name })}
+      {fullName(x, underLabel ? x.shortName : x.name)}
     </SelectItem>
   );
 
@@ -386,7 +392,7 @@ function PanelBody({
                 aria-label={t("sourcePanel_chooseDocument")}
                 className="w-full min-w-0 flex-1 border-transparent bg-surface-sunken text-body-compact hover:bg-accent max-sm:h-11 dark:bg-surface-sunken"
               >
-                <SelectValue />
+                <SelectValue>{fullName(active)}</SelectValue>
               </SelectTrigger>
               <SelectContent position="popper" align="start">
                 {labelled
@@ -395,10 +401,10 @@ function PanelBody({
                         {g.label ? (
                           <SelectLabel className="text-body-compact">{g.label}</SelectLabel>
                         ) : null}
-                        {g.items.map(option)}
+                        {g.items.map((x) => option(x, !!g.label))}
                       </SelectGroup>
                     ))
-                  : items.map(option)}
+                  : items.map((x) => option(x))}
               </SelectContent>
             </Select>
           ) : (
@@ -420,7 +426,7 @@ function PanelBody({
               {labelled && g.label ? (
                 <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
               ) : null}
-              {g.items.map(row)}
+              {g.items.map((x) => row(x, labelled && !!g.label))}
             </div>
           ))}
         </div>

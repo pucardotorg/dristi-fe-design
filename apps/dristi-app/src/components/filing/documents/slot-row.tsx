@@ -57,6 +57,11 @@ export type SlotRowProps = {
    * step). The column is kept on an empty row too, which has no number, so names align.
    */
   numbered?: boolean;
+  /**
+   * The record's label is shown above the row ("Complainant 2: documents"), so the row
+   * shows the name without it; the full name stays for assistive tech.
+   */
+  nameInContext?: boolean;
   className?: string;
 };
 
@@ -75,6 +80,7 @@ export function SlotRow({
   onDigitalChange,
   onRename,
   numbered = false,
+  nameInContext = false,
   className,
 }: SlotRowProps) {
   const t = useTranslations();
@@ -315,7 +321,14 @@ export function SlotRow({
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span id={nameId} className="text-body-compact font-medium text-foreground">
-              {item.name || t("slotRow_otherDocument")}
+              {nameInContext && item.shortName !== item.name ? (
+                <>
+                  {item.shortName}
+                  <span className="sr-only">{item.name.slice(item.shortName.length)}</span>
+                </>
+              ) : (
+                item.name || t("slotRow_otherDocument")
+              )}
               {!item.required && !filled && !item.custom ? (
                 <span className="font-normal text-muted-foreground"> {t("slotRow_optional")}</span>
               ) : null}
