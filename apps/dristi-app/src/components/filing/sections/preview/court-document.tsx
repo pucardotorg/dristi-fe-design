@@ -8,6 +8,7 @@
 
 import * as React from "react";
 
+import { NATIVELY_DIGITAL } from "@/lib/filing/config";
 import { toLongDate } from "@/lib/filing/format";
 import { CASE_TYPE, COURT, RETURN_REASONS } from "@/lib/filing/options";
 import type { FilingDraft } from "@/lib/filing/types";
@@ -594,7 +595,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           <colgroup>
             <col className="w-12" />
             <col />
-            <col className="w-32" />
+            {NATIVELY_DIGITAL ? <col className="w-32" /> : null}
           </colgroup>
           <thead>
             <tr>
@@ -604,9 +605,12 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
               <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
                 {t("previewCourtDocument_documentName")}
               </th>
-              <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
-                {t("previewCourtDocument_nativelyDigital")}
-              </th>
+              {/* Off where the deployment does not ask for it (`nativelyDigitalColumn`). */}
+              {NATIVELY_DIGITAL ? (
+                <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
+                  {t("previewCourtDocument_nativelyDigital")}
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -622,14 +626,16 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
                       </span>
                     ) : null}
                   </DocCell>
-                  <DocCell>
-                    {d.digital ? t("previewCourtDocument_yes") : t("previewCourtDocument_no")}
-                  </DocCell>
+                  {NATIVELY_DIGITAL ? (
+                    <DocCell>
+                      {d.digital ? t("previewCourtDocument_yes") : t("previewCourtDocument_no")}
+                    </DocCell>
+                  ) : null}
                 </tr>
               ))
             ) : (
               <tr>
-                <DocCell span={3}>
+                <DocCell span={NATIVELY_DIGITAL ? 3 : 2}>
                   {t("previewCourtDocument_noDocumentsHaveBeenUploadedYet")}
                 </DocCell>
               </tr>

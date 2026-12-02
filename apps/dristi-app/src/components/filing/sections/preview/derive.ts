@@ -23,6 +23,7 @@ import {
   type Option,
 } from "@/lib/filing/options";
 import { chequeBank } from "@/lib/filing/evidence";
+import { documentChecklist, type ChecklistItem } from "@/lib/filing/document-checklist";
 import {
   advocateName,
   documentsProgress,
@@ -30,13 +31,7 @@ import {
   natureOfDebtText,
   totalChequeAmount,
 } from "@/lib/filing/selectors";
-import type {
-  Accused,
-  CaseDocument,
-  Complainant,
-  DemandNotice,
-  FilingDraft,
-} from "@/lib/filing/types";
+import type { Accused, Complainant, DemandNotice, FilingDraft } from "@/lib/filing/types";
 
 export const NOT_PROVIDED = "Not provided";
 
@@ -413,11 +408,16 @@ export function witnessSummaries(draft: FilingDraft): WitnessSummary[] {
   });
 }
 
+/**
+ * The documents attached, in the court's print order — the Documents step's own order
+ * (PRD §16.4 3.2) — and the one required count.
+ */
 export function documentSummary(draft: FilingDraft) {
-  const uploaded: CaseDocument[] = draft.documents.flatMap((g) => g.docs.filter((d) => !!d.file));
-  const lines = draft.documents
+  const groups = documentChecklist(draft);
+  const uploaded: ChecklistItem[] = groups.flatMap((g) => g.items.filter((d) => !!d.file));
+  const lines = groups
     .map((g) =>
-      g.docs
+      g.items
         .filter((d) => !!d.file)
         .map((d) => d.name)
         .join(" · "),
