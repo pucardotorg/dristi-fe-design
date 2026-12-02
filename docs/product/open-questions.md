@@ -28,9 +28,20 @@ in orientation docs until PUCAR confirms them.
 - Filing Preview on an incomplete filing: the e-filing PRD (§5 Gating, §16) opens Preview
   only once every mandatory field is filled, so the complaint PDF is never rendered from
   incomplete data. The app keeps Preview open (owner, 2026-11-30): its summary is drawn
-  from the draft and lists what is left, and its Complaint PDF tab asks the backend first
-  and fetches no PDF while anything is missing. Signing stays locked until the filing is
-  complete (issue #82). Does the PM accept this, or should the PRD change?
+  from the draft and lists what is left (missing fields, missing documents, and whether
+  the filer is on the case, `FIL-06`), and its Complaint PDF is fetched on an incomplete
+  filing too, with blanks printed as they are (owner, 2026-12-03). Only signing and
+  paying need everything in place: Sign stays locked until the filing is complete
+  (issue #82). Does the PM accept this, or should the PRD change?
+- E-filing documents (owner direction, 2026-12-03): upload limits and formats (the app
+  refuses files over 15 MB and anything but a photo or a PDF, a stand-in nobody has
+  confirmed); whether several photos can make one document; what "natively digital"
+  means to a filer and whether the label may carry a definition, and which states turn
+  it on (`nativelyDigitalColumn`); whether the reply (`DCM-6`) is required once a reply
+  is received (the app keeps it optional); and while signing, whether documents lock (as
+  built) or edits void the signatures (§20.2). Proof of reasons for delay (`DCM-8`) has
+  no upload slot yet, so the Documents step cannot ask for it. `FIL-06`'s wording on
+  Preview is a placeholder until the PRD's text is used.
 
 ## Evidence still needed
 

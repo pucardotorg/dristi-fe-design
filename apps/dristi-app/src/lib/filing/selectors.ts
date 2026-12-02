@@ -647,6 +647,32 @@ export function signatories(
   return { complainants, advocates };
 }
 
+/**
+ * The person filing is not on the case (`FIL-06`: the filer must be related to it). An
+ * advocate is, once an advocate on record carries their bar number; a litigant or PoA
+ * holder, once a complainant, their PoA holder or an institution's representative carries
+ * their mobile. A clerk files for an advocate they work for, which this browser cannot
+ * check, and an account it could not read is not judged: both answer false.
+ */
+export function filerUnrelated(draft: FilingDraft, profile: UserProfile | null): boolean {
+  if (!profile) return false;
+  if (profile.role === "ADVOCATE") {
+    const bar = profile.barNumber.trim().toUpperCase();
+    if (!bar) return false;
+    return !draft.advocates.some((a) => a.barNumber.trim().toUpperCase() === bar);
+  }
+  if (profile.role === "LITIGANT" || profile.role === "POWER_OF_ATTORNEY") {
+    if (!profile.mobile.trim()) return false;
+    const mobiles = draft.complainants.flatMap((c) => [
+      c.mobile,
+      ...(c.poa === "yes" ? [c.poaHolder.mobile] : []),
+      ...(c.type === "institution" ? [c.rep.mobile] : []),
+    ]);
+    return !mobiles.some((m) => !!m && sameMobile(profile.mobile, m));
+  }
+  return false;
+}
+
 /** One signatory per advocate on record — the Gujarat rule (`signatories`). */
 function everyAdvocateRows(
   draft: FilingDraft,
