@@ -143,7 +143,11 @@ export function usePublishedHeight<T extends HTMLElement>(variable: string) {
  * The negative margins put the page's own ground behind the header as far as
  * the column's padding, so content scrolling under it is cut off cleanly
  * rather than showing at its sides, and they cancel out at rest, where the
- * header sits exactly where it always did.
+ * header sits exactly where it always did. At the top it takes the column's
+ * whole padding plus the top bar's 1px hairline (the bar is 3.5rem and its
+ * border), and at the foot the column's whole gap to the tab row, so the
+ * header and the tabs already rest where they pin: nothing creeps up before
+ * it sticks.
  */
 export function StickyCaseHeader({ children }: { children: ReactNode }) {
   const ref = usePublishedHeight<HTMLElement>(CASE_HEADER_HEIGHT_VAR);
@@ -152,7 +156,7 @@ export function StickyCaseHeader({ children }: { children: ReactNode }) {
       ref={ref}
       className={cn(
         DESK_STICKY,
-        "flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-my-4 md:landscape:-my-4 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:py-4 md:landscape:py-4",
+        "flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-mt-[calc(theme(spacing.8)+1px)] md:landscape:-mt-[calc(theme(spacing.8)+1px)] md:pointer-fine:-mb-6 md:landscape:-mb-6 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:pt-[calc(theme(spacing.8)+1px)] md:landscape:pt-[calc(theme(spacing.8)+1px)] md:pointer-fine:pb-6 md:landscape:pb-6",
       )}
     >
       {children}
