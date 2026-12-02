@@ -11,20 +11,9 @@ import {
   PanelLeftOpenIcon,
 } from "lucide-react";
 
-import {
-  draftProgress,
-  incompleteSections,
-  sectionState,
-  type SectionState,
-} from "@/lib/filing/selectors";
+import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import {
-  FILING_STEPS,
-  getStep,
-  stepFromPathname,
-  stepGroups,
-  type FilingStep,
-} from "@/lib/filing/steps";
+import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -37,20 +26,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
 import { useCourtText } from "@/components/court/court-provider";
-import { withMissing } from "@/components/filing/missing-fields";
-import { SectionsToFinishList, useFinishTitle } from "@/components/filing/sections-to-finish";
 import { useTranslations } from "next-intl";
 
 /**
@@ -134,7 +113,6 @@ function StepRow({
   active: boolean;
   onNavigate: () => void;
 }) {
-  const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
   const blocked = useLeaveBlocked();
@@ -143,77 +121,14 @@ function StepRow({
 
   /*
    * Locked rows: Sign until the filing is complete (issue #82), and Pay fees, which has no
-   * screen of its own and is paid on Sign once everyone has signed. The row goes nowhere,
-   * but pressing it (mouse, touch or keyboard) opens why, beside the row, with the way on.
-   * While Sign is locked, both list what is left, each a link that opens the section with
-   * its empty fields marked: the answer where the question is asked, rather than a trip to
-   * Preview (UX review, owner 2026-12-01). A hover tooltip would leave touch users with a
-   * row that silently does nothing, and a modal would put a second Preview over the form.
+   * screen of its own and is paid on Sign once everyone has signed. Each says why in a line
+   * under it on hover and on focus, and is described by it, so a screen reader hears the
+   * reason with the row (owner, 2026-12-03). Sign's way in is Preview, which lists what is
+   * left, so the locked row goes there; on touch, pressing Pay fees shows its line.
    */
-  const finishTitle = useFinishTitle();
   const signLocked = signStepLocked(draft);
   if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
-    const left = signLocked ? incompleteSections(draft) : [];
-    const sign = hrefFor("sign");
-    const preview = hrefFor("preview");
-    const go = (to: string) => (event: React.MouseEvent) => {
-      if (blocked(to)) {
-        event.preventDefault();
-        return;
-      }
-      onNavigate();
-    };
-    return (
-      <li>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" className={cn(ROW, ROW_PLACEHOLDER)}>
-              <Icon aria-hidden />
-              <span className="min-w-0 truncate">{courtText(step.title)}</span>
-              <LockIcon aria-hidden className="ml-auto" />
-              <span className="sr-only">{t("sectionsRail_locked")}</span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start" collisionPadding={16} className="w-72 gap-2 p-2">
-            <PopoverHeader className="px-2 pt-2">
-              {/* Answer what was pressed: Pay fees speaks to fees first. */}
-              <PopoverTitle className="text-body-compact font-semibold">
-                {step.placeholder
-                  ? t("sectionsRail_feesArePaidAfterSigning")
-                  : finishTitle(left.length)}
-              </PopoverTitle>
-              {step.placeholder && left.length > 0 ? (
-                <PopoverDescription>{finishTitle(left.length)}</PopoverDescription>
-              ) : null}
-            </PopoverHeader>
-            {left.length > 0 ? (
-              <SectionsToFinishList
-                sections={left.map((id) => ({
-                  key: id,
-                  title: courtText(getStep(id).title),
-                  href: withMissing(hrefFor(id)),
-                }))}
-                onNavigate={(to) => {
-                  if (blocked(to)) return true;
-                  onNavigate();
-                }}
-              />
-            ) : null}
-            <Button asChild variant="outline" size="sm" className="m-2 mt-1 self-start">
-              {left.length > 0 ? (
-                <Link href={preview} onClick={go(preview)}>
-                  {t("sectionsRail_openPreview")}
-                </Link>
-              ) : (
-                <Link href={sign} onClick={go(sign)}>
-                  {t("sectionsRail_goToSign", { step: courtText(getStep("sign").title) })}
-                </Link>
-              )}
-            </Button>
-          </PopoverContent>
-        </Popover>
-      </li>
-    );
+    return <LockedStepRow step={step} onNavigate={onNavigate} />;
   }
 
   const href = hrefFor(step.id);
@@ -245,6 +160,70 @@ function StepRow({
   );
 
   return <li>{row}</li>;
+}
+
+function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () => void }) {
+  const t = useTranslations();
+  const courtText = useCourtText();
+  const { hrefFor } = useFiling();
+  const blocked = useLeaveBlocked();
+  const reasonId = React.useId();
+  /** Pressed on touch, where there is no hover to show the reason. */
+  const [shown, setShown] = React.useState(false);
+  const Icon = step.icon;
+  const preview = hrefFor("preview");
+  const content = (
+    <>
+      <Icon aria-hidden />
+      <span className="min-w-0 truncate">{courtText(step.title)}</span>
+      <LockIcon aria-hidden className="ml-auto" />
+      <span className="sr-only">{t("sectionsRail_locked")}</span>
+    </>
+  );
+  return (
+    <li className="group/locked">
+      {step.placeholder ? (
+        <Button
+          type="button"
+          variant="ghost"
+          aria-disabled="true"
+          aria-describedby={reasonId}
+          aria-expanded={shown}
+          onClick={() => setShown((v) => !v)}
+          className={cn(ROW, ROW_PLACEHOLDER)}
+        >
+          {content}
+        </Button>
+      ) : (
+        <Button asChild variant="ghost" className={cn(ROW, ROW_PLACEHOLDER)}>
+          <Link
+            href={preview}
+            aria-describedby={reasonId}
+            onClick={(event) => {
+              if (blocked(preview)) {
+                event.preventDefault();
+                return;
+              }
+              onNavigate();
+            }}
+          >
+            {content}
+          </Link>
+        </Button>
+      )}
+      <p
+        id={reasonId}
+        className={cn(
+          "hidden px-2 pt-1 pb-2 pl-8 text-body-compact text-muted-foreground group-hover/locked:block group-focus-within/locked:block",
+          shown && "block",
+        )}
+      >
+        {step.placeholder
+          ? t("sectionsRail_feesArePaidAfterSigning")
+          : t("sectionsRail_signOpensWhenReady")}
+      </p>
+    </li>
+  );
 }
 
 /** A host's own step (`FieldPolicy.hostSteps`), in the same row as a section. */
