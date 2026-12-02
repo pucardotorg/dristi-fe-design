@@ -9,8 +9,9 @@
  * debt), then one group per complainant, each group ending in its own other documents
  * and its own "Add other document" (owner, 2026-12-03). The checklist is derived from the
  * case; the step never adds a cheque, a notice or a complainant — those come from their
- * sections. One file per slot, chosen or dropped on
- * that slot. One count, in the footer, and Continue never blocks: Preview lists what is
+ * sections. Each row with a file leads with the number it will print under (the list's
+ * "S. No."); an empty row has none, because it will not print. One file per slot, chosen
+ * or dropped on that slot. One count, in the footer, and Continue never blocks: Preview lists what is
  * left, and only signing waits for it.
  *
  * Two postures besides editing: locked while the filing is signed (rows read-only,
@@ -123,6 +124,7 @@ export function DocumentsSection() {
         onView={() => setViewing(item.id)}
         onDigitalChange={item.rowId ? (v) => slots.setDigital(item, v) : undefined}
         onRename={item.custom ? () => setNaming({ id: item.id, value: item.name }) : undefined}
+        numbered
       />
     );
     if (!correction) return slotRow;

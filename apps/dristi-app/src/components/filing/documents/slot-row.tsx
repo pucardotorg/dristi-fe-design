@@ -52,6 +52,11 @@ export type SlotRowProps = {
   onDigitalChange?: (digital: boolean) => void;
   /** An "Other document" can be renamed. */
   onRename?: () => void;
+  /**
+   * Lead with the number the row will carry in the court's printed list (the Documents
+   * step). The column is kept on an empty row too, which has no number, so names align.
+   */
+  numbered?: boolean;
   className?: string;
 };
 
@@ -69,6 +74,7 @@ export function SlotRow({
   onView,
   onDigitalChange,
   onRename,
+  numbered = false,
   className,
 }: SlotRowProps) {
   const t = useTranslations();
@@ -280,6 +286,18 @@ export function SlotRow({
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
+          {numbered ? (
+            <span className="w-6 shrink-0 text-right text-body-compact text-muted-foreground tabular-nums">
+              {item.printNumber !== undefined ? (
+                <>
+                  <span aria-hidden>{item.printNumber}</span>
+                  <span className="sr-only">
+                    {t("slotRow_printNumber", { n: String(item.printNumber) })}
+                  </span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
           {filled ? (
             <ThumbnailWell className="sm:h-12 sm:w-16">
               {item.syncing ? (
