@@ -19,7 +19,6 @@ import {
 } from "@/lib/filing/options";
 import {
   natureDebtOtherNeeded,
-  noticeSourceSlot,
   noticeComplete,
   noticeDispatchIssue,
   noticeDispatchLate,
@@ -50,55 +49,13 @@ import { OptionSelect, PrefixInput, TextField } from "@/components/filing/inputs
 import { SectionNotice } from "@/components/filing/notices";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
 import { useTranslations } from "next-intl";
-
-/** Chip wording when a notice was added beyond the documents intake asked for. */
-const DOC_LABELS = {
-  "demand-notice": "Demand notice",
-  "dispatch-proof": "Proof of dispatch",
-  "delivery-proof": "Proof of delivery",
-} as const;
-
-/**
- * The words that name the instrument. A PSS Act notice is about a failed electronic
- * transfer, not a cheque (brief §5); the fields and their order are the same.
- */
-const S138_COPY = {
-  subtitle: "demandNoticeSection_detailsOfTheStatutoryDemandNotice",
-  debtCard: "demandNoticeSection_theDebtOrLiabilityTheCheque",
-  debtTip: "demandNoticeSection_theLegallyEnforceableDebtOrLiability",
-  debtOtherHelp: "demandNoticeSection_whatTheChequeWasGivenTo",
-  debtOtherPlaceholder: "demandNoticeSection_eGUnpaidRentForThe",
-  noticeCard: "demandNoticeSection_theStatutoryNoticeDemandingPaymentSent",
-  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithin",
-  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30",
-  paymentCard: "demandNoticeSection_paymentAgainstTheCheque",
-  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidAny",
-  paymentQuestion: "demandNoticeSection_hasTheDrawerAccusedMadeFull",
-  partAmountHelp: "demandNoticeSection_deductedFromTheChequeAmountTo",
-  trackingTip: "demandNoticeSection_consignmentTrackingNumberFromThePostal",
-} as const;
-
-const PSS_COPY = {
-  subtitle: "demandNoticeSection_detailsOfTheStatutoryNoticeTransfer",
-  debtCard: "demandNoticeSection_theDebtOrLiabilityTheTransfer",
-  debtTip: "demandNoticeSection_thePurposeOrUnderlyingTransaction",
-  debtOtherHelp: "demandNoticeSection_whatTheTransferWasMeantTo",
-  debtOtherPlaceholder: "demandNoticeSection_eGOverdueInstalmentsOnA",
-  noticeCard: "demandNoticeSection_theStatutoryNoticeSentAfterDebit",
-  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithinBank",
-  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30Bank",
-  paymentCard: "demandNoticeSection_paymentAgainstTheTransfer",
-  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidTransfer",
-  paymentQuestion: "demandNoticeSection_hasTheAccusedMadeFullOr",
-  partAmountHelp: "demandNoticeSection_deductedFromTheTransferAmount",
-  trackingTip: "demandNoticeSection_usedToTrackDelivery",
-} as const satisfies Record<keyof typeof S138_COPY, string>;
 
 /** Tab ids are notice ids; `null` when a stale id arrives after a removal. */
 function indexOfId(notices: { id: string }[], id: string): number | null {
@@ -123,8 +80,6 @@ export function DemandNoticeSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of this notice's uploads the rail shows. */
-  const [sourceDoc, setSourceDoc] = React.useState<keyof typeof DOC_LABELS>("demand-notice");
 
   const index = Math.min(active, notices.length - 1);
   const notice = notices[index];
@@ -159,12 +114,9 @@ export function DemandNoticeSection() {
   /* A scrutiny defect on "Demand notice 1 › Tracking number" selects that tab first. */
   useCorrectionInstanceRequest("demand-notice", setActive);
 
-  // The three uploads behind this notice; any of them may not be uploaded yet.
-  const slots = {
-    "demand-notice": noticeSourceSlot(draft, index, "demand-notice"),
-    "dispatch-proof": noticeSourceSlot(draft, index, "dispatch-proof"),
-    "delivery-proof": noticeSourceSlot(draft, index, "delivery-proof"),
-  };
+  // This notice's papers and the proof of debt, beside its form: the same slots the
+  // Documents step shows. The reply's slot arrives once the accused replied (`DCM-6`).
+  const documents = useSectionDocuments("demand-notice", index);
 
   const set = <K extends keyof DemandNotice>(key: K, value: DemandNotice[K]) =>
     update((d) => {
@@ -175,12 +127,6 @@ export function DemandNoticeSection() {
     update((d) => {
       d.notices[index][key] = value;
     });
-
-  const sourceSlot = slots[sourceDoc];
-  /* Only uploaded documents are offered; with none there is no source rail at all. */
-  const uploadedDocs = (Object.keys(slots) as (keyof typeof slots)[]).filter(
-    (doc) => slots[doc]?.file,
-  );
 
   const addNotice = () => {
     update((d) => {
@@ -476,19 +422,17 @@ export function DemandNoticeSection() {
         onConfirm={confirmRemove}
       />
 
+      {documents.slots.input}
+      {documents.slots.live}
       <SourcePanel
+        {...documents}
+        record={
+          notices.length > 1
+            ? t("demandNoticeSection_demandNoticeN", { n: String(index + 1) })
+            : undefined
+        }
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        title={sourceSlot?.label ?? DOC_LABELS[sourceDoc]}
-        chips={uploadedDocs.map((doc) => ({
-          id: doc,
-          label: slots[doc]?.label ?? DOC_LABELS[doc],
-          active: doc === sourceDoc,
-          onClick: () => setSourceDoc(doc),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
       />
     </>
   );

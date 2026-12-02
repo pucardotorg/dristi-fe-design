@@ -20,7 +20,6 @@ import {
   chequePresentIssue,
   chequePresentedLate,
   chequeReturnIssue,
-  chequeSourceSlot,
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
@@ -47,6 +46,7 @@ import { OptionSelect, PrefixInput, TextField } from "@/components/filing/inputs
 import { InfoWell, SectionNotice } from "@/components/filing/notices";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
@@ -77,33 +77,14 @@ export function ChequeSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of this cheque's two documents the rail shows. */
-  const [sourceDoc, setSourceDoc] = React.useState<"front" | "memo">("front");
-
   const index = Math.min(active, cheques.length - 1);
   const cheque = cheques[index];
 
   /* A scrutiny defect on "Cheque 2 › Bank branch" selects that tab before it takes focus. */
   useCorrectionInstanceRequest("cheque", setActive);
 
-  const frontSlot = chequeSourceSlot(draft, index, "cheque-front");
-  const memoSlot = chequeSourceSlot(draft, index, "return-memo");
-  /* Nothing uploaded for this cheque means there is no source document to show at all. */
-  const sourceDocs = [
-    {
-      key: "front" as const,
-      slot: frontSlot,
-      fallbackLabel: t("chequeSection_chequeFrontSide"),
-      tab: t("chequeSection_sourceTabCheque"),
-    },
-    {
-      key: "memo" as const,
-      slot: memoSlot,
-      fallbackLabel: t("chequeSection_chequeReturnMemo"),
-      tab: t("chequeSection_sourceTabReturnMemo"),
-    },
-  ].filter((d) => d.slot?.file);
-  const sourceSlot = sourceDoc === "front" ? frontSlot : memoSlot;
+  // This cheque's own documents, beside its form: the same slots the Documents step shows.
+  const documents = useSectionDocuments("cheque", index);
 
   const editField = (key: ChequeField, value: string) =>
     update((d) => {
@@ -430,25 +411,13 @@ export function ChequeSection() {
         onConfirm={confirmRemove}
       />
 
+      {documents.slots.input}
+      {documents.slots.live}
       <SourcePanel
+        {...documents}
+        record={t("chequeSection_chequeN", { n: String(index + 1) })}
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        title={
-          sourceSlot?.label ??
-          (sourceDoc === "front"
-            ? t("chequeSection_chequeFrontSide")
-            : t("chequeSection_chequeReturnMemo"))
-        }
-        chips={sourceDocs.map((d) => ({
-          id: d.key,
-          // Short: the panel is narrow and the section already says which cheque.
-          label: d.tab,
-          active: d.key === sourceDoc,
-          onClick: () => setSourceDoc(d.key),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={sourceDoc === "front" ? "Uploaded cheque" : "Uploaded cheque return memo"}
       />
     </>
   );

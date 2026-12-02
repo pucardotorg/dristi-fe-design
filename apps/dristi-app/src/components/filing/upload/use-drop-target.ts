@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Drag and drop for the case-documents screen.
+ * Drag and drop onto a document slot.
  *
  * Drag is always an *addition* to the file picker, never the only path: every target that
  * uses this hook also carries a visible button, and coarse-pointer devices simply never
@@ -18,15 +18,22 @@ export type DroppedFiles = {
   files: File[];
   /** How many of the dropped files were the wrong kind or over the size cap. */
   rejected: number;
+  /** Those files themselves, so a refusal can name them. */
+  refused: File[];
 };
+
+/** A photo or a PDF: the kinds the file picker takes. */
+export function acceptableType(file: File): boolean {
+  return (
+    file.type.startsWith("image/") ||
+    file.type === "application/pdf" ||
+    /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name)
+  );
+}
 
 /** The same contract the file picker enforces: a photo or a PDF, under the upload cap. */
 function acceptable(file: File): boolean {
-  const okType =
-    file.type.startsWith("image/") ||
-    file.type === "application/pdf" ||
-    /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name);
-  return okType && file.size <= MAX_UPLOAD_BYTES;
+  return acceptableType(file) && file.size <= MAX_UPLOAD_BYTES;
 }
 
 /** True only when the drag carries files — everything else is ignored. */
@@ -37,25 +44,8 @@ export function dragCarriesFiles(transfer: DataTransfer | null): boolean {
 export function filesFromDrop(transfer: DataTransfer): DroppedFiles {
   const all = Array.from(transfer.files ?? []);
   const files = all.filter(acceptable);
-  return { files, rejected: all.length - files.length };
-}
-
-/** Plain-words explanation when a drop was partly (or wholly) refused. */
-export function dropProblemMessage(rejected: number, unplaced: number): string | null {
-  const refused =
-    rejected > 0
-      ? `${rejected} ${rejected === 1 ? "file isn’t" : "files aren’t"} a photo (JPG, PNG, WEBP, HEIC) or a PDF under 15 MB`
-      : null;
-  const left =
-    unplaced > 0
-      ? `${unplaced} ${unplaced === 1 ? "file had" : "files had"} no empty document slot left to go into`
-      : null;
-  const advice =
-    " Choose the file on the slot you want it in, or add another cheque or party first.";
-  if (refused && left) return `${refused}, and ${left}.${advice}`;
-  if (refused) return `${refused}.`;
-  if (left) return `${left}.${advice}`;
-  return null;
+  const refused = all.filter((f) => !acceptable(f));
+  return { files, rejected: refused.length, refused };
 }
 
 /**
