@@ -584,10 +584,70 @@ export function fillRequiredDraft(
   return { draft: d, pages };
 }
 
-/** A plain page that says what it stands in for, so nobody takes it for the real thing. */
-function sandboxPageBlob(title: string): Blob {
-  const safe = title.replace(/[<>&"]/g, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1754" viewBox="0 0 1240 1754"><rect width="1240" height="1754" fill="#fff"/><text x="96" y="180" font-family="sans-serif" font-size="44" fill="#222">${safe}</text><text x="96" y="250" font-family="sans-serif" font-size="30" fill="#777">Sandbox placeholder. Not a real document.</text></svg>`;
+const esc = (text: string) => text.replace(/[<>&"]/g, "");
+
+/** A sample cheque drawn from the draft's own cheque, small print and all, to read off. */
+function sampleChequeSvg(c: FilingDraft["cheques"][number] | undefined): string {
+  const amount = c?.amount ? `₹ ${Number(c.amount).toLocaleString("en-IN")}/-` : "₹";
+  const t = (x: number, y: number, size: number, text: string, extra = "", family = "sans-serif") =>
+    `<text x="${x}" y="${y}" font-family="${family}" font-size="${size}" fill="#1f2a44" ${extra}>${esc(text)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="720" viewBox="0 0 1600 720">
+<rect width="1600" height="720" fill="#eef4f1"/><rect x="16" y="16" width="1568" height="688" fill="none" stroke="#9fb8ad" stroke-width="3"/>
+${t(48, 84, 40, c?.bankName || "Sample Bank", 'font-weight="700"')}
+${t(48, 122, 22, `Branch: ${c?.bankBranch || "Main branch"}   IFSC: ${c?.ifsc || "SBIN0000001"}`)}
+${t(1180, 84, 24, "Date")}<rect x="1260" y="56" width="300" height="40" fill="#fff" stroke="#9fb8ad"/>${t(1276, 86, 26, c?.dateOnCheque || "")}
+${t(48, 210, 26, "Pay")}<line x1="110" y1="214" x2="1250" y2="214" stroke="#9fb8ad" stroke-width="2"/>${t(130, 204, 30, "Sample payee", 'font-style="italic"')}
+${t(48, 290, 26, "Rupees")}<line x1="150" y1="294" x2="1250" y2="294" stroke="#9fb8ad" stroke-width="2"/>${t(170, 284, 28, "Sample amount in words only", 'font-style="italic"')}
+<rect x="1280" y="250" width="280" height="60" fill="#fff" stroke="#1f2a44" stroke-width="2"/>${t(1296, 292, 30, amount, 'font-weight="700"')}
+${t(48, 380, 24, `A/c No. ${c?.accountNumber || "000000000000"}`)}
+${t(1180, 520, 22, "Authorised signatory")}<line x1="1150" y1="490" x2="1560" y2="490" stroke="#9fb8ad"/>
+<rect x="0" y="600" width="1600" height="120" fill="#fff"/>
+${t(120, 672, 40, `⑈${c?.chequeNumber || "000000"}⑈ 682002${"0"}12⑆ ${(c?.accountNumber || "000000").slice(-6)}⑈ 29`, 'letter-spacing="6"', "monospace")}
+${t(1130, 150, 26, "SAMPLE · NOT A REAL CHEQUE", 'font-weight="700" style="fill:#b4432f"')}
+</svg>`;
+}
+
+/** A sample return memo for the draft's cheque. */
+function sampleMemoSvg(c: FilingDraft["cheques"][number] | undefined): string {
+  const rows: [string, string][] = [
+    ["Cheque number", c?.chequeNumber || ""],
+    ["Cheque date", c?.dateOnCheque || ""],
+    ["Amount", c?.amount ? `₹ ${Number(c.amount).toLocaleString("en-IN")}` : ""],
+    ["Drawn on", `${c?.bankName || ""}, ${c?.bankBranch || ""}`],
+    ["Presented on", c?.presentDate || ""],
+    ["Returned on", c?.returnDate || ""],
+    ["Reason for return", (c?.returnReason || "").replace(/-/g, " ")],
+  ];
+  const lines = rows
+    .map(
+      ([k, v], i) =>
+        `<text x="96" y="${420 + i * 70}" font-family="sans-serif" font-size="30" fill="#555">${esc(k)}</text><text x="560" y="${420 + i * 70}" font-family="sans-serif" font-size="30" fill="#111">${esc(v)}</text>`,
+    )
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1754" viewBox="0 0 1240 1754">
+<rect width="1240" height="1754" fill="#fff"/>
+<text x="96" y="160" font-family="sans-serif" font-size="46" font-weight="700" fill="#111">${esc(c?.bankName || "Sample Bank")}</text>
+<text x="96" y="210" font-family="sans-serif" font-size="28" fill="#555">${esc(c?.bankBranch || "")}</text>
+<text x="96" y="320" font-family="sans-serif" font-size="38" font-weight="700" fill="#111">CHEQUE RETURN MEMO</text>
+${lines}
+<text x="96" y="1000" font-family="sans-serif" font-size="28" fill="#b4432f" font-weight="700">SAMPLE · NOT A REAL MEMO</text>
+</svg>`;
+}
+
+/**
+ * A sandbox page for a document the fill added: a drawn cheque or return memo carrying the
+ * draft's own values, so the source panel has real small print to zoom into; any other
+ * document a plain page that says what it stands in for. All are marked as samples.
+ */
+function sandboxPageBlob(title: string, draft: FilingDraft): Blob {
+  const n = Number(/(\d+)\s*$/.exec(title)?.[1] ?? "1");
+  const cheque = draft.cheques[n - 1] ?? draft.cheques[0];
+  const safe = esc(title);
+  const svg = /^cheque return memo/i.test(title)
+    ? sampleMemoSvg(cheque)
+    : /^cheque\b/i.test(title)
+      ? sampleChequeSvg(cheque)
+      : `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1754" viewBox="0 0 1240 1754"><rect width="1240" height="1754" fill="#fff"/><text x="96" y="180" font-family="sans-serif" font-size="44" fill="#222">${safe}</text><text x="96" y="250" font-family="sans-serif" font-size="30" fill="#777">Sandbox placeholder. Not a real document.</text>${Array.from({ length: 18 }, (_, i) => `<rect x="96" y="${340 + i * 56}" width="${i % 5 === 4 ? 620 : 1040}" height="18" rx="4" fill="#e6e6e6"/>`).join("")}</svg>`;
   return new Blob([svg], { type: "image/svg+xml" });
 }
 
@@ -607,7 +667,7 @@ export async function fillRequiredForSandbox(
   const repo = getRepository();
   await Promise.all(
     pages.map(({ ref, title }) => {
-      const blob = sandboxPageBlob(title);
+      const blob = sandboxPageBlob(title, filled);
       return repo.putFile({ ...ref, size: blob.size, blob, createdAt: new Date().toISOString() });
     }),
   );
