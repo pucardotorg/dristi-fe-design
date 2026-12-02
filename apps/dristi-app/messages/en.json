@@ -6530,6 +6530,8 @@
   "witnessNumber_markWitness": "Mark witness",
   "witnessNumber_series": "Witness series",
   "zoomablePreview_pageAndZoom": "Page and zoom",
+  "zoomablePreview_pages": "Pages",
+  "zoomablePreview_zoom": "Zoom",
   "zoomablePreview_previousPage": "Previous page",
   "zoomablePreview_nextPage": "Next page",
   "zoomablePreview_pageOfShort": "{page} / {count}",
