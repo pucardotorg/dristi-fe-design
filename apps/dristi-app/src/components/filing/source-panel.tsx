@@ -8,6 +8,8 @@ import {
   ArrowUpRightIcon,
   FileTextIcon,
   FileUpIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   UploadIcon,
 } from "lucide-react";
 
@@ -36,7 +38,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { useChrome } from "@/components/shell/chrome";
-import { useDocumentsRail, useSourceRailSlot } from "@/components/filing/filing-shell";
+import {
+  useDocumentsRail,
+  useSourceCollapse,
+  useSourceRailSlot,
+} from "@/components/filing/filing-shell";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useLocalStorageValue, writeLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { useInCorrection } from "@/components/filing/posture";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -105,6 +113,9 @@ export function useSourceOpenState(): [boolean, (open: boolean) => void] {
  * must not do is imply a document is there — so the empty state names the gap and offers
  * the upload, and no chip, filename or preview is drawn for a file that does not exist.
  */
+/** This browser's choice to keep the docked panel collapsed or open (a UI preference). */
+const COLLAPSE_KEY = "dristi.filing.sourcePanel";
+
 export function SourcePanel(props: SourcePanelProps) {
   const t = useTranslations();
   /*
@@ -121,12 +132,29 @@ export function SourcePanel(props: SourcePanelProps) {
   // "View uploaded documents" takes the rail's column while it is open.
   const docsRail = useDocumentsRail();
 
+  /*
+   * Docked, the panel collapses to a strip at the form's edge and opens again from it: one
+   * control in one place, never a "View document" button on every heading (owner,
+   * 2026-12-02). The choice is this browser's, kept across sections and visits; until it
+   * is made, the panel opens only when there is a document to show.
+   */
+  const pref = useLocalStorageValue(COLLAPSE_KEY);
+  const collapsed = pref ? pref === "collapsed" : !props.file;
+  const setCollapsedPref = (c: boolean) =>
+    writeLocalStorageValue(COLLAPSE_KEY, c ? "collapsed" : "expanded");
+  const showingDocked = docked && !!slot && !docsRail.open;
+  const { setCollapsed } = useSourceCollapse();
+  React.useEffect(() => {
+    setCollapsed(showingDocked && collapsed);
+    return () => setCollapsed(false);
+  }, [showingDocked, collapsed, setCollapsed]);
+
   /**
    * A third column below `2xl` would leave the form too narrow to read. The nav gives up
    * its labels for it rather than the form its width — once, so a person who puts the
    * labels back is not overruled on the next render.
    */
-  const crowded = docked && !roomy;
+  const crowded = docked && !roomy && !collapsed;
   const wasCrowded = React.useRef(false);
   React.useEffect(() => {
     if (crowded && !wasCrowded.current) foldNav();
@@ -135,7 +163,36 @@ export function SourcePanel(props: SourcePanelProps) {
 
   if (docked && docsRail.open) return null;
 
+  if (docked && slot && collapsed) {
+    const label = t("sourcePanel_showDocument");
+    return createPortal(
+      <aside
+        aria-label={t("sourcePanel_sourceDocumentTitle", { title: props.title })}
+        style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
+        className="sticky flex w-12 shrink-0 flex-col items-center self-start border-l border-hairline bg-card pt-3"
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={label}
+              aria-expanded={false}
+              onClick={() => setCollapsedPref(false)}
+            >
+              <PanelRightOpenIcon aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">{label}</TooltipContent>
+        </Tooltip>
+      </aside>,
+      slot,
+    );
+  }
+
   if (docked && slot) {
+    const hide = t("sourcePanel_hideDocument");
     return createPortal(
       <aside
         aria-label={
@@ -146,7 +203,27 @@ export function SourcePanel(props: SourcePanelProps) {
         style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
         className="sticky flex w-(--source-panel-w) shrink-0 flex-col self-start overflow-y-auto border-l border-hairline bg-card"
       >
-        <SourcePanelBody {...props} />
+        <SourcePanelBody
+          {...props}
+          trailing={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={hide}
+                  aria-expanded
+                  onClick={() => setCollapsedPref(true)}
+                >
+                  <PanelRightCloseIcon aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">{hide}</TooltipContent>
+            </Tooltip>
+          }
+        />
       </aside>,
       slot,
     );
@@ -235,7 +312,7 @@ export function SourcePanelBody(
       */}
       <div
         className={cn(
-          "sticky top-0 z-10 flex shrink-0 items-center gap-2 border-b border-hairline bg-card px-4",
+          "sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-card px-4",
           tabs ? "pt-2" : "py-3",
         )}
       >
@@ -295,7 +372,7 @@ export function SourcePanelBody(
 
           {/* The page takes the rail's height: it is what the filer is reading from. */}
           {preview.status === "loading" ? (
-            <Skeleton className="mx-3 mt-3 min-h-80 flex-1 rounded-lg" />
+            <Skeleton className="mx-4 mt-2 min-h-80 flex-1 rounded-lg" />
           ) : imageUrl ? (
             <ZoomablePreview
               key={imageUrl}
@@ -304,10 +381,10 @@ export function SourcePanelBody(
               fileUrl={fileUrl}
               /* An inset well inside the white panel: the panel keeps its own lifted
                  surface beside the warm canvas instead of reading as more canvas. */
-              className="mx-3 mt-3 min-h-80 flex-1 rounded-lg border border-hairline"
+              className="mx-4 mt-2 min-h-80 flex-1 rounded-lg border border-hairline"
             />
           ) : (
-            <div className="mx-3 mt-3 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken text-muted-foreground">
+            <div className="mx-4 mt-2 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-sunken text-muted-foreground">
               <FileTextIcon className="size-8" aria-hidden />
               <p className="text-body-compact">{p.file.name}</p>
               <p className="text-caption">{t("sourcePanel_noPreviewForThisFileType")}</p>
@@ -323,7 +400,7 @@ export function SourcePanelBody(
           )}
 
           {/* The file under the page, as facts, and Replace beside them: rare, so small. */}
-          <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
+          <div className="flex shrink-0 flex-col gap-2 px-5 py-4">
             {p.note ? <p className="text-caption text-muted-foreground">{p.note}</p> : null}
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">

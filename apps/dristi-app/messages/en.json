@@ -6329,6 +6329,8 @@
   "sourcePanel_openOriginalSourceDocument": "Open original source document",
   "sourcePanel_replace": "Replace",
   "sourcePanel_replaceFile": "Replace file",
+  "sourcePanel_showDocument": "Show document",
+  "sourcePanel_hideDocument": "Hide document",
   "zoomablePreview_pageLabel": "{name}. Drag to move, pinch or use the zoom buttons to zoom.",
   "zoomablePreview_zoomablePage": "zoomable page",
   "zoomablePreview_zoomIn": "Zoom in",

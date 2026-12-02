@@ -38,6 +38,20 @@ export function useDocumentsRail(): DocumentsRail {
 }
 
 /**
+ * Whether the docked source panel is collapsed to its strip, so the form can take back
+ * its full margins. The panel reports it; `FilingMain` reads it.
+ */
+type SourceCollapse = { collapsed: boolean; setCollapsed: (collapsed: boolean) => void };
+const SourceCollapseContext = React.createContext<SourceCollapse>({
+  collapsed: false,
+  setCollapsed: () => undefined,
+});
+
+export function useSourceCollapse(): SourceCollapse {
+  return React.useContext(SourceCollapseContext);
+}
+
+/**
  * Frame for the form sections: the Sections rail, the screen, and the source rail's
  * column — three siblings in the row the filings shell opened. Screens supply their own
  * `FilingMain` + `FilingFooter`.
@@ -53,27 +67,34 @@ export function FilingShell({
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
   const [docsOpen, setDocsOpen] = React.useState(false);
   const docs = React.useMemo(() => ({ open: docsOpen, setOpen: setDocsOpen }), [docsOpen]);
+  const [sourceCollapsed, setSourceCollapsed] = React.useState(false);
+  const collapse = React.useMemo(
+    () => ({ collapsed: sourceCollapsed, setCollapsed: setSourceCollapsed }),
+    [sourceCollapsed],
+  );
 
   return (
     <LeaveGuardProvider>
       <DocumentsRailContext.Provider value={docs}>
-        <SourceRailSlot.Provider value={slot}>
-          <SectionsRail />
+        <SourceCollapseContext.Provider value={collapse}>
+          <SourceRailSlot.Provider value={slot}>
+            <SectionsRail />
 
-          {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
+            {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
-          <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-            <SectionsTrigger />
-            {banner}
-            <MissingFieldsProvider>{children}</MissingFieldsProvider>
-          </main>
+            <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
+              <SectionsTrigger />
+              {banner}
+              <MissingFieldsProvider>{children}</MissingFieldsProvider>
+            </main>
 
-          {/* Zero-width until a source, documents or signing rail mounts into it. */}
-          <div ref={setSlot} className="flex shrink-0" />
-          <DocumentsPanel />
-        </SourceRailSlot.Provider>
+            {/* Zero-width until a source, documents or signing rail mounts into it. */}
+            <div ref={setSlot} className="flex shrink-0" />
+            <DocumentsPanel />
+          </SourceRailSlot.Provider>
+        </SourceCollapseContext.Provider>
       </DocumentsRailContext.Provider>
     </LeaveGuardProvider>
   );
@@ -129,6 +150,9 @@ export function FilingMain({
    * rather than leaving the form stranded in the centre of a narrow column.
    */
   const inCorrection = useInCorrection();
+  // A collapsed source panel is a strip, not a column: the form keeps its full margins.
+  const { collapsed } = useSourceCollapse();
+  const railTaken = sourceOpen && !collapsed;
   // A section a host has set for every case (bulk filing's advocates) is locked whole.
   const locked = useFieldPolicy()?.lockedAt(null) ?? null;
   const body = locked ? <PolicyLock reason={locked}>{children}</PolicyLock> : children;
@@ -150,7 +174,7 @@ export function FilingMain({
            8px back on a phone by padding at 16, the product's phone card padding, so a
            field is exactly as wide as it was. */
         "flex-1 bg-muted px-6 pb-8 pt-6 max-sm:[&_[data-slot=card]]:[--card-spacing:--spacing(4)] dark:bg-background",
-        sourceOpen ? "lg:px-6" : "lg:px-12",
+        railTaken ? "lg:px-6" : "lg:px-12",
         className,
       )}
     >
