@@ -49,7 +49,8 @@ import {
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
-import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
+import { UploadedCountBadge } from "@/components/filing/documents-panel";
+import { useDocumentsRail } from "@/components/filing/filing-shell";
 import { useCourtText } from "@/components/court/court-provider";
 import { withMissing } from "@/components/filing/missing-fields";
 import { SectionsToFinishList, useFinishTitle } from "@/components/filing/sections-to-finish";
@@ -285,7 +286,7 @@ function HostStepRow({ step, onNavigate }: { step: HostStep; onNavigate: () => v
 function DocsRow({ onOpen }: { onOpen: () => void }) {
   const t = useTranslations();
   return (
-    <Button type="button" variant="ghost" onClick={onOpen} aria-haspopup="dialog" className={ROW}>
+    <Button type="button" variant="ghost" onClick={onOpen} className={ROW}>
       <FilesIcon aria-hidden className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate text-left">
         {t("sectionsRail_viewUploadedDocuments")}
@@ -376,7 +377,9 @@ function ProgressBlock() {
 export function SectionsRail() {
   const t = useTranslations();
   const { sectionsSheetOpen, setSectionsSheetOpen } = useFilingChrome();
-  const [docsOpen, setDocsOpen] = React.useState(false);
+  // A toggle: pressing it again puts the source or signing rail back.
+  const docsRail = useDocumentsRail();
+  const setDocsOpen = (open: boolean) => docsRail.setOpen(open && !docsRail.open);
   const closeSheet = () => setSectionsSheetOpen(false);
 
   return (
@@ -422,8 +425,6 @@ export function SectionsRail() {
           </div>
         </SheetContent>
       </Sheet>
-
-      <UploadedDocsDrawer open={docsOpen} onOpenChange={setDocsOpen} />
     </>
   );
 }

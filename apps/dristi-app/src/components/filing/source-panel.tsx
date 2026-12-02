@@ -3,7 +3,14 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowUpRightIcon, FileTextIcon, FileUpIcon, MaximizeIcon, UploadIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowUpRightIcon,
+  FileTextIcon,
+  FileUpIcon,
+  MaximizeIcon,
+  UploadIcon,
+} from "lucide-react";
 
 import { useFilePreview } from "@/lib/filing/files";
 import type { StoredFileRef } from "@/lib/filing/types";
@@ -30,7 +37,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { useChrome } from "@/components/shell/chrome";
-import { useSourceRailSlot } from "@/components/filing/filing-shell";
+import { useDocumentsRail, useSourceRailSlot } from "@/components/filing/filing-shell";
 import { useInCorrection } from "@/components/filing/posture";
 import { Lightbox } from "@/components/filing/lightbox";
 import { useTranslations } from "next-intl";
@@ -111,6 +118,8 @@ export function SourcePanel(props: SourcePanelProps) {
   const roomy = useRoomForLabelledNav();
   const slot = useSourceRailSlot();
   const { foldNav } = useChrome();
+  // "View uploaded documents" takes the rail's column while it is open.
+  const docsRail = useDocumentsRail();
 
   /**
    * A third column below `2xl` would leave the form too narrow to read. The nav gives up
@@ -123,6 +132,8 @@ export function SourcePanel(props: SourcePanelProps) {
     if (crowded && !wasCrowded.current) foldNav();
     wasCrowded.current = crowded;
   }, [crowded, foldNav]);
+
+  if (docked && docsRail.open) return null;
 
   if (docked && slot) {
     return createPortal(
@@ -198,7 +209,15 @@ function SourceEmptyState({ uploadHref }: { uploadHref: string }) {
   );
 }
 
-function SourcePanelBody(p: SourcePanelProps) {
+export function SourcePanelBody(
+  p: SourcePanelProps & {
+    /** Shown in the header before the document: the way back to a list it was opened from. */
+    onBack?: () => void;
+    backLabel?: string;
+    /** A control at the header's end (the documents rail's close button). */
+    trailing?: React.ReactNode;
+  },
+) {
   const t = useTranslations();
   const [zoom, setZoom] = React.useState(false);
   const preview = useFilePreview(p.file);
@@ -208,7 +227,19 @@ function SourcePanelBody(p: SourcePanelProps) {
   return (
     <div className="flex flex-col">
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-hairline bg-card px-6 py-4">
-        <div className="flex items-center gap-3">
+        {p.onBack ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="-ml-2 shrink-0"
+            onClick={p.onBack}
+            aria-label={p.backLabel}
+          >
+            <ArrowLeftIcon aria-hidden />
+          </Button>
+        ) : null}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <span
             aria-hidden
             className={cn(
@@ -234,6 +265,7 @@ function SourcePanelBody(p: SourcePanelProps) {
             <p className="text-body font-semibold text-foreground">{p.field ?? p.title}</p>
           </div>
         </div>
+        {p.trailing}
       </div>
 
       {!p.file ? (
