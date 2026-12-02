@@ -3,7 +3,9 @@ import { cn } from "@/lib/utils";
 /**
  * The branch lines of a two-level list: a stem down from the parent, and a
  * rounded elbow into each child, with the line running on to the next child
- * unless this one is the last. First drawn for the advocate home's court and
+ * unless this one is the last. That onward line runs the child's full height,
+ * so the elbow's curve branches off a trunk that never breaks; started at the
+ * elbow's foot it left a hole where the curve bends away (owner, Dec 2). First drawn for the advocate home's court and
  * hearing filters (owner); shared so the Case File index draws the same line.
  *
  * Decoration only: hidden from assistive tech, and never takes a pointer. The
@@ -39,7 +41,7 @@ export function BranchElbow({
   reach,
   last,
   elbowClassName = "h-1/2",
-  onwardClassName = "top-1/2",
+  onwardClassName = "top-0",
 }: {
   /** The stem's x, in px, so the elbow leaves the same line. */
   x: number;
@@ -48,7 +50,7 @@ export function BranchElbow({
   last: boolean;
   /** The elbow's height: down to the middle of the child's first line. */
   elbowClassName?: string;
-  /** Where the onward line starts: the elbow's foot, or `top-0` for a trunk that never breaks. */
+  /** Where the onward line starts: the row's top, so the trunk runs unbroken. */
   onwardClassName?: string;
 }) {
   return (
