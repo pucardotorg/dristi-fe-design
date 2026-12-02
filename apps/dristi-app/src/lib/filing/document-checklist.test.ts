@@ -123,6 +123,50 @@ describe("documentChecklist — the court's print order", () => {
   });
 });
 
+describe("printNumber — the number the court's list prints", () => {
+  it("numbers only documents with a file, in the list's order across groups", () => {
+    const draft = draftWith((d) => {
+      d.cheques.push(blankCheque());
+      d.complainants[0].pip = "no";
+    });
+    draft.intake.cheques[0].slots[1].file = FILE; // Cheque return memo 1
+    draft.intake.cheques[1].slots[0].file = FILE; // Cheque 2
+    draft.intake.parties[0].slots[0].file = FILE; // ID card
+    draft.documents = buildDocumentGroups(draft);
+    const numbered = documentChecklist(draft)
+      .flatMap((g) => g.items)
+      .map((x) => [x.name, x.printNumber]);
+    assert.deepEqual(
+      numbered.filter(([, n]) => n !== undefined),
+      [
+        ["Cheque return memo 1", 1],
+        ["Cheque 2", 2],
+        ["ID card", 3],
+      ],
+    );
+    // An empty row will not print, so it has no number.
+    assert.equal(numbered.find(([name]) => name === "Cheque 1")?.[1], undefined);
+  });
+});
+
+describe("shortName — a name without its record", () => {
+  it("drops a repeated record's number and a complainant's name, nothing else", () => {
+    const draft = draftWith((d) => {
+      d.cheques.push(blankCheque());
+      d.complainants.push(blankComplainant());
+      d.complainants[1].pip = "no";
+    });
+    const items = documentChecklist(draft).flatMap((g) => g.items);
+    const short = (name: string) => items.find((x) => x.name === name)?.shortName;
+    assert.equal(short("Cheque 2"), "Cheque");
+    assert.equal(short("Cheque return memo 1"), "Cheque return memo");
+    assert.equal(short("ID card · Complainant 2"), "ID card");
+    assert.equal(short("Vakalatnama · Complainant 2"), "Vakalatnama");
+    assert.equal(short("Legal demand notice"), "Legal demand notice");
+    assert.equal(short("Proof of debt / liability"), "Proof of debt / liability");
+  });
+});
+
 describe("sectionDocuments — a section's own documents", () => {
   it("gives the Cheque section only the cheque on screen", () => {
     const draft = draftWith((d) => {

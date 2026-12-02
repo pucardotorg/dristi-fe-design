@@ -198,6 +198,7 @@ export function useDocumentSlots(): DocumentSlots {
           target: { kind: "row", id },
           rowId: id,
           name: name.trim(),
+          shortName: name.trim(),
           required: false,
           file: null,
           syncing: false,

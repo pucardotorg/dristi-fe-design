@@ -38,6 +38,18 @@ export type ChecklistItem = {
   /** The draft's own list group the row sits in, for a host that hides some (bulk filing). */
   sourceGroup?: string;
   name: string;
+  /**
+   * The name without the record it belongs to ("Cheque" for "Cheque 2", "ID card" for
+   * "ID card · Complainant 2"), for where that record's label is already shown beside it.
+   * The same as `name` for a document that belongs to no one record.
+   */
+  shortName: string;
+  /**
+   * Its number in the court's printed list of documents (PRD §16.4 3.2: "S. No."): counted
+   * over the documents with a file, in this order. Absent while it has no file, because
+   * it will not print.
+   */
+  printNumber?: number;
   /** What the slot asks for, kept from the old intake screen. */
   hint?: string;
   required: boolean;
@@ -87,6 +99,24 @@ function stepOf(docType: IntakeDocType): StepId | undefined {
   }
 }
 
+/**
+ * The words a slot's name carries for its record, as `buildDocumentGroups` (`blank.ts`)
+ * adds them: " 2" for a cheque's or a notice's, " · Complainant 2" for a complainant's.
+ */
+function recordSuffix(draft: Pick<FilingDraft, "intake">, key: string): string | undefined {
+  for (const groups of [draft.intake.cheques, draft.intake.notices]) {
+    const group = groups.find((g) => g.slots.some((s) => s.key === key));
+    if (group) return ` ${group.n}`;
+  }
+  const i = draft.intake.parties.findIndex((g) => g.slots.some((s) => s.key === key));
+  return i === -1 ? undefined : ` · Complainant ${i + 1}`;
+}
+
+/** A name without its record's words; one record alone carries none, so it is unchanged. */
+function withoutRecord(name: string, suffix: string | undefined): string {
+  return suffix && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+
 /** The record (0-based) a slot belongs to: its group's place among its kind's groups. */
 function recordOf(draft: Pick<FilingDraft, "intake">, key: string): number | undefined {
   for (const groups of [draft.intake.cheques, draft.intake.notices, draft.intake.parties]) {
@@ -102,12 +132,14 @@ function fromSlot(
   row?: CaseDocument,
   sourceGroup?: string,
 ): ChecklistItem {
+  const name = row?.name ?? slot.label;
   return {
     id: row?.id ?? slot.key,
     target: { kind: "slot", key: slot.key },
     rowId: row?.id,
     sourceGroup,
-    name: row?.name ?? slot.label,
+    name,
+    shortName: withoutRecord(name, recordSuffix(draft, slot.key)),
     hint: slot.desc,
     required: row?.required ?? false,
     file: slot.file,
@@ -135,6 +167,7 @@ function fromCustomRow(
     rowId: row.id,
     sourceGroup,
     name: row.name,
+    shortName: row.name,
     required: false,
     file: row.file,
     syncing: !!row.syncing,
@@ -180,7 +213,19 @@ export function documentChecklist(
       groups.find((g) => g.kind === "complainant" && g.record === i) ?? groups[groups.length - 1];
     home?.items.push(...legacy.map((s) => fromSlot(draft, s, undefined, home.id)));
   });
+  numberForPrint(groups);
   return groups;
+}
+
+/**
+ * The court's list numbers one line per document actually attached, in this order (PRD
+ * §16.4 3.2), so the Documents step and the printed list read the same number.
+ */
+function numberForPrint(groups: ChecklistGroup[]): void {
+  let n = 0;
+  for (const item of groups.flatMap((g) => g.items)) {
+    if (item.file) item.printNumber = ++n;
+  }
 }
 
 /** One section's documents for the record on screen, in the list's order. */
