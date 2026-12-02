@@ -48,7 +48,7 @@ export function BranchElbow({
   last: boolean;
   /** The elbow's height: down to the middle of the child's first line. */
   elbowClassName?: string;
-  /** Where the onward line starts: the elbow's foot. */
+  /** Where the onward line starts: the elbow's foot, or `top-0` for a trunk that never breaks. */
   onwardClassName?: string;
 }) {
   return (

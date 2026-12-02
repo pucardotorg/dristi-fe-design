@@ -617,7 +617,10 @@ const depthPad = ["px-2", "pr-2 pl-6", "pr-2 pl-8", "pr-2 pl-12"] as const;
 const BRANCH_X = 12;
 const BRANCH_REACH = "1.25rem";
 const BRANCH_ELBOW = "h-6 md:pointer-fine:h-5 md:landscape:h-5";
-const BRANCH_ONWARD = "top-6 md:pointer-fine:top-5 md:landscape:top-5";
+// The trunk runs the item's full height, so the elbow's curve branches off a
+// line that never breaks; starting it at the elbow's foot leaves a hole where
+// the curve bends away.
+const BRANCH_ONWARD = "top-0";
 const BRANCH_STEM_TOP = "top-8 md:pointer-fine:top-7 md:landscape:top-7";
 
 function scrollNodeIntoIndex(node: HTMLElement) {
