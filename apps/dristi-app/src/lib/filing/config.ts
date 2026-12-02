@@ -29,3 +29,10 @@ export function setSigningRules(rules: SigningRules): void {
 export function signingRules(): SigningRules {
   return active;
 }
+
+/**
+ * Whether filers mark a document "Natively digital" (e-filing PRD §14,
+ * `nativelyDigitalColumn`): on for Kerala. Off, the tick and every word about it are
+ * absent, on the Documents step and in the printed list. Not yet set per state.
+ */
+export const NATIVELY_DIGITAL = true;
