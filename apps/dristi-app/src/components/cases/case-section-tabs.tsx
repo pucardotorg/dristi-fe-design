@@ -27,6 +27,7 @@ import {
   type CaseSection,
 } from "@/lib/cases/sections";
 import { cn } from "@/lib/utils";
+import { useWindowScrolled } from "@/hooks/use-window-scrolled";
 import { useTranslations } from "next-intl";
 
 const STRIP_LABEL = "caseSectionTabs_caseFileSections";
@@ -36,9 +37,16 @@ const STRIP_LABEL = "caseSectionTabs_caseFileSections";
  * content scrolls away beneath the row's divider, so the way to the other
  * sections never leaves the screen. The page ground behind it reaches the
  * column's edges for the same clean cut as the header's.
+ *
+ * Once the page has scrolled, content is under the row, so the row takes the
+ * DS's resting lift (`shadow-raised`) to show it passing beneath (owner,
+ * Dec 2). At the top nothing is under it, and it lies flat. The lift sits on
+ * the ruled row, not the page-wide ground behind it, and is clipped to fall
+ * only below, so it spans exactly the divider's width.
  */
 function PinnedStrip({ children }: { children: ReactNode }) {
   const ref = usePublishedHeight<HTMLDivElement>(CASE_TABS_HEIGHT_VAR);
+  const scrolled = useWindowScrolled();
   return (
     <div
       ref={ref}
@@ -47,7 +55,16 @@ function PinnedStrip({ children }: { children: ReactNode }) {
         "bg-muted dark:bg-background md:pointer-fine:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:landscape:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8",
       )}
     >
-      <div className={STRIP_ROW}>{children}</div>
+      <div
+        className={cn(
+          STRIP_ROW,
+          "transition-shadow",
+          scrolled &&
+            "md:pointer-fine:shadow-raised md:landscape:shadow-raised md:pointer-fine:[clip-path:inset(0_0_-0.5rem_0)] md:landscape:[clip-path:inset(0_0_-0.5rem_0)]",
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }
