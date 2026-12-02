@@ -644,6 +644,23 @@ export function SignSection() {
     onPaper && !allSigned
       ? complainants.filter((s) => paperOthers.some((p) => confirmerSlot(p.id) === s.id))
       : everyone.filter((s) => !s.you && isOutstanding(s));
+  /*
+   * Sandbox only: back signed from the stand-in C-DAC page on a draft with no backend case
+   * (a sample draft). Nothing recorded the signature on a case, so it is marked here, as
+   * the pretend OTP does.
+   */
+  const markedSampleSignature = React.useRef(false);
+  React.useEffect(() => {
+    if (!IS_SANDBOX || !esignReturn || draft.caseId || markedSampleSignature.current) return;
+    if (yous.length === 0) return;
+    markedSampleSignature.current = true;
+    const at = new Date().toISOString();
+    const ids = yous.map((s) => s.id);
+    update((d) => {
+      for (const id of ids) d.sign.signed[id] ??= { at, with: "aadhaar" };
+    });
+  }, [esignReturn, draft.caseId, yous, update]);
+
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =

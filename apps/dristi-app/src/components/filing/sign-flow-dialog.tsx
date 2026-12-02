@@ -49,12 +49,24 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, ClockIcon, FileTextIcon, SignatureIcon, UploadIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  SignatureIcon,
+  UploadIcon,
+} from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
 import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
-import { beginCaseEsign, readEsignAttempt, retryCaseEsign } from "@/lib/filing/case-esign";
+import {
+  beginCaseEsign,
+  beginSandboxEsign,
+  readEsignAttempt,
+  retryCaseEsign,
+} from "@/lib/filing/case-esign";
 import type { EsignOutcome } from "@/lib/filing/esign-outcome";
 import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingFailure } from "@/lib/filing/signing-package";
@@ -558,6 +570,40 @@ function SignFlowBody({
     postProviderForm(started.form);
   };
 
+  /** Sandbox only: the same trip for a draft with no backend case (`beginSandboxEsign`). */
+  const openSandboxAttempt = async () => {
+    const started = await beginSandboxEsign(draft.id);
+    if (!started) {
+      setEsign({ status: "blocked", problem: "bad-provider" });
+      return;
+    }
+    update((d) => {
+      d.sign.esignAttempt = {
+        transactionId: started.transactionId,
+        startedAt: new Date().toISOString(),
+      };
+    });
+    await flush();
+    postProviderForm(started.form);
+  };
+
+  /** A new attempt: on the backend case, or the sandbox's stand-in for a sample draft. */
+  const openAttempt = async () => {
+    if (draft.caseId) await openNewAttempt(draft.caseId);
+    else if (IS_SANDBOX) await openSandboxAttempt();
+  };
+
+  /** Sandbox only: Aadhaar e-sign through the stand-in C-DAC page, from any draft. */
+  const trySandboxAttempt = async () => {
+    if (esign.status === "opening") return;
+    setEsign({ status: "opening" });
+    try {
+      await openSandboxAttempt();
+    } catch (error) {
+      blockedBy(error);
+    }
+  };
+
   const blockedBy = (error: unknown) =>
     setEsign({
       status: "blocked",
@@ -583,9 +629,8 @@ function SignFlowBody({
    * backend without the retry connected yet, starts a new one, as before.
    */
   const tryAgain = async () => {
-    const caseId = draft.caseId;
     const id = sign.esignAttempt?.transactionId;
-    if (!caseId || esign.status === "opening") return;
+    if ((!draft.caseId && !IS_SANDBOX) || esign.status === "opening") return;
     if (attemptOutcome === "not-recorded" && id) {
       router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
       return;
@@ -593,7 +638,7 @@ function SignFlowBody({
     setEsign({ status: "opening" });
     try {
       if (!id || attemptOutcome === "expired") {
-        await openNewAttempt(caseId);
+        await openAttempt();
         return;
       }
       let form: Awaited<ReturnType<typeof retryCaseEsign>>;
@@ -601,7 +646,7 @@ function SignFlowBody({
         form = await retryCaseEsign(id);
       } catch (error) {
         if (!isNotIntegratedError(error)) throw error;
-        await openNewAttempt(caseId);
+        await openAttempt();
         return;
       }
       if (!form) {
@@ -1068,6 +1113,21 @@ function SignFlowBody({
                 }}
               />
             )}
+
+            {/* A sample draft has no backend case, so Aadhaar OTP above is the pretend OTP.
+                This takes it through the stand-in C-DAC page instead, where success,
+                failure, a cancel and the browser's Back can each be tried. */}
+            {IS_SANDBOX && !caseEsign && esign.status !== "opening" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="self-start text-muted-foreground"
+                onClick={() => void trySandboxAttempt()}
+              >
+                <FlaskConicalIcon data-icon="inline-start" aria-hidden />
+                {t("signFlowDialog_sandboxTryCDacsPage")}
+              </Button>
+            ) : null}
           </StageColumn>
         ) : flow.stage === "otp" ? (
           <StageColumn>
