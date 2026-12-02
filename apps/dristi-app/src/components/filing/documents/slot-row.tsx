@@ -15,13 +15,7 @@
  */
 
 import * as React from "react";
-import {
-  CheckIcon,
-  CircleAlertIcon,
-  RotateCwIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { CircleAlertIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { NATIVELY_DIGITAL } from "@/lib/filing/config";
@@ -29,8 +23,8 @@ import type { ChecklistItem } from "@/lib/filing/document-checklist";
 import { formatBytes } from "@/lib/filing/files";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
+import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/digital-switch";
 import type { SlotProblem } from "@/components/filing/documents/use-document-slots";
 import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
 import { useDropTarget, type DroppedFiles } from "@/components/filing/upload/use-drop-target";
@@ -211,11 +205,11 @@ export function SlotRow({
     actions = (
       <>
         {NATIVELY_DIGITAL && onDigitalChange && !failed ? (
-          <DigitalTick
-            id={`${ids}-digital`}
+          <DigitalSwitch
             checked={item.digital}
             onChange={onDigitalChange}
             name={item.name}
+            className="pr-2"
           />
         ) : null}
         <span className="flex items-center gap-1 @max-2xl:ml-auto">
@@ -262,12 +256,7 @@ export function SlotRow({
       </>
     );
   } else if (!editable && filled && NATIVELY_DIGITAL && item.digital) {
-    actions = (
-      <span className="inline-flex items-center gap-2 text-body-compact text-muted-foreground">
-        <CheckIcon className="size-4" aria-hidden />
-        {t("slotRow_nativelyDigital")}
-      </span>
-    );
+    actions = <DigitalReadout />;
   }
 
   return (
@@ -339,34 +328,5 @@ function Problem({ tone, children }: { tone: "error" | "warning"; children: Reac
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <span className="min-w-0">{children}</span>
     </span>
-  );
-}
-
-/** "Natively digital", one labelled checkbox; the label is a 40px target of its own. */
-function DigitalTick({
-  id,
-  checked,
-  onChange,
-  name,
-}: {
-  id: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  name: string;
-}) {
-  const t = useTranslations();
-  return (
-    <label
-      htmlFor={id}
-      className="flex h-10 cursor-pointer items-center gap-2 pr-2 text-body-compact text-foreground max-sm:h-11"
-    >
-      <Checkbox
-        id={id}
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
-        aria-label={t("slotRow_nativelyDigitalFor", { name })}
-      />
-      {t("slotRow_nativelyDigital")}
-    </label>
   );
 }
