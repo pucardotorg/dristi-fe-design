@@ -615,9 +615,10 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           </thead>
           <tbody>
             {documents.uploaded.length ? (
-              documents.uploaded.map((d, i) => (
+              documents.uploaded.map((d) => (
                 <tr key={d.id}>
-                  <DocCell>{i + 1}.</DocCell>
+                  {/* The number the Documents step shows on the same row. */}
+                  <DocCell>{d.printNumber}.</DocCell>
                   <DocCell>
                     {d.name}
                     {d.file ? (
