@@ -46,14 +46,17 @@ The symptoms:
 
 - **No upload screen before the form.** A new filing opens on Complainant. Old links to the upload screen go to Documents.
 - **One Documents screen, at step 9 (where the PRD puts it).**
-  - Rows, not a table, grouped and ordered exactly as the court's printed list of documents (PRD §16.4, 3.2).
+  - Rows, not a table, in the **same groups and order as the old List of documents**: "Case details" (each cheque and its return memo, then each notice and its proofs and reply, then Proof of debt / liability), then "Complainant N: documents" (ID card, power of attorney, PoA holder ID, Vakalatnama). Each group's other documents sit inside it. The court's printed list follows the same order.
   - Names come from the PRD (§14), numbered only when a record repeats ("Cheque 2"). A single cheque reads "Cheque".
   - Optional and conditional documents follow §14. For example, Proof of delivery is optional, and the reply appears only once a reply was received.
   - One progress count, in the footer.
-  - "Add other document" asks for a name first, because the name prints.
+  - Each group has its own "Add other document", which asks for a name first because the name prints.
+  - "Natively digital" is set on this screen only.
   - This screen never adds cheques, notices or complainants; those come from their own sections.
 - **Every file action happens in place.** Add, replace and remove use the file picker right where you are; nothing navigates away.
-- **Each section's side panel shows only that section's documents.** It is a strip when empty and opens to that section's slots. With a file, it shows the viewer, Replace and Remove.
+- **Each section's side panel shows that section's documents.** It is a strip when empty and opens to that section's slots, with the record on screen listed first.
+  - With a file: the viewer as an inset card, a small floating zoom pill (and a page pill for multi-page files), the file name, Replace and a quiet Remove.
+  - The dropdown lists every record's documents, grouped (Cheque 1, Cheque 2…) and marked "not added" where missing. It follows the record tab on screen.
 - **"View uploaded documents" is removed.** The section panel and the Documents step cover everything it did.
 - **The viewer:**
   - fits the page inside a 24px margin, centred;
