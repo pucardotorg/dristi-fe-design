@@ -8,6 +8,7 @@
  * (`FIL-06`).
  */
 
+import { documentChecklist, missingDocuments } from "./document-checklist";
 import { documentsProgress, filerUnrelated, incompleteSections } from "./selectors";
 import { WALK_ORDER } from "./steps";
 import type { FilingDraft, StepId, UserProfile } from "./types";
@@ -24,9 +25,7 @@ export function whatsLeft(draft: FilingDraft, profile: UserProfile | null): Left
   const items: LeftItem[] = incompleteSections(draft).map((step): LeftItem => {
     if (step !== "documents") return { kind: "fields", step };
     const { done, total } = documentsProgress(draft.documents);
-    const missing = draft.documents.flatMap((g) =>
-      g.docs.filter((d) => d.required && !d.file).map((d) => d.name),
-    );
+    const missing = missingDocuments(documentChecklist(draft)).map((x) => x.name);
     return { kind: "documents", step, done, total, missing };
   });
   if (filerUnrelated(draft, profile)) {
