@@ -16,6 +16,7 @@ import { DocumentPreviewActions } from "@/components/cases/document-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { BranchElbow, BranchStem } from "@/components/chrome/tree-branch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -407,14 +408,14 @@ export function CaseFileIndex({
   const t = useTranslations();
   return (
     <ul className="flex flex-col">
-      {nodes.map((node) => (
-        <li key={node.id}>
+      {nodes.map((node, index) => (
+        <li key={node.id} className={depth === 1 ? "relative" : undefined}>
           {isCaseFileFolder(node) ? (
             <Collapsible
               open={openIds.has(node.id)}
               onOpenChange={(open) => onFolderOpenChange(node.id, open)}
             >
-              <div className={rowShell}>
+              <div className={cn(rowShell, "relative")}>
                 <CollapsibleTrigger
                   className={cn(
                     rowClass,
@@ -440,6 +441,10 @@ export function CaseFileIndex({
                     aria-hidden
                   />
                 </CollapsibleTrigger>
+                {/* The folder's stem down to its items (owner, Dec 2). */}
+                {depth === 0 && openIds.has(node.id) && node.children?.length ? (
+                  <BranchStem x={BRANCH_X} className={BRANCH_STEM_TOP} />
+                ) : null}
               </div>
               <CollapsibleContent className={COLLAPSE_MOTION}>
                 {node.children && node.children.length > 0 ? (
@@ -575,6 +580,16 @@ export function CaseFileIndex({
               ) : null}
             </Collapsible>
           )}
+          {/* After the row, so the line draws over its hover and selected fill. */}
+          {depth === 1 ? (
+            <BranchElbow
+              x={BRANCH_X}
+              reach={BRANCH_REACH}
+              last={index === nodes.length - 1}
+              elbowClassName={BRANCH_ELBOW}
+              onwardClassName={BRANCH_ONWARD}
+            />
+          ) : null}
         </li>
       ))}
     </ul>
@@ -588,6 +603,22 @@ const rowClass =
   "group/file-row flex min-h-10 w-full min-w-0 items-start justify-between gap-2 rounded-lg py-2.5 text-left text-body-compact text-foreground outline-none hover:bg-surface-sunken focus-visible:ring-3 focus-visible:ring-ring/50 md:pointer-fine:min-h-8 md:pointer-fine:py-1.5 md:landscape:min-h-8 md:landscape:py-1.5";
 
 const depthPad = ["px-2", "pr-2 pl-6", "pr-2 pl-8", "pr-2 pl-12"] as const;
+
+/*
+ * The branch lines from a folder to its items (owner, Dec 2: 5 joins 5.1, 5.2
+ * with the curved line the advocate home's filters use). Measured off the row
+ * metrics above, so they move if those do:
+ * - x: the middle of the folder number's first digit (8px inset + 4px).
+ * - reach: 4px short of the item's number, which starts at `pl-6`.
+ * - the elbow drops to the middle of the item's first line: the shell's 4px,
+ *   the row's top padding (10px under a finger, 6px on the desk) and half a
+ *   20px line. The stem starts just under the folder number, 8px further down.
+ */
+const BRANCH_X = 12;
+const BRANCH_REACH = "1.25rem";
+const BRANCH_ELBOW = "h-6 md:pointer-fine:h-5 md:landscape:h-5";
+const BRANCH_ONWARD = "top-6 md:pointer-fine:top-5 md:landscape:top-5";
+const BRANCH_STEM_TOP = "top-8 md:pointer-fine:top-7 md:landscape:top-7";
 
 function scrollNodeIntoIndex(node: HTMLElement) {
   const viewport = node.closest("[data-slot=scroll-area-viewport]");
