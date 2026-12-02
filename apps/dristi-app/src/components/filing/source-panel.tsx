@@ -47,6 +47,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useLocalStorageValue, writeLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { useInCorrection } from "@/components/filing/posture";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
+import { useRailWidth } from "@/components/filing/rail-width";
 import {
   Select,
   SelectContent,
@@ -137,6 +138,7 @@ export function SourcePanel(props: SourcePanelProps) {
   const { foldNav } = useChrome();
   // "View uploaded documents" takes the rail's column while it is open.
   const docsRail = useDocumentsRail();
+  const rail = useRailWidth();
 
   /*
    * Docked, the panel collapses to a strip at the form's edge and opens again from it: one
@@ -206,9 +208,14 @@ export function SourcePanel(props: SourcePanelProps) {
             ? t("sourcePanel_sourceForField", { field: props.field })
             : t("sourcePanel_sourceDocumentTitle", { title: props.title })
         }
-        style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
+        style={{
+          top: TOP_BAR_HEIGHT,
+          height: `calc(100svh - ${TOP_BAR_HEIGHT})`,
+          ...(rail.width ? { width: rail.width } : {}),
+        }}
         className="sticky flex w-(--source-panel-w) shrink-0 flex-col self-start overflow-y-auto border-l border-hairline bg-card"
       >
+        {rail.handle}
         <SourcePanelBody
           {...props}
           trailing={

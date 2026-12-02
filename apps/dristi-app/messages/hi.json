@@ -6819,5 +6819,6 @@
   "esignOutcome_continueWithAadhaarESign": "Continue with Aadhaar e-sign",
   "esignOutcome_checkAgain": "Check again",
   "esignOutcome_uploadASignedCopyInstead": "Upload a signed copy instead",
-  "signFlowDialog_sandboxTryCDacsPage": "Sandbox: go through C-DAC's page"
+  "signFlowDialog_sandboxTryCDacsPage": "Sandbox: go through C-DAC's page",
+  "railWidth_resize": "Resize the document panel"
 }
