@@ -2,9 +2,13 @@
  * The Documents step as the filer sees it, and as the court's list prints it.
  *
  * The files stay where they always were — intake slots, and the list of documents' custom
- * rows (`case-documents.ts`) — so nothing is migrated. This only reads them back in the
- * court's print order (PRD §16.4 3.2: the screen order *is* the print order): cheques,
- * the demand notice and the debt, the complainants' documents, then other documents.
+ * rows (`case-documents.ts`) — so nothing is migrated. This reads the list of documents
+ * back in its own groups and order (`buildDocumentGroups`), which is the court's print
+ * order (PRD §16.4 3.2: the screen order *is* the print order): "Case details" (each
+ * cheque and its memo, each notice and its proofs, the proof of debt, then the case's
+ * own other documents), then one group per complainant (ID card, power of attorney, PoA
+ * holder's ID card, Vakalatnama, then that complainant's own other documents). An "other
+ * document" stays in the group it was added to (owner, 2026-12-03).
  *
  * Every way into a document (the step, a section's panel) acts on the same item, so a
  * file added beside the Cheque form is the one the step shows.
@@ -21,10 +25,8 @@ import type {
   StoredFileRef,
 } from "./types";
 
-export type ChecklistGroupId = "cheques" | "notices" | "complainants" | "other";
-
-/** The order the court's list prints in. */
-export const CHECKLIST_GROUPS: ChecklistGroupId[] = ["cheques", "notices", "complainants", "other"];
+/** The list group's id: "case", or a complainant's ("complainant-2"). */
+export type ChecklistGroupId = string;
 
 export type ChecklistItem = {
   /** Stable across renders: the list row's id, or the slot key for a slot with no row. */
@@ -53,28 +55,35 @@ export type ChecklistItem = {
   record?: number;
 };
 
-export type ChecklistGroup = { id: ChecklistGroupId; items: ChecklistItem[] };
+export type ChecklistGroup = {
+  id: ChecklistGroupId;
+  /** "Case details", or one complainant's documents. */
+  kind: "case" | "complainant";
+  /** For a complainant's group, which complainant (0-based). */
+  record?: number;
+  items: ChecklistItem[];
+};
 
-/** Where a slot's document belongs: its group on the list, and the section it is about. */
-function placeOf(docType: IntakeDocType): { group: ChecklistGroupId; step?: StepId } {
+/** The section a slot's document is about, if any. */
+function stepOf(docType: IntakeDocType): StepId | undefined {
   switch (docType) {
     case "cheque-front":
     case "return-memo":
-      return { group: "cheques", step: "cheque" };
+      return "cheque";
     case "demand-notice":
     case "dispatch-proof":
     case "delivery-proof":
     case "notice-reply":
     case "supporting":
-      return { group: "notices", step: "demand-notice" };
+      return "demand-notice";
     case "id-proof":
     case "poa":
     case "poa-holder-id-proof":
-      return { group: "complainants", step: "complainant" };
+      return "complainant";
     case "vakalatnama":
-      return { group: "complainants", step: "advocate" };
+      return "advocate";
     default:
-      return { group: "other" };
+      return undefined;
   }
 }
 
@@ -87,16 +96,13 @@ function recordOf(draft: Pick<FilingDraft, "intake">, key: string): number | und
   return undefined;
 }
 
-type Placed = { group: ChecklistGroupId; item: ChecklistItem };
-
 function fromSlot(
   draft: Pick<FilingDraft, "intake">,
   slot: IntakeSlot,
   row?: CaseDocument,
   sourceGroup?: string,
-): Placed {
-  const { group, step } = placeOf(slot.docType);
-  const item: ChecklistItem = {
+): ChecklistItem {
+  return {
     id: row?.id ?? slot.key,
     target: { kind: "slot", key: slot.key },
     rowId: row?.id,
@@ -110,62 +116,71 @@ function fromSlot(
     quality: slot.file ? (slot.poor ? "bad" : "good") : null,
     digital: row?.digital ?? false,
     custom: false,
-    step,
+    step: stepOf(slot.docType),
     // The proof of debt is the case's, not one notice's.
     record: slot.docType === "supporting" ? undefined : recordOf(draft, slot.key),
   };
-  return { group, item };
 }
 
-/** Every document the filing lists, grouped and ordered as the court's list prints them. */
+function fromCustomRow(
+  draft: Pick<FilingDraft, "intake">,
+  row: CaseDocument,
+  sourceGroup: string,
+): ChecklistItem | null {
+  const target = targetForRow(draft.intake, row);
+  if (!target) return null;
+  return {
+    id: row.id,
+    target,
+    rowId: row.id,
+    sourceGroup,
+    name: row.name,
+    required: false,
+    file: row.file,
+    syncing: !!row.syncing,
+    syncError: row.syncError,
+    quality: row.quality,
+    digital: row.digital,
+    custom: true,
+  };
+}
+
+/**
+ * Every document the filing lists, in the list's own groups and order: fixed rows, then
+ * that group's other documents.
+ */
 export function documentChecklist(
   draft: Pick<FilingDraft, "intake" | "documents">,
 ): ChecklistGroup[] {
-  const placed: Placed[] = [];
-  const custom: Placed[] = [];
-  for (const g of draft.documents) {
+  let complainant = 0;
+  const groups: ChecklistGroup[] = draft.documents.map((g) => {
+    const items: ChecklistItem[] = [];
     for (const row of g.docs) {
       if (row.custom) {
-        const target = targetForRow(draft.intake, row);
-        if (!target) continue;
-        custom.push({
-          group: "other",
-          item: {
-            id: row.id,
-            target,
-            rowId: row.id,
-            sourceGroup: g.id,
-            name: row.name,
-            required: false,
-            file: row.file,
-            syncing: !!row.syncing,
-            syncError: row.syncError,
-            quality: row.quality,
-            digital: row.digital,
-            custom: true,
-          },
-        });
+        const item = fromCustomRow(draft, row, g.id);
+        if (item) items.push(item);
         continue;
       }
       const slot = row.intakeKey ? resolveIntakeSlot(draft.intake, row.intakeKey) : undefined;
-      if (slot) placed.push(fromSlot(draft, slot, row, g.id));
+      if (slot) items.push(fromSlot(draft, slot, row, g.id));
     }
-  }
+    return g.id === "case"
+      ? { id: g.id, kind: "case", items }
+      : { id: g.id, kind: "complainant", record: complainant++, items };
+  });
   /*
    * A party's "other document" slot was offered by the old intake screen only. One still
-   * holding a file is saved on the case, so it is listed with the other documents rather
-   * than hidden; an empty one is not asked for any more.
+   * holding a file is saved on the case, so it is listed at the end of its complainant's
+   * group rather than hidden; an empty one is not asked for any more.
    */
-  const legacy = draft.intake.parties
-    .flatMap((g) => g.slots)
-    .filter((s) => s.docType === "other" && s.file)
-    .map((s) => fromSlot(draft, s));
-
-  const all = [...placed, ...custom, ...legacy];
-  return CHECKLIST_GROUPS.map((id) => ({
-    id,
-    items: all.filter((x) => x.group === id).map((x) => x.item),
-  }));
+  draft.intake.parties.forEach((party, i) => {
+    const legacy = party.slots.filter((s) => s.docType === "other" && s.file);
+    if (!legacy.length) return;
+    const home =
+      groups.find((g) => g.kind === "complainant" && g.record === i) ?? groups[groups.length - 1];
+    home?.items.push(...legacy.map((s) => fromSlot(draft, s, undefined, home.id)));
+  });
+  return groups;
 }
 
 /** One section's documents for the record on screen, in the list's order. */
@@ -180,6 +195,26 @@ export function sectionDocuments(
       (x) =>
         x.step === step && (record === undefined || x.record === undefined || x.record === record),
     );
+}
+
+/** One record's documents within a section; `record` is absent for the case's own. */
+export type SectionRecord = { record?: number; items: ChecklistItem[] };
+
+/**
+ * Every document of a section, across all its records: record by record in order, then
+ * those that belong to the whole case (the proof of debt), each in the list's order.
+ */
+export function sectionRecords(groups: ChecklistGroup[], step: StepId): SectionRecord[] {
+  const byRecord = new Map<number | undefined, ChecklistItem[]>();
+  for (const item of groups.flatMap((g) => g.items)) {
+    if (item.step !== step) continue;
+    const list = byRecord.get(item.record) ?? [];
+    list.push(item);
+    byRecord.set(item.record, list);
+  }
+  return [...byRecord.entries()]
+    .sort(([a], [b]) => (a ?? Infinity) - (b ?? Infinity))
+    .map(([record, items]) => (record === undefined ? { items } : { record, items }));
 }
 
 /** The one count the step shows: required documents in place, of those required. */

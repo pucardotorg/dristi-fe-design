@@ -627,22 +627,25 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
     const represented = c.pip !== "yes";
     const specs: DocSpec[] = [
       { name: `ID card${whose}`, required: true, intakeKey: keyIn(party, "id-proof") },
-      // The PoA holder's own ID card and their authorisation, only with a PoA (`DCM-10/11`).
-      ...(poaHolderIdListed(c, party)
-        ? [
-            {
-              name: `ID card · PoA holder${whose}`,
-              required: poa,
-              intakeKey: keyIn(party, "poa-holder-id-proof"),
-            },
-          ]
-        : []),
+      /*
+       * The PoA authorisation, then the PoA holder's own ID card, only with a PoA
+       * (`DCM-10/11`) — the old list's order, kept by the owner (2026-12-03).
+       */
       ...(listedWhen(poa, party, "poa")
         ? [
             {
               name: `Power of attorney authorisation${whose}`,
               required: poa,
               intakeKey: keyIn(party, "poa"),
+            },
+          ]
+        : []),
+      ...(poaHolderIdListed(c, party)
+        ? [
+            {
+              name: `ID card · PoA holder${whose}`,
+              required: poa,
+              intakeKey: keyIn(party, "poa-holder-id-proof"),
             },
           ]
         : []),
