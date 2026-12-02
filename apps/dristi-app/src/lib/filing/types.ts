@@ -125,7 +125,11 @@ export type IntakeSlot = SyncedFile & {
   desc?: string;
   /** Required for filing; optional slots render the "Optional" chip. */
   required: boolean;
-  /** Bulk filing: what reading the document found, and whether it was too poor to trust. */
+  /**
+   * Bulk filing: what reading the document found. `poor`: too poor to trust — set by bulk
+   * filing's reading, and by the browser's readability check (`readability.ts`) on a file
+   * added to a single filing. An advisory only.
+   */
   extract?: DocExtract;
   poor?: boolean;
 };

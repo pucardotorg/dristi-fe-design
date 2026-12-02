@@ -30,7 +30,7 @@ import { caseFilingErrorMessage, documentPatch, type CaseDocumentMeta } from "./
 import { getCaseFilingRepository, storeUpload } from "./data";
 import { discardStoredFile, getFileBlob } from "./files";
 import { readability } from "./readability";
-import { findDocumentRow } from "./selectors";
+import { findDocumentRow, findIntakeSlot } from "./selectors";
 import { useFiling } from "./store";
 import type { FilingDraft, StoredFileRef, SyncedFile } from "./types";
 
@@ -284,8 +284,8 @@ export function useCaseDocuments(): CaseDocuments {
       } catch {
         return STORE_FAILED;
       }
-      // A slot's file is checked at intake; a custom row's is checked here.
-      const quality = target.kind === "row" ? await readability(file) : null;
+      // Is it legible? An advisory only: a poor scan is kept and warned about, never refused.
+      const quality = await readability(file);
       if (!isLatestPick()) {
         discardStoredFile(ref.id);
         return null;
@@ -299,6 +299,10 @@ export function useCaseDocuments(): CaseDocuments {
         if (target.kind === "row") {
           const row = findDocumentRow(d.documents, target.id);
           if (row) row.quality = quality;
+        } else {
+          // A slot keeps it as `poor`, which its list row reads (`buildDocumentGroups`).
+          const slot = findIntakeSlot(d.intake, target.key);
+          if (slot) slot.poor = quality === "bad";
         }
       });
       void upload(target, ref, file);
@@ -318,6 +322,9 @@ export function useCaseDocuments(): CaseDocuments {
         if (target.kind === "row") {
           const row = findDocumentRow(d.documents, target.id);
           if (row) row.quality = null;
+        } else {
+          const slot = findIntakeSlot(d.intake, target.key);
+          if (slot) slot.poor = undefined;
         }
       });
     },
