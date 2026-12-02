@@ -1,87 +1,66 @@
 "use client";
 
 /**
- * The Complaint PDF tab: the complaint exactly as the backend renders it from the saved
- * case. Each time the tab opens it asks the backend whether the filing is complete; when
- * something is missing it says so and hands the list to the screen's own dialog, and
- * otherwise it fetches a fresh PDF (the backend renders it on every request, so it always
+ * The Complaint PDF: the complaint exactly as the backend renders it from the saved case,
+ * fetched fresh each time it opens (the backend renders it on every request, so it always
  * shows the latest saved details).
  *
- * Sign shows the same PDF without the check (`validate={false}`): the case passed it on
- * "Continue to sign" and is locked since, and for a locked case the backend answers with
- * the copy being signed, carrying every signature made so far.
+ * Preview is never blocked, and neither is this: the PDF is fetched on an incomplete
+ * filing too, and blanks print as they are (owner, 2026-12-03). Preview's own "What's
+ * left" says what is missing. If the backend will not render this draft, that is said as
+ * a refusal, with its reason, and no "Try again": asking again gets the same answer.
+ *
+ * Sign shows the same PDF: for a case locked for signing the backend answers with the copy
+ * being signed, carrying every signature made so far.
  */
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
 
 import { isNotIntegratedError } from "@/lib/data/source";
+import { complaintPdfRefused } from "@/lib/filing/complaint-pdf";
 import { getCaseFilingRepository } from "@/lib/filing/data";
-import type { ValidationError } from "@/lib/filing/validation";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusLine } from "@/components/ui/status-line";
 import { PdfViewer } from "@/components/cases/pdf-viewer";
 
-type ComplaintPdfProps = {
-  caseId: string;
-  /**
-   * Ask the backend whether the filing is complete before fetching the PDF. Defaults to
-   * `true`, for a draft that is still being edited (Preview): an incomplete case gets the
-   * list of what is missing instead of a PDF. Pass `false` where completeness is already
-   * settled, as on Sign once the case is locked for signing: the check would only repeat
-   * itself, and "something is missing" means nothing on a screen that cannot edit the case.
-   */
-  validate?: boolean;
-  /** What the backend reported missing: the screen lists it in its own dialog. */
-  onProblems?: (problems: ValidationError[]) => void;
-};
-
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; url: string }
-  | { status: "incomplete"; problems: ValidationError[] }
+  | { status: "refused"; reason: string }
   | { status: "not-connected" }
   | { status: "failed" };
 
-export function ComplaintPdf({ caseId, validate = true, onProblems }: ComplaintPdfProps) {
+export function ComplaintPdf({ caseId }: { caseId: string }) {
   const t = useTranslations();
   const [state, setState] = React.useState<LoadState>({ status: "loading" });
   // Bumped by "Try again" so the effect runs the load once more.
   const [attempt, setAttempt] = React.useState(0);
-  // The latest callback, without re-running the load when the screen re-renders.
-  const reportProblems = React.useRef(onProblems);
-  React.useEffect(() => {
-    reportProblems.current = onProblems;
-  }, [onProblems]);
 
   React.useEffect(() => {
     const controller = new AbortController();
     let url: string | null = null;
-    const repo = getCaseFilingRepository();
-    (async () => {
-      if (validate) {
-        const { isValid, errors } = await repo.validateCase(caseId, controller.signal);
+    getCaseFilingRepository()
+      .getComplaintPdf(caseId, controller.signal)
+      .then((pdf) => {
         if (controller.signal.aborted) return;
-        if (!isValid) {
-          setState({ status: "incomplete", problems: errors });
-          reportProblems.current?.(errors);
-          return;
-        }
-      }
-      const pdf = await repo.getComplaintPdf(caseId, controller.signal);
-      if (controller.signal.aborted) return;
-      url = URL.createObjectURL(pdf);
-      setState({ status: "ready", url });
-    })().catch((error: unknown) => {
-      if (controller.signal.aborted) return;
-      setState(isNotIntegratedError(error) ? { status: "not-connected" } : { status: "failed" });
-    });
+        url = URL.createObjectURL(pdf);
+        setState({ status: "ready", url });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isNotIntegratedError(error)) setState({ status: "not-connected" });
+        else if (complaintPdfRefused(error)) {
+          setState({ status: "refused", reason: caseFilingErrorMessage(error) });
+        } else setState({ status: "failed" });
+      });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [caseId, validate, attempt]);
+  }, [caseId, attempt]);
 
   const retry = () => {
     setState({ status: "loading" });
@@ -96,20 +75,10 @@ export function ComplaintPdf({ caseId, validate = true, onProblems }: ComplaintP
       </div>
     );
   }
-  if (state.status === "incomplete") {
+  if (state.status === "refused") {
     return (
-      <StatusLine
-        tone="warning"
-        title={t("complaintPdf_opensOnceComplete")}
-        action={
-          onProblems ? (
-            <Button variant="outline" onClick={() => onProblems(state.problems)}>
-              {t("complaintPdf_seeWhatsMissing")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {t("complaintPdf_someDetailsAreMissing")}
+      <StatusLine tone="warning" title={t("complaintPdf_notMadeForThisDraft")}>
+        {state.reason}
       </StatusLine>
     );
   }
