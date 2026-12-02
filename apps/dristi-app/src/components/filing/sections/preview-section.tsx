@@ -25,13 +25,9 @@ import { IS_SANDBOX } from "@/lib/data/source";
 import { fillRequiredForSandbox } from "@/lib/filing/sample-drafts";
 import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
-import {
-  incompleteSections,
-  sectionComplete,
-  signatories,
-  witnessEntered,
-} from "@/lib/filing/selectors";
+import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { whatsLeft } from "@/lib/filing/whats-left";
 import { notify } from "@/components/feedback";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
@@ -83,6 +79,11 @@ import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import {
+  goToWhatsLeft,
+  WhatsLeftCard,
+  type LeftRow,
+} from "@/components/filing/sections/preview/whats-left-card";
+import {
   NOT_PROVIDED,
   accusedSummaries,
   affidavitHtml,
@@ -119,15 +120,10 @@ type Row = {
 /** Whether the card the rows sit in still needs something: only then is "Required" said. */
 const CardIncomplete = React.createContext(false);
 
-/** True for a moment after the footer's count is pressed: the unfinished cards light up. */
-const CardsFlash = React.createContext(false);
-
 /**
- * A section card on Preview: its anchor (the footer's count scrolls to the first incomplete
- * one) and whether it is incomplete, which its rows read. The scroll margin clears the
- * sticky top bar (and the Sections bar on a phone) with a gutter to spare. When the count
- * is pressed, every unfinished card takes a warning ring for a moment, so arriving says
- * which cards are the ones to fix (owner, 2026-12-02).
+ * A section card on Preview: its anchor, and whether it is incomplete, which its rows
+ * read. The scroll margin clears the sticky top bar (and the Sections bar on a phone)
+ * with a gutter to spare.
  */
 function PreviewCard({
   id,
@@ -138,15 +134,8 @@ function PreviewCard({
   incomplete: boolean;
   children: React.ReactNode;
 }) {
-  const flash = React.useContext(CardsFlash) && incomplete;
   return (
-    <div
-      id={id}
-      className={cn(
-        "scroll-mt-36 rounded-xl ring-0 ring-warning transition-[box-shadow] duration-500 motion-reduce:transition-none sm:scroll-mt-20",
-        flash && "ring-2",
-      )}
-    >
+    <div id={id} className="scroll-mt-36 sm:scroll-mt-20">
       <CardIncomplete.Provider value={incomplete}>{children}</CardIncomplete.Provider>
     </div>
   );
@@ -507,45 +496,6 @@ function affidavitParagraphs(draft: FilingDraft): string[] {
 
 /* ───────────────────────────── Source files ────────────────────────── */
 
-/* ───────────────────────────── Incomplete sections ─────────────────── */
-
-/**
- * The count of what is left, beside Continue to sign. On this screen the cards are the
- * list, so the count does not open a second one: it takes the filer to the first
- * unfinished card and onto its Fix (owner, 2026-12-01).
- */
-function IncompleteCount({
-  count,
-  firstCard,
-  onShow,
-}: {
-  count: number;
-  firstCard: string | null;
-  /** Light up the unfinished cards for a moment. */
-  onShow: () => void;
-}) {
-  const t = useTranslations();
-  const go = () => {
-    onShow();
-    const card = firstCard ? document.getElementById(firstCard) : null;
-    if (!card) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    card.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-    // The visible one: Fix has a phone and a desktop copy, one of them hidden.
-    Array.from(card.querySelectorAll<HTMLElement>("a, button"))
-      .find((el) => el.getClientRects().length > 0)
-      ?.focus({ preventScroll: true });
-  };
-  return (
-    <Button type="button" variant="ghost" className="text-muted-foreground" onClick={go}>
-      <TriangleAlertIcon data-icon="inline-start" aria-hidden />
-      {count === 1
-        ? t("previewSection_oneSectionIncomplete")
-        : t("previewSection_countSectionsIncomplete", { count: String(count) })}
-    </Button>
-  );
-}
-
 /**
  * Sandbox only: one press fills whatever the filing still needs, so a demo can go on to
  * signing. The flask is the product's mark for a sandbox shortcut (Sign has the same).
@@ -673,29 +623,11 @@ export function PreviewSection() {
   // Completeness per section, from the same rule the sidebar counts with.
   const done = (key: PanelKey) => sectionComplete(draft, panels[key].step);
   const finishTitle = useFinishTitle();
-  const [flash, setFlash] = React.useState(false);
   /** The uploaded file being looked at from the Documents card. */
   const [previewDoc, setPreviewDoc] = React.useState<{
     file: StoredFileRef;
     label: string;
   } | null>(null);
-  const flashTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showIncomplete = () => {
-    setFlash(true);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(false), 2000);
-  };
-  React.useEffect(
-    () => () => {
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-    },
-    [],
-  );
-  const firstIncompleteCard = React.useMemo(() => {
-    const step = incompleteSections(draft)[0];
-    const key = (Object.keys(panels) as PanelKey[]).find((k) => panels[k].step === step);
-    return key ? cardId(key) : null;
-  }, [draft, panels]);
   const readyToSign = sectionComplete(draft, "preview");
   // Signing for a complainant means recording the oath in the same step, where the state
   // asks for one (`OTH-3`), so the way there says so. Advocates never take it.
@@ -715,16 +647,47 @@ export function PreviewSection() {
    * stays locked as in the steps menu (issue #82). A backend case is asked on the press.
    */
   const signLocked = signAhead && signStepLocked(draft);
+  /*
+   * What holds signing back, listed at the top (owner, 2026-12-03): sections with fields
+   * still empty, the documents not in place, and FIL-06. Preview is never blocked by it;
+   * only "Continue to sign" waits until it is empty.
+   */
+  const left = signAhead ? whatsLeft(draft, profile) : [];
+  const leftRows: LeftRow[] = left.map(({ step, items }) => ({
+    key: step,
+    section: courtText(getStep(step).title),
+    href:
+      step === "documents" || items.some((x) => x.kind === "filer")
+        ? hrefFor(step)
+        : withMissing(hrefFor(step)),
+    lines: items.map((item) =>
+      item.kind === "documents"
+        ? {
+            what: t("whatsLeft_documentsDoneOfTotal", {
+              done: String(item.done),
+              total: String(item.total),
+            }),
+            how: item.missing.length
+              ? t("whatsLeft_missingNames", { names: item.missing.join(", ") })
+              : undefined,
+          }
+        : item.kind === "filer"
+          ? {
+              what: t("whatsLeft_youAreNotLinked"),
+              how:
+                item.step === "advocate"
+                  ? t("whatsLeft_addYourselfAsAdvocate")
+                  : t("whatsLeft_addYourselfAsComplainant"),
+            }
+          : { what: t("whatsLeft_requiredFieldsEmpty") },
+    ),
+  }));
+  const signWaits = signLocked || (signAhead && left.length > 0);
   const toFinish = (step: StepId, details?: string[]): SectionToFinish => ({
     key: step,
     title: courtText(getStep(step).title),
     href: withMissing(hrefFor(step)),
     details,
-  });
-  /** What this screen's own sections say is left. */
-  const localFinish = () => ({
-    sections: incompleteSections(draft).map((step) => toFinish(step)),
-    unplaced: [],
   });
   /**
    * What the court's check refused, one row per section in the filing's order, its own
@@ -755,8 +718,9 @@ export function PreviewSection() {
    * filing (no sign step here) and local-only drafts just continue.
    */
   const continueToSign = async () => {
-    if (signLocked) {
-      setFinish(localFinish());
+    // Unavailable while anything is left: the button takes the filer to the list.
+    if (signWaits) {
+      goToWhatsLeft();
       return;
     }
     const caseId = draft.caseId;
@@ -800,6 +764,8 @@ export function PreviewSection() {
           }
         />
 
+        {leftRows.length > 0 ? <WhatsLeftCard rows={leftRows} /> : null}
+
         <Tabs value={view} onValueChange={setView} className="gap-6">
           <div className="flex flex-col items-start justify-between gap-2 border-b border-hairline sm:flex-row sm:items-end">
             <TabsList
@@ -821,378 +787,376 @@ export function PreviewSection() {
           </div>
 
           {/* ── Synopsis ── */}
-          <CardsFlash.Provider value={flash}>
-            <TabsContent value="synopsis" className="flex flex-col gap-6">
-              {/* No status badge here: the card captions below say it per section, and the
+          <TabsContent value="synopsis" className="flex flex-col gap-6">
+            {/* No status badge here: the card captions below say it per section, and the
                 footer says it once for the filing. */}
-              <FormCard title={t("previewSection_filingSummary")}>
-                <KeyValues
-                  rows={[
-                    { term: t("previewSection_offence"), value: CASE_TYPE.offence },
-                    { term: t("previewSection_court"), value: courtText(COURT.name) },
-                    {
-                      term: t("previewSection_totalChequeAmount"),
-                      value: totalChequeText(draft),
-                    },
-                    { term: t("previewSection_amountClaimed"), value: amountClaimedText(draft) },
-                  ]}
-                />
+            <FormCard title={t("previewSection_filingSummary")}>
+              <KeyValues
+                rows={[
+                  { term: t("previewSection_offence"), value: CASE_TYPE.offence },
+                  { term: t("previewSection_court"), value: courtText(COURT.name) },
+                  {
+                    term: t("previewSection_totalChequeAmount"),
+                    value: totalChequeText(draft),
+                  },
+                  { term: t("previewSection_amountClaimed"), value: amountClaimedText(draft) },
+                ]}
+              />
+            </FormCard>
+
+            <PreviewCard id={cardId("complainant")} incomplete={!done("complainant")}>
+              <FormCard
+                title={t("previewSection_complainant")}
+                action={
+                  <CardActions
+                    complete={done("complainant")}
+                    section="complainant"
+                    onEdit={() => review("complainant")}
+                    fixHref={fixHref("complainant")}
+                  />
+                }
+              >
+                {complainants.map((c) => (
+                  <SubBlock
+                    key={c.key}
+                    title={c.label}
+                    rows={[
+                      { term: t("previewSection_name"), value: c.name },
+                      { term: t("previewSection_type"), value: c.type },
+                      ...(c.cinPan
+                        ? [{ term: t("previewSection_cinOrPan"), value: c.cinPan }]
+                        : []),
+                      { term: t("previewSection_mobile"), value: c.mobile },
+                      { term: t("previewSection_email"), value: c.email, optional: true },
+                      { term: t("previewSection_presentAddress"), value: c.presentAddress },
+                      {
+                        term: t("previewSection_permanentAddress"),
+                        value: c.permanentAddress,
+                      },
+                      { term: t("previewSection_powerOfAttorney"), value: c.poa },
+                    ]}
+                  />
+                ))}
               </FormCard>
+            </PreviewCard>
 
-              <PreviewCard id={cardId("complainant")} incomplete={!done("complainant")}>
-                <FormCard
-                  title={t("previewSection_complainant")}
-                  action={
-                    <CardActions
-                      complete={done("complainant")}
-                      section="complainant"
-                      onEdit={() => review("complainant")}
-                      fixHref={fixHref("complainant")}
-                    />
-                  }
-                >
-                  {complainants.map((c) => (
-                    <SubBlock
-                      key={c.key}
-                      title={c.label}
-                      rows={[
-                        { term: t("previewSection_name"), value: c.name },
-                        { term: t("previewSection_type"), value: c.type },
-                        ...(c.cinPan
-                          ? [{ term: t("previewSection_cinOrPan"), value: c.cinPan }]
-                          : []),
-                        { term: t("previewSection_mobile"), value: c.mobile },
-                        { term: t("previewSection_email"), value: c.email, optional: true },
-                        { term: t("previewSection_presentAddress"), value: c.presentAddress },
-                        {
-                          term: t("previewSection_permanentAddress"),
-                          value: c.permanentAddress,
-                        },
-                        { term: t("previewSection_powerOfAttorney"), value: c.poa },
-                      ]}
-                    />
-                  ))}
-                </FormCard>
-              </PreviewCard>
-
-              <PreviewCard id={cardId("advocate")} incomplete={!done("advocate")}>
-                <FormCard
-                  title={t("previewSection_advocates")}
-                  action={
-                    <CardActions
-                      complete={done("advocate")}
-                      section="advocates"
-                      onEdit={() => review("advocate")}
-                      fixHref={fixHref("advocate")}
-                    />
-                  }
-                >
-                  {advocates.length ? (
-                    advocates.map((a) => (
-                      <SubBlock
-                        key={a.key}
-                        title={a.label}
-                        rows={[
-                          { term: t("previewSection_name"), value: a.name },
-                          { term: t("previewSection_barRegistration"), value: a.bar },
-                          { term: t("previewSection_appearingFor"), value: a.appearingFor },
-                        ]}
-                      />
-                    ))
-                  ) : (
-                    <p className="text-body-compact text-muted-foreground">
-                      {t("previewSection_noAdvocateAddedTheComplainantAppears")}
-                    </p>
-                  )}
-                </FormCard>
-              </PreviewCard>
-
-              <PreviewCard id={cardId("accused")} incomplete={!done("accused")}>
-                <FormCard
-                  title={t("previewSection_accused")}
-                  action={
-                    <CardActions
-                      complete={done("accused")}
-                      section="accused"
-                      onEdit={() => review("accused")}
-                      fixHref={fixHref("accused")}
-                    />
-                  }
-                >
-                  {accused.map((a) => (
+            <PreviewCard id={cardId("advocate")} incomplete={!done("advocate")}>
+              <FormCard
+                title={t("previewSection_advocates")}
+                action={
+                  <CardActions
+                    complete={done("advocate")}
+                    section="advocates"
+                    onEdit={() => review("advocate")}
+                    fixHref={fixHref("advocate")}
+                  />
+                }
+              >
+                {advocates.length ? (
+                  advocates.map((a) => (
                     <SubBlock
                       key={a.key}
                       title={a.label}
                       rows={[
                         { term: t("previewSection_name"), value: a.name },
-                        { term: t("previewSection_type"), value: a.type },
-                        { term: t("previewSection_address"), value: a.addressWithPolice },
+                        { term: t("previewSection_barRegistration"), value: a.bar },
+                        { term: t("previewSection_appearingFor"), value: a.appearingFor },
                       ]}
                     />
-                  ))}
-                </FormCard>
-              </PreviewCard>
+                  ))
+                ) : (
+                  <p className="text-body-compact text-muted-foreground">
+                    {t("previewSection_noAdvocateAddedTheComplainantAppears")}
+                  </p>
+                )}
+              </FormCard>
+            </PreviewCard>
 
-              <PreviewCard id={cardId("cheque")} incomplete={!done("cheque")}>
-                <FormCard
-                  title={t("previewSection_chequeReturnMemo")}
-                  action={
-                    <CardActions
-                      complete={done("cheque")}
-                      section="cheque and return memo"
-                      onEdit={() => review("cheque")}
-                      fixHref={fixHref("cheque")}
-                    />
-                  }
-                >
-                  {cheques.map((c) => (
-                    <SubBlock
-                      key={c.key}
-                      title={c.label}
-                      rows={[
-                        { term: t("previewSection_amount"), value: c.amount },
-                        { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
-                        { term: t("previewSection_drawersBank"), value: c.drawerBank },
-                        { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
-                        { term: t("previewSection_returned"), value: c.returned },
-                      ]}
-                    />
-                  ))}
-                </FormCard>
-              </PreviewCard>
-
-              <PreviewCard id={cardId("demand")} incomplete={!done("demand")}>
-                <FormCard
-                  title={t("previewSection_demandNoticeDebt")}
-                  action={
-                    <CardActions
-                      complete={done("demand")}
-                      section="demand notice and debt"
-                      onEdit={() => review("demand")}
-                      fixHref={fixHref("demand")}
-                    />
-                  }
-                >
-                  {notices.map((n) => (
-                    <SubBlock
-                      key={n.key}
-                      title={n.label}
-                      rows={[
-                        { term: t("previewSection_natureOfDebt"), value: n.nature },
-                        { term: t("previewSection_noticeDispatched"), value: n.dispatched },
-                        { term: t("previewSection_delivered"), value: n.delivered },
-                        { term: t("previewSection_replyReceived"), value: n.replied },
-                        { term: t("previewSection_paymentReceived"), value: n.payment },
-                      ]}
-                    />
-                  ))}
-                </FormCard>
-              </PreviewCard>
-
-              <PreviewCard id={cardId("jurisdiction")} incomplete={!done("jurisdiction")}>
-                <FormCard
-                  title={t("previewSection_jurisdictionLimitation")}
-                  action={
-                    <CardActions
-                      complete={done("jurisdiction")}
-                      section="jurisdiction and limitation"
-                      onEdit={() => review("jurisdiction")}
-                      fixHref={fixHref("jurisdiction")}
-                    />
-                  }
-                >
-                  <KeyValues
+            <PreviewCard id={cardId("accused")} incomplete={!done("accused")}>
+              <FormCard
+                title={t("previewSection_accused")}
+                action={
+                  <CardActions
+                    complete={done("accused")}
+                    section="accused"
+                    onEdit={() => review("accused")}
+                    fixHref={fixHref("accused")}
+                  />
+                }
+              >
+                {accused.map((a) => (
+                  <SubBlock
+                    key={a.key}
+                    title={a.label}
                     rows={[
-                      {
-                        term: t("previewSection_chequePresentedBy"),
-                        value: jurisdiction.presentedBy,
-                      },
-                      { term: t("previewSection_policeStation"), value: jurisdiction.police },
-                      { term: t("previewSection_causeOfAction"), value: jurisdiction.causeDate },
-                      {
-                        term: t("previewSection_complaintFilingDate"),
-                        value: jurisdiction.filingDate,
-                      },
-                      {
-                        term: t("previewSection_withinLimitation"),
-                        value: jurisdiction.inTime ? (
-                          <Badge variant="success">
-                            <CheckIcon aria-hidden />
-                            {t("previewSection_yesInTime")}
-                          </Badge>
-                        ) : (
-                          <Badge variant="warning">
-                            <TriangleAlertIcon aria-hidden />
-                            {translateText(t, jurisdiction.delayText)}
-                          </Badge>
-                        ),
-                      },
+                      { term: t("previewSection_name"), value: a.name },
+                      { term: t("previewSection_type"), value: a.type },
+                      { term: t("previewSection_address"), value: a.addressWithPolice },
                     ]}
                   />
-                </FormCard>
-              </PreviewCard>
+                ))}
+              </FormCard>
+            </PreviewCard>
 
-              <PreviewCard id={cardId("adr")} incomplete={!done("adr")}>
-                <FormCard
-                  title={t("previewSection_adrOtherDetailsPrayer")}
-                  action={
-                    <CardActions
-                      complete={done("adr")}
-                      section="ADR, other details and prayer"
-                      onEdit={() => review("adr")}
-                      fixHref={fixHref("adr")}
-                    />
-                  }
-                >
-                  <KeyValues
+            <PreviewCard id={cardId("cheque")} incomplete={!done("cheque")}>
+              <FormCard
+                title={t("previewSection_chequeReturnMemo")}
+                action={
+                  <CardActions
+                    complete={done("cheque")}
+                    section="cheque and return memo"
+                    onEdit={() => review("cheque")}
+                    fixHref={fixHref("cheque")}
+                  />
+                }
+              >
+                {cheques.map((c) => (
+                  <SubBlock
+                    key={c.key}
+                    title={c.label}
                     rows={[
-                      { term: t("previewSection_openToSettlementAdr"), value: adrLabel(draft) },
-                      {
-                        term: t("previewSection_otherDetails"),
-                        value: otherDetailsText(draft),
-                        optional: true,
-                      },
-                      { term: t("previewSection_interimRelief"), value: interimReliefText(draft) },
-                      { term: t("previewSection_finalRelief"), value: finalReliefText(draft) },
+                      { term: t("previewSection_amount"), value: c.amount },
+                      { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
+                      { term: t("previewSection_drawersBank"), value: c.drawerBank },
+                      { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
+                      { term: t("previewSection_returned"), value: c.returned },
                     ]}
                   />
-                </FormCard>
-              </PreviewCard>
+                ))}
+              </FormCard>
+            </PreviewCard>
 
-              <PreviewCard id={cardId("witnesses")} incomplete={!done("witnesses")}>
-                <FormCard
-                  title={t("previewSection_witnesses")}
-                  action={
-                    <CardActions
-                      complete={done("witnesses")}
-                      section="witnesses"
-                      onEdit={() => review("witnesses")}
-                      fixHref={fixHref("witnesses")}
-                    />
-                  }
-                >
-                  {witnesses.length === 0 ? (
-                    <p className="text-body-compact text-muted-foreground">
-                      {t("previewSection_noWitnessesAdded")}
-                    </p>
-                  ) : null}
-                  {witnesses.map((w) => (
-                    <SubBlock
-                      key={w.key}
-                      title={w.label}
-                      rows={[
-                        { term: w.term, value: w.name, optional: true },
-                        { term: t("previewSection_willProve"), value: w.prove, optional: true },
-                      ]}
-                    />
-                  ))}
-                </FormCard>
-              </PreviewCard>
+            <PreviewCard id={cardId("demand")} incomplete={!done("demand")}>
+              <FormCard
+                title={t("previewSection_demandNoticeDebt")}
+                action={
+                  <CardActions
+                    complete={done("demand")}
+                    section="demand notice and debt"
+                    onEdit={() => review("demand")}
+                    fixHref={fixHref("demand")}
+                  />
+                }
+              >
+                {notices.map((n) => (
+                  <SubBlock
+                    key={n.key}
+                    title={n.label}
+                    rows={[
+                      { term: t("previewSection_natureOfDebt"), value: n.nature },
+                      { term: t("previewSection_noticeDispatched"), value: n.dispatched },
+                      { term: t("previewSection_delivered"), value: n.delivered },
+                      { term: t("previewSection_replyReceived"), value: n.replied },
+                      { term: t("previewSection_paymentReceived"), value: n.payment },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            </PreviewCard>
 
-              <PreviewCard id={cardId("documents")} incomplete={!done("documents")}>
-                <FormCard
-                  title={t("previewSection_documents")}
-                  action={
-                    <CardActions
-                      complete={done("documents")}
-                      section="documents"
-                      onEdit={() => review("documents")}
-                      fixHref={fixHref("documents")}
-                    />
-                  }
-                >
-                  {documentGroups.length ? (
-                    <KeyValues
-                      rows={documentGroups.map((g) => ({
-                        term: g.label,
-                        value: (
-                          <span className="flex flex-col gap-3">
-                            {g.docs.map((d) => (
-                              /* The file itself, to check it is the right one (owner,
+            <PreviewCard id={cardId("jurisdiction")} incomplete={!done("jurisdiction")}>
+              <FormCard
+                title={t("previewSection_jurisdictionLimitation")}
+                action={
+                  <CardActions
+                    complete={done("jurisdiction")}
+                    section="jurisdiction and limitation"
+                    onEdit={() => review("jurisdiction")}
+                    fixHref={fixHref("jurisdiction")}
+                  />
+                }
+              >
+                <KeyValues
+                  rows={[
+                    {
+                      term: t("previewSection_chequePresentedBy"),
+                      value: jurisdiction.presentedBy,
+                    },
+                    { term: t("previewSection_policeStation"), value: jurisdiction.police },
+                    { term: t("previewSection_causeOfAction"), value: jurisdiction.causeDate },
+                    {
+                      term: t("previewSection_complaintFilingDate"),
+                      value: jurisdiction.filingDate,
+                    },
+                    {
+                      term: t("previewSection_withinLimitation"),
+                      value: jurisdiction.inTime ? (
+                        <Badge variant="success">
+                          <CheckIcon aria-hidden />
+                          {t("previewSection_yesInTime")}
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning">
+                          <TriangleAlertIcon aria-hidden />
+                          {translateText(t, jurisdiction.delayText)}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                />
+              </FormCard>
+            </PreviewCard>
+
+            <PreviewCard id={cardId("adr")} incomplete={!done("adr")}>
+              <FormCard
+                title={t("previewSection_adrOtherDetailsPrayer")}
+                action={
+                  <CardActions
+                    complete={done("adr")}
+                    section="ADR, other details and prayer"
+                    onEdit={() => review("adr")}
+                    fixHref={fixHref("adr")}
+                  />
+                }
+              >
+                <KeyValues
+                  rows={[
+                    { term: t("previewSection_openToSettlementAdr"), value: adrLabel(draft) },
+                    {
+                      term: t("previewSection_otherDetails"),
+                      value: otherDetailsText(draft),
+                      optional: true,
+                    },
+                    { term: t("previewSection_interimRelief"), value: interimReliefText(draft) },
+                    { term: t("previewSection_finalRelief"), value: finalReliefText(draft) },
+                  ]}
+                />
+              </FormCard>
+            </PreviewCard>
+
+            <PreviewCard id={cardId("witnesses")} incomplete={!done("witnesses")}>
+              <FormCard
+                title={t("previewSection_witnesses")}
+                action={
+                  <CardActions
+                    complete={done("witnesses")}
+                    section="witnesses"
+                    onEdit={() => review("witnesses")}
+                    fixHref={fixHref("witnesses")}
+                  />
+                }
+              >
+                {witnesses.length === 0 ? (
+                  <p className="text-body-compact text-muted-foreground">
+                    {t("previewSection_noWitnessesAdded")}
+                  </p>
+                ) : null}
+                {witnesses.map((w) => (
+                  <SubBlock
+                    key={w.key}
+                    title={w.label}
+                    rows={[
+                      { term: w.term, value: w.name, optional: true },
+                      { term: t("previewSection_willProve"), value: w.prove, optional: true },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            </PreviewCard>
+
+            <PreviewCard id={cardId("documents")} incomplete={!done("documents")}>
+              <FormCard
+                title={t("previewSection_documents")}
+                action={
+                  <CardActions
+                    complete={done("documents")}
+                    section="documents"
+                    onEdit={() => review("documents")}
+                    fixHref={fixHref("documents")}
+                  />
+                }
+              >
+                {documentGroups.length ? (
+                  <KeyValues
+                    rows={documentGroups.map((g) => ({
+                      term: g.label,
+                      value: (
+                        <span className="flex flex-col gap-3">
+                          {g.docs.map((d) => (
+                            /* The file itself, to check it is the right one (owner,
                                2026-12-02): its picture, which opens the same preview the
                                Documents step uses, here to look at only. */
-                              <span key={d.id} className="flex items-center gap-3">
-                                <ThumbnailWell>
-                                  {d.file ? (
-                                    <SlotThumbnail
-                                      file={d.file}
-                                      label={d.name}
-                                      onPreview={() =>
-                                        d.file && setPreviewDoc({ file: d.file, label: d.name })
-                                      }
-                                    />
-                                  ) : null}
-                                </ThumbnailWell>
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                  <span
-                                    className={cn(!d.file && "font-normal text-muted-foreground")}
-                                  >
-                                    {d.name}
-                                  </span>
-                                  {d.file ? (
-                                    <span className="truncate text-caption font-normal text-muted-foreground">
-                                      {d.file.name}
-                                    </span>
-                                  ) : null}
+                            <span key={d.id} className="flex items-center gap-3">
+                              <ThumbnailWell>
+                                {d.file ? (
+                                  <SlotThumbnail
+                                    file={d.file}
+                                    label={d.name}
+                                    onPreview={() =>
+                                      d.file && setPreviewDoc({ file: d.file, label: d.name })
+                                    }
+                                  />
+                                ) : null}
+                              </ThumbnailWell>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span
+                                  className={cn(!d.file && "font-normal text-muted-foreground")}
+                                >
+                                  {d.name}
                                 </span>
-                                {d.file ? null : <RequiredTag />}
+                                {d.file ? (
+                                  <span className="truncate text-caption font-normal text-muted-foreground">
+                                    {d.file.name}
+                                  </span>
+                                ) : null}
                               </span>
-                            ))}
-                          </span>
-                        ),
-                      }))}
-                    />
-                  ) : (
-                    <p className="text-body-compact text-muted-foreground">
-                      {t("previewSection_noDocumentsAddedYet")}
-                    </p>
-                  )}
-                </FormCard>
-              </PreviewCard>
-              <PreviewCard id={cardId("affidavit")} incomplete={!done("affidavit")}>
-                <FormCard
-                  title={t("affidavitSection_affidavit")}
-                  action={
-                    <CardActions
-                      complete={done("affidavit")}
-                      section="affidavit"
-                      onEdit={() => review("affidavit")}
-                      fixHref={fixHref("affidavit")}
-                    />
-                  }
-                >
-                  {/* The text as it will be sworn, in full, in a row like Interim and Final
+                              {d.file ? null : <RequiredTag />}
+                            </span>
+                          ))}
+                        </span>
+                      ),
+                    }))}
+                  />
+                ) : (
+                  <p className="text-body-compact text-muted-foreground">
+                    {t("previewSection_noDocumentsAddedYet")}
+                  </p>
+                )}
+              </FormCard>
+            </PreviewCard>
+            <PreviewCard id={cardId("affidavit")} incomplete={!done("affidavit")}>
+              <FormCard
+                title={t("affidavitSection_affidavit")}
+                action={
+                  <CardActions
+                    complete={done("affidavit")}
+                    section="affidavit"
+                    onEdit={() => review("affidavit")}
+                    fixHref={fixHref("affidavit")}
+                  />
+                }
+              >
+                {/* The text as it will be sworn, in full, in a row like Interim and Final
                     relief: the filer swears to the amounts and dates in it, so a summary of
                     it is no check. */}
-                  <KeyValues
-                    rows={[
-                      {
-                        term: t("affidavitSection_affidavit"),
-                        value: affidavitParagraphs(draft).length ? (
-                          <span className="flex flex-col gap-3">
-                            {affidavitParagraphs(draft).map((para, n) => (
-                              <span key={n}>{para}</span>
-                            ))}
-                          </span>
-                        ) : (
-                          NOT_PROVIDED
-                        ),
-                      },
-                    ]}
-                  />
-                </FormCard>
-              </PreviewCard>
-            </TabsContent>
-          </CardsFlash.Provider>
+                <KeyValues
+                  rows={[
+                    {
+                      term: t("affidavitSection_affidavit"),
+                      value: affidavitParagraphs(draft).length ? (
+                        <span className="flex flex-col gap-3">
+                          {affidavitParagraphs(draft).map((para, n) => (
+                            <span key={n}>{para}</span>
+                          ))}
+                        </span>
+                      ) : (
+                        NOT_PROVIDED
+                      ),
+                    },
+                  ]}
+                />
+              </FormCard>
+            </PreviewCard>
+          </TabsContent>
 
           {/* ── Court document ── */}
           <TabsContent value="document">
-            {/* As on main. The backend renders the PDF from the saved case, complete or not
-                (devs, 2026-12-02), so it is not gated on completeness here; a draft that
-                never reached the backend (bulk filing signs elsewhere) keeps the sheet
-                built in the browser. */}
+            {/* Never gated: the backend renders the PDF from the saved case, complete or
+                not, and blanks print as they are (owner, 2026-12-03). A draft that never
+                reached the backend (bulk filing signs elsewhere) keeps the sheet built in
+                the browser. */}
             {signAhead && draft.caseId ? (
-              <ComplaintPdf caseId={draft.caseId} validate={false} />
+              <ComplaintPdf caseId={draft.caseId} />
             ) : (
               <CourtDocument draft={draft} />
             )}
@@ -1290,8 +1254,8 @@ export function PreviewSection() {
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={continueToSign}
         continueDisabled={validating}
-        // Dimmed while anything is left, for every draft; pressing it says what (the dialog).
-        continueBlocked={signLocked}
+        // Unavailable while anything is left; pressing it goes to the list.
+        continueBlocked={signWaits}
         continueLabel={
           preparing
             ? t("previewSection_preparingTheDocument")
@@ -1306,21 +1270,26 @@ export function PreviewSection() {
         }
         showSaveState={false}
         status={
-          readyToSign ? (
+          signWaits ? (
+            <span className="inline-flex items-center gap-1">
+              {/* The reason, said once, beside the button it holds back. */}
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground"
+                onClick={goToWhatsLeft}
+              >
+                <TriangleAlertIcon data-icon="inline-start" aria-hidden />
+                {t("whatsLeft_finishToSign")}
+              </Button>
+              {IS_SANDBOX ? <SandboxFillButton filling={filling} onFill={fillForDemo} /> : null}
+            </span>
+          ) : readyToSign ? (
             <span className="inline-flex items-center gap-2 text-body-compact text-success-ink">
               <CheckIcon className="size-4" aria-hidden />
               {t("previewSection_reviewed")}
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1">
-              <IncompleteCount
-                count={incompleteSections(draft).length}
-                firstCard={firstIncompleteCard}
-                onShow={showIncomplete}
-              />
-              {IS_SANDBOX ? <SandboxFillButton filling={filling} onFill={fillForDemo} /> : null}
-            </span>
-          )
+          ) : null
         }
       />
     </>

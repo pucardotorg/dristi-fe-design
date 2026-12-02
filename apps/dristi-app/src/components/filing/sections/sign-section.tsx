@@ -1385,7 +1385,6 @@ export function SignSection() {
           <ComplaintPdf
             key={`${signingPackage.currentFileId}:${signingPackage.signatories.filter((s) => s.hasSigned).length}`}
             caseId={draft.caseId}
-            validate={false}
           />
         ) : (
           /* Scrolls on its own, so it is focusable — a keyboard user must be able to
