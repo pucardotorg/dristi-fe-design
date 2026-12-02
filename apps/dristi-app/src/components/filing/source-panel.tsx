@@ -312,7 +312,6 @@ function PanelBody({
   const row = (item: ChecklistItem) => (
     <SlotRow
       key={item.id}
-      compact
       item={item}
       access={accessOf(item)}
       problem={slots.problemOf(item.id)}
