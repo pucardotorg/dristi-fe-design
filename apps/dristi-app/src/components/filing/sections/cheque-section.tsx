@@ -439,14 +439,13 @@ export function ChequeSection() {
         }
         chips={sourceDocs.map((d) => ({
           id: d.key,
-          label: d.slot?.file?.name ?? d.slot?.label ?? d.fallbackLabel,
+          label: d.slot?.label ?? d.fallbackLabel,
           active: d.key === sourceDoc,
           onClick: () => setSourceDoc(d.key),
         }))}
         file={sourceSlot?.file ?? null}
         uploadHref={hrefFor("upload")}
         imageAlt={sourceDoc === "front" ? "Uploaded cheque" : "Uploaded cheque return memo"}
-        note={t("chequeSection_shownFromYourUploadedDocument")}
       />
     </>
   );

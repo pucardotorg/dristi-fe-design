@@ -414,14 +414,13 @@ export function DemandNoticeSection() {
         title={sourceSlot?.label ?? DOC_LABELS[sourceDoc]}
         chips={uploadedDocs.map((doc) => ({
           id: doc,
-          label: slots[doc]?.file?.name ?? slots[doc]?.label ?? DOC_LABELS[doc],
+          label: slots[doc]?.label ?? DOC_LABELS[doc],
           active: doc === sourceDoc,
           onClick: () => setSourceDoc(doc),
         }))}
         file={sourceSlot?.file ?? null}
         uploadHref={hrefFor("upload")}
         imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
-        note={t("demandNoticeSection_shownFromYourUploadedDocument")}
       />
     </>
   );

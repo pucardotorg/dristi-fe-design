@@ -8,7 +8,6 @@ import {
   ArrowUpRightIcon,
   FileTextIcon,
   FileUpIcon,
-  MaximizeIcon,
   UploadIcon,
 } from "lucide-react";
 
@@ -39,7 +38,8 @@ import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { useChrome } from "@/components/shell/chrome";
 import { useDocumentsRail, useSourceRailSlot } from "@/components/filing/filing-shell";
 import { useInCorrection } from "@/components/filing/posture";
-import { Lightbox } from "@/components/filing/lightbox";
+import { ZoomablePreview } from "@/components/filing/zoomable-preview";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTranslations } from "next-intl";
 
 /**
@@ -219,61 +219,74 @@ export function SourcePanelBody(
   },
 ) {
   const t = useTranslations();
-  const [zoom, setZoom] = React.useState(false);
   const preview = useFilePreview(p.file);
   const imageUrl = preview.status === "ready" ? preview.imageUrl : null;
   const fileUrl = preview.status === "ready" ? preview.fileUrl : null;
+  const tabs = p.chips && p.chips.length > 1 ? p.chips : null;
+  const active = tabs?.find((c) => c.active)?.id;
 
   return (
-    <div className="flex flex-col">
-      <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-hairline bg-card px-6 py-4">
+    <div className="flex h-full min-h-0 flex-col">
+      {/*
+        The header is the document. With more than one, the tabs are the header: they say
+        which one is showing and switch it, by the document's name, never its file name
+        (owner, 2026-12-02). No icon tile and no "Source document" label above it: the
+        rail beside the form already says what it is.
+      */}
+      <div
+        className={cn(
+          "sticky top-0 z-10 flex shrink-0 items-center gap-2 border-b border-hairline bg-card px-4",
+          tabs ? "pt-2" : "py-3",
+        )}
+      >
         {p.onBack ? (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="-ml-2 shrink-0"
+            className="shrink-0"
             onClick={p.onBack}
             aria-label={p.backLabel}
           >
             <ArrowLeftIcon aria-hidden />
           </Button>
         ) : null}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            aria-hidden
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-lg",
-              p.file
-                ? "bg-info-muted text-info-muted-foreground"
-                : "bg-surface-sunken text-muted-foreground",
-            )}
+        {tabs ? (
+          <Tabs
+            value={active}
+            onValueChange={(id) => tabs.find((c) => c.id === id)?.onClick()}
+            className="min-w-0 flex-1"
           >
-            <FileTextIcon className="size-5" />
-          </span>
-          {/*
-            The header answers what is in the rail. Until a field is asked about that is
-            the document, so it says the document; naming a field nobody picked read as a
-            hardcoded label sitting in the header (owner, 2026-09-23).
-          */}
-          <div className="min-w-0">
-            <p className="text-caption text-muted-foreground">
-              {p.field
-                ? t("sourcePanel_sourceFor")
-                : (p.eyebrow ?? t("sourcePanel_sourceDocument"))}
-            </p>
-            <p className="text-body font-semibold text-foreground">{p.field ?? p.title}</p>
-          </div>
-        </div>
+            {/* Scrolls sideways when the names do not fit, rather than stacking. */}
+            <div className="-mb-px overflow-x-auto [scrollbar-width:none]">
+              <TabsList variant="line" className="h-11 gap-1">
+                {tabs.map((c) => (
+                  <TabsTrigger
+                    key={c.id}
+                    value={c.id}
+                    title={c.label}
+                    className="max-w-48 flex-none px-2 text-body-compact"
+                  >
+                    <span className="truncate">{c.label}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
+        ) : (
+          <p className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-foreground">
+            {p.field ?? p.chips?.[0]?.label ?? p.title}
+          </p>
+        )}
         {p.trailing}
       </div>
 
       {!p.file ? (
         <SourceEmptyState uploadHref={p.uploadHref} />
       ) : (
-        <div className="flex flex-col gap-6 px-6 py-6">
+        <>
           {p.field && p.onValueChange !== undefined ? (
-            <Field className="gap-2">
+            <Field className="shrink-0 gap-2 px-6 pt-4">
               <FieldLabel className="text-caption text-muted-foreground">
                 {t("sourcePanel_valueUsedInThisField")}
               </FieldLabel>
@@ -282,77 +295,47 @@ export function SourcePanelBody(
             </Field>
           ) : null}
 
-          {p.chips && p.chips.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-caption text-muted-foreground">
-                {t("sourcePanel_sourceDocuments")}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {p.chips.map((c) => (
-                  <Button
-                    key={c.id}
-                    type="button"
-                    size="sm"
-                    variant={c.active ? "default" : "outline"}
-                    aria-pressed={c.active}
-                    onClick={c.onClick}
-                  >
-                    {c.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
+          {/* The page takes the rail's height: it is what the filer is reading from. */}
           {preview.status === "loading" ? (
-            <Skeleton className="aspect-[4/3] w-full rounded-xl" />
+            <Skeleton className="m-4 min-h-80 flex-1 rounded-lg" />
           ) : imageUrl ? (
-            <div className="group/img relative overflow-hidden rounded-xl bg-surface-sunken">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={imageUrl} alt={p.imageAlt} className="block h-auto w-full" />
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => setZoom(true)}
-                className="absolute right-2 top-2 shadow-overlay"
-              >
-                <MaximizeIcon data-icon="inline-start" aria-hidden />
-                {t("sourcePanel_enlarge")}
-              </Button>
-            </div>
+            <ZoomablePreview
+              key={imageUrl}
+              src={imageUrl}
+              alt={p.imageAlt}
+              fileUrl={fileUrl}
+              className="min-h-80 flex-1"
+            />
           ) : (
-            <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg bg-surface-sunken text-muted-foreground">
+            <div className="m-4 flex min-h-48 flex-1 flex-col items-center justify-center gap-2 rounded-lg bg-surface-sunken text-muted-foreground">
               <FileTextIcon className="size-8" aria-hidden />
               <p className="text-body-compact">{p.file.name}</p>
               <p className="text-caption">{t("sourcePanel_noPreviewForThisFileType")}</p>
+              {fileUrl ? (
+                <Button asChild variant="outline" size="sm" className="mt-2">
+                  <a href={fileUrl} target="_blank" rel="noreferrer">
+                    {t("sourcePanel_openOriginalSourceDocument")}
+                    <ArrowUpRightIcon data-icon="inline-end" aria-hidden />
+                  </a>
+                </Button>
+              ) : null}
             </div>
           )}
 
-          {p.note ? <p className="text-caption text-muted-foreground">{p.note}</p> : null}
-
-          <div className="flex flex-col gap-2">
-            <Button asChild variant="outline">
+          {/* Replacing is rare: available, quiet, and out of the way of reading. */}
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-6 py-3">
+            {p.note ? (
+              <p className="min-w-0 flex-1 text-caption text-muted-foreground">{p.note}</p>
+            ) : null}
+            <Button asChild variant="link" size="sm" className="h-auto px-0 text-muted-foreground">
               <Link href={p.uploadHref}>
-                {t("sourcePanel_replace")}
-                <UploadIcon data-icon="inline-end" aria-hidden />
+                <UploadIcon data-icon="inline-start" aria-hidden />
+                {t("sourcePanel_replaceFile")}
               </Link>
             </Button>
-            {fileUrl ? (
-              <Button asChild variant="secondary">
-                <a href={fileUrl} target="_blank" rel="noreferrer">
-                  {t("sourcePanel_openOriginalSourceDocument")}
-                  <ArrowUpRightIcon data-icon="inline-end" aria-hidden />
-                </a>
-              </Button>
-            ) : null}
           </div>
-        </div>
+        </>
       )}
-
-      {imageUrl ? (
-        <Lightbox open={zoom} onOpenChange={setZoom} src={imageUrl} alt={p.imageAlt} />
-      ) : null}
     </div>
   );
 }

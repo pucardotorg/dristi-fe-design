@@ -751,14 +751,13 @@ export function ComplainantSection() {
         title={sourceDocLabel}
         chips={uploadedDocs.map(({ doc, slot }) => ({
           id: doc,
-          label: slot?.file?.name ?? slot?.label ?? PARTY_DOC_LABELS[doc],
+          label: slot?.label ?? PARTY_DOC_LABELS[doc],
           active: doc === shownDoc,
           onClick: () => setSourceDoc(doc),
         }))}
         file={sourceSlot?.file ?? null}
         uploadHref={hrefFor("upload")}
         imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
-        note={t("complainantSection_shownFromYourUploadedDocument")}
       />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the

@@ -539,7 +539,7 @@ export function AdvocateSection() {
             ? [
                 {
                   id: "vakalatnama",
-                  label: vakalatnama.file.name,
+                  label: t("advocateSection_vakalatnama"),
                   active: true,
                   onClick: () => setSourceOpen(true),
                 },
