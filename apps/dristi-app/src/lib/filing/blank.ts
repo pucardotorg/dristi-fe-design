@@ -487,10 +487,12 @@ function docRow(
   spec: DocSpec,
   existing: CaseDocument | undefined,
   slot?: IntakeSlot,
+  /** The id a row not yet on the draft takes, where it must stay the same across renders. */
+  newId?: string,
 ): CaseDocument {
   const mirrored = spec.intakeKey ? (slot ?? null) : null;
   return {
-    id: existing?.id ?? uid("doc"),
+    id: existing?.id ?? newId ?? uid("doc"),
     name: spec.name,
     required: spec.required,
     // Rows that mirror an intake slot always show that slot's file; others keep their own.
@@ -536,8 +538,28 @@ function listedWhen(needed: boolean, group: IntakeGroup | undefined, docType: In
  * record repeats, so a single cheque reads "Cheque" (§16.4). Existing rows keep their id,
  * digital flag and any file uploaded on that step; custom rows the person added are kept.
  */
-export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
-  const resolveSlot = (key?: string) => (key ? resolveIntakeSlot(draft.intake, key) : undefined);
+export type DocumentGroupOptions = {
+  /**
+   * List every document a case may need, whatever the form says so far: the start
+   * screen offers the power of attorney, the PoA holder's ID card and the reply before
+   * the questions that call for them are answered, as main's upload screen did (owner,
+   * 2026-12-03). Rows not yet on the draft get a stable id from their slot.
+   */
+  offerAll?: boolean;
+};
+
+export function buildDocumentGroups(
+  draft: FilingDraft,
+  options: DocumentGroupOptions = {},
+): DocumentGroup[] {
+  const offer = !!options.offerAll;
+  const row = (s: DocSpec, existing: CaseDocument | undefined) =>
+    docRow(
+      s,
+      existing,
+      s.intakeKey ? resolveIntakeSlot(draft.intake, s.intakeKey) : undefined,
+      offer && s.intakeKey ? `offer-${s.intakeKey}` : undefined,
+    );
   const prevGroups = new Map(draft.documents.map((g) => [g.id, g]));
   const findExisting = (g: DocumentGroup | undefined, spec: DocSpec) => {
     if (!g) return undefined;
@@ -586,7 +608,7 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
           intakeKey: keyIn(g, "delivery-proof"),
         },
         // Only once the accused replied (`DCM-6`).
-        ...(listedWhen(replied, g, "notice-reply")
+        ...(listedWhen(replied || offer, g, "notice-reply")
           ? [
               {
                 name: `Reply to the demand notice${sfx}`,
@@ -604,10 +626,7 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
   groups.push({
     id: "case",
     title: "Case details",
-    docs: [
-      ...caseSpecs.map((s) => docRow(s, findExisting(prevCase, s), resolveSlot(s.intakeKey))),
-      ...customOf(prevCase),
-    ],
+    docs: [...caseSpecs.map((s) => row(s, findExisting(prevCase, s))), ...customOf(prevCase)],
   });
 
   // One group per complainant, with the documents of the upload group in its place.
@@ -631,7 +650,7 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
        * The PoA authorisation, then the PoA holder's own ID card, only with a PoA
        * (`DCM-10/11`) — the old list's order, kept by the owner (2026-12-03).
        */
-      ...(listedWhen(poa, party, "poa")
+      ...(listedWhen(poa || offer, party, "poa")
         ? [
             {
               name: `Power of attorney authorisation${whose}`,
@@ -640,7 +659,8 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
             },
           ]
         : []),
-      ...(poaHolderIdListed(c, party)
+      ...(poaHolderIdListed(c, party) ||
+      (offer && !!party?.slots.some((s) => s.docType === "poa-holder-id-proof"))
         ? [
             {
               name: `ID card · PoA holder${whose}`,
@@ -650,7 +670,7 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
           ]
         : []),
       // Not for a complainant who is a party in person (`DCM-12`).
-      ...(listedWhen(represented, party, "vakalatnama")
+      ...(listedWhen(represented || offer, party, "vakalatnama")
         ? [
             {
               name: `Vakalatnama${whose}`,
@@ -663,10 +683,7 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
     groups.push({
       id,
       title: `Complainant ${n}: documents`,
-      docs: [
-        ...specs.map((s) => docRow(s, findExisting(prev, s), resolveSlot(s.intakeKey))),
-        ...customOf(prev),
-      ],
+      docs: [...specs.map((s) => row(s, findExisting(prev, s))), ...customOf(prev)],
     });
   });
 
