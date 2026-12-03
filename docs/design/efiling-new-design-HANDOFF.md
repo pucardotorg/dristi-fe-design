@@ -17,7 +17,7 @@ Open http://localhost:3000. Sign-in is the sandbox (any 6-digit code), and all d
 
 | Where                                                          | What to look at                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Filings → start a new S-138 case                               | Opens on **Complainant**. The old "Add your case documents" screen is gone.                                                                                                                                                                                        |
+| Filings → start a new S-138 case                               | Opens on a one-time **start screen** ("Add the papers you have"): add what you have, then Continue to filing. It is never shown again for that filing.                                                                                                             |
 | Cheque & return memo (or Demand notice, Complainant, Advocate) | The **Documents** panel on the right, open by default. Add, view, replace or remove that section's own documents without leaving the form. Closed, it is an icon with a dot while something is missing.                                                            |
 | Sections → **Documents** (step 9)                              | The one screen that holds every document, in the order the court prints them.                                                                                                                                                                                      |
 | Sections → **Preview**                                         | Always opens, with no list on top: each card marks what is empty. A floating count ("2 sections left") and **Continue to sign** open one dialog listing what's left, with "Start with …" to walk through it. The Complaint PDF opens even on an incomplete filing. |
@@ -44,7 +44,13 @@ The symptoms:
 
 ## What changed for users
 
-- **No upload screen before the form.** A new filing opens on Complainant. Old links to the upload screen go to Documents.
+- **A one-time start screen before the form** (owner and PM, 2026-12-03). A new filing opens on "Add the papers you have", main's upload screen kept with what made it a second home taken away:
+  - it is shown only when a filing is created. Nothing links back to it: section panels add and replace in place, and a reopened draft resumes at its last section (a draft left on the start screen resumes at Complainant);
+  - it uses the Documents step's rows and names, one card per cheque, notice and complainant, plus "Other papers" for the proof of debt and the case's other documents;
+  - "Add another cheque / notice / complainant" adds that record to the form, as its section's own Add does; removing one asks first. The Documents step still never adds or removes records;
+  - no count and no gate: Continue works with nothing added. One photo tip ("flat, upright, in focus, all four corners in view"); the row's own readability warning still speaks when a photo is poor;
+  - no Sections rail: the filing's frame, centred, with Back to dashboard and Continue to filing.
+  - Old links to the old upload screen (`/upload`) still go to Documents.
 - **One Documents screen, at step 9 (where the PRD puts it).**
   - Rows, not a table, in the **same groups and order as the old List of documents**: "Case details" (each cheque and its return memo, then each notice and its proofs and reply, then Proof of debt / liability), then "Complainant N: documents" (ID card, power of attorney, PoA holder ID, Vakalatnama). Each group's other documents sit inside it. The court's printed list follows the same order.
   - Names come from the PRD (§14), numbered only when a record repeats ("Cheque 2"). A single cheque reads "Cheque".
@@ -87,7 +93,7 @@ These are also logged in `docs/product/open-questions.md`.
 5. **Reply to the demand notice (DCM-6).** Is it required once a reply is received? The app keeps it optional.
 6. **While signing, documents are locked (as built).** Should edits instead void the signatures (§20.2)?
 7. **FIL-06 wording.** The filer-not-on-the-case lines on Preview are placeholders until the PRD's text is used.
-8. **Copy.** All new copy is **draft** and needs sign-off. That covers row states, the what's-left dialog ("Start with …", "N sections left"), the panel's "Documents · N missing", and the FIL-06 lines; the list is in the commit `6066bb81` and nearby commits. The per-slot hints are today's existing copy, unchanged.
+8. **Copy.** All new copy is **draft** and needs sign-off. That covers row states, the what's-left dialog ("Start with …", "N sections left"), the panel's "Documents · N missing", the start screen's copy, and the FIL-06 lines; the list is in the commit `6066bb81` and nearby commits. The per-slot hints are today's existing copy, unchanged.
 
 ## For design: what to review
 
@@ -138,7 +144,7 @@ These are also logged in `docs/product/open-questions.md`.
 
 `lib/bulk` (bulk filing) is untouched.
 
-**CI:** `npm run check:data-moves` fails on `lib/filing/sample-drafts.ts`, a frozen old store. That failure is inherited from `fix/e-filing-changes`, and this branch doesn't touch the file. Format, lint, typecheck and 1,857 unit tests pass.
+**CI:** `npm run check:data-moves` fails on `lib/filing/sample-drafts.ts`, a frozen old store. That failure is inherited from `fix/e-filing-changes`, and this branch doesn't touch the file. Format, lint, typecheck and 1,868 unit tests pass.
 
 ## What this branch contains
 
