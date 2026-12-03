@@ -209,7 +209,7 @@ export function DocumentsSection() {
               {t.rich("documentsSection_doneOfTotalRequired", {
                 done: String(done),
                 total: String(total),
-                strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+                strong: (chunks) => <strong>{chunks}</strong>,
               })}
             </CountPill>
           ) : undefined
