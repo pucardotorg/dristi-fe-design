@@ -569,14 +569,16 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
 
       <div
         ref={listRef}
-        className="flex min-h-0 flex-1 scroll-pt-2 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-4"
+        className="flex min-h-0 flex-1 scroll-pt-2 flex-col gap-8 overflow-y-auto px-4 pt-2 pb-4"
       >
         {groups
           .filter((g) => g.items.length > 0)
           .map((g) => (
             <div key={g.key} data-panel-group={g.key} className="flex flex-col gap-3">
               {labelled && g.label ? (
-                <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
+                /* The record over its cards, in full ink: closer to its own cards (12px)
+                   than to the record above (32px), so each group reads as one. */
+                <h3 className="px-1 text-body-compact font-semibold text-foreground">{g.label}</h3>
               ) : null}
               {g.items.map(row)}
             </div>

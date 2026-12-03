@@ -4,16 +4,19 @@
  * One document in a section's panel, drawn for the panel's narrow column rather than
  * squeezed from the Documents step's wide row (owner, 2026-12-03).
  *
- * Anatomy, one row on one centre line:
- *   12px padding · tile 48×40 · 12px · name over one line of detail · action
- * The tile, the two text lines (20 + 20) and the action are each 40px tall, so nothing in
- * the card floats against anything else; a long name wraps to a second line and the tile
- * and action stay centred on the words. Corners nest: card 14px, tile 6px.
+ * Anatomy: 12px padding · tile 64×48 · 12px · the name over its detail · the action.
+ * The content sets the height (owner, 2026-12-03: a card held to one line cut off what
+ * the filer needs): the name and a file name take up to two lines, and what a slot
+ * accepts is shown whole. The words sit
+ * centred on the tile while they fit beside it and start at its top once they are taller;
+ * the action stays centred on the tile. Corners nest: card 14px, tile 6px.
  *
- * - filled: a white card with a hairline and a soft lift. The whole card opens the file;
- *   the chevron is its only mark. Replace and Remove live in the viewer it opens.
- * - empty: a dashed edge, a quiet upload tile, the name, what the slot accepts in one line
- *   (the full words on hover), and Add file as a text button on the same line. The whole
+ * - filled: a white card with a hairline and a soft lift. The page is the card's largest
+ *   thing, because it is how the document is recognised. The whole card opens the file;
+ *   the chevron is its only mark. Replace and Remove live in the viewer it opens, where a
+ *   wrong file is noticed.
+ * - empty: a dashed edge, the same page tile the start screen and Documents step show,
+ *   the name, what the slot accepts, and Add file as a text button beside them. The whole
  *   card picks a file and takes a drop. The edge is always darker than anything inside.
  *
  * Nothing turns red for being empty. A card asked for (a new record, the PoA's once there
@@ -22,7 +25,7 @@
  */
 
 import * as React from "react";
-import { ChevronRightIcon, CircleAlertIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
+import { ChevronRightIcon, CircleAlertIcon, FileTextIcon, TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { ChecklistItem } from "@/lib/filing/document-checklist";
@@ -50,7 +53,10 @@ export type PanelSlotRowProps = {
 
 /** The one tile slot both states share, so the words start on the same line. */
 const TILE =
-  "relative flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md";
+  "relative flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md";
+
+/** The action's column: as tall as the tile, so the action sits on the tile's centre. */
+const ACTION = "flex h-12 shrink-0 items-center";
 
 export function PanelSlotRow({
   item,
@@ -82,7 +88,7 @@ export function PanelSlotRow({
   const name = (
     <span className="flex min-w-0 items-baseline gap-1.5 text-body-compact">
       {/* The name is what tells cards apart: it wraps rather than being cut. */}
-      <span className="line-clamp-2 font-medium text-foreground">
+      <span className="line-clamp-2 font-medium [overflow-wrap:anywhere] text-foreground">
         {item.shortName || t("slotRow_otherDocument")}
       </span>
       <span className="sr-only">{item.name.slice(item.shortName.length)}</span>
@@ -108,20 +114,25 @@ export function PanelSlotRow({
   ) : detailText ? (
     <span
       title={detailText}
-      className="truncate text-body-compact text-muted-foreground tabular-nums"
+      // A file name can stop at two lines; what a slot accepts is never cut.
+      className={cn(
+        "text-body-compact [overflow-wrap:anywhere] text-muted-foreground tabular-nums",
+        file && "line-clamp-2",
+      )}
     >
       {detailText}
     </span>
   ) : null;
+  /* Centred on the tile while the words fit beside it; from its top once they are taller. */
   const words = (
-    <span className="flex min-w-0 flex-1 flex-col">
+    <span className="flex min-h-12 min-w-0 flex-1 flex-col justify-center">
       {name}
       {detail}
     </span>
   );
 
   const card = cn(
-    "group/card flex min-w-0 items-center gap-3 rounded-xl border p-3 transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
+    "group/card flex min-w-0 items-start gap-3 rounded-xl border p-3 transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
     isOver && "ring-2 ring-focus-ring",
     lit && "ring-2 ring-focus-ring [transition-duration:250ms]",
   );
@@ -148,19 +159,23 @@ export function PanelSlotRow({
         </span>
         {words}
         {failed && editable ? (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onRetry}
-            className="relative z-10 -my-1 shrink-0 text-body-compact text-primary hover:text-primary max-sm:h-11"
-          >
-            {t("slotRow_tryAgain")}
-          </Button>
+          <span className={ACTION}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onRetry}
+              className="relative z-10 -mr-1 text-body-compact text-primary hover:text-primary max-sm:h-11"
+            >
+              {t("slotRow_tryAgain")}
+            </Button>
+          </span>
         ) : viewable ? (
-          <ChevronRightIcon
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover/card:translate-x-0.5 group-hover/card:text-foreground motion-reduce:transition-none"
-          />
+          <span className={ACTION}>
+            <ChevronRightIcon
+              aria-hidden
+              className="size-4 text-muted-foreground transition-transform duration-150 group-hover/card:translate-x-0.5 group-hover/card:text-foreground motion-reduce:transition-none"
+            />
+          </span>
         ) : null}
         {/* The card's one control, stretched over it, so the words stay plain text. */}
         {viewable ? (
@@ -208,18 +223,20 @@ export function PanelSlotRow({
           "bg-surface-sunken text-muted-foreground transition-colors duration-150 group-hover/card:text-foreground",
         )}
       >
-        <UploadIcon className="size-4" />
+        <FileTextIcon className="size-5" />
       </span>
       {words}
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onChoose}
-        aria-label={t("panelSlot_addName", { name: item.name })}
-        className="-my-1 -mr-1 shrink-0 px-3 text-body-compact text-primary hover:bg-primary/5 hover:text-primary max-sm:h-11"
-      >
-        {t("slotRow_addFile")}
-      </Button>
+      <span className={ACTION}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onChoose}
+          aria-label={t("panelSlot_addName", { name: item.name })}
+          className="-mr-1 px-3 text-body-compact text-primary hover:bg-primary/5 hover:text-primary max-sm:h-11"
+        >
+          {t("slotRow_addFile")}
+        </Button>
+      </span>
     </div>
   );
 }
@@ -231,12 +248,12 @@ function Line({ tone, text }: { tone: "error" | "warning"; text: string }) {
     <span
       title={text}
       className={cn(
-        "flex min-w-0 items-center gap-1 text-body-compact",
+        "flex min-w-0 items-start gap-1 text-body-compact",
         tone === "error" ? "text-destructive-ink" : "text-warning-ink",
       )}
     >
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <span className="truncate">{text}</span>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="line-clamp-2 [overflow-wrap:anywhere]">{text}</span>
     </span>
   );
 }
