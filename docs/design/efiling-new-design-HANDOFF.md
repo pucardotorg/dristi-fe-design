@@ -63,8 +63,9 @@ The symptoms:
 - **Each section's side panel lists that section's documents first (option A, owner 2026-12-03).** It is open by default. Closed, it is a slim strip with one icon (no vertical text) and a red dot while a required document is missing; the choice to keep it closed is remembered in the browser.
   - The list stays after a file is added: every record's rows in the list's order (Cheque 1, Cheque 2…), a filled row showing its page as its tile. Changing the record tab scrolls to that record's rows.
   - A row that opens up (a new cheque, the PoA's rows once PoA is Yes) arrives with the focus ring, which fades.
-  - Pressing a tile opens the file as a step into the panel: "‹ Documents · N to add" in the header, the viewer as an inset card with its zoom pill, then the file name, Natively digital, Replace and a quiet Remove. A row that arrives while a file is open is marked when you go back.
-  - The section's floating pill counts documents with fields ("8 fields and 1 document left"). Pressed, it goes to the first empty field, then to the panel's first document left.
+  - Pressing a tile opens the file as a step into the panel: "‹ Documents" in the header, then each document still to add as a dashed "+ name" pill (one press to its file picker), then the viewer as an inset card with its zoom pill, then the file name, Natively digital, Replace and a quiet Remove. A row that arrives while a file is open is marked when you go back.
+  - The section's floating pill counts documents with fields ("8 fields, 1 document left"), in the action colour with a list icon and an arrow. Pressed, it marks everything left at once: empty fields and empty required documents both say "Required". The page goes to the first empty field and the panel opens beside it; on a narrow screen the Documents button gets a red ring instead, and the panel opens once no field is left.
+  - The collapsed strip and the Documents button show how many required documents are missing. Each record's heading counts its required documents ("0/3"), and the record on screen is marked with a dot. Empty tiles show an upload icon.
   - The Documents step and the start screen keep the one-document viewer with a switcher.
 - **"View uploaded documents" is removed.** The section panel and the Documents step cover everything it did.
 - **The viewer:**
