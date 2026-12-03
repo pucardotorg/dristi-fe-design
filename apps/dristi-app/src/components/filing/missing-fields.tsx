@@ -114,6 +114,8 @@ function Provider({ children }: { children: React.ReactNode }) {
   }, []);
   const goToDocuments = React.useCallback(() => goDocuments.current?.(), []);
 
+  const [settled, setSettled] = React.useState(false);
+  const settle = React.useRef<number | undefined>(undefined);
   const reveal = React.useCallback(() => {
     setRevealed(true);
     setSettled(false);
