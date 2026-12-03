@@ -27,15 +27,21 @@ import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { whatsLeft } from "@/lib/filing/whats-left";
 import { notify } from "@/components/feedback";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import type { FilingDraft } from "@/lib/filing/types";
-import type { ValidationError } from "@/lib/filing/validation";
+import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
+import { FilePreviewDialog } from "@/components/filing/upload/file-preview-dialog";
+import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
+import {
+  participantSteps,
+  stepForValidationField,
+  type ValidationError,
+} from "@/lib/filing/validation";
+import { type SectionToFinish } from "@/components/filing/sections-to-finish";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -52,7 +58,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CountPill } from "@/components/filing/count-pill";
 import { FilingFooter } from "@/components/filing/filing-footer";
+import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
 import { withMissing } from "@/components/filing/missing-fields";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
@@ -61,11 +69,6 @@ import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog
 import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
-import {
-  goToWhatsLeft,
-  WhatsLeftCard,
-  type LeftRow,
-} from "@/components/filing/sections/preview/whats-left-card";
 import {
   NOT_PROVIDED,
   accusedSummaries,
@@ -623,7 +626,6 @@ export function PreviewSection() {
 
   // Completeness per section, from the same rule the sidebar counts with.
   const done = (key: PanelKey) => sectionComplete(draft, panels[key].step);
-  const finishTitle = useFinishTitle();
   /** The uploaded file being looked at from the Documents card. */
   const [previewDoc, setPreviewDoc] = React.useState<{
     file: StoredFileRef;
@@ -649,40 +651,14 @@ export function PreviewSection() {
    */
   const signLocked = signAhead && signStepLocked(draft);
   /*
-   * What holds signing back, listed at the top (owner, 2026-12-03): sections with fields
-   * still empty, the documents not in place, and FIL-06. Preview is never blocked by it;
-   * only "Continue to sign" waits until it is empty.
+   * What holds signing back (owner, 2026-12-03): sections with fields still empty, the
+   * documents not in place, and FIL-06. Preview is never blocked by it and carries no list
+   * of it (its cards mark what is empty); Continue to sign and the floating count open it
+   * as one dialog.
    */
-  const left = signAhead ? whatsLeft(draft, profile) : [];
-  const leftRows: LeftRow[] = left.map(({ step, items }) => ({
-    key: step,
-    section: courtText(getStep(step).title),
-    href:
-      step === "documents" || items.some((x) => x.kind === "filer")
-        ? hrefFor(step)
-        : withMissing(hrefFor(step)),
-    lines: items.map((item) =>
-      item.kind === "documents"
-        ? {
-            what: t("whatsLeft_documentsDoneOfTotal", {
-              done: String(item.done),
-              total: String(item.total),
-            }),
-            how: item.missing.length
-              ? t("whatsLeft_missingNames", { names: item.missing.join(", ") })
-              : undefined,
-          }
-        : item.kind === "filer"
-          ? {
-              what: t("whatsLeft_youAreNotLinked"),
-              how:
-                item.step === "advocate"
-                  ? t("whatsLeft_addYourselfAsAdvocate")
-                  : t("whatsLeft_addYourselfAsComplainant"),
-            }
-          : { what: t("whatsLeft_requiredFieldsEmpty") },
-    ),
-  }));
+  const gateSections = useSignGateSections();
+  const left = signAhead ? gateSections : [];
+  const openGate = () => setFinish({ sections: left, unplaced: [] });
   const signWaits = signLocked || (signAhead && left.length > 0);
   const toFinish = (step: StepId, details?: string[]): SectionToFinish => ({
     key: step,
@@ -720,9 +696,9 @@ export function PreviewSection() {
    * sign step here) and local-only drafts just continue.
    */
   const continueToSign = async () => {
-    // Unavailable while anything is left: the button takes the filer to the list.
+    // While anything is left, the button says what, in the dialog.
     if (signWaits) {
-      goToWhatsLeft();
+      openGate();
       return;
     }
     const caseId = draft.caseId;
@@ -761,8 +737,6 @@ export function PreviewSection() {
             </>
           }
         />
-
-        {leftRows.length > 0 ? <WhatsLeftCard rows={leftRows} /> : null}
 
         <Tabs value={view} onValueChange={setView} className="gap-6">
           <div className="flex flex-col items-start justify-between gap-2 border-b border-hairline sm:flex-row sm:items-end">
@@ -1220,12 +1194,20 @@ export function PreviewSection() {
         onGoTo={(step) => router.push(hrefFor(step))}
       />
 
+      {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}
+      <SignGateDialog
+        open={!!finish}
+        onOpenChange={(open) => {
+          if (!open) setFinish(null);
+        }}
+        sections={finish?.sections ?? []}
+        unplaced={finish?.unplaced ?? []}
+      />
+
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={continueToSign}
         continueDisabled={validating}
-        // Unavailable while anything is left; pressing it goes to the list.
-        continueBlocked={signWaits}
         continueLabel={
           validating
             ? t("previewSection_checking")
@@ -1237,21 +1219,20 @@ export function PreviewSection() {
                 : t("previewSection_continueToSign")
         }
         showSaveState={false}
+        pill={
+          signWaits && left.length > 0 ? (
+            <CountPill onClick={openGate}>
+              {left.length === 1
+                ? t("signGate_oneSectionLeft")
+                : t("signGate_countSectionsLeft", { count: String(left.length) })}
+            </CountPill>
+          ) : undefined
+        }
         status={
           signWaits ? (
-            <span className="inline-flex items-center gap-1">
-              {/* The reason, said once, beside the button it holds back. */}
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground"
-                onClick={goToWhatsLeft}
-              >
-                <TriangleAlertIcon data-icon="inline-start" aria-hidden />
-                {t("whatsLeft_finishToSign")}
-              </Button>
-              {IS_SANDBOX ? <SandboxFillButton filling={filling} onFill={fillForDemo} /> : null}
-            </span>
+            IS_SANDBOX ? (
+              <SandboxFillButton filling={filling} onFill={fillForDemo} />
+            ) : null
           ) : readyToSign ? (
             <span className="inline-flex items-center gap-2 text-body-compact text-success-ink">
               <CheckIcon className="size-4" aria-hidden />

@@ -5691,6 +5691,9 @@
   "sectionsRail_locked": ", locked",
   "sectionsToFinish_finishOneSectionToSign": "Finish 1 section to sign",
   "sectionsToFinish_finishCountSectionsToSign": "Finish {count} sections to sign",
+  "signGate_startWith": "Start with {section}",
+  "signGate_oneSectionLeft": "1 section left",
+  "signGate_countSectionsLeft": "{count} sections left",
   "sectionsRail_feesArePaidAfterSigning": "Fees are paid after signing",
   "sectionsRail_progress": "प्रगति",
   "sectionsRail_sections": "खंड",
@@ -6502,7 +6505,7 @@
   "signWitnessDepositionTable_selectTheDepositionOfNameTag": "{courtText} में {name}, {tag}, का बयान चुनें",
   "signWitnessDepositionTable_selectTheDepositionsOnThisPage": "इस पृष्ठ के बयान चुनें",
   "signWitnessDepositionTable_witnessName": "गवाह का नाम",
-  "slotRow_optional": "वैकल्पिक",
+  "slotRow_optional": "Optional",
   "slotRow_removeTheFileAddedForLabel": "{label} के लिए जोड़ी गई फ़ाइल हटाएँ",
   "sourcePanel_addDocuments": "दस्तावेज़ जोड़ें",
   "sourcePanel_correctItHereIfWeMisread": "यदि हमने गलत पढ़ा है तो यहाँ सुधारें। इससे फ़ॉर्म अपडेट हो जाता है और स्वतः भरे जाने का चिह्न हट जाता है।",
@@ -7000,7 +7003,5 @@
   "whatsLeft_missingNames": "Missing: {names}",
   "whatsLeft_youAreNotLinked": "You are not linked to this case",
   "whatsLeft_addYourselfAsAdvocate": "Add yourself back as the advocate or, as a clerk, add an advocate you work for.",
-  "whatsLeft_addYourselfAsComplainant": "Add yourself back as a complainant, or as the PoA holder or representative acting for one.",
-  "whatsLeft_requiredFieldsEmpty": "Required fields are still empty",
-  "whatsLeft_finishToSign": "Finish what’s left to sign"
+  "whatsLeft_addYourselfAsComplainant": "Add yourself back as a complainant, or as the PoA holder or representative acting for one."
 }

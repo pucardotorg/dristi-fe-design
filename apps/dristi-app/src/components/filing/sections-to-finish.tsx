@@ -57,7 +57,10 @@ export function SectionsToFinishList({
               <span className="flex min-w-0 flex-1 flex-col text-left">
                 <span className="truncate">{s.title}</span>
                 {s.details?.map((d, i) => (
-                  <span key={i} className="text-caption whitespace-normal text-muted-foreground">
+                  <span
+                    key={i}
+                    className="text-body-compact whitespace-normal text-muted-foreground"
+                  >
                     {d}
                   </span>
                 ))}
@@ -75,7 +78,7 @@ export function SectionsToFinishList({
 export function UnplacedDetails({ lines }: { lines: string[] }) {
   if (lines.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1 px-2 text-caption text-muted-foreground">
+    <ul className="flex flex-col gap-1 px-2 text-body-compact text-muted-foreground">
       {lines.map((l, i) => (
         <li key={i}>{l}</li>
       ))}
