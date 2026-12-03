@@ -46,6 +46,8 @@ export type FixRoute = {
 
 type MissingFields = {
   revealed: boolean;
+  /** A beat after the reveal: the red halo has done its job and fades, the words stay. */
+  settled: boolean;
   /** Where the footer's primary action goes instead of the walk's next step. */
   route: FixRoute | null;
   count: number;
@@ -59,6 +61,9 @@ type MissingFields = {
 };
 
 const Ctx = React.createContext<MissingFields | null>(null);
+
+/** How long a field's red halo shows after the count is pressed, before it fades. */
+const HALO_MS = 900;
 
 /** A section's address that opens with its empty required fields marked. */
 export function withMissing(href: string): string {
@@ -106,8 +111,13 @@ function Provider({ children }: { children: React.ReactNode }) {
   }, []);
   const goToDocuments = React.useCallback(() => goDocuments.current?.(), []);
 
+  const [settled, setSettled] = React.useState(false);
+  const settle = React.useRef<number | undefined>(undefined);
   const reveal = React.useCallback(() => {
     setRevealed(true);
+    setSettled(false);
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setSettled(true), HALO_MS);
     // After the errors render, so the scroll lands on the field as it will look.
     requestAnimationFrame(() => requestAnimationFrame(goToFirst));
   }, []);
@@ -151,8 +161,18 @@ function Provider({ children }: { children: React.ReactNode }) {
   }, [draft, current, fixing, hrefFor, t, courtText]);
 
   const value = React.useMemo(
-    () => ({ revealed, route, count, report, reveal, documents, reportDocuments, goToDocuments }),
-    [revealed, route, count, report, reveal, documents, reportDocuments, goToDocuments],
+    () => ({
+      revealed,
+      settled,
+      route,
+      count,
+      report,
+      reveal,
+      documents,
+      reportDocuments,
+      goToDocuments,
+    }),
+    [revealed, settled, route, count, report, reveal, documents, reportDocuments, goToDocuments],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -180,7 +200,11 @@ export function useFixRoute(): FixRoute | null {
  * group of controls with no single value): it is then left out of the count.
  * Returns whether to show the field as missing now.
  */
-export function useMissingField(empty: boolean | null): { missing: boolean; flagged: boolean } {
+export function useMissingField(empty: boolean | null): {
+  missing: boolean;
+  flagged: boolean;
+  settled: boolean;
+} {
   const ctx = React.useContext(Ctx);
   const id = React.useId();
   const report = ctx?.report;
@@ -190,7 +214,7 @@ export function useMissingField(empty: boolean | null): { missing: boolean; flag
     return () => report(id, null);
   }, [report, id, empty]);
   const missing = !!ctx && empty === true;
-  return { missing, flagged: missing && ctx.revealed };
+  return { missing, flagged: missing && ctx.revealed, settled: !!ctx?.settled };
 }
 
 /**

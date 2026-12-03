@@ -362,8 +362,9 @@ function PanelBody(props: BodyProps) {
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** How long a row that has just arrived stays marked before it fades. */
-const ARRIVAL_MS = 1600;
+/** How long a row that has just arrived stays marked before it fades: long enough to be
+    seen, short enough not to linger (owner, 2026-12-03). The row fades it in 250ms. */
+const ARRIVAL_MS = 900;
 
 /**
  * Rows that have just appeared in the list — a new record's documents, or the PoA's once
@@ -512,7 +513,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
         onView={() => show(item.id)}
         // A row that has just arrived wears the focus ring, then lets it fade (the row
         // fades its ring slowly and its hover quickly).
-        className={arrived.has(item.id) ? "ring-3 ring-focus-ring" : undefined}
+        className={arrived.has(item.id) ? "ring-2 ring-focus-ring" : undefined}
       />
     </div>
   );

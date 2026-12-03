@@ -213,7 +213,7 @@ export function SlotRow({
         variant="outline"
         onClick={onChoose}
         aria-describedby={nameId}
-        className="max-sm:h-11 @max-2xl:w-full"
+        className="max-sm:h-11"
       >
         {t("slotRow_addFile")}
       </Button>
@@ -297,10 +297,14 @@ export function SlotRow({
       ) : null}
     </span>
   );
+  /* An empty slot's Add file: under the name in a narrow card, so it lines up with the
+     words instead of spanning the card; at the end of the row in a wide one. */
+  const addUnder = editable && !filled;
   const text = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       {name}
       {detail}
+      {addUnder ? <span className="mt-2 flex @2xl:hidden">{actions}</span> : null}
     </span>
   );
 
@@ -312,8 +316,13 @@ export function SlotRow({
    */
   const viewable = filled && !!onView && !item.syncing;
   const lead = filled ? (
-    <ThumbnailWell className="relative">
-      <SlotPicture file={file} />
+    /* The thumbnail answers its own hover, apart from the card's: the page leans in a
+       touch and a small expand mark settles in its corner, over the picture, never a
+       dark wash that merges into the card (owner, 2026-12-03). */
+    <ThumbnailWell className="relative h-12 w-16 sm:h-12 sm:w-16 @2xl:h-14 @2xl:w-20">
+      <span className="block size-full transition-transform duration-200 ease-out group-hover/view:scale-105 motion-reduce:transition-none">
+        <SlotPicture file={file} />
+      </span>
       {item.syncing ? (
         <span className="absolute inset-0 flex items-center justify-center bg-card/70 text-foreground">
           <Spinner className="size-5" />
@@ -321,11 +330,9 @@ export function SlotRow({
       ) : viewable ? (
         <span
           aria-hidden
-          className="absolute inset-0 flex items-center justify-center bg-scrim opacity-0 transition-opacity duration-150 group-hover/view:opacity-100 group-focus-visible/view:opacity-100 motion-reduce:transition-none"
+          className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-card/95 text-foreground opacity-0 shadow-raised transition-opacity duration-150 group-hover/view:opacity-100 group-focus-visible/view:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100"
         >
-          <span className="flex size-7 items-center justify-center rounded-full bg-card text-foreground">
-            <Maximize2Icon className="size-3.5" />
-          </span>
+          <Maximize2Icon className="size-3" />
         </span>
       ) : null}
     </ThumbnailWell>
@@ -333,7 +340,7 @@ export function SlotRow({
     <span
       aria-hidden
       className={cn(
-        "flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-muted-foreground transition-colors duration-150 sm:h-14 sm:w-20",
+        "flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-muted-foreground transition-colors duration-150 @2xl:h-14 @2xl:w-20",
         editable && "group-hover/slot:bg-accent group-hover/slot:text-foreground",
       )}
     >
@@ -346,7 +353,7 @@ export function SlotRow({
       type="button"
       data-view=""
       onClick={onView}
-      className="group/view flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus-ring @2xl:gap-4"
+      className="group/view flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] p-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus-ring @2xl:gap-4 @2xl:p-3"
     >
       {lead}
       <span className="sr-only">{t("slotRow_view")} </span>
@@ -357,7 +364,7 @@ export function SlotRow({
       />
     </button>
   ) : (
-    <div className="flex min-w-0 flex-1 items-center gap-3 p-3 @2xl:gap-4">
+    <div className="flex min-w-0 flex-1 items-center gap-3 p-2.5 @2xl:gap-4 @2xl:p-3">
       {lead}
       {text}
     </div>
@@ -382,16 +389,17 @@ export function SlotRow({
             : undefined
         }
         className={cn(
-          // Hover answers at once; a ring (a drop, a slot that has just arrived) fades slowly.
-          "group/slot flex min-w-0 flex-col rounded-lg border [transition:background-color_150ms_ease-out,border-color_150ms_ease-out,box-shadow_700ms_ease-out] motion-reduce:transition-none @2xl:flex-row @2xl:items-center",
+          // Hover answers at once; a ring (a drop, a slot that has just arrived) comes and goes in 250ms.
+          "group/slot flex min-w-0 flex-col rounded-lg border [transition:background-color_150ms_ease-out,border-color_150ms_ease-out,box-shadow_250ms_ease-out] motion-reduce:transition-none @2xl:flex-row @2xl:items-center",
           filled
             ? cn(
-                "border-hairline bg-card",
-                viewable &&
-                  "has-[[data-view]:hover]:bg-surface-sunken has-[[data-view]:active]:bg-accent",
+                /* Lifted off the panel, so a document reads as an object; hover deepens
+                   the edge, not the fill, so the thumbnail keeps its own answer. */
+                "border-hairline bg-card shadow-raised",
+                viewable && "has-[[data-view]:hover]:border-foreground/15",
               )
             : editable
-              ? "cursor-pointer border-dashed border-input hover:border-solid hover:bg-surface-sunken"
+              ? "cursor-pointer border-dashed border-foreground/20 hover:border-foreground/35 hover:bg-surface-sunken"
               : "border-hairline",
           isOver && "border-solid bg-surface-sunken ring-3 ring-focus-ring duration-0",
           className,
@@ -401,9 +409,11 @@ export function SlotRow({
         {actions ? (
           <div
             className={cn(
-              "flex shrink-0 flex-wrap items-center gap-x-2 px-3 @2xl:flex-nowrap @2xl:py-0 @2xl:pl-0",
+              "flex shrink-0 flex-wrap items-center gap-x-2 @2xl:flex-nowrap @2xl:py-0 @2xl:pr-3",
               // An empty slot's Add file sits under its name; a filled card's tools on a bar.
-              filled ? "border-t border-hairline py-1.5 @2xl:border-t-0" : "pb-3 @2xl:pb-0",
+              filled
+                ? "border-t border-hairline px-1.5 py-0.5 @2xl:border-t-0"
+                : "hidden @2xl:flex",
             )}
           >
             {actions}

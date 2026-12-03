@@ -118,7 +118,7 @@ export function FormField({
   const instance = useCorrectionInstance();
   // A host's check on this field (bulk filing), when the section has nothing of its own to say.
   const policy = useFieldPolicy();
-  const { missing, flagged } = useMissingField(
+  const { missing, flagged, settled } = useMissingField(
     required && !optional ? (emptyProp ?? inferEmpty(children)) : null,
   );
   const error =
@@ -180,7 +180,15 @@ export function FormField({
 
   const field = (
     <Field
-      className={cn(asGroup ? "gap-3" : "gap-2", className)}
+      className={cn(
+        asGroup ? "gap-3" : "gap-2",
+        /* Asked for by the count: the red arrives softly and its halo fades after a beat,
+           leaving the border and "Required" (owner, 2026-12-03). */
+        flagged &&
+          "[&_[aria-invalid=true]]:transition-[border-color,box-shadow] [&_[aria-invalid=true]]:duration-500 motion-reduce:[&_[aria-invalid=true]]:transition-none",
+        flagged && settled && "[&_[aria-invalid=true]]:ring-transparent",
+        className,
+      )}
       data-invalid={error ? true : undefined}
       data-missing-field={missing || undefined}
     >
@@ -192,7 +200,17 @@ export function FormField({
       {help && helpPlacement === "above" ? <FieldDescription>{help}</FieldDescription> : null}
       {children}
       {help && helpPlacement === "below" ? <FieldDescription>{help}</FieldDescription> : null}
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error ? (
+        <FieldError
+          className={
+            flagged
+              ? "animate-in duration-200 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none"
+              : undefined
+          }
+        >
+          {error}
+        </FieldError>
+      ) : null}
     </Field>
   );
 
