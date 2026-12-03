@@ -7,14 +7,14 @@ adding a font, a library that loads files at runtime, an embed or any other asse
 
 ## Where each kind of asset goes
 
-| Asset                              | Put it here                                                                                                                                                                                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| JavaScript and CSS from npm        | Import it. Next bundles it and serves it from `/_next/static`.                                                                                                                                                                             |
-| Fonts                              | Commit the `.woff2` files with their licence and load them with `next/font/local` (see `src/app/provakil/layout.tsx`).                                                                                                                     |
-| Images, PDFs, sample files         | `apps/dristi-app/public/`, referenced by path (`/brand/…`).                                                                                                                                                                                |
-| Video and captions                 | `apps/dristi-app/public/videos/`, played with `<video>` and a `<track>` (see `components/onboarding/video-slot.tsx`).                                                                                                                      |
-| Files a library fetches at runtime | Copy them out of `node_modules` in `apps/dristi-app/scripts/copy-runtime-assets.mjs` into `public/vendor/`, then point the library at that path. The pdf.js worker works this way.                                                         |
-| Images in CMS content              | Our own servers only: this app, or the DRISTI back end behind `/api`. CMS markdown (`components/cms/cms-markdown.tsx`) renders any image URL an editor writes, and the policy blocks one from another site, so it shows as a broken image. |
+| Asset                              | Put it here                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| JavaScript and CSS from npm        | Import it. Next bundles it and serves it from `/_next/static`.                                                                                                                                                                                                                                   |
+| Fonts                              | Commit the `.woff2` files with their licence and load them with `next/font/local` (see `src/app/provakil/layout.tsx`).                                                                                                                                                                           |
+| Images, PDFs, sample files         | `apps/dristi-app/public/`, referenced by path (`/brand/…`).                                                                                                                                                                                                                                      |
+| Video and captions                 | `apps/dristi-app/public/videos/`, played with `<video>` and a `<track>` (see `components/onboarding/video-slot.tsx`).                                                                                                                                                                            |
+| Files a library fetches at runtime | Copy them out of `node_modules` in `apps/dristi-app/scripts/copy-runtime-assets.mjs` into `public/vendor/`, then point the library at that path. The pdf.js worker works this way.                                                                                                               |
+| CMS images                         | Our own servers only: this app, or our image host listed in `CSP_IMAGE_ORIGINS` at build time. A CMS page's image (`main_image_url`) and any image in its markdown (`components/cms/cms-markdown.tsx`) load from whatever URL the CMS gives; one from a host not listed shows as a broken image. |
 
 Do not use `next/font/google`. It serves the font from this app but downloads it from Google
 on every build and dev run. Do not embed YouTube, Vimeo or similar players either: they load
@@ -44,6 +44,13 @@ plus `data:` / `blob:` where uploads and previews need them. Inline scripts and 
 allowed because Next's App Router and next-themes rely on them; nonces would make every page
 render dynamically. `'unsafe-eval'` and the HMR websocket are allowed in `next dev` only.
 
+`img-src` also allows the origins in `CSP_IMAGE_ORIGINS` (comma- or space-separated,
+read at build time): our own servers' image hosts on another origin, such as where the CMS
+keeps page images. Only each http(s) URL's origin is kept, so a path, a typo or a wildcard
+never opens images to every site; unset, images come from this app only. List only hosts we
+run, never a public CDN. Which host the CMS uses is for engineering to confirm per
+deployment.
+
 `connect-src`, the data calls the browser may make, also allows:
 
 | Origin                         | Why                                                                                           | When                                                                                                                               |
@@ -65,7 +72,10 @@ The policy is fixed at build time, like the `NEXT_PUBLIC_*` values it reads.
 
 ## Deployments
 
-- **Docker / `next start`**: the app sends the policy itself.
+- **Docker / `next start`**: the app sends the policy itself. Docker takes
+  `CSP_IMAGE_ORIGINS` as a build argument (`docker/Dockerfile`); setting it when the
+  container starts is too late.
+- **Netlify**: set `CSP_IMAGE_ORIGINS` in the site's build environment.
 - **Static export** (`STATIC_EXPORT=true`): there is no server to send headers. Set the same
   `Content-Security-Policy` on the web server in front.
 - **Netlify previews**: Netlify serves the app from its own CDN. That is hosting, not
