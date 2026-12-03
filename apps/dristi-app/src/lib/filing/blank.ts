@@ -213,7 +213,7 @@ export function intakeChequeGroup(n: number): IntakeGroup {
         key: `c${n}f`,
         docType: "cheque-front",
         label: "Cheque (front side)",
-        desc: "The bounced cheque, front side. A photo or scan.",
+        desc: DOC_HINTS["cheque-front"],
         required: true,
         file: null,
       },
@@ -221,7 +221,7 @@ export function intakeChequeGroup(n: number): IntakeGroup {
         key: `c${n}m`,
         docType: "return-memo",
         label: "Cheque return memo",
-        desc: "The memo the bank issued when this cheque bounced.",
+        desc: DOC_HINTS["return-memo"],
         required: true,
         file: null,
       },
@@ -238,7 +238,7 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
         key: `n${n}dn`,
         docType: "demand-notice",
         label: "Demand notice",
-        desc: "The statutory demand notice sent to the accused.",
+        desc: DOC_HINTS["demand-notice"],
         required: true,
         file: null,
       },
@@ -246,7 +246,7 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
         key: `n${n}dp`,
         docType: "dispatch-proof",
         label: "Proof of dispatch of demand notice (postal receipt)",
-        desc: "Speed post / RPAD receipt showing dispatch.",
+        desc: DOC_HINTS["dispatch-proof"],
         required: true,
         file: null,
       },
@@ -254,7 +254,7 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
         key: `n${n}ad`,
         docType: "delivery-proof",
         label: "Proof of delivery of demand notice (AD card)",
-        desc: "Acknowledgement-due card or tracking proof of delivery.",
+        desc: DOC_HINTS["delivery-proof"],
         // Optional: the backend's completeness check does not require it (PRD DCM-5).
         required: false,
         file: null,
@@ -263,7 +263,7 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
         key: `n${n}rp`,
         docType: "notice-reply",
         label: "Reply to the demand notice",
-        desc: "The accused's reply to the notice, if any.",
+        desc: DOC_HINTS["notice-reply"],
         required: false,
         file: null,
       },
@@ -397,7 +397,7 @@ export function intakePartyGroup(n: number): IntakeGroup {
         key: `p${n}id`,
         docType: "id-proof",
         label: "Identity proof (complainant)",
-        desc: "PAN, Aadhaar, Passport, Driving licence, Voter ID, Ration card or Bank passbook.",
+        desc: DOC_HINTS["id-proof"],
         required: true,
         file: null,
       },
@@ -405,7 +405,7 @@ export function intakePartyGroup(n: number): IntakeGroup {
         key: `p${n}poa`,
         docType: "poa",
         label: "Power of attorney",
-        desc: "If the complaint is filed through a PoA holder.",
+        desc: DOC_HINTS["poa"],
         required: false,
         file: null,
       },
@@ -414,7 +414,7 @@ export function intakePartyGroup(n: number): IntakeGroup {
         key: `p${n}vak`,
         docType: "vakalatnama",
         label: "Vakalatnama",
-        desc: "Signed authorisation appointing the complainant's advocate(s).",
+        desc: DOC_HINTS["vakalatnama"],
         required: true,
         file: null,
       },
@@ -422,13 +422,33 @@ export function intakePartyGroup(n: number): IntakeGroup {
   };
 }
 
+/**
+ * What each document slot accepts, in one short line under its name: only what the name
+ * does not already say (owner, 2026-12-03). Read at render from here, not from the draft,
+ * so a draft started before a wording change shows the current words.
+ */
+export const DOC_HINTS: Partial<Record<IntakeDocType, string>> = {
+  "cheque-front": "Front side, as a photo or scan",
+  "return-memo": "Issued by the bank for this cheque",
+  "demand-notice": "As sent to the accused",
+  "dispatch-proof": "Speed post or RPAD receipt",
+  "delivery-proof": "AD card or tracking record",
+  "notice-reply": "From the accused, if they replied",
+  "id-proof": "PAN, Aadhaar, passport, driving licence, voter ID, ration card or bank passbook",
+  poa: "",
+  vakalatnama: "Appointing the complainant's advocate",
+  "poa-holder-id-proof":
+    "PAN, Aadhaar, passport, driving licence, voter ID, ration card or bank passbook",
+  supporting: "Anything that records the debt",
+};
+
 /** The PoA holder's own identity proof (`DCM-10`); the upload step cannot yet know if there is one. */
 function poaHolderIdSlot(n: number): IntakeSlot {
   return {
     key: `p${n}phid`,
     docType: "poa-holder-id-proof",
     label: "Identity proof (PoA holder)",
-    desc: "If the complaint is filed through a PoA holder: their PAN, Aadhaar, Passport, Driving licence, Voter ID, Ration card or Bank passbook.",
+    desc: DOC_HINTS["poa-holder-id-proof"],
     required: false,
     file: null,
   };
@@ -468,7 +488,7 @@ export function intakeSupporting(): IntakeSlot[] {
       key: "sl",
       docType: "supporting",
       label: "Loan agreement / invoice / ledger",
-      desc: "Anything that records the debt, if available.",
+      desc: DOC_HINTS["supporting"],
       required: false,
       file: null,
     },
