@@ -9,10 +9,9 @@
  * debt), then one group per complainant, each group ending in its own other documents
  * and its own "Add other document" (owner, 2026-12-03). The checklist is derived from the
  * case; the step never adds a cheque, a notice or a complainant — those come from their
- * sections. Each row with a file leads with the number it will print under (the list's
- * "S. No."); an empty row has none, because it will not print. One file per slot, chosen
- * or dropped on that slot. One count, in the footer, and Continue never blocks: Preview lists what is
- * left, and only signing waits for it.
+ * sections. One file per slot, chosen or dropped on that slot. One count, floating above
+ * the footer, which goes to the first document still needed; Continue never blocks:
+ * Preview lists what is left, and only signing waits for it.
  *
  * Two postures besides editing: locked while the filing is signed (rows read-only,
  * viewing still works), and a scrutiny return, where only the documents the officer
@@ -43,6 +42,7 @@ import {
   type DocumentSlots,
 } from "@/components/filing/documents/use-document-slots";
 import { useFieldPolicy } from "@/components/filing/field-policy";
+import { CountPill } from "@/components/filing/count-pill";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
@@ -125,7 +125,6 @@ export function DocumentsSection() {
         onView={() => setViewing(item.id)}
         onDigitalChange={item.rowId ? (v) => slots.setDigital(item, v) : undefined}
         onRename={item.custom ? () => setNaming({ id: item.id, value: item.name }) : undefined}
-        numbered
         nameInContext={inContext}
       />
     );
@@ -204,18 +203,16 @@ export function DocumentsSection() {
         backHref={hrefFor("witnesses")}
         continueHref={hrefFor("affidavit")}
         // The one count, one convention: required documents in place, of those required.
-        leading={
-          total > 0 ? (
-            <span className="text-body-compact text-muted-foreground tabular-nums">
+        pill={
+          total > 0 && done < total ? (
+            <CountPill onClick={goToFirstMissingSlot}>
               {t.rich("documentsSection_doneOfTotalRequired", {
                 done: String(done),
                 total: String(total),
-                strong: (chunks) => (
-                  <strong className="font-semibold text-foreground">{chunks}</strong>
-                ),
+                strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
               })}
-            </span>
-          ) : null
+            </CountPill>
+          ) : undefined
         }
       />
 
@@ -361,4 +358,13 @@ function NamingRow({
       </div>
     </div>
   );
+}
+
+/** The first required document still needed, in the middle of the screen, its Add file focused. */
+function goToFirstMissingSlot() {
+  const row = document.querySelector<HTMLElement>("[data-missing-slot]");
+  if (!row) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+  row.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
 }

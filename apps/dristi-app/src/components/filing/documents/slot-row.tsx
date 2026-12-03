@@ -5,8 +5,9 @@
  *
  * The name, then one line under it — the slot's hint while empty, the file's name and
  * size once filled — so an empty row and a filled one are the same two lines at the same
- * height. Empty rows read by their dashed edge and carry no placeholder tile; a filled
- * row shows its page as the way to view it. The same controls at every width, stacked
+ * height. Both lead with a tile in one column: a quiet placeholder while empty, the file's
+ * page once filled (the way to view it), so the row anchors and nothing shifts when a file
+ * lands (owner, 2026-12-03). The same controls at every width, stacked
  * under the name on a phone and an upright tablet so the name keeps its width.
  *
  * Everything that goes wrong is said on the row (uploading, a failed save with Try
@@ -15,7 +16,13 @@
  */
 
 import * as React from "react";
-import { CircleAlertIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  FileTextIcon,
+  RotateCwIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { NATIVELY_DIGITAL } from "@/lib/filing/config";
@@ -53,11 +60,6 @@ export type SlotRowProps = {
   /** An "Other document" can be renamed. */
   onRename?: () => void;
   /**
-   * Lead with the number the row will carry in the court's printed list (the Documents
-   * step). The column is kept on an empty row too, which has no number, so names align.
-   */
-  numbered?: boolean;
-  /**
    * The record's label is shown above the row ("Complainant 2: documents"), so the row
    * shows the name without it; the full name stays for assistive tech.
    */
@@ -79,7 +81,6 @@ export function SlotRow({
   onView,
   onDigitalChange,
   onRename,
-  numbered = false,
   nameInContext = false,
   className,
 }: SlotRowProps) {
@@ -277,6 +278,8 @@ export function SlotRow({
         role="group"
         aria-labelledby={nameId}
         {...(editable && !item.syncing ? dropProps : {})}
+        // A required document not in place yet, for the step's count to go to.
+        data-missing-slot={item.required && !filled ? "" : undefined}
         className={cn(
           "flex min-w-0 gap-3 rounded-lg py-3 pr-3 pl-4 transition-shadow @2xl:gap-4",
           stack,
@@ -292,20 +295,8 @@ export function SlotRow({
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {numbered ? (
-            <span className="w-6 shrink-0 text-right text-body-compact text-muted-foreground tabular-nums">
-              {item.printNumber !== undefined ? (
-                <>
-                  <span aria-hidden>{item.printNumber}</span>
-                  <span className="sr-only">
-                    {t("slotRow_printNumber", { n: String(item.printNumber) })}
-                  </span>
-                </>
-              ) : null}
-            </span>
-          ) : null}
           {filled ? (
-            <ThumbnailWell className="sm:h-12 sm:w-16">
+            <ThumbnailWell>
               {item.syncing ? (
                 <span className="flex size-full items-center justify-center text-muted-foreground">
                   <Spinner className="size-5" />
@@ -318,7 +309,14 @@ export function SlotRow({
                 />
               )}
             </ThumbnailWell>
-          ) : null}
+          ) : (
+            <span
+              aria-hidden
+              className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-muted-foreground sm:h-14 sm:w-20"
+            >
+              <FileTextIcon className="size-5" />
+            </span>
+          )}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span id={nameId} className="text-body-compact font-medium text-foreground">
               {nameInContext && item.shortName !== item.name ? (
