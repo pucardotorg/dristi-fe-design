@@ -7,9 +7,11 @@
  * screen. Every act writes to the same slot the Documents step shows
  * (`use-document-slots.tsx`), and no file act leaves the page.
  *
- * - With no file it is a labelled strip at the form's edge. Opened, it lists the slot
- *   rows, the record on screen first, with Add file in place — no "Nothing uploaded yet"
- *   and no link away.
+ * - It opens beside the form by default (owner, 2026-12-03). Closed, it is a slim strip
+ *   with one icon button, never vertical text, marked with a dot while a required
+ *   document is missing. The choice to keep it closed is remembered in this browser.
+ *   With no file it lists the slot rows, the record on screen first, with Add file in
+ *   place — no "Nothing uploaded yet" and no link away.
  * - With a file it is the viewer: a switcher on a soft fill as its header, the page in an
  *   inset well with a small floating zoom pill, and the file with a quiet Replace (the
  *   picker, in place) and Remove under it — the panel's earlier look, which the owner
@@ -133,10 +135,10 @@ export function SourcePanel(props: SourcePanelProps) {
   const { foldNav } = useChrome();
   const [sheetOpen, setSheetOpen] = React.useState(false);
 
-  const anyFile = props.items.some((x) => x.file);
   const pref = useLocalStorageValue(COLLAPSE_KEY);
-  /* Until the person chooses, the panel opens only when there is a document to show. */
-  const collapsed = props.viewer ? !props.activeId : pref ? pref === "collapsed" : !anyFile;
+  /* Open until the person closes it (owner, 2026-12-03). */
+  const collapsed = props.viewer ? !props.activeId : pref === "collapsed";
+  const missing = props.items.filter((x) => x.required && !x.file).length;
   const showingColumn = dockable && !!slot && !collapsed;
 
   const { setCollapsed } = useSourceCollapse();
@@ -189,19 +191,34 @@ export function SourcePanel(props: SourcePanelProps) {
             style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
             className="sticky flex w-12 shrink-0 flex-col items-center self-start border-l border-hairline bg-card pt-3"
           >
-            <Button
-              ref={stripRef}
-              type="button"
-              variant="ghost"
-              aria-expanded={!dockable ? sheetOpen : false}
-              onClick={() => (dockable ? setOpenPref(true) : setSheetOpen(true))}
-              className="h-auto w-10 flex-col gap-2 px-0 py-3"
-            >
-              <FilesIcon aria-hidden />
-              <span style={{ writingMode: "vertical-rl" }} className="text-body-compact">
-                {label}
-              </span>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={stripRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-expanded={!dockable ? sheetOpen : false}
+                  aria-label={
+                    missing ? t("sourcePanel_documentsMissing", { count: String(missing) }) : label
+                  }
+                  onClick={() => (dockable ? setOpenPref(true) : setSheetOpen(true))}
+                  className="relative"
+                >
+                  <FilesIcon aria-hidden />
+                  {/* A required document is missing: a dot, as a notification is marked. */}
+                  {missing ? (
+                    <span
+                      aria-hidden
+                      className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card"
+                    />
+                  ) : null}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">
+                {missing ? t("sourcePanel_documentsMissing", { count: String(missing) }) : label}
+              </TooltipContent>
+            </Tooltip>
           </aside>,
           slot,
         )}
@@ -511,13 +528,21 @@ function DocumentView({
         </div>
       )}
 
-      {/* The file under the page: its name and size as one quiet line, then one row of
-          what can be done — Natively digital on the left, Replace (rare, so outline)
-          and a quieter Remove on the right. */}
-      <div className="flex shrink-0 flex-col gap-2 p-4">
+      {/* The file under the page, in a light container of its own so it groups apart from
+          the page above and the filing's footer beside it (owner, 2026-12-03): its name
+          and size as one quiet line, then one row of what can be done — Natively digital
+          on the left, Replace (rare, so outline) and a quieter Remove on the right. Asking
+          to remove turns the same container red, as the Documents step's row does. */}
+      <div
+        className={cn(
+          "mx-4 mt-3 mb-4 flex shrink-0 flex-col gap-2 rounded-xl p-3",
+          confirming ? "bg-destructive-muted" : "bg-surface-sunken",
+        )}
+      >
         {confirming ? (
           <ConfirmRemove
             name={item.name}
+            fileName={file.name}
             onBack={() => slots.setConfirming(null)}
             onRemove={() => slots.remove(item)}
           />
@@ -573,10 +598,12 @@ function DocumentView({
 
 function ConfirmRemove({
   name,
+  fileName,
   onBack,
   onRemove,
 }: {
   name: string;
+  fileName: string;
   onBack: () => void;
   onRemove: () => void;
 }) {
@@ -590,8 +617,11 @@ function ConfirmRemove({
         if (e.key === "Escape") onBack();
       }}
     >
-      <p className="text-body-compact font-medium text-foreground">
-        {t("slotRow_removeAsk", { name })}
+      <p className="flex min-w-0 flex-col text-body-compact">
+        <span className="font-medium text-destructive-muted-foreground">
+          {t("slotRow_removeAsk", { name })}
+        </span>
+        <span className="truncate text-muted-foreground">{fileName}</span>
       </p>
       <div className="flex items-center justify-end gap-2">
         <Button

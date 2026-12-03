@@ -15,13 +15,13 @@ npm run dev:sandbox
 
 Open http://localhost:3000. Sign-in is the sandbox (any 6-digit code), and all data lives in your browser. Things to try:
 
-| Where                                                          | What to look at                                                                                                                                                                |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Filings → start a new S-138 case                               | Opens on **Complainant**. The old "Add your case documents" screen is gone.                                                                                                    |
-| Cheque & return memo (or Demand notice, Complainant, Advocate) | The **Documents** strip on the right edge. Open it to add, view, replace or remove that section's own documents without leaving the form.                                      |
-| Sections → **Documents** (step 9)                              | The one screen that holds every document, in the order the court prints them.                                                                                                  |
-| Sections → **Preview**                                         | Always opens. A **What's left** list at the top shows missing fields, missing documents and whether you are on the case. The Complaint PDF opens even on an incomplete filing. |
-| Sections → Sign and oath / Pay fees                            | Locked until everything is in place. Hover or focus the row to see why.                                                                                                        |
+| Where                                                          | What to look at                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Filings → start a new S-138 case                               | Opens on **Complainant**. The old "Add your case documents" screen is gone.                                                                                                                                                                                        |
+| Cheque & return memo (or Demand notice, Complainant, Advocate) | The **Documents** panel on the right, open by default. Add, view, replace or remove that section's own documents without leaving the form. Closed, it is an icon with a dot while something is missing.                                                            |
+| Sections → **Documents** (step 9)                              | The one screen that holds every document, in the order the court prints them.                                                                                                                                                                                      |
+| Sections → **Preview**                                         | Always opens, with no list on top: each card marks what is empty. A floating count ("2 sections left") and **Continue to sign** open one dialog listing what's left, with "Start with …" to walk through it. The Complaint PDF opens even on an incomplete filing. |
+| Sections → Sign and oath / Pay fees                            | Locked until everything is in place. Pressing a locked row opens the same what's-left dialog.                                                                                                                                                                      |
 
 Phone (375px) and tablet (768px) are a priority for e-filing; please try both.
 
@@ -49,13 +49,13 @@ The symptoms:
   - Rows, not a table, in the **same groups and order as the old List of documents**: "Case details" (each cheque and its return memo, then each notice and its proofs and reply, then Proof of debt / liability), then "Complainant N: documents" (ID card, power of attorney, PoA holder ID, Vakalatnama). Each group's other documents sit inside it. The court's printed list follows the same order.
   - Names come from the PRD (§14), numbered only when a record repeats ("Cheque 2"). A single cheque reads "Cheque".
   - Optional and conditional documents follow §14. For example, Proof of delivery is optional, and the reply appears only once a reply was received.
-  - One progress count, in the footer.
+  - One progress count, floating above the footer's right end (on a phone, in the footer's status line). Pressed, it goes to the first document still needed.
   - Each group has its own "Add other document", which asks for a name first because the name prints.
-  - Each uploaded row shows its **number in the court's printed list** (only uploaded documents are numbered, as in print), and a **"Natively digital" switch**. The same switch sits in the side panel; both set one value.
+  - Every row leads with a tile: a quiet placeholder while empty, the file's thumbnail once added, so rows line up and nothing shifts when a file lands. Each uploaded row has a **"Natively digital" switch**; the same switch sits in the side panel, and both set one value. (Print numbers were tried on the rows and removed: they only appear in the printed list.)
   - This screen never adds cheques, notices or complainants; those come from their own sections.
 - **Every file action happens in place.** Add, replace and remove use the file picker right where you are; nothing navigates away.
-- **Each section's side panel shows that section's documents.** It is a strip when empty and opens to that section's slots, with the record on screen listed first.
-  - With a file: the viewer as an inset card, a small floating zoom pill (and a page pill for multi-page files), the file name, Replace and a quiet Remove.
+- **Each section's side panel shows that section's documents.** It is open by default and lists that section's slots, with the record on screen listed first. Closed, it is a slim strip with one icon (no vertical text) and a red dot while a required document is missing; the choice to keep it closed is remembered in the browser.
+  - With a file: the viewer as an inset card, a small floating zoom pill (and a page pill for multi-page files), then the file name, Natively digital, Replace and a quiet Remove in a light container of their own (red while asking to remove).
   - The dropdown lists every record's documents, grouped (Cheque 1, Cheque 2…) and marked "not added" where missing. It follows the record tab on screen.
 - **"View uploaded documents" is removed.** The section panel and the Documents step cover everything it did.
 - **The viewer:**
@@ -65,8 +65,9 @@ The symptoms:
   - shows page controls only for multi-page files.
 - **The side panel** has one minimum width (360px) and the form never drops below 640px. Without room for both, the panel becomes a strip that opens as a sheet.
 - **Preview is never blocked.**
-  - It lists what's left, and the Complaint PDF can be fetched on an incomplete filing.
-  - Only **Sign** and **Pay fees** wait for everything to be in place, and they say why.
+  - It carries no list of what's left: its cards mark what is empty. Continue to sign, the floating count and the locked Sign / Pay fees rows open one dialog listing it, with "Start with …" into the fix walk.
+  - The Complaint PDF can be fetched on an incomplete filing.
+  - Only **Sign** and **Pay fees** wait for everything to be in place.
 - **States on each document row:** uploading, failed with Try again, too large, wrong type, a low-resolution warning (it never blocks), locked while signing (read-only), and scrutiny send-back (only flagged documents editable).
 
 ### Product facts this rests on (confirmed by the owner, 2026-12-03)
@@ -86,14 +87,16 @@ These are also logged in `docs/product/open-questions.md`.
 5. **Reply to the demand notice (DCM-6).** Is it required once a reply is received? The app keeps it optional.
 6. **While signing, documents are locked (as built).** Should edits instead void the signatures (§20.2)?
 7. **FIL-06 wording.** The filer-not-on-the-case lines on Preview are placeholders until the PRD's text is used.
-8. **Copy.** All new copy is **draft** and needs sign-off. That covers row states, "What's left", the lock reasons, and the FIL-06 lines; the list is in the commit `6066bb81` and nearby commits. The per-slot hints are today's existing copy, unchanged.
+8. **Copy.** All new copy is **draft** and needs sign-off. That covers row states, the what's-left dialog ("Start with …", "N sections left"), the panel's "Documents · N missing", and the FIL-06 lines; the list is in the commit `6066bb81` and nearby commits. The per-slot hints are today's existing copy, unchanged.
 
 ## For design: what to review
 
 - The Documents step and the section panel at 1440, 1280, 768 and 375, light and dark.
 - **Known rough edges:**
   - On phone, a filled row is tall (about 180px) and Replace sits on its own line.
-  - The phone footer still stacks the count, Continue and Back.
+  - The phone footer still stacks the count line, Continue and Back.
+  - The floating count sits over the form's bottom-right corner from tablet up; the form scrolls clear of it at the end, but it can cover a field mid-scroll. It is on trial against a footer count.
+  - The missing dot on the closed panel is red as asked; red elsewhere means failed or unread, so it may want the brand colour instead.
   - A switched-on "Natively digital" fills teal (the DS Switch default), so a list with many on shows several teal tracks against the DS "one teal action per view" rule. That is a question for the DS, not a local fix.
   - Scrutiny send-back replaces files from the queue card, not on the row, and the officer's note isn't on the row.
 - **Not yet checked on the render:** dark mode, tablet, locked and send-back states, file refusals, and panel resizing.
