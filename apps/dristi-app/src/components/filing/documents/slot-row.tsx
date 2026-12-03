@@ -29,7 +29,6 @@ import {
   RotateCwIcon,
   Trash2Icon,
   TriangleAlertIcon,
-  UploadIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -72,11 +71,6 @@ export type SlotRowProps = {
    * shows the name without it; the full name stays for assistive tech.
    */
   nameInContext?: boolean;
-  /**
-   * The section's count was pressed: a required slot still empty says "Required", as an
-   * empty required field does.
-   */
-  flagged?: boolean;
   className?: string;
 };
 
@@ -95,7 +89,6 @@ export function SlotRow({
   onDigitalChange,
   onRename,
   nameInContext = false,
-  flagged = false,
   className,
 }: SlotRowProps) {
   const t = useTranslations();
@@ -112,7 +105,6 @@ export function SlotRow({
 
   const file = item.file;
   const filled = !!file;
-  const required = flagged && item.required && !filled && editable;
   const failed = filled && !item.syncing && !!item.syncError;
   /* The row reads its own width, not the window's: under ~42rem (a phone, the panel, a
      crowded tablet) the controls stack under the name so the name keeps its width. */
@@ -177,12 +169,9 @@ export function SlotRow({
           : t("slotRow_wrongType", { file: problem.fileName })}
       </Problem>
     ) : editable ? (
-      <>
-        {item.hint ? (
-          <span className="text-body-compact text-muted-foreground">{item.hint}</span>
-        ) : null}
-        {required ? <Problem tone="error">{t("formField_requiredError")}</Problem> : null}
-      </>
+      item.hint ? (
+        <span className="text-body-compact text-muted-foreground">{item.hint}</span>
+      ) : null
     ) : (
       <span className="text-body-compact text-muted-foreground">{t("slotRow_notAdded")}</span>
     );
@@ -348,8 +337,7 @@ export function SlotRow({
         editable && "group-hover/slot:bg-accent group-hover/slot:text-foreground",
       )}
     >
-      {/* An empty slot's tile says what it is for: a file goes up here. */}
-      {editable ? <UploadIcon className="size-5" /> : <FileTextIcon className="size-5" />}
+      <FileTextIcon className="size-5" />
     </span>
   );
 
@@ -403,10 +391,7 @@ export function SlotRow({
                   "has-[[data-view]:hover]:bg-surface-sunken has-[[data-view]:active]:bg-accent",
               )
             : editable
-              ? cn(
-                  "cursor-pointer border-dashed hover:border-solid hover:bg-surface-sunken",
-                  required ? "border-destructive" : "border-input",
-                )
+              ? "cursor-pointer border-dashed border-input hover:border-solid hover:bg-surface-sunken"
               : "border-hairline",
           isOver && "border-solid bg-surface-sunken ring-3 ring-focus-ring duration-0",
           className,
