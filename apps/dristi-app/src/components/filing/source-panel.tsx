@@ -363,6 +363,27 @@ function PanelBody(props: BodyProps) {
 
 const NONE: ReadonlySet<string> = new Set();
 
+type ListBlock = "start" | "center" | "nearest";
+
+/**
+ * Bring `el` into view inside `box` alone, never the page around it. A little air is kept
+ * at the edge it lands on.
+ */
+function scrollWithin(box: HTMLElement, el: HTMLElement, block: ListBlock, smooth = true) {
+  const AIR = 8;
+  const b = box.getBoundingClientRect();
+  const e = el.getBoundingClientRect();
+  const top = e.top - b.top + box.scrollTop;
+  let to: number;
+  if (block === "start") to = top - AIR;
+  else if (block === "center") to = top - (box.clientHeight - e.height) / 2;
+  else if (e.top < b.top + AIR) to = top - AIR;
+  else if (e.bottom > b.bottom - AIR) to = top + e.height - box.clientHeight + AIR;
+  else return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  box.scrollTo({ top: Math.max(0, to), behavior: smooth && !still ? "smooth" : "auto" });
+}
+
 /** How long a row that has just arrived stays marked before it fades: long enough to be
     seen, short enough not to linger (owner, 2026-12-03). The row fades it in 250ms. */
 const ARRIVAL_MS = 900;
@@ -435,11 +456,13 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
   const toAdd = items.filter((x) => x.required && !x.file && accessOf(x) === "edit").length;
   const [arrived, setArrived] = useArrivals(items, !!viewing);
 
-  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const scrollTo = (selector: string, block: ScrollLogicalPosition) =>
-    listRef.current
-      ?.querySelector<HTMLElement>(selector)
-      ?.scrollIntoView({ block, behavior: still() ? "auto" : "smooth" });
+  /* Only the panel's list scrolls. `scrollIntoView` would scroll every scrolling ancestor,
+     the page included, so adding a complainant used to move the form (owner, 2026-12-03). */
+  const scrollTo = (selector: string, block: ListBlock, smooth = true) => {
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>(selector);
+    if (list && el) scrollWithin(list, el, block, smooth);
+  };
 
   // The record on screen changes: its documents come into view.
   React.useEffect(() => {
@@ -450,7 +473,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
   React.useEffect(() => {
     const [first] = arrived;
     if (first) scrollTo(`[data-panel-row="${first}"]`, "nearest");
-  }, [arrived]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arrived]);
 
   // The pill asked for the first document left: the list, that row, its Add file.
   React.useEffect(() => {
@@ -460,7 +483,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
       const row = listRef.current?.querySelector<HTMLElement>("[data-missing-slot]");
       const id = row?.closest<HTMLElement>("[data-panel-row]")?.dataset.panelRow;
       if (row && id) {
-        row.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" });
+        if (listRef.current) scrollWithin(listRef.current, row, "center");
         row.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
         setArrived(new Set([id]));
       }
@@ -469,8 +492,9 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
     return () => cancelAnimationFrame(frame);
   }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Focus follows the step: into the viewer, onto its way back; back on the list, onto
-     the row that was open, so the list is where it was left. */
+  /* Focus follows the step: into the viewer, onto its header (the way back is the next
+     stop, and no ring is drawn on a button the pointer never touched); back on the list,
+     onto the row that was open, so the list is where it was left. */
   const focusAfter = React.useRef<{ to: "back" } | { to: "row"; id: string } | null>(null);
   const viewingId = viewing?.id ?? null;
   React.useEffect(() => {
@@ -478,11 +502,11 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
     focusAfter.current = null;
     if (!next) return;
     if (next.to === "back") {
-      backRef.current?.focus({ preventScroll: true });
+      headRef.current?.focus({ preventScroll: true });
       return;
     }
     const row = listRef.current?.querySelector<HTMLElement>(`[data-panel-row="${next.id}"]`);
-    row?.scrollIntoView({ block: "nearest" });
+    if (row && listRef.current) scrollWithin(listRef.current, row, "nearest", false);
     (row?.querySelector<HTMLElement>("button") ?? headRef.current)?.focus({
       preventScroll: true,
     });
