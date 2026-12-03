@@ -115,6 +115,12 @@ export function useSourceOpenState(): [boolean, (open: boolean) => void] {
   return [docked || sheetOpen, setSheetOpen];
 }
 
+/**
+ * An outline button sitting on a warm container: a white chip lifted by a soft shadow
+ * with a hairline edge, rather than the dark input stroke, which reads pasted on.
+ */
+const RAISED_ON_WARM = "border-hairline shadow-raised";
+
 /** This browser's choice to keep the docked panel collapsed or open (a UI preference). */
 const COLLAPSE_KEY = "dristi.filing.sourcePanel";
 
@@ -535,7 +541,8 @@ function DocumentView({
           to remove turns the same container red, as the Documents step's row does. */}
       <div
         className={cn(
-          "mx-4 mt-3 mb-4 flex shrink-0 flex-col gap-2 rounded-xl p-3",
+          /* Padding at least the corner radius, so the content sits concentric in it. */
+          "mx-4 mt-3 mb-4 flex shrink-0 flex-col gap-3 rounded-xl p-4",
           confirming ? "bg-destructive-muted" : "bg-surface-sunken",
         )}
       >
@@ -549,7 +556,7 @@ function DocumentView({
         ) : (
           <>
             <p className="flex min-w-0 gap-1 text-body-compact" title={file.name}>
-              <span className="min-w-0 truncate text-foreground">{file.name}</span>
+              <span className="min-w-0 truncate font-medium text-foreground">{file.name}</span>
               {file.size > 0 ? (
                 <span className="shrink-0 text-muted-foreground tabular-nums">
                   · {formatBytes(file.size)}
@@ -560,13 +567,14 @@ function DocumentView({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {digital}
                 {editable ? (
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                  /* The bin's glyph, not its hit area, meets the container's edge. */
+                  <div className="-mr-3 ml-auto flex shrink-0 items-center gap-1">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => slots.choose(item)}
                       aria-label={t("slotRow_replaceName", { name: item.name })}
-                      className="max-sm:h-11"
+                      className={cn(RAISED_ON_WARM, "max-sm:h-11")}
                     >
                       {t("slotRow_replace")}
                     </Button>
@@ -612,16 +620,16 @@ function ConfirmRemove({
   React.useEffect(() => backRef.current?.focus(), []);
   return (
     <div
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       onKeyDown={(e) => {
         if (e.key === "Escape") onBack();
       }}
     >
-      <p className="flex min-w-0 flex-col text-body-compact">
-        <span className="font-medium text-destructive-muted-foreground">
-          {t("slotRow_removeAsk", { name })}
-        </span>
-        <span className="truncate text-muted-foreground">{fileName}</span>
+      {/* The same two bands as the file it stands in for (a line, then the controls), so
+          the container changes colour without changing size. The red fill says the risk;
+          the words stay in the ink colour. */}
+      <p className="truncate text-body-compact font-medium text-foreground" title={fileName}>
+        {t("slotRow_removeAsk", { name })}
       </p>
       <div className="flex items-center justify-end gap-2">
         <Button
@@ -629,7 +637,7 @@ function ConfirmRemove({
           type="button"
           variant="outline"
           onClick={onBack}
-          className="max-sm:h-11"
+          className={cn(RAISED_ON_WARM, "max-sm:h-11")}
         >
           {t("slotRow_back")}
         </Button>

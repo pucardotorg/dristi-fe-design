@@ -119,10 +119,7 @@ export function SlotRow({
           )}
         >
           <div className="flex min-w-0 flex-1 flex-col">
-            <span
-              id={nameId}
-              className="text-body-compact font-medium text-destructive-muted-foreground"
-            >
+            <span id={nameId} className="text-body-compact font-medium text-foreground">
               {t("slotRow_removeAsk", { name: item.name })}
             </span>
             <span className="truncate text-body-compact text-muted-foreground">{file.name}</span>
