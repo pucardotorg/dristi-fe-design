@@ -45,10 +45,10 @@ export function useSignGateSections(): SectionToFinish[] {
     () =>
       whatsLeft(draft, profile).map(({ step, items }) => {
         const details: string[] = [];
+        // Only the reason that isn't an empty field gets a line: the filer not on the case.
+        // A section's missing fields or files are listed nowhere here, alike (owner, 2026-12-03).
         for (const item of items) {
-          if (item.kind === "documents" && item.missing.length) {
-            details.push(t("whatsLeft_missingNames", { names: item.missing.join(", ") }));
-          } else if (item.kind === "filer") {
+          if (item.kind === "filer") {
             details.push(
               t("whatsLeft_youAreNotLinked"),
               item.step === "advocate"
@@ -119,7 +119,9 @@ export function SignGateDialog({
         </DialogHeader>
 
         {/* Scrolls on its own when the list is long, so the header and footer stay put. */}
-        <DialogBody className="flex flex-col gap-3">
+        {/* The list starts close under the title (about 20px to the first name), and its
+            rows bleed upward by their own inset; the header's own gap is enough. */}
+        <DialogBody className="flex flex-col gap-3 group-data-pinned/dialog-content:pt-0 group-data-pinned/dialog-content:pb-2">
           <SectionsToFinishList sections={sections} onNavigate={follow} />
           <UnplacedDetails lines={unplaced} />
         </DialogBody>
