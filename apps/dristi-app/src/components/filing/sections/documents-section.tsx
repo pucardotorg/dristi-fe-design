@@ -209,7 +209,8 @@ export function DocumentsSection() {
               {t.rich("documentsSection_doneOfTotalRequired", {
                 done: String(done),
                 total: String(total),
-                strong: (chunks) => <strong>{chunks}</strong>,
+                // The pill is one weight: the number is not set apart.
+                strong: (chunks) => chunks,
               })}
             </CountPill>
           ) : undefined
