@@ -11,7 +11,11 @@ import { Button } from "@/components/ui/button";
  * corner of the form, above the footer, so it stays in view however far the screen is
  * scrolled, and the footer keeps only Back, the save state and the way on (owner,
  * 2026-12-03). It is the way to what it counts: pressed, it goes to the first thing left.
- * Raised like the viewer's zoom pill, so it reads as sitting over the page, not in it.
+ * It floats over white cards and the warm canvas alike. Separation comes from its edge,
+ * not its lift: the card's small raised shadow, and a stroke half again as firm as a
+ * hairline, so it reads against white without the heavy input stroke. Black, amber and a
+ * long modal shadow were each too loud (owner, 2026-12-03). The number carries the
+ * weight; the rest stays muted.
  */
 export function CountPill({
   children,
@@ -28,11 +32,11 @@ export function CountPill({
       variant="outline"
       onClick={onClick}
       className={cn(
-        "h-10 rounded-full border-hairline bg-card px-4 text-body-compact font-normal text-foreground shadow-raised tabular-nums hover:bg-accent",
+        "h-10 gap-2 rounded-full border-foreground/15 bg-card pr-4 pl-3.5 text-body-compact font-normal text-muted-foreground shadow-raised tabular-nums hover:bg-card hover:text-foreground dark:bg-surface-raised [&_strong]:font-semibold [&_strong]:text-foreground",
         className,
       )}
     >
-      <TriangleAlertIcon data-icon="inline-start" aria-hidden className="text-muted-foreground" />
+      <TriangleAlertIcon aria-hidden className="text-muted-foreground" />
       {children}
     </Button>
   );

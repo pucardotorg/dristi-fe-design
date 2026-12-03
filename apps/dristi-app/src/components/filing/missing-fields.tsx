@@ -177,6 +177,8 @@ export function useMissingField(empty: boolean | null): { missing: boolean; flag
   return { missing, flagged: missing && ctx.revealed };
 }
 
+const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
+
 /** The section's count, floating above the footer, as the way to what it counts. */
 export function MissingFieldsButton() {
   const t = useTranslations();
@@ -185,8 +187,8 @@ export function MissingFieldsButton() {
   return (
     <CountPill onClick={ctx.reveal}>
       {ctx.count === 1
-        ? t("missingFields_oneFieldLeft")
-        : t("missingFields_countFieldsLeft", { count: String(ctx.count) })}
+        ? t.rich("missingFields_oneFieldLeft", { strong })
+        : t.rich("missingFields_countFieldsLeft", { count: String(ctx.count), strong })}
     </CountPill>
   );
 }

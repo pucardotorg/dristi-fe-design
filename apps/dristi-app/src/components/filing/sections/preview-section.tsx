@@ -1208,8 +1208,11 @@ export function PreviewSection() {
           signWaits && left.length > 0 ? (
             <CountPill onClick={openGate}>
               {left.length === 1
-                ? t("signGate_oneSectionLeft")
-                : t("signGate_countSectionsLeft", { count: String(left.length) })}
+                ? t.rich("signGate_oneSectionLeft", { strong: (c) => <strong>{c}</strong> })
+                : t.rich("signGate_countSectionsLeft", {
+                    count: String(left.length),
+                    strong: (c) => <strong>{c}</strong>,
+                  })}
             </CountPill>
           ) : undefined
         }

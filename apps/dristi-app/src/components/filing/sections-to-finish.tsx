@@ -40,13 +40,15 @@ export function SectionsToFinishList({
   onNavigate?: (href: string) => boolean | void;
 }) {
   return (
-    <ul className="flex max-h-72 flex-col overflow-y-auto">
+    /* Bled by the rows' own inset, so their text lines up with the dialog title and the
+       chevrons with its close button; the dialog body scrolls, not the list. */
+    <ul className="-mx-2 flex flex-col divide-y divide-hairline">
       {sections.map((s) => (
         <li key={s.key}>
           <Button
             asChild
             variant="ghost"
-            className="h-auto min-h-10 w-full justify-start gap-2 px-2 py-2 font-normal"
+            className="h-auto min-h-12 w-full justify-start gap-3 rounded-lg px-2 py-3 font-normal"
           >
             <Link
               href={s.href}
@@ -54,8 +56,8 @@ export function SectionsToFinishList({
                 if (onNavigate?.(s.href) === true) event.preventDefault();
               }}
             >
-              <span className="flex min-w-0 flex-1 flex-col text-left">
-                <span className="truncate">{s.title}</span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+                <span className="truncate font-medium">{s.title}</span>
                 {s.details?.map((d, i) => (
                   <span
                     key={i}
