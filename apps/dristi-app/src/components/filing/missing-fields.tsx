@@ -19,10 +19,9 @@
 
 import * as React from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
+import { CountPill } from "@/components/filing/count-pill";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { useCourtText } from "@/components/court/court-provider";
 import { nextToFix } from "@/lib/filing/selectors";
@@ -178,19 +177,17 @@ export function useMissingField(empty: boolean | null): { missing: boolean; flag
   return { missing, flagged: missing && ctx.revealed };
 }
 
-/** The footer's count, as the way to what it counts. */
+/** The section's count, floating above the footer, as the way to what it counts. */
 export function MissingFieldsButton() {
   const t = useTranslations();
   const ctx = React.useContext(Ctx);
   if (!ctx || ctx.count === 0) return null;
   return (
-    <Button type="button" variant="ghost" onClick={ctx.reveal} className="text-muted-foreground">
-      {/* Preview's "sections incomplete" control, so the two read as one thing. */}
-      <TriangleAlertIcon data-icon="inline-start" aria-hidden />
+    <CountPill onClick={ctx.reveal}>
       {ctx.count === 1
         ? t("missingFields_oneFieldLeft")
         : t("missingFields_countFieldsLeft", { count: String(ctx.count) })}
-    </Button>
+    </CountPill>
   );
 }
 
