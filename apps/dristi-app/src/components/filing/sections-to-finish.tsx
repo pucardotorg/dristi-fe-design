@@ -42,7 +42,7 @@ export function SectionsToFinishList({
   return (
     /* Bled by the rows' own inset, so their text lines up with the dialog title and the
        chevrons with its close button; the dialog body scrolls, not the list. */
-    <ul className="-mx-2 flex flex-col divide-y divide-hairline">
+    <ul className="-mx-2 -mt-2 flex flex-col divide-y divide-hairline">
       {sections.map((s) => (
         <li key={s.key}>
           <Button

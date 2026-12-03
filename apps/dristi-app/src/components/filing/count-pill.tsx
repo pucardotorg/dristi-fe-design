@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -13,9 +12,8 @@ import { Button } from "@/components/ui/button";
  * 2026-12-03). It is the way to what it counts: pressed, it goes to the first thing left.
  * It floats over white cards and the warm canvas alike. Separation comes from its edge,
  * not its lift: the card's small raised shadow, and a stroke half again as firm as a
- * hairline, so it reads against white without the heavy input stroke. Black, amber and a
- * long modal shadow were each too loud (owner, 2026-12-03). The number carries the
- * weight; the rest stays muted.
+ * hairline. One weight and one colour, no icon: an icon, a bold number and lighter words
+ * read as three things in a 40px chip (owner, 2026-12-03).
  */
 export function CountPill({
   children,
@@ -32,11 +30,10 @@ export function CountPill({
       variant="outline"
       onClick={onClick}
       className={cn(
-        "h-10 gap-2 rounded-full border-foreground/15 bg-card pr-4 pl-3.5 text-body-compact font-normal text-muted-foreground shadow-raised tabular-nums hover:bg-card hover:text-foreground dark:bg-surface-raised [&_strong]:font-semibold [&_strong]:text-foreground",
+        "h-10 rounded-full border-foreground/15 bg-card px-4 text-body-compact font-medium text-foreground shadow-raised tabular-nums hover:bg-accent dark:bg-surface-raised",
         className,
       )}
     >
-      <TriangleAlertIcon aria-hidden className="text-muted-foreground" />
       {children}
     </Button>
   );
