@@ -7,9 +7,10 @@
  * Anatomy: 12px padding · tile 64×48 · 12px · the name over its detail · the action.
  * The content sets the height (owner, 2026-12-03: a card held to one line cut off what
  * the filer needs): the name and a file name take up to two lines, and what a slot
- * accepts is shown whole. The words sit
- * centred on the tile while they fit beside it and start at its top once they are taller;
- * the action stays centred on the tile. Corners nest: card 14px, tile 6px.
+ * accepts is shown whole. Tile, words and action share one centre line however many
+ * lines the words take, so a three-line card is the one-line card grown evenly above and
+ * below, never a tile pinned to a corner (owner, 2026-12-03). Every tile in a list stays
+ * the same size, so the column of tiles stays straight. Corners nest: card 14px, tile 6px.
  *
  * - filled: a white card with a hairline and a soft lift. The page is the card's largest
  *   thing, because it is how the document is recognised. The whole card opens the file;
@@ -123,7 +124,7 @@ export function PanelSlotRow({
       {detailText}
     </span>
   ) : null;
-  /* Centred on the tile while the words fit beside it; from its top once they are taller. */
+  /* At least as tall as the tile, so a one-line card centres its words on it. */
   const words = (
     <span className="flex min-h-12 min-w-0 flex-1 flex-col justify-center">
       {name}
@@ -132,7 +133,7 @@ export function PanelSlotRow({
   );
 
   const card = cn(
-    "group/card flex min-w-0 items-start gap-3 rounded-xl border p-3 transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
+    "group/card flex min-w-0 items-center gap-3 rounded-xl border p-3 transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
     isOver && "ring-2 ring-focus-ring",
     lit && "ring-2 ring-focus-ring [transition-duration:250ms]",
   );

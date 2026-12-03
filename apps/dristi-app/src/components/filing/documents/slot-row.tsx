@@ -110,50 +110,49 @@ export function SlotRow({
      crowded tablet) the controls stack under the name so the name keeps its width. */
   const stack = "flex-col items-stretch @2xl:flex-row @2xl:items-center";
 
-  if (confirming && file) {
-    return (
-      <div className="@container">
-        <div
-          role="group"
-          aria-labelledby={nameId}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCancelRemove();
-          }}
-          className={cn(
-            "flex gap-3 rounded-lg bg-destructive-muted py-3 pr-3 pl-4",
-            stack,
-            className,
-          )}
-        >
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span id={nameId} className="text-body-compact font-medium text-foreground">
-              {t("slotRow_removeAsk", { name: item.name })}
-            </span>
-            <span className="truncate text-body-compact text-muted-foreground">{file.name}</span>
-          </div>
-          <div className="flex shrink-0 items-center justify-end gap-2">
-            <Button
-              ref={backRef}
-              type="button"
-              variant="outline"
-              className="max-sm:h-11 max-sm:flex-1"
-              onClick={onCancelRemove}
-            >
-              {t("slotRow_back")}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive-solid"
-              className="max-sm:h-11 max-sm:flex-1"
-              onClick={onRemove}
-            >
-              {t("slotRow_remove")}
-            </Button>
-          </div>
+  /* Asking to remove is drawn over the row's own footprint, so the list never moves when
+     the question appears or goes (owner, 2026-12-03: it was 18px shorter than the row). */
+  const askId = `${ids}-ask`;
+  const confirmBox =
+    confirming && file ? (
+      <div
+        role="group"
+        aria-labelledby={askId}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancelRemove();
+        }}
+        className={cn(
+          "absolute inset-0 flex justify-center gap-3 overflow-hidden rounded-lg bg-destructive-muted py-3 pr-3 pl-4",
+          stack,
+        )}
+      >
+        <div className="flex min-w-0 flex-1 flex-col justify-center @max-2xl:flex-none">
+          <span id={askId} className="truncate text-body-compact font-medium text-foreground">
+            {t("slotRow_removeAsk", { name: item.name })}
+          </span>
+          <span className="truncate text-body-compact text-muted-foreground">{file.name}</span>
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <Button
+            ref={backRef}
+            type="button"
+            variant="outline"
+            className="max-sm:h-11 max-sm:flex-1"
+            onClick={onCancelRemove}
+          >
+            {t("slotRow_back")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive-solid"
+            className="max-sm:h-11 max-sm:flex-1"
+            onClick={onRemove}
+          >
+            {t("slotRow_remove")}
+          </Button>
         </div>
       </div>
-    );
-  }
+    ) : null;
 
   /* ── The line under the name ── */
   let detail: React.ReactNode;
@@ -371,10 +370,12 @@ export function SlotRow({
   );
 
   return (
-    <div className="@container">
+    <div className="@container relative">
       <div
         role="group"
         aria-labelledby={nameId}
+        // Held in place, unseen and out of reach, while the question sits over it.
+        inert={confirmBox ? true : undefined}
         {...(editable && !item.syncing ? dropProps : {})}
         // A required document not in place yet, for the step's count to go to.
         data-missing-slot={item.required && !filled ? "" : undefined}
@@ -402,6 +403,7 @@ export function SlotRow({
               ? "cursor-pointer border-dashed border-foreground/20 hover:border-foreground/35 hover:bg-surface-sunken"
               : "border-hairline",
           isOver && "border-solid bg-surface-sunken ring-3 ring-focus-ring duration-0",
+          confirmBox && "invisible",
           className,
         )}
       >
@@ -420,6 +422,7 @@ export function SlotRow({
           </div>
         ) : null}
       </div>
+      {confirmBox}
     </div>
   );
 }
