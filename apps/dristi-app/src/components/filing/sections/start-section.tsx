@@ -8,7 +8,8 @@
  * It is main's upload screen kept, with what made it a second home taken away:
  * - shown only when a filing is created (`NewFiling`); a reopened draft resumes at its
  *   last section, and nothing links back here, so section panels add and replace in place;
- * - the Documents step's rows and names, so a paper looks the same wherever it is met;
+ * - main's documents and order, with the Documents step's names, so a paper reads the
+ *   same wherever it is met (`startChecklist`);
  * - no count and no gate: Continue works with nothing added.
  *
  * One card per record, as main grouped them (`startCards`). This is where records are set
@@ -27,10 +28,10 @@ import {
   blankNotice,
   type CaseRecordKind,
 } from "@/lib/filing/blank";
-import { documentChecklist, type ChecklistItem } from "@/lib/filing/document-checklist";
+import type { ChecklistItem } from "@/lib/filing/document-checklist";
 import { documentsLocked } from "@/lib/filing/sign-readiness";
 import { FILINGS_HOME } from "@/lib/filing/steps";
-import { startCards, type StartCard } from "@/lib/filing/start-cards";
+import { startCards, startChecklist, type StartCard } from "@/lib/filing/start-cards";
 import { useFiling } from "@/lib/filing/store";
 import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,7 @@ export function StartSection() {
   const slots = useDocumentSlots();
   const removeRecord = useRemoveCaseRecord();
 
-  const groups = documentChecklist(draft);
+  const groups = startChecklist(draft);
   const cards = startCards(groups);
   const all = groups.flatMap((g) => g.items);
   const countOf = (kind: RecordKind) => cards.filter((c) => c.kind === kind).length;
