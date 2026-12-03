@@ -5,6 +5,7 @@ import {
   connectOriginsFromEnv,
   contentSecurityPolicy,
   FASTERFIXES_DEFAULT_ORIGIN,
+  imageOriginsFromEnv,
   LOOKUP_ORIGINS,
 } from "./csp";
 
@@ -21,13 +22,20 @@ function parse(policy: string): Map<string, string[]> {
 const KEYWORDS = new Set(["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:"]);
 const DEV_SOCKETS = ["ws://localhost:*", "ws://127.0.0.1:*"];
 const DATA_ORIGIN = "https://data.example.org";
+const IMAGE_ORIGIN = "https://media.example.org";
+const ALLOWED_BY_DIRECTIVE: Record<string, readonly string[]> = {
+  "connect-src": [DATA_ORIGIN, ...DEV_SOCKETS],
+  "img-src": [IMAGE_ORIGIN],
+};
 
 describe("contentSecurityPolicy — nothing loads from another origin", () => {
   for (const dev of [false, true]) {
-    it(`names no other origin outside connect-src (${dev ? "dev" : "production"})`, () => {
-      const policy = parse(contentSecurityPolicy({ dev, connectOrigins: [DATA_ORIGIN] }));
+    it(`names another origin only where it is given one (${dev ? "dev" : "production"})`, () => {
+      const policy = parse(
+        contentSecurityPolicy({ dev, connectOrigins: [DATA_ORIGIN], imageOrigins: [IMAGE_ORIGIN] }),
+      );
       for (const [directive, sources] of policy) {
-        const allowed = directive === "connect-src" ? [DATA_ORIGIN, ...DEV_SOCKETS] : [];
+        const allowed = ALLOWED_BY_DIRECTIVE[directive] ?? [];
         for (const source of sources) {
           assert.ok(
             KEYWORDS.has(source) || allowed.includes(source),
@@ -127,6 +135,45 @@ describe("connectOriginsFromEnv — the data origins this build calls", () => {
         }),
         LOOKUP_ORIGINS,
       );
+    }
+  });
+});
+
+describe("imageOriginsFromEnv — our own image hosts, from CSP_IMAGE_ORIGINS", () => {
+  it("is empty when nothing is set, so images come from this app only", () => {
+    assert.deepEqual(imageOriginsFromEnv({}), []);
+    assert.deepEqual(imageOriginsFromEnv({ CSP_IMAGE_ORIGINS: "  " }), []);
+    const policy = parse(contentSecurityPolicy({ dev: false, connectOrigins: [] }));
+    assert.deepEqual(policy.get("img-src"), ["'self'", "data:", "blob:"]);
+  });
+
+  it("keeps each listed host's origin, comma- or space-separated, once each", () => {
+    assert.deepEqual(
+      imageOriginsFromEnv({
+        CSP_IMAGE_ORIGINS:
+          "https://media.example.org, https://media.example.org/cms/ http://localhost:8000\nhttps://img.example.org",
+      }),
+      ["https://media.example.org", "http://localhost:8000", "https://img.example.org"],
+    );
+  });
+
+  it("drops anything that is not an http(s) URL, so nothing opens images to every site", () => {
+    assert.deepEqual(
+      imageOriginsFromEnv({
+        CSP_IMAGE_ORIGINS:
+          "* https: data: media.example.org javascript:alert(1) ftp://f.example.org",
+      }),
+      [],
+    );
+  });
+
+  it("puts the image hosts in img-src and nowhere else", () => {
+    const policy = parse(
+      contentSecurityPolicy({ dev: false, connectOrigins: [], imageOrigins: [IMAGE_ORIGIN] }),
+    );
+    assert.deepEqual(policy.get("img-src"), ["'self'", "data:", "blob:", IMAGE_ORIGIN]);
+    for (const [directive, sources] of policy) {
+      if (directive !== "img-src") assert.ok(!sources.includes(IMAGE_ORIGIN), directive);
     }
   });
 });

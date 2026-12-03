@@ -2,7 +2,8 @@
  * The Content-Security-Policy every response carries (`next.config.ts`). The browser
  * refuses any script, style, font, image, video, worker or frame from another origin, so
  * nothing is loaded from a public CDN (issue #44, docs/engineering/self-hosted-assets.md).
- * Data calls may reach only the origins in `connectOrigins`.
+ * Data calls may reach only the origins in `connectOrigins`, and images may also come from
+ * our own servers' image hosts in `imageOrigins`.
  *
  * `next.config.ts` imports this file, so it uses no `@/` imports.
  */
@@ -12,6 +13,9 @@ export type CspOptions = {
   dev: boolean;
   /** Other origins the browser may call for data (fetch, XHR), never for files. */
   connectOrigins: readonly string[];
+  /** Our own servers' image hosts on another origin, such as where the CMS keeps a page's
+   * image (`main_image_url`). Images only: never a public CDN. */
+  imageOrigins?: readonly string[];
 };
 
 /** The reference lookups the filing forms call from the browser
@@ -24,7 +28,11 @@ export const LOOKUP_ORIGINS: readonly string[] = [
 /** Where the FasterFixes widget sends feedback unless told otherwise (`@fasterfixes/core`). */
 export const FASTERFIXES_DEFAULT_ORIGIN = "https://www.faster-fixes.com";
 
-export function contentSecurityPolicy({ dev, connectOrigins }: CspOptions): string {
+export function contentSecurityPolicy({
+  dev,
+  connectOrigins,
+  imageOrigins = [],
+}: CspOptions): string {
   const directives: [string, string[]][] = [
     ["default-src", ["'self'"]],
     // 'unsafe-inline': the App Router's inline bootstrap scripts and next-themes' no-flash
@@ -33,8 +41,9 @@ export function contentSecurityPolicy({ dev, connectOrigins }: CspOptions): stri
     ["script-src", ["'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])]],
     // Inline <style> blocks (companion rail, hearing timeline, charts) and style attributes.
     ["style-src", ["'self'", "'unsafe-inline'"]],
-    // Uploads and scans preview from blob: URLs; a canvas snapshot is a data: URL.
-    ["img-src", ["'self'", "data:", "blob:"]],
+    // Uploads and scans preview from blob: URLs; a canvas snapshot is a data: URL. CMS
+    // images come from our image host when one is configured (`imageOriginsFromEnv`).
+    ["img-src", ["'self'", "data:", "blob:", ...imageOrigins]],
     ["font-src", ["'self'", "data:"]],
     // Uploaded and recorded video plays from blob: URLs.
     ["media-src", ["'self'", "blob:"]],
@@ -69,7 +78,20 @@ export function contentSecurityPolicy({ dev, connectOrigins }: CspOptions): stri
 export type CspEnv = {
   NEXT_PUBLIC_FASTERFIXES_PROJECT_ID?: string;
   NEXT_PUBLIC_FASTERFIXES_API_ORIGIN?: string;
+  /** Our image hosts, comma- or space-separated origins: `https://media.example.org`. */
+  CSP_IMAGE_ORIGINS?: string;
 };
+
+/**
+ * The image origins this build allows besides its own: `CSP_IMAGE_ORIGINS`, read at build
+ * time. Each must be an http(s) URL and only its origin is kept, so a path, a typo or a
+ * wildcard can never open images to every site. Unset, images come from this app only.
+ */
+export function imageOriginsFromEnv(env: CspEnv): string[] {
+  const listed = (env.CSP_IMAGE_ORIGINS ?? "").split(/[\s,]+/).filter(Boolean);
+  const origins = listed.map(originOf).filter((origin): origin is string => origin !== null);
+  return [...new Set(origins)];
+}
 
 /**
  * The data origins this build calls: the lookups, and FasterFixes when its widget is on.

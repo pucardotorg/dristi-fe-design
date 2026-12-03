@@ -4,7 +4,11 @@ import createNextIntlPlugin from "next-intl/plugin";
 /* Next 16 resolves a relative import here from the working directory, not this file's
    folder, so run Next from apps/dristi-app, as every npm script does. `next start
    apps/dristi-app` from the repo root fails to find this module. */
-import { connectOriginsFromEnv, contentSecurityPolicy } from "./src/lib/security/csp";
+import {
+  connectOriginsFromEnv,
+  contentSecurityPolicy,
+  imageOriginsFromEnv,
+} from "./src/lib/security/csp";
 
 /** Points next-intl at `src/i18n/request.ts`, its default location. */
 const withNextIntl = createNextIntlPlugin();
@@ -28,6 +32,7 @@ const securityHeaders: Pick<NextConfig, "headers"> = isStaticExport
             NEXT_PUBLIC_FASTERFIXES_PROJECT_ID: process.env.NEXT_PUBLIC_FASTERFIXES_PROJECT_ID,
             NEXT_PUBLIC_FASTERFIXES_API_ORIGIN: process.env.NEXT_PUBLIC_FASTERFIXES_API_ORIGIN,
           }),
+          imageOrigins: imageOriginsFromEnv({ CSP_IMAGE_ORIGINS: process.env.CSP_IMAGE_ORIGINS }),
         });
         return [
           { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: policy }] },
