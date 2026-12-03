@@ -43,10 +43,16 @@ export function useSourceCollapse(): SourceCollapse {
 export function FilingShell({
   children,
   banner = null,
+  steps = true,
 }: {
   children: React.ReactNode;
   /** A host's own strip above every section (bulk filing: which case of the batch this is). */
   banner?: React.ReactNode;
+  /**
+   * The Sections rail and its phone trigger. The one-time start screen leaves them out: it
+   * is a setup step before the filing's sections, never one of them (owner, 2026-12-03).
+   */
+  steps?: boolean;
 }) {
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
   const [sourceCollapsed, setSourceCollapsed] = React.useState(false);
@@ -59,14 +65,14 @@ export function FilingShell({
     <LeaveGuardProvider>
       <SourceCollapseContext.Provider value={collapse}>
         <SourceRailSlot.Provider value={slot}>
-          <SectionsRail />
+          {steps ? <SectionsRail /> : null}
 
           {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
           <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-            <SectionsTrigger />
+            {steps ? <SectionsTrigger /> : null}
             {banner}
             <MissingFieldsProvider>{children}</MissingFieldsProvider>
           </main>
@@ -83,7 +89,7 @@ export function FilingShell({
  * The scrolling column of a filing screen.
  *
  * A `div`, not a `main`: inside `FilingShell` the landmark is the shell's own `main`, and
- * the two screens outside it (upload, sign) carry theirs.
+ * the sign screen outside it carries its own.
  *
  * The column carries `bg-muted` (neutral-2) in light mode — the one warm step that
  * separates the form canvas from the white cards on it. Filling a long form is a
@@ -112,7 +118,9 @@ export function FilingMain({
   onBlur,
 }: {
   children: React.ReactNode;
-  width?: "default" | "wide" | "narrow";
+  /** "centred": the default width, centred in the canvas (the start screen, which has no
+   *  Sections rail to sit beside). */
+  width?: "default" | "wide" | "narrow" | "centred";
   /** The source rail has taken a column, so the form has less width to spend on gutters. */
   sourceOpen?: boolean;
   className?: string;
@@ -163,6 +171,7 @@ export function FilingMain({
           width === "default" && "max-w-4xl",
           width === "wide" && "max-w-5xl",
           width === "narrow" && "mx-auto max-w-2xl",
+          width === "centred" && "mx-auto max-w-4xl",
         )}
       >
         {body}
