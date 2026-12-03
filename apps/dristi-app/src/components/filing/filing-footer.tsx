@@ -35,6 +35,7 @@ export function FilingFooter({
   showSaveState = true,
   leading,
   status,
+  pill,
   extra,
   className,
 }: {
@@ -64,6 +65,12 @@ export function FilingFooter({
   /** A right-side statement about the step ("2 sections incomplete"), where the save
    *  state sits. On a phone it joins the status line above the buttons. */
   status?: React.ReactNode;
+  /**
+   * What is left on the step, as a `CountPill`: it floats above the footer's right end, in
+   * view however far the screen scrolls, rather than crowding the footer (owner, 2026-12-03).
+   * A section's empty-field count goes here on its own.
+   */
+  pill?: React.ReactNode;
   /** Extra controls (buttons) between the save state and the primary action. */
   extra?: React.ReactNode;
   className?: string;
@@ -74,15 +81,10 @@ export function FilingFooter({
    * (brief D14 — ration teal). So the walking footer stands down.
    */
   const inCorrection = useInCorrection();
-  /*
-   * What is still empty on the screen, as the way to it, beside the primary action where
-   * the step says nothing else there, as Preview's "sections incomplete" sits beside
-   * Continue to sign: what is left always reads next to the way on (owner, 2026-11-30).
-   */
+  // What is still empty on the screen, as the way to it, in the floating pill.
   const missingFields = useMissingFields();
-  if (missingFields && missingFields.count > 0) {
-    if (status === undefined) status = <MissingFieldsButton />;
-    else if (leading === undefined) leading = <MissingFieldsButton />;
+  if (missingFields && missingFields.count > 0 && pill === undefined) {
+    pill = <MissingFieldsButton />;
   }
   // A section opened to fix it leads to the next fix, and back to Preview (`useFixRoute`).
   const fix = useFixRoute();
@@ -171,7 +173,10 @@ export function FilingFooter({
 
   if (inCorrection) return null;
 
-  const hasStatusLine = Boolean(leading || status || showSaveState);
+  const hasStatusLine = Boolean(leading || status || pill || showSaveState);
+  // A phone's status line: what leads the step, or its count, then its statement.
+  const phoneLeft = leading ?? pill ?? status;
+  const phoneRight = phoneLeft !== status ? status : null;
 
   return (
     <footer
@@ -180,6 +185,13 @@ export function FilingFooter({
         className,
       )}
     >
+      {pill ? (
+        /* From `sm` it floats; on a phone it would sit over the form while it scrolls, so
+           it takes the footer's status line there instead, which has room for it. */
+        <div className="pointer-events-none absolute right-6 bottom-full mb-3 hidden sm:flex [&>*]:pointer-events-auto">
+          {pill}
+        </div>
+      ) : null}
       {/* Phone: the actions stack, as every dialog footer in the product does below
           `sm`: the primary action on top at full width, Back under it. A second
           control (Print) shares Back's row half and half. What the step has to say
@@ -190,11 +202,12 @@ export function FilingFooter({
              alone, or closing the line after the step's own statement on the left. At
              the 14px floor, as on wider screens: a count is read, not metadata. */
           <div className="flex items-center justify-between gap-3 text-body-compact [&_*]:text-body-compact">
-            {leading || status ? (
+            {phoneLeft ? (
               <>
-                <div className="min-w-0">{leading ?? status}</div>
+                {/* The count sits in the line here, so it drops its floating lift. */}
+                <div className="min-w-0 [&>button]:shadow-none">{phoneLeft}</div>
                 <div className="flex shrink-0 items-center gap-3">
-                  {leading ? status : null}
+                  {phoneRight}
                   {showSaveState ? <SavingIndicator /> : null}
                 </div>
               </>
