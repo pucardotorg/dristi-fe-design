@@ -10,13 +10,16 @@
  * - It opens beside the form by default (owner, 2026-12-03). Closed, it is a slim strip
  *   with one icon button, never vertical text, marked with a dot while a required
  *   document is missing. The choice to keep it closed is remembered in this browser.
- *   With no file it lists the slot rows, the record on screen first, with Add file in
- *   place — no "Nothing uploaded yet" and no link away.
- * - With a file it is the viewer: a switcher on a soft fill as its header, the page in an
- *   inset well with a small floating zoom pill, and the file with a quiet Replace (the
- *   picker, in place) and Remove under it — the panel's earlier look, which the owner
- *   kept (2026-12-03) — with the same Natively digital switch as the Documents step.
- * - The Documents step uses the same panel to view one document (`viewer`).
+ * - Open, it lists every record's slot rows, in the list's order, with Add file in place;
+ *   a row with a file shows its page as its tile. Adding a file leaves the list where it
+ *   is, and a row that opens up (a new record, the PoA's once there is one) arrives
+ *   marked, so nothing needed is missed (option A, owner 2026-12-03).
+ * - Pressing a tile opens the file as a step into the panel: "‹ Documents · 2 to add" in
+ *   its header, the page in an inset well with a small floating zoom pill, and the file
+ *   with a quiet Replace (the picker, in place) and Remove under it, with the same
+ *   Natively digital switch as the Documents step.
+ * - The Documents step and the start screen use the same panel to view one document,
+ *   with a switcher in its header (`viewer`).
  *
  * From `xl` it is a column of the shell beside the form, as wide as the person drags it
  * (`rail-width.tsx`); when the form would drop below its floor it stays a strip and opens
@@ -30,6 +33,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpRightIcon,
+  ChevronLeftIcon,
   FileTextIcon,
   FilesIcon,
   PanelRightCloseIcon,
@@ -68,6 +72,7 @@ import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/dig
 import { SlotRow, type SlotAccess } from "@/components/filing/documents/slot-row";
 import type { DocumentSlots } from "@/components/filing/documents/use-document-slots";
 import { useSourceCollapse, useSourceRailSlot } from "@/components/filing/filing-shell";
+import { useMissingDocuments } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { useRailWidth } from "@/components/filing/rail-width";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
@@ -145,6 +150,19 @@ export function SourcePanel(props: SourcePanelProps) {
   /* Open until the person closes it (owner, 2026-12-03). */
   const collapsed = props.viewer ? !props.activeId : pref === "collapsed";
   const missing = props.items.filter((x) => x.required && !x.file).length;
+  const toAdd = props.items.filter(
+    (x) => x.required && !x.file && (props.accessOf?.(x) ?? "edit") === "edit",
+  ).length;
+  /* The section's pill counts the documents left with its fields; once the fields are
+     done, pressing it opens the list at the first document left. */
+  const [seek, setSeek] = React.useState(false);
+  useMissingDocuments(props.viewer ? 0 : toAdd, () => {
+    if (dockable && slot) writeLocalStorageValue(COLLAPSE_KEY, "expanded");
+    else if (docked && slot) setSheetOpen(true);
+    else props.onOpenChange(true);
+    setSeek(true);
+  });
+  const seeking = { seek, onSought: () => setSeek(false) };
   const showingColumn = dockable && !!slot && !collapsed;
 
   const { setCollapsed } = useSourceCollapse();
@@ -229,7 +247,13 @@ export function SourcePanel(props: SourcePanelProps) {
           slot,
         )}
         {!dockable ? (
-          <PanelSheet {...props} open={sheetOpen} onOpenChange={setSheetOpen} headRef={headRef} />
+          <PanelSheet
+            {...props}
+            {...seeking}
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            headRef={headRef}
+          />
         ) : null}
       </>
     );
@@ -251,6 +275,7 @@ export function SourcePanel(props: SourcePanelProps) {
         {rail.handle}
         <PanelBody
           {...props}
+          {...seeking}
           headRef={headRef}
           trailing={
             <Tooltip>
@@ -283,6 +308,7 @@ export function SourcePanel(props: SourcePanelProps) {
   return (
     <PanelSheet
       {...props}
+      {...seeking}
       open={props.viewer ? !!props.activeId : props.open}
       onOpenChange={(open) => {
         if (props.viewer) {
@@ -294,10 +320,7 @@ export function SourcePanel(props: SourcePanelProps) {
   );
 }
 
-function PanelSheet({
-  headRef,
-  ...props
-}: SourcePanelProps & { headRef: React.RefObject<HTMLDivElement | null> }) {
+function PanelSheet({ headRef, ...props }: BodyProps) {
   const t = useTranslations();
   if (!props.open) return null;
   return (
@@ -325,44 +348,263 @@ function PanelSheet({
 
 /* ───────────────────────────── The body ───────────────────────────── */
 
-function PanelBody({
-  headRef,
-  trailing,
-  ...p
-}: SourcePanelProps & {
+type BodyProps = SourcePanelProps & {
   trailing?: React.ReactNode;
   headRef: React.RefObject<HTMLDivElement | null>;
-}) {
+  /** The pill asked for the first document left: show the list there, then `onSought`. */
+  seek?: boolean;
+  onSought?: () => void;
+};
+
+function PanelBody(props: BodyProps) {
+  return props.viewer ? <ViewerBody {...props} /> : <ListBody {...props} />;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** How long a row that has just arrived stays marked before it fades. */
+const ARRIVAL_MS = 1600;
+
+/**
+ * Rows that have just appeared in the list — a new record's documents, or the PoA's once
+ * the form says there is one — so a slot that opens up is seen (owner, 2026-12-03). Rows
+ * that appear while a file is open are kept until the list is back (`away`). Nothing is
+ * marked when the panel first shows.
+ */
+function useArrivals(items: ChecklistItem[], away: boolean) {
+  const known = React.useRef<Set<string> | null>(null);
+  const unseen = React.useRef(new Set<string>());
+  const [arrived, setArrived] = React.useState<ReadonlySet<string>>(NONE);
+  const all = items.map((x) => x.id).join("|");
+  const empty = items
+    .filter((x) => !x.file)
+    .map((x) => x.id)
+    .join("|");
+
+  React.useEffect(() => {
+    const now = new Set(all ? all.split("|") : []);
+    const before = known.current;
+    known.current = now;
+    if (!before) return;
+    // Only empty rows: a filled row that appears is a file the person just put there.
+    const fresh = (empty ? empty.split("|") : []).filter((id) => !before.has(id));
+    if (away) {
+      fresh.forEach((id) => unseen.current.add(id));
+      return;
+    }
+    const show = [...fresh, ...unseen.current].filter((id) => now.has(id));
+    unseen.current.clear();
+    if (show.length) setArrived(new Set(show));
+  }, [all, empty, away]);
+
+  React.useEffect(() => {
+    if (!arrived.size) return;
+    const timer = window.setTimeout(() => setArrived(NONE), ARRIVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [arrived]);
+
+  return [arrived, setArrived] as const;
+}
+
+/**
+ * A section's panel: the list first (owner, 2026-12-03). Every record's documents stay
+ * listed in the list's order, and a row that has a file shows its page as its tile, so
+ * adding a file never takes the list away. Pressing a tile opens the file as a step into
+ * the panel, with the way back to the list in the header, and the count of what is still
+ * to add beside it, so a document asked for while the file is open is not missed.
+ */
+function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
   const t = useTranslations();
   const { items, slots } = p;
   const accessOf = p.accessOf ?? (() => "edit" as const);
-  const anyFile = items.some((x) => x.file);
   const groups: PanelGroup[] = p.groups ?? [{ key: "all", current: true, items }];
   const labelled = groups.some((g) => g.label);
   const here: PanelGroup | undefined = groups.find((g) => g.current) ?? groups[0];
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const backRef = React.useRef<HTMLButtonElement>(null);
 
-  /*
-   * The document on show: the one asked for, else the record on screen's first with a
-   * file, else its first. A choice belongs to the record it was made on, so switching
-   * the section's tab brings the panel to the new record's documents.
-   */
-  const [chosen, setChosen] = React.useState<{ id: string; on: string } | null>(null);
-  const wanted = p.viewer
-    ? (p.activeId ?? null)
-    : chosen && chosen.on === here?.key
-      ? chosen.id
+  // The file open, on the record it was opened from: another record's tab shows the list.
+  const [open, setOpen] = React.useState<{ id: string; on: string } | null>(null);
+  // While the pill seeks the first document left, the list shows.
+  const viewing =
+    !seek && open && open.on === (here?.key ?? "")
+      ? (items.find((x) => x.id === open.id && x.file) ?? null)
       : null;
-  const active =
-    items.find((x) => x.id === wanted) ??
-    here?.items.find((x) => x.file) ??
-    here?.items[0] ??
-    items.find((x) => x.file) ??
-    items[0] ??
-    null;
-  const choose = (id: string) =>
-    p.viewer ? p.onActiveChange?.(id) : setChosen({ id, on: here?.key ?? "" });
+  const toAdd = items.filter((x) => x.required && !x.file && accessOf(x) === "edit").length;
+  const [arrived, setArrived] = useArrivals(items, !!viewing);
 
-  const showDocument = p.viewer || anyFile;
+  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const scrollTo = (selector: string, block: ScrollLogicalPosition) =>
+    listRef.current
+      ?.querySelector<HTMLElement>(selector)
+      ?.scrollIntoView({ block, behavior: still() ? "auto" : "smooth" });
+
+  // The record on screen changes: its documents come into view.
+  React.useEffect(() => {
+    if (labelled && here) scrollTo(`[data-panel-group="${here.key}"]`, "start");
+  }, [labelled, here?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rows that arrived come into view.
+  React.useEffect(() => {
+    const [first] = arrived;
+    if (first) scrollTo(`[data-panel-row="${first}"]`, "nearest");
+  }, [arrived]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The pill asked for the first document left: the list, that row, its Add file.
+  React.useEffect(() => {
+    if (!seek) return;
+    const frame = requestAnimationFrame(() => {
+      setOpen(null);
+      const row = listRef.current?.querySelector<HTMLElement>("[data-missing-slot]");
+      const id = row?.closest<HTMLElement>("[data-panel-row]")?.dataset.panelRow;
+      if (row && id) {
+        row.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" });
+        row.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
+        setArrived(new Set([id]));
+      }
+      onSought?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Focus follows the step: into the viewer, onto its way back; back on the list, onto
+     the row that was open, so the list is where it was left. */
+  const focusAfter = React.useRef<{ to: "back" } | { to: "row"; id: string } | null>(null);
+  const viewingId = viewing?.id ?? null;
+  React.useEffect(() => {
+    const next = focusAfter.current;
+    focusAfter.current = null;
+    if (!next) return;
+    if (next.to === "back") {
+      backRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-panel-row="${next.id}"]`);
+    row?.scrollIntoView({ block: "nearest" });
+    (row?.querySelector<HTMLElement>("button") ?? headRef.current)?.focus({
+      preventScroll: true,
+    });
+  }, [viewingId, headRef]);
+
+  const show = (id: string) => {
+    focusAfter.current = { to: "back" };
+    setOpen({ id, on: here?.key ?? "" });
+  };
+  const back = () => {
+    if (viewing) focusAfter.current = { to: "row", id: viewing.id };
+    setOpen(null);
+  };
+
+  const row = (item: ChecklistItem, inContext: boolean) => (
+    <div key={item.id} data-panel-row={item.id}>
+      <SlotRow
+        nameInContext={inContext}
+        item={item}
+        access={accessOf(item)}
+        problem={slots.problemOf(item.id)}
+        confirming={slots.confirming === item.id}
+        onChoose={() => slots.choose(item)}
+        onRetry={() => slots.retry(item)}
+        onAskRemove={() => slots.setConfirming(item.id)}
+        onCancelRemove={() => slots.setConfirming(null)}
+        onRemove={() => slots.remove(item)}
+        onDrop={(dropped) => slots.drop(item, dropped)}
+        onView={() => show(item.id)}
+        // A row that has just arrived wears the focus ring, then lets it fade.
+        className={cn(
+          "duration-700 motion-reduce:transition-none",
+          arrived.has(item.id) && "ring-3 ring-focus-ring",
+        )}
+      />
+    </div>
+  );
+
+  if (viewing) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex shrink-0 items-center gap-2 py-3 pr-4 pl-2">
+          <div
+            ref={headRef}
+            tabIndex={-1}
+            className="flex min-w-0 flex-1 items-center outline-none"
+          >
+            <Button
+              ref={backRef}
+              type="button"
+              variant="ghost"
+              onClick={back}
+              aria-label={
+                toAdd
+                  ? t("sourcePanel_backToDocumentsCountToAdd", { count: String(toAdd) })
+                  : t("sourcePanel_backToDocuments")
+              }
+              className="min-w-0 gap-1 pr-3 pl-2 text-body-compact font-semibold max-sm:h-11"
+            >
+              <ChevronLeftIcon data-icon="inline-start" aria-hidden />
+              <span className="truncate">{t("sourcePanel_documents")}</span>
+              {toAdd ? (
+                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                  · {t("sourcePanel_countToAdd", { count: String(toAdd) })}
+                </span>
+              ) : null}
+            </Button>
+          </div>
+          {trailing}
+        </div>
+        <h2 className="shrink-0 truncate px-5 pb-1 text-body font-semibold text-foreground">
+          {viewing.name}
+        </h2>
+        <DocumentView item={viewing} slots={slots} accessOf={p.accessOf} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2 px-4 py-3">
+        <div ref={headRef} tabIndex={-1} className="flex min-w-0 flex-1 items-center outline-none">
+          <h2 className="min-w-0 truncate px-1 text-body font-semibold text-foreground">
+            {t("sourcePanel_documents")}
+          </h2>
+        </div>
+        {trailing}
+      </div>
+
+      {/* Kept for a future read result or provenance marker; nothing here today. */}
+      <div data-slot="read-result" aria-hidden className="shrink-0" />
+
+      <div
+        ref={listRef}
+        className="flex min-h-0 flex-1 scroll-pt-2 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-4"
+      >
+        {groups
+          .filter((g) => g.items.length > 0)
+          .map((g) => (
+            <div key={g.key} data-panel-group={g.key} className="flex flex-col gap-3">
+              {labelled && g.label ? (
+                <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
+              ) : null}
+              {g.items.map((x) => row(x, labelled && !!g.label))}
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Documents step's and the start screen's viewer: one document at a time, with a
+ * switcher of the others in its header.
+ */
+function ViewerBody({ headRef, trailing, ...p }: BodyProps) {
+  const t = useTranslations();
+  const { items, slots } = p;
+  const accessOf = p.accessOf ?? (() => "edit" as const);
+  const groups: PanelGroup[] = p.groups ?? [{ key: "all", current: true, items }];
+  const labelled = groups.some((g) => g.label);
+
+  const active = items.find((x) => x.id === p.activeId) ?? items.find((x) => x.file) ?? items[0];
+  const choose = (id: string) => p.onActiveChange?.(id);
   /** The record the document on show belongs to. */
   const home = active ? groups.find((g) => g.items.some((x) => x.id === active.id)) : undefined;
 
@@ -395,21 +637,13 @@ function PanelBody({
     </SelectItem>
   );
 
-  /* Nothing added yet: the record on screen first, then what the others are missing. */
-  const listed = [
-    ...(here ? [here] : []),
-    ...groups
-      .filter((g) => g !== here)
-      .map((g) => ({ ...g, items: g.items.filter((x) => !x.file) })),
-  ].filter((g) => g.items.length > 0);
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* The header names what is on show: the switcher when there are several, the
-          document's name when there is one, "Documents" over the list. */}
+          document's name when there is one. */}
       <div className="flex shrink-0 items-center gap-2 px-4 py-3">
         <div ref={headRef} tabIndex={-1} className="flex min-w-0 flex-1 items-center outline-none">
-          {showDocument && active && items.length > 1 ? (
+          {active && items.length > 1 ? (
             <Select value={active.id} onValueChange={choose}>
               {/* Reads as a control, not a title: the DS select on a soft fill instead of
                   its field border, lighter beside the page. */}
@@ -434,7 +668,7 @@ function PanelBody({
             </Select>
           ) : (
             <h2 className="min-w-0 truncate px-1 text-body font-semibold text-foreground">
-              {showDocument && active ? active.name : t("sourcePanel_documents")}
+              {active ? active.name : t("sourcePanel_documents")}
             </h2>
           )}
         </div>
@@ -444,18 +678,7 @@ function PanelBody({
       {/* Kept for a future read result or provenance marker; nothing here today. */}
       <div data-slot="read-result" aria-hidden className="shrink-0" />
 
-      {!showDocument || !active ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-4">
-          {listed.map((g) => (
-            <div key={g.key} className="flex flex-col gap-3">
-              {labelled && g.label ? (
-                <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
-              ) : null}
-              {g.items.map((x) => row(x, labelled && !!g.label))}
-            </div>
-          ))}
-        </div>
-      ) : active.file ? (
+      {!active ? null : active.file ? (
         <DocumentView item={active} slots={slots} accessOf={p.accessOf} />
       ) : (
         /* A missing document comes with the rest of its record (Cheque 2's memo with
