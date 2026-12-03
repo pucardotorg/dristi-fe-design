@@ -46,7 +46,7 @@ The symptoms:
 
 - **A one-time start screen before the form** (owner and PM, 2026-12-03). A new filing opens on "Add the papers you have", main's upload screen kept with what made it a second home taken away:
   - it is shown only when a filing is created. Nothing links back to it: section panels add and replace in place, and a reopened draft resumes at its last section (a draft left on the start screen resumes at Complainant);
-  - it uses the Documents step's rows and names, one card per cheque, notice and complainant, plus "Other papers" for the proof of debt and the case's other documents;
+  - it offers what main's upload screen offered, in main's order: one card per cheque, then per notice, then per complainant, then "Other papers" (the proof of debt and the case's other documents) last. Nothing has been asked yet, so the power of attorney, the PoA holder's ID card and the reply are offered as optional rows, and a file added to one keeps its row from then on. Names are the Documents step's (the PRD's), so a paper reads the same everywhere;
   - "Add another cheque / notice / complainant" adds that record to the form, as its section's own Add does; removing one asks first. The Documents step still never adds or removes records;
   - no count and no gate: Continue works with nothing added. One photo tip ("flat, upright, in focus, all four corners in view"); the row's own readability warning still speaks when a photo is poor;
   - no Sections rail: the filing's frame, centred, with Back to dashboard and Continue to filing.
@@ -60,9 +60,12 @@ The symptoms:
   - Every row leads with a tile: a quiet placeholder while empty, the file's thumbnail once added, so rows line up and nothing shifts when a file lands. Each uploaded row has a **"Natively digital" switch**; the same switch sits in the side panel, and both set one value. (Print numbers were tried on the rows and removed: they only appear in the printed list.)
   - This screen never adds cheques, notices or complainants; those come from their own sections.
 - **Every file action happens in place.** Add, replace and remove use the file picker right where you are; nothing navigates away.
-- **Each section's side panel shows that section's documents.** It is open by default and lists that section's slots, with the record on screen listed first. Closed, it is a slim strip with one icon (no vertical text) and a red dot while a required document is missing; the choice to keep it closed is remembered in the browser.
-  - With a file: the viewer as an inset card, a small floating zoom pill (and a page pill for multi-page files), then the file name, Natively digital, Replace and a quiet Remove in a light container of their own (red while asking to remove).
-  - The dropdown lists every record's documents, grouped (Cheque 1, Cheque 2…) and marked "not added" where missing. It follows the record tab on screen.
+- **Each section's side panel lists that section's documents first (option A, owner 2026-12-03).** It is open by default. Closed, it is a slim strip with one icon (no vertical text) and a red dot while a required document is missing; the choice to keep it closed is remembered in the browser.
+  - The list stays after a file is added: every record's rows in the list's order (Cheque 1, Cheque 2…), a filled row showing its page as its tile. Changing the record tab scrolls to that record's rows.
+  - A row that opens up (a new cheque, the PoA's rows once PoA is Yes) arrives with the focus ring, which fades.
+  - Pressing a tile opens the file as a step into the panel: "‹ Documents · N to add" in the header, the viewer as an inset card with its zoom pill, then the file name, Natively digital, Replace and a quiet Remove. A row that arrives while a file is open is marked when you go back.
+  - The section's floating pill counts documents with fields ("8 fields and 1 document left"). Pressed, it goes to the first empty field, then to the panel's first document left.
+  - The Documents step and the start screen keep the one-document viewer with a switcher.
 - **"View uploaded documents" is removed.** The section panel and the Documents step cover everything it did.
 - **The viewer:**
   - fits the page inside a 24px margin, centred;
@@ -144,7 +147,7 @@ These are also logged in `docs/product/open-questions.md`.
 
 `lib/bulk` (bulk filing) is untouched.
 
-**CI:** `npm run check:data-moves` fails on `lib/filing/sample-drafts.ts`, a frozen old store. That failure is inherited from `fix/e-filing-changes`, and this branch doesn't touch the file. Format, lint, typecheck and 1,868 unit tests pass.
+**CI:** `npm run check:data-moves` fails on `lib/filing/sample-drafts.ts`, a frozen old store. That failure is inherited from `fix/e-filing-changes`, and this branch doesn't touch the file. Format, lint, typecheck and 1,870 unit tests pass.
 
 ## What this branch contains
 
