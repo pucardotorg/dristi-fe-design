@@ -6,9 +6,13 @@
  * The name, then one line under it — the slot's hint while empty, the file's name and
  * size once filled — so an empty row and a filled one are the same two lines at the same
  * height. Both lead with a tile in one column: a quiet placeholder while empty, the file's
- * page once filled (the way to view it), so the row anchors and nothing shifts when a file
- * lands (owner, 2026-12-03). The same controls at every width, stacked
- * under the name on a phone and an upright tablet so the name keeps its width.
+ * page once filled, so the row anchors and nothing shifts when a file lands (owner,
+ * 2026-12-03). The same controls at every width, stacked under the name on a phone, an
+ * upright tablet and the panel so the name keeps its width.
+ *
+ * Each card's body does its main thing (owner, 2026-12-03): an empty card, dashed, picks a
+ * file anywhere on it; a filled card, edged and lifted off the well, opens its file, with
+ * Replace and Remove on a bar of their own so they never compete with opening it.
  *
  * Everything that goes wrong is said on the row (uploading, a failed save with Try
  * again, a refused file, a hard-to-read scan) and Remove asks on the row too: nothing
@@ -17,8 +21,11 @@
 
 import * as React from "react";
 import {
+  ChevronRightIcon,
   CircleAlertIcon,
   FileTextIcon,
+  Maximize2Icon,
+  RefreshCwIcon,
   RotateCwIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -33,7 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/digital-switch";
 import type { SlotProblem } from "@/components/filing/documents/use-document-slots";
-import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
+import { SlotPicture, ThumbnailWell } from "@/components/filing/upload/thumbnail";
 import { useDropTarget, type DroppedFiles } from "@/components/filing/upload/use-drop-target";
 import { MAX_UPLOAD_MB } from "@/components/filing/use-file-picker";
 
@@ -212,6 +219,8 @@ export function SlotRow({
       </Button>
     );
   } else if (editable && filled && !item.syncing) {
+    /* On the card's own fill a ghost button's hover would vanish, so it steps one further. */
+    const quiet = "hover:bg-accent-strong max-sm:h-11";
     actions = (
       <>
         {NATIVELY_DIGITAL && onDigitalChange && !failed ? (
@@ -222,7 +231,7 @@ export function SlotRow({
             className="pr-2"
           />
         ) : null}
-        <span className="flex items-center gap-1 @max-2xl:ml-auto">
+        <span className="ml-auto flex items-center gap-1">
           {failed ? (
             <Button type="button" variant="outline" onClick={onRetry} className="max-sm:h-11">
               <RotateCwIcon data-icon="inline-start" aria-hidden />
@@ -236,7 +245,7 @@ export function SlotRow({
                   variant="ghost"
                   onClick={onRename}
                   aria-label={t("slotRow_renameName", { name: item.name })}
-                  className="max-sm:h-11"
+                  className={quiet}
                 >
                   {t("slotRow_rename")}
                 </Button>
@@ -246,8 +255,9 @@ export function SlotRow({
                 variant="ghost"
                 onClick={onChoose}
                 aria-label={t("slotRow_replaceName", { name: item.name })}
-                className="max-sm:h-11"
+                className={quiet}
               >
+                <RefreshCwIcon data-icon="inline-start" aria-hidden />
                 {t("slotRow_replace")}
               </Button>
             </>
@@ -258,7 +268,10 @@ export function SlotRow({
             size="icon"
             onClick={onAskRemove}
             aria-label={t("slotRow_removeName", { name: item.name })}
-            className="text-muted-foreground hover:text-destructive max-sm:size-11"
+            className={cn(
+              "text-muted-foreground hover:bg-destructive-muted hover:text-destructive-ink",
+              "max-sm:size-11",
+            )}
           >
             <Trash2Icon aria-hidden />
           </Button>
@@ -269,6 +282,87 @@ export function SlotRow({
     actions = <DigitalReadout />;
   }
 
+  const name = (
+    <span id={nameId} className="text-body-compact font-medium text-foreground">
+      {nameInContext && item.shortName !== item.name ? (
+        <>
+          {item.shortName}
+          <span className="sr-only">{item.name.slice(item.shortName.length)}</span>
+        </>
+      ) : (
+        item.name || t("slotRow_otherDocument")
+      )}
+      {!item.required && !filled && !item.custom ? (
+        <span className="font-normal text-muted-foreground"> {t("slotRow_optional")}</span>
+      ) : null}
+    </span>
+  );
+  const text = (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {name}
+      {detail}
+    </span>
+  );
+
+  /*
+   * A filled row is the way to its file: the picture, the name and the file line are one
+   * button (`data-view`), and the card answers its hover as a whole (owner, 2026-12-03:
+   * a lone corner icon did not say "open me"). Where the viewer is a step of its own (the
+   * panel, a phone) a chevron says so, and the viewer's "‹ Documents" brings you back.
+   */
+  const viewable = filled && !!onView && !item.syncing;
+  const lead = filled ? (
+    <ThumbnailWell className="relative">
+      <SlotPicture file={file} />
+      {item.syncing ? (
+        <span className="absolute inset-0 flex items-center justify-center bg-card/70 text-foreground">
+          <Spinner className="size-5" />
+        </span>
+      ) : viewable ? (
+        <span
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-center bg-scrim opacity-0 transition-opacity duration-150 group-hover/view:opacity-100 group-focus-visible/view:opacity-100 motion-reduce:transition-none"
+        >
+          <span className="flex size-7 items-center justify-center rounded-full bg-card text-foreground">
+            <Maximize2Icon className="size-3.5" />
+          </span>
+        </span>
+      ) : null}
+    </ThumbnailWell>
+  ) : (
+    <span
+      aria-hidden
+      className={cn(
+        "flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-muted-foreground transition-colors duration-150 sm:h-14 sm:w-20",
+        editable && "group-hover/slot:bg-accent group-hover/slot:text-foreground",
+      )}
+    >
+      <FileTextIcon className="size-5" />
+    </span>
+  );
+
+  const head = viewable ? (
+    <button
+      type="button"
+      data-view=""
+      onClick={onView}
+      className="group/view flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus-ring @2xl:gap-4"
+    >
+      {lead}
+      <span className="sr-only">{t("slotRow_view")} </span>
+      {text}
+      <ChevronRightIcon
+        aria-hidden
+        className="size-5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover/view:translate-x-0.5 group-hover/view:text-foreground motion-reduce:transition-none @2xl:hidden"
+      />
+    </button>
+  ) : (
+    <div className="flex min-w-0 flex-1 items-center gap-3 p-3 @2xl:gap-4">
+      {lead}
+      {text}
+    </div>
+  );
+
   return (
     <div className="@container">
       <div
@@ -277,62 +371,41 @@ export function SlotRow({
         {...(editable && !item.syncing ? dropProps : {})}
         // A required document not in place yet, for the step's count to go to.
         data-missing-slot={item.required && !filled ? "" : undefined}
+        // An empty slot's whole card picks a file; its Add file stays the keyboard way.
+        onClick={
+          editable && !filled
+            ? (e) => {
+                if (e.target instanceof Element && e.target.closest("button, a, input, label"))
+                  return;
+                onChoose();
+              }
+            : undefined
+        }
         className={cn(
-          "flex min-w-0 gap-3 rounded-lg py-3 pr-3 pl-4 transition-shadow @2xl:gap-4",
-          stack,
+          // Hover answers at once; a ring (a drop, a slot that has just arrived) fades slowly.
+          "group/slot flex min-w-0 flex-col rounded-lg border [transition:background-color_150ms_ease-out,border-color_150ms_ease-out,box-shadow_700ms_ease-out] motion-reduce:transition-none @2xl:flex-row @2xl:items-center",
           filled
-            ? editable
-              ? "bg-surface-sunken"
-              : "border border-hairline"
+            ? cn(
+                "border-hairline bg-card",
+                viewable &&
+                  "has-[[data-view]:hover]:bg-surface-sunken has-[[data-view]:active]:bg-accent",
+              )
             : editable
-              ? "border border-dashed border-input"
-              : "border border-hairline",
-          isOver && "ring-3 ring-focus-ring",
+              ? "cursor-pointer border-dashed border-input hover:border-solid hover:bg-surface-sunken"
+              : "border-hairline",
+          isOver && "border-solid bg-surface-sunken ring-3 ring-focus-ring duration-0",
           className,
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {filled ? (
-            <ThumbnailWell>
-              {item.syncing ? (
-                <span className="flex size-full items-center justify-center text-muted-foreground">
-                  <Spinner className="size-5" />
-                </span>
-              ) : (
-                <SlotThumbnail
-                  file={file}
-                  label={item.name}
-                  onPreview={onView ?? (() => undefined)}
-                />
-              )}
-            </ThumbnailWell>
-          ) : (
-            <span
-              aria-hidden
-              className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-muted-foreground sm:h-14 sm:w-20"
-            >
-              <FileTextIcon className="size-5" />
-            </span>
-          )}
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span id={nameId} className="text-body-compact font-medium text-foreground">
-              {nameInContext && item.shortName !== item.name ? (
-                <>
-                  {item.shortName}
-                  <span className="sr-only">{item.name.slice(item.shortName.length)}</span>
-                </>
-              ) : (
-                item.name || t("slotRow_otherDocument")
-              )}
-              {!item.required && !filled && !item.custom ? (
-                <span className="font-normal text-muted-foreground"> {t("slotRow_optional")}</span>
-              ) : null}
-            </span>
-            {detail}
-          </div>
-        </div>
+        {head}
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 @2xl:flex-nowrap">
+          <div
+            className={cn(
+              "flex shrink-0 flex-wrap items-center gap-x-2 px-3 @2xl:flex-nowrap @2xl:py-0 @2xl:pl-0",
+              // An empty slot's Add file sits under its name; a filled card's tools on a bar.
+              filled ? "border-t border-hairline py-1.5 @2xl:border-t-0" : "pb-3 @2xl:pb-0",
+            )}
+          >
             {actions}
           </div>
         ) : null}
