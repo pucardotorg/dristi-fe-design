@@ -6,6 +6,7 @@
 import type {
   EsignTransaction,
   SignPlaceholder,
+  SigningMethod,
   SigningRequest,
   StartSigningInput,
   TransactionStatus,
@@ -28,6 +29,12 @@ export type StartSigningBody = {
     location?: string;
     signer_name?: string;
   };
+  signing_method?: string;
+};
+
+/** `GET /esign/methods` response, once the envelope's `meta` is off. */
+export type SigningMethodsResponse = {
+  methods?: unknown;
 };
 
 export type SigningRequestResponse = {
@@ -82,7 +89,7 @@ function placeholderBody(p: SignPlaceholder): StartSigningBody["sign_placeholder
 }
 
 export function toStartSigningBody(input: StartSigningInput): StartSigningBody {
-  return {
+  const body: StartSigningBody = {
     organization_id: input.organizationId ?? null,
     module: input.module,
     entity_type: input.entityType,
@@ -90,6 +97,19 @@ export function toStartSigningBody(input: StartSigningInput): StartSigningBody {
     file_id: input.fileId,
     sign_placeholder: placeholderBody(input.placeholder),
   };
+  if (input.signingMethod) body.signing_method = input.signingMethod;
+  return body;
+}
+
+/** The methods the backend offers. An entry without a method name is skipped, not fatal. */
+export function toSigningMethods(body: SigningMethodsResponse | null): SigningMethod[] {
+  if (!Array.isArray(body?.methods)) throw unexpected("signing methods");
+  return body.methods.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const name = text("method" in entry ? entry.method : null);
+    const completion = text("completion" in entry ? entry.completion : null) ?? "";
+    return name ? [{ method: name, completion }] : [];
+  });
 }
 
 export function toSigningRequest(body: SigningRequestResponse | null): SigningRequest {

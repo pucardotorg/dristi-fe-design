@@ -193,6 +193,17 @@ function slotsOnPackage(draft: FilingDraft, pkg: SigningPackage): Map<string, bo
 
 /* ─────────────────────────────── Leaving Sign ───────────────────────────────────── */
 
+/**
+ * Whether this draft is signed on its backend case (Aadhaar e-sign of the copy "Continue to
+ * sign" prepared). A draft never saved to the backend stays the in-browser demo; so does a
+ * scrutiny correction, and a filed case has nothing left to sign.
+ */
+export function signsOnBackend(
+  draft: Pick<FilingDraft, "caseId" | "status" | "scrutinyReturn">,
+): boolean {
+  return !!draft.caseId && !draft.scrutinyReturn && draft.status !== "filed";
+}
+
 export type LeavingSign = {
   /** Someone has signed this version of the complaint. */
   anySigned: boolean;
@@ -200,16 +211,25 @@ export type LeavingSign = {
   requested: boolean;
   /** The filing is signed on the backend case (Aadhaar e-sign), not the in-browser demo. */
   backendCase: boolean;
+  /**
+   * The backend case is locked for signing: a way to sign was chosen and the signing copy
+   * made. Ignored off the backend.
+   */
+  locked?: boolean;
 };
 
 /**
  * Whether leaving Sign asks first, because leaving loses something. A signature always
- * counts. "Sign digitally" counts only off the backend: there it stands for links sent to
- * the other parties, while on the backend case it only marks this draft and this app
- * sends nobody anything, so until someone signs there is no request to recall.
+ * counts. On the backend case, so does the lock: choosing a way to sign is the commitment,
+ * and going back recalls it. Off the backend, "Sign digitally" stands for the same thing.
  */
-export function leavingSignAsks({ anySigned, requested, backendCase }: LeavingSign): boolean {
-  return anySigned || (requested && !backendCase);
+export function leavingSignAsks({
+  anySigned,
+  requested,
+  backendCase,
+  locked = false,
+}: LeavingSign): boolean {
+  return anySigned || (backendCase ? locked : requested);
 }
 
 /* ─────────────────────────────────── Errors ─────────────────────────────────────── */
