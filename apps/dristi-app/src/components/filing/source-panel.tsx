@@ -510,11 +510,9 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
         onRemove={() => slots.remove(item)}
         onDrop={(dropped) => slots.drop(item, dropped)}
         onView={() => show(item.id)}
-        // A row that has just arrived wears the focus ring, then lets it fade.
-        className={cn(
-          "duration-700 motion-reduce:transition-none",
-          arrived.has(item.id) && "ring-3 ring-focus-ring",
-        )}
+        // A row that has just arrived wears the focus ring, then lets it fade (the row
+        // fades its ring slowly and its hover quickly).
+        className={arrived.has(item.id) ? "ring-3 ring-focus-ring" : undefined}
       />
     </div>
   );

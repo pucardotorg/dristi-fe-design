@@ -6793,6 +6793,7 @@
   "slotRow_replaceName": "Replace {name}",
   "slotRow_tooLarge": "{file} · {size} is over the {limit} MB limit",
   "slotRow_tryAgain": "Try again",
+  "slotRow_view": "View",
   "slotRow_wrongType": "{file} · Choose a photo (JPG, PNG, WEBP, HEIC) or a PDF",
   "whatsLeft_youAreNotLinked": "You are not linked to this case",
   "whatsLeft_addYourselfAsAdvocate": "Add yourself back as the advocate or, as a clerk, add an advocate you work for.",

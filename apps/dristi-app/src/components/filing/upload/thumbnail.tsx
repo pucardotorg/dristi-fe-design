@@ -81,23 +81,32 @@ export function SlotThumbnail({
   onPreview: () => void;
 }) {
   const t = useTranslations();
-  const preview = useFilePreview(file);
   return (
     <ThumbnailButton
       label={t("thumbnail_previewValue", { value: file?.name ?? label })}
       onPreview={onPreview}
     >
-      {preview.status === "loading" ? (
-        <Skeleton className="size-full rounded-md" />
-      ) : preview.status === "ready" && preview.imageUrl ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img src={preview.imageUrl} alt="" className="size-full object-cover" />
-      ) : (
-        <span className="flex size-full items-center justify-center text-caption font-semibold text-muted-foreground">
-          {file?.ext ?? t("thumbnail_file")}
-        </span>
-      )}
+      <SlotPicture file={file} />
     </ThumbnailButton>
+  );
+}
+
+/**
+ * The file's first page and nothing else: for a caller whose whole row is already the
+ * control that opens it (a slot row), where a second button inside would be nested.
+ */
+export function SlotPicture({ file }: { file: StoredFileRef | undefined }) {
+  const t = useTranslations();
+  const preview = useFilePreview(file);
+  return preview.status === "loading" ? (
+    <Skeleton className="size-full rounded-md" />
+  ) : preview.status === "ready" && preview.imageUrl ? (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img src={preview.imageUrl} alt="" className="size-full object-cover" />
+  ) : (
+    <span className="flex size-full items-center justify-center text-caption font-semibold text-muted-foreground">
+      {file?.ext ?? t("thumbnail_file")}
+    </span>
   );
 }
 
