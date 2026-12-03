@@ -13,6 +13,7 @@ import {
 
 import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
 import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { cn } from "@/lib/utils";
@@ -121,10 +122,9 @@ function StepRow({
 
   /*
    * Locked rows: Sign until the filing is complete (issue #82), and Pay fees, which has no
-   * screen of its own and is paid on Sign once everyone has signed. Each says why in a line
-   * under it on hover and on focus, and is described by it, so a screen reader hears the
-   * reason with the row (owner, 2026-12-03). Sign's way in is Preview, which lists what is
-   * left, so the locked row goes there; on touch, pressing Pay fees shows its line.
+   * screen of its own and is paid on Sign once everyone has signed. Pressed, a locked row
+   * opens what is left as a dialog; nothing opens under the row on hover, which pushed the
+   * menu about (owner, 2026-12-03).
    */
   const signLocked = signStepLocked(draft);
   if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
@@ -165,13 +165,15 @@ function StepRow({
 function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () => void }) {
   const t = useTranslations();
   const courtText = useCourtText();
-  const { hrefFor } = useFiling();
+  const { draft, hrefFor } = useFiling();
   const blocked = useLeaveBlocked();
   const reasonId = React.useId();
-  /** Pressed on touch, where there is no hover to show the reason. */
-  const [shown, setShown] = React.useState(false);
+  const [asking, setAsking] = React.useState(false);
+  const sections = useSignGateSections();
   const Icon = step.icon;
-  const preview = hrefFor("preview");
+  /* Pay fees is paid on Sign, so once Sign opens, its row goes there. */
+  const sign = hrefFor("sign");
+  const opensSign = !!step.placeholder && !signStepLocked(draft);
   const content = (
     <>
       <Icon aria-hidden />
@@ -181,26 +183,14 @@ function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () 
     </>
   );
   return (
-    <li className="group/locked">
-      {step.placeholder ? (
-        <Button
-          type="button"
-          variant="ghost"
-          aria-disabled="true"
-          aria-describedby={reasonId}
-          aria-expanded={shown}
-          onClick={() => setShown((v) => !v)}
-          className={cn(ROW, ROW_PLACEHOLDER)}
-        >
-          {content}
-        </Button>
-      ) : (
+    <li>
+      {opensSign ? (
         <Button asChild variant="ghost" className={cn(ROW, ROW_PLACEHOLDER)}>
           <Link
-            href={preview}
+            href={sign}
             aria-describedby={reasonId}
             onClick={(event) => {
-              if (blocked(preview)) {
+              if (blocked(sign)) {
                 event.preventDefault();
                 return;
               }
@@ -210,18 +200,32 @@ function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () 
             {content}
           </Link>
         </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          aria-haspopup="dialog"
+          aria-describedby={step.placeholder ? reasonId : undefined}
+          onClick={() => setAsking(true)}
+          className={cn(ROW, ROW_PLACEHOLDER)}
+        >
+          {content}
+        </Button>
       )}
-      <p
-        id={reasonId}
-        className={cn(
-          "hidden px-2 pt-1 pb-2 pl-8 text-body-compact text-muted-foreground group-hover/locked:block group-focus-within/locked:block",
-          shown && "block",
-        )}
-      >
-        {step.placeholder
-          ? t("sectionsRail_feesArePaidAfterSigning")
-          : t("sectionsRail_signOpensWhenReady")}
-      </p>
+      {step.placeholder ? (
+        <span id={reasonId} className="sr-only">
+          {t("sectionsRail_feesArePaidAfterSigning")}
+        </span>
+      ) : null}
+      <SignGateDialog
+        open={asking}
+        onOpenChange={setAsking}
+        sections={sections}
+        onNavigate={(href) => {
+          if (blocked(href)) return true;
+          onNavigate();
+        }}
+      />
     </li>
   );
 }
