@@ -12,14 +12,22 @@
  *   same wherever it is met (`startChecklist`);
  * - no count and no gate: Continue works with nothing added.
  *
- * One card per record, as main grouped them (`startCards`). This is where records are set
+ * One card per record under main's section headings, with main's card: optional documents
+ * folded behind "Add optional documents (n)" (`StartDocumentCard`, `startCards`). This is where records are set
  * up, so "Add another cheque / notice / complainant" adds that record to the form, as
  * its section's own Add does. Nothing has been typed yet, so removing one costs nothing
  * typed; the Documents step later never adds or removes records.
  */
 
 import * as React from "react";
-import { CameraIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  CameraIcon,
+  CreditCardIcon,
+  MailIcon,
+  PlusIcon,
+  UserIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -38,14 +46,20 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { NamingRow, type Naming } from "@/components/filing/documents/naming-row";
 import { SlotRow } from "@/components/filing/documents/slot-row";
+import { StartDocumentCard } from "@/components/filing/documents/start-document-card";
 import { useDocumentSlots } from "@/components/filing/documents/use-document-slots";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
-import { FormCard } from "@/components/filing/form-card";
 import { SourcePanel } from "@/components/filing/source-panel";
 
 type RecordKind = "cheque" | "notice" | "complainant";
+
+const ICON: Record<RecordKind, LucideIcon> = {
+  cheque: CreditCardIcon,
+  notice: MailIcon,
+  complainant: UserIcon,
+};
 
 const CASE_KIND: Record<RecordKind, CaseRecordKind> = {
   cheque: "cheque",
@@ -153,37 +167,25 @@ export function StartSection() {
     if (c.kind === "case") {
       if (!c.items.length && locked) return null;
       return (
-        <FormCard key="case" title={t("startSection_otherPapers")} contentClassName="gap-3">
-          {c.items.map(row)}
-          {addOther(c.groupId)}
-        </FormCard>
+        <StartDocumentCard key="case" items={c.items} row={row} footer={addOther(c.groupId)} />
       );
     }
     const title = name(c.kind, c.record);
-    const removable = !locked && countOf(c.kind) > 1;
     return (
-      <FormCard
+      <StartDocumentCard
         key={`${c.kind}-${c.record}`}
+        icon={ICON[c.kind]}
         title={title}
-        contentClassName="gap-3"
-        action={
-          removable ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setRemoving({ kind: c.kind, record: c.record })}
-              aria-label={t("startSection_removeName", { name: title })}
-              className="text-muted-foreground hover:text-destructive max-sm:size-11"
-            >
-              <Trash2Icon aria-hidden />
-            </Button>
-          ) : undefined
+        items={c.items}
+        row={row}
+        footer={c.kind === "complainant" ? addOther(c.groupId) : undefined}
+        onRemove={
+          !locked && countOf(c.kind) > 1
+            ? () => setRemoving({ kind: c.kind, record: c.record })
+            : undefined
         }
-      >
-        {c.items.map(row)}
-        {c.kind === "complainant" ? addOther(c.groupId) : null}
-      </FormCard>
+        removeLabel={t("startSection_removeName", { name: title })}
+      />
     );
   };
 
@@ -191,7 +193,6 @@ export function StartSection() {
   const addAnother = (kind: RecordKind) =>
     locked ? null : (
       <Button
-        key={`add-${kind}`}
         type="button"
         variant="outline"
         className="self-start max-sm:h-11 max-sm:w-full"
@@ -206,10 +207,24 @@ export function StartSection() {
       </Button>
     );
 
-  const body: React.ReactNode[] = [];
-  cards.forEach((c, i) => {
-    body.push(card(c));
-    if (c.kind !== "case" && cards[i + 1]?.kind !== c.kind) body.push(addAnother(c.kind));
+  /* main's sections, each under its own heading, in main's order. */
+  const sections: { kind: StartCard["kind"]; heading: string }[] = [
+    { kind: "cheque", heading: t("startSection_theCheques") },
+    { kind: "notice", heading: t("startSection_theDemandNotices") },
+    { kind: "complainant", heading: t("startSection_theComplainants") },
+    { kind: "case", heading: t("startSection_supportingDocuments") },
+  ];
+  const body = sections.map(({ kind, heading }) => {
+    const own = cards.filter((c) => c.kind === kind);
+    const shown = own.map(card).filter(Boolean);
+    if (!shown.length) return null;
+    return (
+      <section key={kind} className="flex flex-col gap-4">
+        <h2 className="text-caption font-semibold text-muted-foreground">{heading}</h2>
+        {shown}
+        {kind === "case" ? null : addAnother(kind)}
+      </section>
+    );
   });
 
   const removingName = removing ? name(removing.kind, removing.record) : "";
@@ -233,7 +248,7 @@ export function StartSection() {
             {t("startSection_photoTip")}
           </p>
         </div>
-        {body}
+        <div className="flex flex-col gap-8">{body}</div>
       </FilingMain>
 
       <FilingFooter
