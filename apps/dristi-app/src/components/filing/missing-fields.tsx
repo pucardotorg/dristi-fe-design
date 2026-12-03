@@ -6,6 +6,9 @@
  * Every required `FormField` reports whether it is empty. The footer counts them ("3 fields
  * left") and the count is a button: pressed, each empty required
  * field shows the field error "Required" and the first is scrolled to and focused. The
+ * section's panel reports its required documents not yet added the same way, so the
+ * count reads "3 fields and 2 documents left"; once the fields are done, pressing it
+ * opens the panel's list at the first document left (owner, 2026-12-03). The
  * preview's "sections incomplete" rows open a section with `?missing=1`, which does the
  * same on arrival (owner, 2026-11-10).
  *
@@ -50,6 +53,11 @@ type MissingFields = {
   count: number;
   report: (id: string, empty: boolean | null) => void;
   reveal: () => void;
+  /** Required documents not yet added, as the section's panel reports them. */
+  documents: number;
+  reportDocuments: (count: number, go: (() => void) | null) => void;
+  /** Open the panel at the first document left. */
+  goToDocuments: () => void;
 };
 
 const Ctx = React.createContext<MissingFields | null>(null);
@@ -97,6 +105,15 @@ function Provider({ children }: { children: React.ReactNode }) {
 
   const [settled, setSettled] = React.useState(false);
   const settle = React.useRef<number | undefined>(undefined);
+
+  const [documents, setDocuments] = React.useState(0);
+  const goDocuments = React.useRef<(() => void) | null>(null);
+  const reportDocuments = React.useCallback((n: number, go: (() => void) | null) => {
+    goDocuments.current = go;
+    setDocuments(n);
+  }, []);
+  const goToDocuments = React.useCallback(() => goDocuments.current?.(), []);
+
   const reveal = React.useCallback(() => {
     setRevealed(true);
     setSettled(false);
@@ -145,8 +162,18 @@ function Provider({ children }: { children: React.ReactNode }) {
   }, [draft, current, fixing, hrefFor, t, courtText]);
 
   const value = React.useMemo(
-    () => ({ revealed, settled, route, count, report, reveal }),
-    [revealed, settled, route, count, report, reveal],
+    () => ({
+      revealed,
+      settled,
+      route,
+      count,
+      report,
+      reveal,
+      documents,
+      reportDocuments,
+      goToDocuments,
+    }),
+    [revealed, settled, route, count, report, reveal, documents, reportDocuments, goToDocuments],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -191,16 +218,58 @@ export function useMissingField(empty: boolean | null): {
   return { missing, flagged: missing && ctx.revealed, settled: !!ctx?.settled };
 }
 
-/** The section's count, floating above the footer, as the way to what it counts. */
+/**
+ * The section's panel reporting its required documents not yet added, and how to show the
+ * first of them. `go` may change on every render; the latest one is used.
+ */
+export function useMissingDocuments(count: number, go: () => void): void {
+  const report = React.useContext(Ctx)?.reportDocuments;
+  const latest = React.useRef(go);
+  React.useEffect(() => {
+    latest.current = go;
+  });
+  React.useEffect(() => {
+    if (!report) return;
+    report(count, () => latest.current());
+    return () => report(0, null);
+  }, [report, count]);
+}
+
+/** What is left, as one phrase: fields first, then documents. */
+function leftLabel(t: ReturnType<typeof useTranslations>, fields: number, documents: number) {
+  const f = String(fields);
+  const d = String(documents);
+  if (!documents) {
+    return fields === 1
+      ? t("missingFields_oneFieldIncomplete")
+      : t("missingFields_countFieldsIncomplete", { count: f });
+  }
+  if (!fields) {
+    return documents === 1
+      ? t("missingFields_oneDocumentLeft")
+      : t("missingFields_countDocumentsLeft", { count: d });
+  }
+  if (fields === 1) {
+    return documents === 1
+      ? t("missingFields_oneFieldAndOneDocumentLeft")
+      : t("missingFields_oneFieldAndCountDocumentsLeft", { documents: d });
+  }
+  return documents === 1
+    ? t("missingFields_countFieldsAndOneDocumentLeft", { fields: f })
+    : t("missingFields_countFieldsAndDocumentsLeft", { fields: f, documents: d });
+}
+
+/**
+ * The section's count, floating above the footer, as the way to what it counts: the
+ * fields first, in the form's order, then the documents in the panel.
+ */
 export function MissingFieldsButton() {
   const t = useTranslations();
   const ctx = React.useContext(Ctx);
-  if (!ctx || ctx.count === 0) return null;
+  if (!ctx || (ctx.count === 0 && ctx.documents === 0)) return null;
   return (
-    <CountPill onClick={ctx.reveal}>
-      {ctx.count === 1
-        ? t("missingFields_oneFieldIncomplete")
-        : t("missingFields_countFieldsIncomplete", { count: String(ctx.count) })}
+    <CountPill onClick={ctx.count > 0 ? ctx.reveal : ctx.goToDocuments}>
+      {leftLabel(t, ctx.count, ctx.documents)}
     </CountPill>
   );
 }
