@@ -74,3 +74,18 @@ export function cmsLoadFailure(error: unknown): CmsLoadFailure | null {
   if (error.kind === "http" && error.status === 404) return "not-found";
   return "failed";
 }
+
+/**
+ * A page's "Last updated" date as people in India write it — `20 November 2026` — in the
+ * reader's language (`hi` → `hi-IN`), or `null` when the CMS sent no usable date.
+ */
+export function formatCmsDate(iso: string, locale: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(`${locale.split("-")[0]}-IN`, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+}

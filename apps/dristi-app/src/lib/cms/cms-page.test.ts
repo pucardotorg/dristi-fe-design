@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 
 import { ApiError } from "@/lib/api";
 
-import { cmsLoadFailure, toCmsPage, toContentType, type CmsPageResponse } from "./cms-page";
+import {
+  cmsLoadFailure,
+  formatCmsDate,
+  toCmsPage,
+  toContentType,
+  type CmsPageResponse,
+} from "./cms-page";
 
 const response: CmsPageResponse = {
   id: "p1",
@@ -111,5 +117,21 @@ describe("cmsLoadFailure", () => {
     assert.equal(cmsLoadFailure(new ApiError({ kind: "network", message: "x" })), "failed");
     assert.equal(cmsLoadFailure(new ApiError({ kind: "timeout", message: "x" })), "failed");
     assert.equal(cmsLoadFailure(new Error("boom")), "failed");
+  });
+});
+
+describe("formatCmsDate", () => {
+  it("writes the date day first, in India's time zone", () => {
+    assert.equal(formatCmsDate("2026-11-20T09:30:00Z", "en"), "20 November 2026");
+    // 20:00 UTC is already the next day in India.
+    assert.equal(formatCmsDate("2026-11-20T20:00:00Z", "en"), "21 November 2026");
+  });
+
+  it("uses the reader's language", () => {
+    assert.equal(formatCmsDate("2026-11-20T09:30:00Z", "hi"), "20 नवंबर 2026");
+  });
+
+  it("returns null for a date it cannot read", () => {
+    assert.equal(formatCmsDate("not a date", "en"), null);
   });
 });

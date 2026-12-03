@@ -5,16 +5,17 @@ import { CmsMarkdown } from "./cms-markdown";
 type CmsContentBodyProps = {
   contentType: CmsContentType;
   content: string;
+  title: string;
 };
 
 /**
  * Picks the renderer for a page's `content_type`. Adding a type to `CmsContentType`
  * fails to compile here until it is handled.
  */
-export function CmsContentBody({ contentType, content }: CmsContentBodyProps) {
+export function CmsContentBody({ contentType, content, title }: CmsContentBodyProps) {
   switch (contentType) {
     case "markdown":
-      return <CmsMarkdown content={content} />;
+      return <CmsMarkdown content={content} title={title} />;
     // TODO(cms): HTML support still needs to be added, once design decides how HTML
     // pages should look. It must be sanitised before rendering (CMS HTML can carry
     // <script> or onclick=). The plan: parse it with rehype-parse, sanitise it with
