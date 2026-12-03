@@ -96,13 +96,24 @@ export function SignGateDialog({
   if (open && kept.key !== key) setKept({ key, sections: given, unplaced: givenUnplaced });
   const { sections, unplaced } = open ? { sections: given, unplaced: givenUnplaced } : kept;
   const first = sections[0];
+  const startRef = React.useRef<HTMLAnchorElement>(null);
   const follow = (href: string) => {
     if (onNavigate?.(href) === true) return true;
     onOpenChange(false);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <ChromeDialogContent pinned mobileSheet className="sm:max-w-md">
+      <ChromeDialogContent
+        pinned
+        mobileSheet
+        className="sm:max-w-md"
+        // Focus lands on the way on, the dialog's primary act, not on Close.
+        onOpenAutoFocus={(event) => {
+          if (!startRef.current) return;
+          event.preventDefault();
+          startRef.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{finishTitle(sections.length)}</DialogTitle>
         </DialogHeader>
@@ -120,6 +131,7 @@ export function SignGateDialog({
           {first ? (
             <Button asChild>
               <Link
+                ref={startRef}
                 href={first.href}
                 onClick={(event) => {
                   if (follow(first.href) === true) event.preventDefault();
