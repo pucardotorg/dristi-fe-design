@@ -152,6 +152,15 @@ export function draftBase(draftId: string): string {
   return `${FILINGS_HOME}/${encodeURIComponent(draftId)}`;
 }
 
+/**
+ * The one-time start screen, where a new filing's papers are added before its sections
+ * (owner, 2026-12-03). Not a step: only a newly created filing is sent here, and nothing
+ * links back to it.
+ */
+export function startHref(draftId: string): string {
+  return `${draftBase(draftId)}/start`;
+}
+
 export function stepHref(draftId: string, id: StepId): string {
   return `${draftBase(draftId)}/${getStep(id).segment}`;
 }

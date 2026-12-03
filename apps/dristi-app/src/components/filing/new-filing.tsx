@@ -12,7 +12,7 @@ import { isNotIntegratedError } from "@/lib/data/source";
 import { getCaseFilingRepository, getRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { useProfile } from "@/lib/filing/profile";
-import { FILINGS_HOME, stepHref } from "@/lib/filing/steps";
+import { FILINGS_HOME, startHref } from "@/lib/filing/steps";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
@@ -20,8 +20,8 @@ import { useTranslations } from "next-intl";
 /**
  * "Start filing" lands here: open a draft on the backend, make a blank draft under its id
  * (advocate card prefilled from the profile), persist it, then replace the URL with the
- * draft's first section, Complainant, so Back never returns to a page that would create
- * another.
+ * one-time start screen, where the filer adds the papers they have (owner, 2026-12-03), so
+ * Back never returns to a page that would create another.
  */
 export function NewFiling() {
   const t = useTranslations();
@@ -58,7 +58,7 @@ export function NewFiling() {
         );
         return;
       }
-      router.replace(stepHref(draft.id, "complainant"));
+      router.replace(startHref(draft.id));
     })();
   }, [ready, profile, router, t]);
 
