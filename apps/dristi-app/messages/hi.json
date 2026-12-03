@@ -6781,6 +6781,8 @@
   "documentSlots_fileAddedFor": "{file} added for {name}.",
   "documentSlots_onlyFirstFileUsed": "One file per document: only {file} was used.",
   "documentSlots_removedFrom": "Removed the file for {name}.",
+  "panelSlot_addName": "Add file for {name}",
+  "panelSlot_viewName": "View {name}",
   "slotRow_addFile": "Add file",
   "slotRow_back": "Back",
   "slotRow_fileAndSize": "{file} · {size}",

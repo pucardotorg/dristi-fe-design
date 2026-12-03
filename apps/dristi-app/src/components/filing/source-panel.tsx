@@ -69,6 +69,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/digital-switch";
+import { PanelSlotRow } from "@/components/filing/documents/panel-slot-row";
 import { SlotRow, type SlotAccess } from "@/components/filing/documents/slot-row";
 import type { DocumentSlots } from "@/components/filing/documents/use-document-slots";
 import { useSourceCollapse, useSourceRailSlot } from "@/components/filing/filing-shell";
@@ -496,24 +497,18 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
     setOpen(null);
   };
 
-  const row = (item: ChecklistItem, inContext: boolean) => (
+  // The panel's card shows the name without its record; the record heads its group.
+  const row = (item: ChecklistItem) => (
     <div key={item.id} data-panel-row={item.id}>
-      <SlotRow
-        nameInContext={inContext}
+      <PanelSlotRow
         item={item}
         access={accessOf(item)}
         problem={slots.problemOf(item.id)}
-        confirming={slots.confirming === item.id}
+        lit={arrived.has(item.id)}
         onChoose={() => slots.choose(item)}
         onRetry={() => slots.retry(item)}
-        onAskRemove={() => slots.setConfirming(item.id)}
-        onCancelRemove={() => slots.setConfirming(null)}
-        onRemove={() => slots.remove(item)}
-        onDrop={(dropped) => slots.drop(item, dropped)}
         onView={() => show(item.id)}
-        // A row that has just arrived wears the focus ring, then lets it fade (the row
-        // fades its ring slowly and its hover quickly).
-        className={arrived.has(item.id) ? "ring-2 ring-focus-ring" : undefined}
+        onDrop={(dropped) => slots.drop(item, dropped)}
       />
     </div>
   );
@@ -583,7 +578,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
               {labelled && g.label ? (
                 <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
               ) : null}
-              {g.items.map((x) => row(x, labelled && !!g.label))}
+              {g.items.map(row)}
             </div>
           ))}
       </div>
