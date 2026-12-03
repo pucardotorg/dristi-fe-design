@@ -26,9 +26,14 @@ ARG NEXT_PUBLIC_FASTERFIXES_PROJECT_ID=proj_34da4857dae6d8831cbd098f
 # features are connected, so that image shows demo data wherever it is deployed.
 ARG NEXT_PUBLIC_DATA_SOURCE=
 ARG NEXT_PUBLIC_AUTH_SOURCE=
+# Our own image hosts (origins, comma- or space-separated) that the Content-Security-Policy
+# lets images come from, such as where the CMS keeps page images. Baked in at build time;
+# empty allows images from the app only. See docs/engineering/self-hosted-assets.md.
+ARG CSP_IMAGE_ORIGINS=
 ENV NEXT_PUBLIC_FASTERFIXES_PROJECT_ID=${NEXT_PUBLIC_FASTERFIXES_PROJECT_ID} \
     NEXT_PUBLIC_DATA_SOURCE=${NEXT_PUBLIC_DATA_SOURCE} \
     NEXT_PUBLIC_AUTH_SOURCE=${NEXT_PUBLIC_AUTH_SOURCE} \
+    CSP_IMAGE_ORIGINS=${CSP_IMAGE_ORIGINS} \
     NEXT_OUTPUT=standalone \
     NEXT_TELEMETRY_DISABLED=1
 
