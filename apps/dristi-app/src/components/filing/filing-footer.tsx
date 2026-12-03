@@ -83,7 +83,11 @@ export function FilingFooter({
   const inCorrection = useInCorrection();
   // What is still empty on the screen, as the way to it, in the floating pill.
   const missingFields = useMissingFields();
-  if (missingFields && missingFields.count > 0 && pill === undefined) {
+  if (
+    missingFields &&
+    (missingFields.count > 0 || missingFields.documents > 0) &&
+    pill === undefined
+  ) {
     pill = <MissingFieldsButton />;
   }
   // A section opened to fix it leads to the next fix, and back to Preview (`useFixRoute`).
