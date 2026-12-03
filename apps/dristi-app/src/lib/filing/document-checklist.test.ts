@@ -107,7 +107,7 @@ describe("documentChecklist — the court's print order", () => {
 
   it("keeps the old intake screen's hint on each slot", () => {
     const [caseGroup] = documentChecklist(draftWith());
-    assert.equal(caseGroup.items[0].hint, "The bounced cheque, front side. A photo or scan.");
+    assert.equal(caseGroup.items[0].hint, "Front side, as a photo or scan");
   });
 
   it("reads a slot's file, and warns on a poor one", () => {
