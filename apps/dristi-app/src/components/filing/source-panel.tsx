@@ -14,10 +14,13 @@
  *   a row with a file shows its page as its tile. Adding a file leaves the list where it
  *   is, and a row that opens up (a new record, the PoA's once there is one) arrives
  *   marked, so nothing needed is missed (option A, owner 2026-12-03).
- * - Pressing a tile opens the file as a step into the panel: "‹ Documents · 2 to add" in
- *   its header, the page in an inset well with a small floating zoom pill, and the file
- *   with a quiet Replace (the picker, in place) and Remove under it, with the same
- *   Natively digital switch as the Documents step.
+ * - Pressing a tile opens the file as a step into the panel: "‹ Documents" in its header
+ *   and each document still to add as a pill under it (one press to its file picker),
+ *   the page in an inset well with a small floating zoom pill, and the file with a quiet
+ *   Replace (the picker, in place) and Remove under it, with the same Natively digital
+ *   switch as the Documents step.
+ * - Pressing the section's count marks what is missing here too ("Required" on each
+ *   empty required row), and the way into a closed panel wears a red ring and a count.
  * - The Documents step and the start screen use the same panel to view one document,
  *   with a switcher in its header (`viewer`).
  *
@@ -37,6 +40,7 @@ import {
   FileTextIcon,
   FilesIcon,
   PanelRightCloseIcon,
+  PlusIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
@@ -72,7 +76,7 @@ import { DigitalReadout, DigitalSwitch } from "@/components/filing/documents/dig
 import { SlotRow, type SlotAccess } from "@/components/filing/documents/slot-row";
 import type { DocumentSlots } from "@/components/filing/documents/use-document-slots";
 import { useSourceCollapse, useSourceRailSlot } from "@/components/filing/filing-shell";
-import { useMissingDocuments } from "@/components/filing/missing-fields";
+import { useMissingDocuments, useMissingFields } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { useRailWidth } from "@/components/filing/rail-width";
 import { ZoomablePreview } from "@/components/filing/zoomable-preview";
@@ -126,6 +130,22 @@ export function useSourceOpenState(): [boolean, (open: boolean) => void] {
  */
 const RAISED_ON_WARM = "border-hairline shadow-raised";
 
+/** The way into the panel, once the count has been pressed and documents are still missing. */
+const FLAGGED_RING = "ring-2 ring-destructive ring-offset-2 ring-offset-card";
+
+/** How many required documents are missing, on the way into the panel, as the bell counts. */
+function MissingBadge({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-hidden
+      className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-caption leading-none font-semibold text-destructive-foreground tabular-nums ring-2 ring-card"
+    >
+      {count}
+    </span>
+  );
+}
+
 /** This browser's choice to keep the docked panel collapsed or open (a UI preference). */
 const COLLAPSE_KEY = "dristi.filing.sourcePanel";
 
@@ -156,12 +176,22 @@ export function SourcePanel(props: SourcePanelProps) {
   /* The section's pill counts the documents left with its fields; once the fields are
      done, pressing it opens the list at the first document left. */
   const [seek, setSeek] = React.useState(false);
-  useMissingDocuments(props.viewer ? 0 : toAdd, () => {
-    if (dockable && slot) writeLocalStorageValue(COLLAPSE_KEY, "expanded");
-    else if (docked && slot) setSheetOpen(true);
-    else props.onOpenChange(true);
-    setSeek(true);
-  });
+  useMissingDocuments(
+    props.viewer ? 0 : toAdd,
+    () => {
+      if (dockable && slot) writeLocalStorageValue(COLLAPSE_KEY, "expanded");
+      else if (docked && slot) setSheetOpen(true);
+      else props.onOpenChange(true);
+      setSeek(true);
+    },
+    // Fields are still left: open the column beside them, never a sheet over them.
+    () => {
+      if (dockable && slot) writeLocalStorageValue(COLLAPSE_KEY, "expanded");
+    },
+  );
+  /* The count was pressed: what is still missing is marked, here and on the way in. */
+  const revealed = !!useMissingFields()?.revealed;
+  const flagged = !props.viewer && revealed;
   const seeking = { seek, onSought: () => setSeek(false) };
   const showingColumn = dockable && !!slot && !collapsed;
 
@@ -227,16 +257,10 @@ export function SourcePanel(props: SourcePanelProps) {
                     missing ? t("sourcePanel_documentsMissing", { count: String(missing) }) : label
                   }
                   onClick={() => (dockable ? setOpenPref(true) : setSheetOpen(true))}
-                  className="relative"
+                  className={cn("relative", flagged && missing && FLAGGED_RING)}
                 >
                   <FilesIcon aria-hidden />
-                  {/* A required document is missing: a dot, as a notification is marked. */}
-                  {missing ? (
-                    <span
-                      aria-hidden
-                      className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card"
-                    />
-                  ) : null}
+                  <MissingBadge count={missing} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="left">
@@ -250,6 +274,7 @@ export function SourcePanel(props: SourcePanelProps) {
           <PanelSheet
             {...props}
             {...seeking}
+            flagged={flagged}
             open={sheetOpen}
             onOpenChange={setSheetOpen}
             headRef={headRef}
@@ -276,6 +301,7 @@ export function SourcePanel(props: SourcePanelProps) {
         <PanelBody
           {...props}
           {...seeking}
+          flagged={flagged}
           headRef={headRef}
           trailing={
             <Tooltip>
@@ -309,6 +335,7 @@ export function SourcePanel(props: SourcePanelProps) {
     <PanelSheet
       {...props}
       {...seeking}
+      flagged={flagged}
       open={props.viewer ? !!props.activeId : props.open}
       onOpenChange={(open) => {
         if (props.viewer) {
@@ -354,6 +381,8 @@ type BodyProps = SourcePanelProps & {
   /** The pill asked for the first document left: show the list there, then `onSought`. */
   seek?: boolean;
   onSought?: () => void;
+  /** The section's count was pressed: required slots still empty say so. */
+  flagged?: boolean;
 };
 
 function PanelBody(props: BodyProps) {
@@ -413,7 +442,7 @@ function useArrivals(items: ChecklistItem[], away: boolean) {
  * the panel, with the way back to the list in the header, and the count of what is still
  * to add beside it, so a document asked for while the file is open is not missed.
  */
-function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
+function ListBody({ headRef, trailing, seek, onSought, flagged, ...p }: BodyProps) {
   const t = useTranslations();
   const { items, slots } = p;
   const accessOf = p.accessOf ?? (() => "edit" as const);
@@ -430,7 +459,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
     !seek && open && open.on === (here?.key ?? "")
       ? (items.find((x) => x.id === open.id && x.file) ?? null)
       : null;
-  const toAdd = items.filter((x) => x.required && !x.file && accessOf(x) === "edit").length;
+  const missing = items.filter((x) => x.required && !x.file && accessOf(x) === "edit");
   const [arrived, setArrived] = useArrivals(items, !!viewing);
 
   const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -510,6 +539,7 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
         onRemove={() => slots.remove(item)}
         onDrop={(dropped) => slots.drop(item, dropped)}
         onView={() => show(item.id)}
+        flagged={flagged}
         // A row that has just arrived wears the focus ring, then lets it fade (the row
         // fades its ring slowly and its hover quickly).
         className={arrived.has(item.id) ? "ring-3 ring-focus-ring" : undefined}
@@ -531,24 +561,42 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
               type="button"
               variant="ghost"
               onClick={back}
-              aria-label={
-                toAdd
-                  ? t("sourcePanel_backToDocumentsCountToAdd", { count: String(toAdd) })
-                  : t("sourcePanel_backToDocuments")
-              }
+              aria-label={t("sourcePanel_backToDocuments")}
               className="min-w-0 gap-1 pr-3 pl-2 text-body-compact font-semibold max-sm:h-11"
             >
               <ChevronLeftIcon data-icon="inline-start" aria-hidden />
               <span className="truncate">{t("sourcePanel_documents")}</span>
-              {toAdd ? (
-                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                  · {t("sourcePanel_countToAdd", { count: String(toAdd) })}
-                </span>
-              ) : null}
             </Button>
           </div>
           {trailing}
         </div>
+        {/* What is still to add, each one press from its file picker, so a document can be
+            added while this one stays open for reading (owner, 2026-12-03). */}
+        {missing.length ? (
+          <ul
+            aria-label={t("sourcePanel_stillToAdd")}
+            className="flex shrink-0 flex-wrap gap-2 px-4 pb-3"
+          >
+            {missing.map((x) => (
+              <li key={x.id} className="min-w-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => slots.choose(x)}
+                  aria-label={t("sourcePanel_addName", { name: x.name })}
+                  className={cn(
+                    "h-10 max-w-full rounded-full border-dashed text-body-compact max-sm:h-11",
+                    flagged ? "border-destructive" : "border-input",
+                  )}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden />
+                  <span className="truncate">{x.name}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <h2 className="shrink-0 truncate px-5 pb-1 text-body font-semibold text-foreground">
           {viewing.name}
         </h2>
@@ -579,13 +627,43 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
           .filter((g) => g.items.length > 0)
           .map((g) => (
             <div key={g.key} data-panel-group={g.key} className="flex flex-col gap-3">
-              {labelled && g.label ? (
-                <h3 className="text-body-compact font-semibold text-muted-foreground">{g.label}</h3>
-              ) : null}
+              {labelled && g.label ? <GroupHeading group={g} /> : null}
               {g.items.map((x) => row(x, labelled && !!g.label))}
             </div>
           ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A record's label over its rows. The record on screen is marked, so with two
+ * complainants it is plain which rows belong to the tab being filled; beside it, its
+ * required documents added of those required.
+ */
+function GroupHeading({ group }: { group: PanelGroup }) {
+  const t = useTranslations();
+  const required = group.items.filter((x) => x.required);
+  const done = required.filter((x) => x.file).length;
+  return (
+    <div className="flex items-center gap-2">
+      <h3
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 text-body-compact font-semibold",
+          group.current ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {group.current ? (
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />
+        ) : null}
+        <span className="truncate">{group.label}</span>
+        {group.current ? <span className="sr-only">{t("sourcePanel_onScreen")}</span> : null}
+      </h3>
+      {required.length ? (
+        <span className="shrink-0 text-body-compact text-muted-foreground tabular-nums">
+          {t("sourcePanel_doneOfTotal", { done: String(done), total: String(required.length) })}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -884,16 +962,26 @@ export function ViewSourceButton({
   className?: string;
 }) {
   const t = useTranslations();
+  const ctx = useMissingFields();
+  const missing = ctx?.documents ?? 0;
   return (
     <Button
       type="button"
       variant="outline"
       onClick={onClick}
       aria-haspopup="dialog"
-      className={cn("max-sm:h-11 max-sm:w-full", className)}
+      aria-label={
+        missing ? t("sourcePanel_documentsMissing", { count: String(missing) }) : undefined
+      }
+      className={cn(
+        "relative max-sm:h-11 max-sm:w-full",
+        ctx?.revealed && missing && FLAGGED_RING,
+        className,
+      )}
     >
       <FilesIcon data-icon="inline-start" aria-hidden />
       {t("sourcePanel_documents")}
+      <MissingBadge count={missing} />
     </Button>
   );
 }

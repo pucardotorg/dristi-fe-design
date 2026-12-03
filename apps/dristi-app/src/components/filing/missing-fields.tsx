@@ -7,8 +7,9 @@
  * left") and the count is a button: pressed, each empty required
  * field shows the field error "Required" and the first is scrolled to and focused. The
  * section's panel reports its required documents not yet added the same way, so the
- * count reads "3 fields and 2 documents left"; once the fields are done, pressing it
- * opens the panel's list at the first document left (owner, 2026-12-03). The
+ * count reads "3 fields, 2 documents left", and pressing it marks those too; once the
+ * fields are done, it opens the panel's list at the first document left (owner,
+ * 2026-12-03). The
  * preview's "sections incomplete" rows open a section with `?missing=1`, which does the
  * same on arrival (owner, 2026-11-10).
  *
@@ -53,9 +54,11 @@ type MissingFields = {
   reveal: () => void;
   /** Required documents not yet added, as the section's panel reports them. */
   documents: number;
-  reportDocuments: (count: number, go: (() => void) | null) => void;
+  reportDocuments: (count: number, go: (() => void) | null, show?: (() => void) | null) => void;
   /** Open the panel at the first document left. */
   goToDocuments: () => void;
+  /** Bring the panel into view where it fits beside the form, without leaving the fields. */
+  showDocuments: () => void;
 };
 
 const Ctx = React.createContext<MissingFields | null>(null);
@@ -100,11 +103,17 @@ function Provider({ children }: { children: React.ReactNode }) {
 
   const [documents, setDocuments] = React.useState(0);
   const goDocuments = React.useRef<(() => void) | null>(null);
-  const reportDocuments = React.useCallback((n: number, go: (() => void) | null) => {
-    goDocuments.current = go;
-    setDocuments(n);
-  }, []);
+  const showDocs = React.useRef<(() => void) | null>(null);
+  const reportDocuments = React.useCallback(
+    (n: number, go: (() => void) | null, show: (() => void) | null = null) => {
+      goDocuments.current = go;
+      showDocs.current = show;
+      setDocuments(n);
+    },
+    [],
+  );
   const goToDocuments = React.useCallback(() => goDocuments.current?.(), []);
+  const showDocuments = React.useCallback(() => showDocs.current?.(), []);
 
   const reveal = React.useCallback(() => {
     setRevealed(true);
@@ -151,8 +160,28 @@ function Provider({ children }: { children: React.ReactNode }) {
   }, [draft, current, fixing, hrefFor, t, courtText]);
 
   const value = React.useMemo(
-    () => ({ revealed, route, count, report, reveal, documents, reportDocuments, goToDocuments }),
-    [revealed, route, count, report, reveal, documents, reportDocuments, goToDocuments],
+    () => ({
+      revealed,
+      route,
+      count,
+      report,
+      reveal,
+      documents,
+      reportDocuments,
+      goToDocuments,
+      showDocuments,
+    }),
+    [
+      revealed,
+      route,
+      count,
+      report,
+      reveal,
+      documents,
+      reportDocuments,
+      goToDocuments,
+      showDocuments,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -194,19 +223,24 @@ export function useMissingField(empty: boolean | null): { missing: boolean; flag
 }
 
 /**
- * The section's panel reporting its required documents not yet added, and how to show the
- * first of them. `go` may change on every render; the latest one is used.
+ * The section's panel reporting its required documents not yet added: `go` opens it at the
+ * first of them, `show` only brings it into view beside the form. Both may change on every
+ * render; the latest ones are used.
  */
-export function useMissingDocuments(count: number, go: () => void): void {
+export function useMissingDocuments(count: number, go: () => void, show: () => void): void {
   const report = React.useContext(Ctx)?.reportDocuments;
-  const latest = React.useRef(go);
+  const latest = React.useRef({ go, show });
   React.useEffect(() => {
-    latest.current = go;
+    latest.current = { go, show };
   });
   React.useEffect(() => {
     if (!report) return;
-    report(count, () => latest.current());
-    return () => report(0, null);
+    report(
+      count,
+      () => latest.current.go(),
+      () => latest.current.show(),
+    );
+    return () => report(0, null, null);
   }, [report, count]);
 }
 
@@ -235,18 +269,22 @@ function leftLabel(t: ReturnType<typeof useTranslations>, fields: number, docume
 }
 
 /**
- * The section's count, floating above the footer, as the way to what it counts: the
- * fields first, in the form's order, then the documents in the panel.
+ * The section's count, floating above the footer, as the way to what it counts. Pressed,
+ * everything left is marked at once, fields and documents alike (owner, 2026-12-03): the
+ * page goes to the first empty field, and the panel comes into view beside it with its
+ * missing documents marked. On a narrow screen the panel would cover the form, so its
+ * Documents button is marked instead, and the panel opens once no field is left.
  */
 export function MissingFieldsButton() {
   const t = useTranslations();
   const ctx = React.useContext(Ctx);
   if (!ctx || (ctx.count === 0 && ctx.documents === 0)) return null;
-  return (
-    <CountPill onClick={ctx.count > 0 ? ctx.reveal : ctx.goToDocuments}>
-      {leftLabel(t, ctx.count, ctx.documents)}
-    </CountPill>
-  );
+  const press = () => {
+    ctx.reveal();
+    if (ctx.count === 0) ctx.goToDocuments();
+    else if (ctx.documents > 0) ctx.showDocuments();
+  };
+  return <CountPill onClick={press}>{leftLabel(t, ctx.count, ctx.documents)}</CountPill>;
 }
 
 /**
