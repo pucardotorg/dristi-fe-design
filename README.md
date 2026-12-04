@@ -124,6 +124,8 @@ npx simple-git-hooks
 - [docs/working-in-one-repo.md](docs/working-in-one-repo.md): how design and engineering
   work in one repository: the data modes, adding data, the checks and what changes for
   each team.
+- [docs/engineering/self-hosted-assets.md](docs/engineering/self-hosted-assets.md): every script, style, font, image and
+  video is served by the app, never a CDN; the checks and the Content-Security-Policy.
 - [AGENTS.md](AGENTS.md): coding standards and the data rules, shared by both teams and
   read by coding agents ([CLAUDE.md](CLAUDE.md) includes it for Claude Code).
 - [.agents/](.agents/policies/project.md): the design team's agent roles, policies and skills.
@@ -171,15 +173,16 @@ npx simple-git-hooks
 Copy [apps/dristi-app/.env.example](apps/dristi-app/.env.example) to
 `apps/dristi-app/.env.local` (git-ignored) for local development. All variables are optional.
 
-| Variable                                      | Description                                                                                                                                                                              | Example                             |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `NEXT_PUBLIC_DATA_SOURCE`                     | Where screens get their data: `sandbox` (the browser: fixtures, IndexedDB, demo seeding) or `api` (the backend). Unset means `api`. `.env.development` sets `sandbox` for `npm run dev`. | `sandbox`                           |
-| `NEXT_PUBLIC_AUTH_SOURCE`                     | Who answers sign-in and registration: `sandbox` (any 6-digit code) or `api`. Unset, it follows `NEXT_PUBLIC_DATA_SOURCE`.                                                                | `api`                               |
-| `NEXT_PUBLIC_FASTERFIXES_PROJECT_ID`          | Public project ID for the FasterFixes feedback widget. It's inlined into the client bundle at build time, so it isn't a secret. Leave it unset to disable the widget completely.         | `proj_...`                          |
-| `NEXT_PUBLIC_FASTERFIXES_CAPTURE_DIAGNOSTICS` | Set to `false` to stop attaching console logs and network requests to feedback items                                                                                                     | `false`                             |
-| `NEXT_PUBLIC_FASTERFIXES_API_ORIGIN`          | Self-hosted FasterFixes origin. Unset uses the FasterFixes cloud.                                                                                                                        | `https://feedback.internal.example` |
-| `NEXT_OUTPUT`                                 | Set to `standalone` to emit a self-contained server. The Dockerfile sets this.                                                                                                           | `standalone`                        |
-| `STATIC_EXPORT`                               | Set to `true` for a static export (`next export`)                                                                                                                                        | `true`                              |
+| Variable                                      | Description                                                                                                                                                                                                                                                                 | Example                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `NEXT_PUBLIC_DATA_SOURCE`                     | Where screens get their data: `sandbox` (the browser: fixtures, IndexedDB, demo seeding) or `api` (the backend). Unset means `api`. `.env.development` sets `sandbox` for `npm run dev`.                                                                                    | `sandbox`                           |
+| `NEXT_PUBLIC_AUTH_SOURCE`                     | Who answers sign-in and registration: `sandbox` (any 6-digit code) or `api`. Unset, it follows `NEXT_PUBLIC_DATA_SOURCE`.                                                                                                                                                   | `api`                               |
+| `NEXT_PUBLIC_FASTERFIXES_PROJECT_ID`          | Public project ID for the FasterFixes feedback widget. It's inlined into the client bundle at build time, so it isn't a secret. Leave it unset to disable the widget completely.                                                                                            | `proj_...`                          |
+| `NEXT_PUBLIC_FASTERFIXES_CAPTURE_DIAGNOSTICS` | Set to `false` to stop attaching console logs and network requests to feedback items                                                                                                                                                                                        | `false`                             |
+| `NEXT_PUBLIC_FASTERFIXES_API_ORIGIN`          | Self-hosted FasterFixes origin. Unset uses the FasterFixes cloud.                                                                                                                                                                                                           | `https://feedback.internal.example` |
+| `NEXT_OUTPUT`                                 | Set to `standalone` to emit a self-contained server. The Dockerfile sets this.                                                                                                                                                                                              | `standalone`                        |
+| `STATIC_EXPORT`                               | Set to `true` for a static export (`next export`)                                                                                                                                                                                                                           | `true`                              |
+| `CSP_IMAGE_ORIGINS`                           | Our own image hosts (origins, comma- or space-separated) the Content-Security-Policy allows images from, such as the CMS's. Read at build time; unset allows images from the app only. See [docs/engineering/self-hosted-assets.md](docs/engineering/self-hosted-assets.md) |
 
 ## Docker
 
@@ -202,6 +205,7 @@ Build arguments:
 | `NEXT_PUBLIC_FASTERFIXES_PROJECT_ID` | project default      | Feedback widget ID; pass an empty value to build without it |
 | `NEXT_PUBLIC_DATA_SOURCE`            | empty (`api`)        | `sandbox` or `api`: where screens get their data            |
 | `NEXT_PUBLIC_AUTH_SOURCE`            | empty (follows data) | `sandbox` or `api`: who answers sign-in                     |
+| `CSP_IMAGE_ORIGINS`                  | empty (app only)     | Our image hosts the CSP allows images from                  |
 | `GIT_COMMIT_SHA`                     | `unknown`            | Recorded in the image for traceability                      |
 
 There's no Compose file. The app has no back-end services to run alongside it yet.

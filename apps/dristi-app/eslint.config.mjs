@@ -3,6 +3,8 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier/flat";
 
+import { selfHostedAssets } from "./eslint/self-hosted-assets.mjs";
+
 /*
  * Screens never touch data sources (AGENTS.md "Data"; .agents/policies/data-seam.md).
  * A screen gets data from its feature's store or hook, or `getRepository()`, so the same
@@ -165,6 +167,12 @@ const eslintConfig = defineConfig([
   {
     files: LIB_STILL_IMPORT_IDB,
     rules: { "no-restricted-imports": "off" },
+  },
+  // No public CDN (issue #44): a rule of its own, so no block here can drop it.
+  {
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    plugins: { "self-hosted": selfHostedAssets },
+    rules: { "self-hosted/no-remote-assets": "error" },
   },
 ]);
 

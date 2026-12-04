@@ -52,7 +52,9 @@ jobs:
           cache-to: type=gha,mode=max
           # Demo data with real sign-in, as before the data-source switch. Change data
           # to api once the features this image serves are connected to the backend.
+          # CSP_IMAGE_ORIGINS: our image hosts (e.g. the CMS's), from the repo variable; unset allows images from the app only.
           build-args: |
             GIT_COMMIT_SHA=${{ github.sha }}
             NEXT_PUBLIC_DATA_SOURCE=sandbox
             NEXT_PUBLIC_AUTH_SOURCE=api
+            CSP_IMAGE_ORIGINS=${{ vars.CSP_IMAGE_ORIGINS }}
