@@ -74,7 +74,7 @@ The policy is fixed at build time, like the `NEXT_PUBLIC_*` values it reads.
 
 - **Docker / `next start`**: the app sends the policy itself. Docker takes
   `CSP_IMAGE_ORIGINS` as a build argument (`docker/Dockerfile`); setting it when the
-  container starts is too late.
+  container starts is too late. The published image (`.github/workflows/docker-publish.yml`) passes the Actions variable `CSP_IMAGE_ORIGINS`: set it as a repository or organisation variable, not an environment one, because the publish job names no environment.
 - **Netlify**: set `CSP_IMAGE_ORIGINS` in the site's build environment.
 - **Static export** (`STATIC_EXPORT=true`): there is no server to send headers. Set the same
   `Content-Security-Policy` on the web server in front.
