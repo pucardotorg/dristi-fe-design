@@ -108,7 +108,8 @@ function useFit(key: string) {
       widths.current[level] = ol.scrollWidth;
       if (ol.scrollWidth > ol.clientWidth + 1 && level < 3) setLevel(level + 1);
       // At 3 the row scrolls; it comes back once the row is wide enough for level 2.
-      else if (level > 0 && ol.clientWidth >= (widths.current[level - 1] ?? Infinity)) setLevel(level - 1);
+      else if (level > 0 && ol.clientWidth >= (widths.current[level - 1] ?? Infinity))
+        setLevel(level - 1);
     };
     check();
     const ro = new ResizeObserver(check);
@@ -150,7 +151,11 @@ export function BulkSteps({
       <nav aria-label="Batch steps" className={gutter}>
         <ol
           ref={ref}
-          className={cn(STEPS_COLUMN, "flex items-center gap-1 py-3", level > 2 ? "overflow-x-auto [scrollbar-width:none]" : "overflow-hidden")}
+          className={cn(
+            STEPS_COLUMN,
+            "flex items-center gap-1 py-3",
+            level > 2 ? "overflow-x-auto [scrollbar-width:none]" : "overflow-hidden",
+          )}
         >
           {BULK_STEPS.map((s, i) => {
             const m = marks[s.id];
@@ -178,8 +183,17 @@ export function BulkSteps({
             const count =
               m.note && !current ? (
                 <Badge
-                  variant={m.tone === "ready" || m.tone === "neutral" ? "secondary" : m.tone === "fix" ? "destructive" : "warning"}
-                  className={cn("text-body-compact tabular-nums", level > 0 && "min-w-6 justify-center px-1.5")}
+                  variant={
+                    m.tone === "ready" || m.tone === "neutral"
+                      ? "secondary"
+                      : m.tone === "fix"
+                        ? "destructive"
+                        : "warning"
+                  }
+                  className={cn(
+                    "text-body-compact tabular-nums",
+                    level > 0 && "min-w-6 justify-center px-1.5",
+                  )}
                   aria-hidden={level > 0 || undefined}
                 >
                   {short}
@@ -193,7 +207,15 @@ export function BulkSteps({
             );
             return (
               <React.Fragment key={s.id}>
-                {i ? <li aria-hidden className={cn("h-px max-w-6 flex-1 bg-border", level > 1 ? "min-w-1" : "min-w-2")} /> : null}
+                {i ? (
+                  <li
+                    aria-hidden
+                    className={cn(
+                      "h-px max-w-6 flex-1 bg-border",
+                      level > 1 ? "min-w-1" : "min-w-2",
+                    )}
+                  />
+                ) : null}
                 <li className="shrink-0">
                   {m.href && !current ? (
                     <Link
@@ -208,7 +230,10 @@ export function BulkSteps({
                     </Link>
                   ) : (
                     <span
-                      className={cn(cls, current ? "font-semibold text-foreground" : "text-muted-foreground")}
+                      className={cn(
+                        cls,
+                        current ? "font-semibold text-foreground" : "text-muted-foreground",
+                      )}
                       aria-current={current ? "step" : undefined}
                     >
                       {dot}
@@ -265,7 +290,9 @@ export function StageRow({
                 "flex size-5 shrink-0 items-center justify-center rounded-full border text-caption tabular-nums",
                 // The steps above own solid navy for "you are here"; a stage's current disc
                 // is the brand tint, so the two levels never share a marker (owner, 2026-11-11).
-                here ? "border-brand-muted bg-brand-muted text-brand-muted-foreground" : "border-input",
+                here
+                  ? "border-brand-muted bg-brand-muted text-brand-muted-foreground"
+                  : "border-input",
               )}
             >
               {i + 1}

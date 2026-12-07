@@ -82,13 +82,10 @@ import {
   type PendingOrder,
   type PendingOrderStage,
 } from "@/lib/employee/pending-orders";
-import {
-  rowActivation,
-  rowOpener,
-  rowOpenerClass,
-} from "@/lib/employee/row-activation";
+import { rowActivation, rowOpener, rowOpenerClass } from "@/lib/employee/row-activation";
 import { cn } from "@/lib/utils";
 import { ConfirmMark, IrreversibleNote, notify } from "@/components/feedback";
+import { useTranslations } from "next-intl";
 
 type Tab = PendingOrderStage | "all";
 
@@ -128,6 +125,7 @@ export function PendingOrdersScreen({
   /** `?tab=` — the editor's Sent for signing returns to Drafting, not the seat's move. */
   initialTab?: PendingOrderStage;
 } = {}) {
+  const t = useTranslations();
   const router = useRouter();
   const seat = useCourtRole();
   const { court, profile } = useCourt();
@@ -137,12 +135,8 @@ export function PendingOrdersScreen({
   const pending = usePendingOrders();
   const signing = useOrderSigning();
   const move = pendingOrderStageFor(seat, court);
-  const [tab, setTab] = React.useState<Tab>(
-    () => initialTab ?? openingTab(seat, court),
-  );
-  const [selected, setSelected] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [tab, setTab] = React.useState<Tab>(() => initialTab ?? openingTab(seat, court));
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(() => new Set());
   const [askSign, setAskSign] = React.useState(false);
   const [askItems, setAskItems] = React.useState(false);
   const [itemsOpening, setItemsOpening] = React.useState(0);
@@ -163,19 +157,13 @@ export function PendingOrdersScreen({
      triggered — signed and its order data complete (order-types `RZN-01`). Listed after
      the orders. */
   const companionRows: Row[] = orderRows
-    .filter(
-      (row) =>
-        row.stage === "triggered" && companionSignedEach(row.type, rules),
-    )
+    .filter((row) => row.stage === "triggered" && companionSignedEach(row.type, rules))
     .map((row) => ({
       ...row,
       key: companionKey(row.key),
       companionOf: row.key,
-      typeLabel: rules.companion?.label ?? "Roznama",
-      stage:
-        signing[companionKey(row.key)] === "signed"
-          ? "triggered"
-          : "awaiting-signature",
+      typeLabel: rules.companion?.label ?? t("pendingOrdersScreen_roznama"),
+      stage: signing[companionKey(row.key)] === "signed" ? "triggered" : "awaiting-signature",
     }));
   const all: Row[] = [...orderRows, ...companionRows];
   /* A sent order sits in Awaiting signature and Order data to fill at once (`PND-02`).
@@ -187,8 +175,7 @@ export function PendingOrdersScreen({
     return inPendingStage(row, signing, stage);
   };
   const rows = all.filter((row) => inTab(row, tab));
-  const count = (stage: PendingOrderStage) =>
-    all.filter((row) => inTab(row, stage)).length;
+  const count = (stage: PendingOrderStage) => all.filter((row) => inTab(row, stage)).length;
   /* Who can pick rows, and which: the magistrate the orders awaiting a signature, to sign
      them; the steno every order with order data to fill, signed or not, to add items to
      them in bulk (`ITM-10`, `PND-07`) — the two are worked in parallel (`SND-07`; owner,
@@ -255,7 +242,7 @@ export function PendingOrdersScreen({
     <div className="flex min-w-0 flex-1 flex-col gap-8 p-6 md:p-8">
       <header className="flex flex-col gap-2">
         <h1 className="text-title text-balance font-semibold">
-          Pending orders
+          {t("pendingOrdersScreen_pendingOrders")}
         </h1>
         <p className="text-body text-muted-foreground">
           {move === "awaiting-signature" && awaitingCompanions > 0
@@ -277,7 +264,7 @@ export function PendingOrdersScreen({
           <div className="overflow-x-auto border-b border-hairline">
             <TabsList
               variant="line"
-              aria-label="Which orders to show"
+              aria-label={t("pendingOrdersScreen_whichOrdersToShow")}
               className="h-10 w-max min-w-full justify-start rounded-none"
             >
               {[
@@ -312,54 +299,41 @@ export function PendingOrdersScreen({
                       <Checkbox
                         aria-label={
                           signer
-                            ? "Select the orders awaiting your signature in this list"
-                            : "Select the orders with order data to fill in this list"
+                            ? t("pendingOrdersScreen_selectTheOrdersAwaitingYourSignature")
+                            : t("pendingOrdersScreen_selectTheOrdersWithOrderData")
                         }
                         disabled={signable.length === 0}
-                        checked={
-                          signable.length > 0 &&
-                          chosen.length === signable.length
-                        }
+                        checked={signable.length > 0 && chosen.length === signable.length}
                         onCheckedChange={(checked) =>
-                          setSelected(
-                            checked
-                              ? new Set(signable.map((row) => row.key))
-                              : new Set(),
-                          )
+                          setSelected(checked ? new Set(signable.map((row) => row.key)) : new Set())
                         }
                       />
                     </TableHead>
                   ) : null}
-                  <TableHead
-                    className={cn(TABLE_HEAD, "min-w-48 whitespace-normal")}
-                  >
-                    Case name
+                  <TableHead className={cn(TABLE_HEAD, "min-w-48 whitespace-normal")}>
+                    {t("pendingOrdersScreen_caseName")}
                   </TableHead>
                   <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>
-                    Case number
+                    {t("pendingOrdersScreen_caseNumber")}
                   </TableHead>
-                  <TableHead
-                    className={cn(TABLE_HEAD, "min-w-40 whitespace-normal")}
-                  >
-                    Title
+                  <TableHead className={cn(TABLE_HEAD, "min-w-40 whitespace-normal")}>
+                    {t("pendingOrdersScreen_title")}
                   </TableHead>
                   {showType ? (
                     <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>
-                      Type
+                      {t("pendingOrdersScreen_type")}
                     </TableHead>
                   ) : null}
                   {showText ? (
-                    <TableHead
-                      className={cn(TABLE_HEAD, "min-w-56 whitespace-normal")}
-                    >
-                      Order
+                    <TableHead className={cn(TABLE_HEAD, "min-w-56 whitespace-normal")}>
+                      {t("pendingOrdersScreen_order")}
                     </TableHead>
                   ) : null}
                   <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>
-                    Status
+                    {t("pendingOrdersScreen_status")}
                   </TableHead>
                   <TableHead className={cn(TABLE_HEAD, "w-px whitespace-nowrap")}>
-                    <span className="sr-only">Action</span>
+                    <span className="sr-only">{t("pendingOrdersScreen_action")}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -377,16 +351,16 @@ export function PendingOrdersScreen({
                       <TableCell className={cn(TABLE_CELL, "w-px")}>
                         {pickable(row) ? (
                           <Checkbox
-                            aria-label={`Select ${row.heading}`}
+                            aria-label={t("pendingOrdersScreen_selectHeading", {
+                              heading: row.heading,
+                            })}
                             checked={selected.has(row.key)}
                             onCheckedChange={() => toggle(row.key)}
                           />
                         ) : null}
                       </TableCell>
                     ) : null}
-                    <TableCell
-                      className={cn(TABLE_CELL, "min-w-48 whitespace-normal")}
-                    >
+                    <TableCell className={cn(TABLE_CELL, "min-w-48 whitespace-normal")}>
                       <button
                         type="button"
                         {...rowOpener}
@@ -397,14 +371,15 @@ export function PendingOrdersScreen({
                       </button>
                     </TableCell>
                     <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>
-                      <Identifier value={row.caseNumber} label="case number" />
+                      <Identifier
+                        value={row.caseNumber}
+                        label={t("pendingOrdersScreen_caseNumberLabel")}
+                      />
                     </TableCell>
-                    <TableCell
-                      className={cn(TABLE_CELL, "min-w-40 whitespace-normal")}
-                    >
+                    <TableCell className={cn(TABLE_CELL, "min-w-40 whitespace-normal")}>
                       {/* The order's title (`PND-03`, `TIT-06`) — where it came from is no
                           longer shown. */}
-                      {row.title ?? "Order"}
+                      {row.title ?? t("pendingOrdersScreen_order")}
                     </TableCell>
                     {showType ? (
                       <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>
@@ -418,38 +393,35 @@ export function PendingOrdersScreen({
                           "min-w-56 whitespace-normal text-muted-foreground",
                         )}
                       >
-                        {orderTextPreview(
-                          drafts[editorDraftKey(row.key)]?.body?.text ?? "",
-                        ) || "No text yet"}
+                        {orderTextPreview(drafts[editorDraftKey(row.key)]?.body?.text ?? "") ||
+                          t("pendingOrdersScreen_noTextYet")}
                       </TableCell>
                     ) : null}
                     {/* Signature and order data, two pills side by side in one column
                         (owner, 2026-10-15). Each pill says which it is. */}
                     <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>
                       <div className="flex items-center gap-1.5">
-                      <SignatureBadge stage={row.stage} />
-                      {row.companionOf ? null : (
-                      <Badge
-                        variant={
-                          row.stage === "triggered"
-                            ? "success"
-                            : row.workflowComplete
-                              ? "info"
-                              : "secondary"
-                        }
-                      >
-                        {row.stage === "triggered"
-                          ? "Data triggered"
-                          : row.workflowComplete
-                            ? "Data complete"
-                            : "Data to fill"}
-                      </Badge>
-                      )}
+                        <SignatureBadge stage={row.stage} />
+                        {row.companionOf ? null : (
+                          <Badge
+                            variant={
+                              row.stage === "triggered"
+                                ? "success"
+                                : row.workflowComplete
+                                  ? "info"
+                                  : "secondary"
+                            }
+                          >
+                            {row.stage === "triggered"
+                              ? t("pendingOrdersScreen_dataTriggered")
+                              : row.workflowComplete
+                                ? t("pendingOrdersScreen_dataComplete")
+                                : t("pendingOrdersScreen_dataToFill")}
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
-                    <TableCell
-                      className={cn(TABLE_CELL, "w-px whitespace-nowrap")}
-                    >
+                    <TableCell className={cn(TABLE_CELL, "w-px whitespace-nowrap")}>
                       <Button
                         type="button"
                         variant="outline"
@@ -460,8 +432,8 @@ export function PendingOrdersScreen({
                       >
                         {row.companionOf
                           ? signer && row.stage === "awaiting-signature"
-                            ? "Read and sign"
-                            : "View"
+                            ? t("pendingOrdersScreen_readAndSign")
+                            : t("pendingOrdersScreen_view")
                           : actionLabel(move, tab, row.stage)}
                       </Button>
                     </TableCell>
@@ -474,14 +446,11 @@ export function PendingOrdersScreen({
 
         {filler && (signable.length > 0 || notice) ? (
           <div className="flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p
-              className="text-body-compact text-muted-foreground"
-              aria-live="polite"
-            >
+            <p className="text-body-compact text-muted-foreground" aria-live="polite">
               {notice ||
                 (chosen.length
-                  ? `${chosen.length} selected.`
-                  : "Select orders to add the same items to their order data.")}
+                  ? t("pendingOrdersScreen_lengthSelected", { length: String(chosen.length) })
+                  : t("pendingOrdersScreen_selectOrdersToAddTheSame"))}
             </p>
             <Button
               type="button"
@@ -491,7 +460,7 @@ export function PendingOrdersScreen({
                 setAskItems(true);
               }}
             >
-              Add order items
+              {t("pendingOrdersScreen_addOrderItems")}
             </Button>
           </div>
         ) : null}
@@ -500,17 +469,13 @@ export function PendingOrdersScreen({
           <div className="flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-body-compact text-muted-foreground">
               {chosen.length
-                ? `${chosen.length} selected.`
-                : "Select the orders to sign, or open one to read it first."}
+                ? t("pendingOrdersScreen_lengthSelected", { length: String(chosen.length) })
+                : t("pendingOrdersScreen_selectTheOrdersToSignOr")}
             </p>
-            <Button
-              type="button"
-              disabled={chosen.length === 0}
-              onClick={() => setAskSign(true)}
-            >
+            <Button type="button" disabled={chosen.length === 0} onClick={() => setAskSign(true)}>
               {chosen.length === 0
-                ? "Sign"
-                : `Sign ${chosenWhat}`}
+                ? t("pendingOrdersScreen_sign")
+                : t("pendingOrdersScreen_signChosenWhat", { chosenWhat })}
             </Button>
           </div>
         ) : null}
@@ -534,15 +499,19 @@ export function PendingOrdersScreen({
           if (!open) setReading(null);
         }}
       >
-        <DialogContent className="sm:max-w-2xl" onInteractOutside={(event) => event.preventDefault()}>
+        <DialogContent
+          className="sm:max-w-2xl"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>
               {companionName} · {reading?.heading}
             </DialogTitle>
             <DialogDescription>
-              {reading?.caseNumber} · from its order
-              {reading?.title ? ` “${reading.title}”` : ""}, signed and triggered.
-              Signing it doesn't trigger workflows.
+              {t("pendingOrdersScreen_caseNumberFromItsOrderValue", {
+                caseNumber: reading?.caseNumber ?? "",
+                value: reading?.title ? ` “${reading.title}”` : "",
+              })}
             </DialogDescription>
           </DialogHeader>
           {/* Editable until it is signed, by the order data filler or the order signer
@@ -565,15 +534,13 @@ export function PendingOrdersScreen({
           ) : (
             <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-muted p-4 text-body">
               {companionText(
-                reading?.companionOf
-                  ? drafts[editorDraftKey(reading.companionOf)]
-                  : undefined,
-              ) || "No text."}
+                reading?.companionOf ? drafts[editorDraftKey(reading.companionOf)] : undefined,
+              ) || t("pendingOrdersScreen_noText")}
             </div>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setReading(null)}>
-              Close
+              {t("common_close")}
             </Button>
             {signer && reading?.stage === "awaiting-signature" ? (
               <Button
@@ -582,10 +549,10 @@ export function PendingOrdersScreen({
                   if (!reading) return;
                   markOrdersSigned([reading.key]);
                   setReading(null);
-                  notify.success(`${companionName} signed.`);
+                  notify.success(t("pendingOrdersScreen_companionNameSigned", { companionName }));
                 }}
               >
-                Sign {companionName}
+                {t("pendingOrdersScreen_signCompanionName", { companionName })}
               </Button>
             ) : null}
           </DialogFooter>
@@ -599,38 +566,36 @@ export function PendingOrdersScreen({
             <AlertDialogTitle>
               {chosen.length === 1
                 ? chosenCompanions
-                  ? `Sign this ${companionName}?`
-                  : "Sign this order?"
-                : `Sign ${chosenWhat}?`}
+                  ? t("pendingOrdersScreen_signThisCompanionName", { companionName })
+                  : t("pendingOrdersScreen_signThisOrder")
+                : t("pendingOrdersScreen_signChosenWhatQuestion", { chosenWhat })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {chosenOrders ? (
                 <span className="block">
-                  Your signature issues{" "}
-                  {chosenOrders === 1 ? "the order" : "each order"}. Its order
-                  data is triggered once it is complete — at once, for any the
-                  steno has already completed.
+                  Your signature issues {chosenOrders === 1 ? "the order" : "each order"}. Its order
+                  data is triggered once it is complete — at once, for any the steno has already
+                  completed.
                 </span>
               ) : null}
               {chosenCompanions ? (
                 <span className="block">
-                  Each {companionName} is signed on its own, and joins the case
-                  record.
+                  {t("pendingOrdersScreen_eachCompanionNameIsSignedOn", { companionName })}
                 </span>
               ) : null}
-              <IrreversibleNote>This cannot be reversed.</IrreversibleNote>
+              <IrreversibleNote>{t("pendingOrdersScreen_thisCannotBeReversed")}</IrreversibleNote>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Back</AlertDialogCancel>
+            <AlertDialogCancel>{t("common_back")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 markOrdersSigned(chosen.map((row) => row.key));
                 setSelected(new Set());
-                notify.success(`Signed: ${chosenWhat}.`);
+                notify.success(t("pendingOrdersScreen_signedChosenWhat", { chosenWhat }));
               }}
             >
-              Sign
+              {t("pendingOrdersScreen_sign")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -643,8 +608,7 @@ function headline(
   move: PendingOrderStage | null,
   count: (stage: PendingOrderStage) => number,
 ): string {
-  const plural = (n: number, one: string, many: string) =>
-    `${n} ${n === 1 ? one : many}`;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   if (move === "awaiting-signature")
     return `${plural(count("awaiting-signature"), "order is", "orders are")} awaiting your signature.`;
   if (move === "workflow-to-fill")
@@ -653,10 +617,12 @@ function headline(
 }
 
 function SignatureBadge({ stage }: { stage: PendingOrderStage }) {
-  if (stage === "drafting") return <Badge variant="secondary">Not sent</Badge>;
+  const t = useTranslations();
+  if (stage === "drafting")
+    return <Badge variant="secondary">{t("pendingOrdersScreen_notSent")}</Badge>;
   if (stage === "awaiting-signature")
-    return <Badge variant="warning">Awaiting signature</Badge>;
-  return <Badge variant="success">Signed</Badge>;
+    return <Badge variant="warning">{t("pendingOrdersScreen_awaitingSignature")}</Badge>;
+  return <Badge variant="success">{t("pendingOrdersScreen_signed")}</Badge>;
 }
 
 /**
@@ -664,11 +630,7 @@ function SignatureBadge({ stage }: { stage: PendingOrderStage }) {
  * awaiting signature is signed by an order signer and filled by an order data filler —
  * the same row offers each their own act.
  */
-function actionLabel(
-  move: PendingOrderStage | null,
-  tab: Tab,
-  stage: PendingOrderStage,
-): string {
+function actionLabel(move: PendingOrderStage | null, tab: Tab, stage: PendingOrderStage): string {
   if (stage === "drafting") return "Continue typing";
   if (stage === "triggered") return "View";
   if (move === "awaiting-signature" && stage === "awaiting-signature" && tab !== "workflow-to-fill")
@@ -678,6 +640,7 @@ function actionLabel(
 }
 
 function PendingEmpty({ tab }: { tab: Tab }) {
+  const t = useTranslations();
   return (
     <Empty className="border-0 p-0">
       <EmptyHeader>
@@ -686,21 +649,20 @@ function PendingEmpty({ tab }: { tab: Tab }) {
         </EmptyMedia>
         <EmptyTitle className="text-title-s font-semibold">
           {tab === "awaiting-signature"
-            ? "Nothing is awaiting a signature"
+            ? t("pendingOrdersScreen_nothingIsAwaitingASignature")
             : tab === "workflow-to-fill"
-              ? "No order data to fill"
+              ? t("pendingOrdersScreen_noOrderDataToFill")
               : tab === "triggered"
-                ? "No order data triggered yet"
-                : "No orders pending"}
+                ? t("pendingOrdersScreen_noOrderDataTriggeredYet")
+                : t("pendingOrdersScreen_noOrdersPending")}
         </EmptyTitle>
         <EmptyDescription className="text-body">
-          Orders typed on the full-page editor appear here as soon as they are
-          started, and stay until their order data is triggered.
+          {t("pendingOrdersScreen_ordersTypedOnTheFullPage")}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button asChild variant="outline">
-          <Link href="/employee/hearings">Go to today&apos;s hearings</Link>
+          <Link href="/employee/hearings">{t("pendingOrdersScreen_goToTodaysHearings")}</Link>
         </Button>
       </EmptyContent>
     </Empty>

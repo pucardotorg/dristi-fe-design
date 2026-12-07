@@ -19,12 +19,21 @@ import { blankAccused } from "@/lib/filing/blank";
 import { ACCUSED_ENTITY_TYPES, ACCUSED_TYPES } from "@/lib/filing/options";
 import {
   accusedComplete,
+  accusedContactUnknownDeclared,
   accusedHasContact,
   accusedLabel,
+  filingAdvocateMobile,
 } from "@/lib/filing/selectors";
+import { useProfile } from "@/lib/filing/profile";
 import { nameList } from "@/lib/filing/format";
+import {
+  advocateMobileClashes,
+  firstAccusedClash,
+  mobileConflicts,
+} from "@/lib/filing/mobile-conflicts";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { removePartyFromCase, useCaseParties } from "@/lib/filing/use-case-parties";
 import type { Accused, AccusedType } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,9 +51,10 @@ import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
+import { useMobileConflictMessage } from "@/components/filing/mobile-field";
 import { CorrectionInstance } from "@/components/filing/posture";
 import { OptionSelect, TextField } from "@/components/filing/inputs";
-import { SectionNotice } from "@/components/filing/notices";
+import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import {
   AddressBlockList,
   ContactList,
@@ -52,11 +62,15 @@ import {
 } from "@/components/filing/repeat-lists";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useTranslations } from "next-intl";
 
 export function AccusedSection() {
+  const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
+  const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const router = useRouter();
   const { prev, next } = neighbours("accused");
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused");
 
   // Tracked by id, so removing an accused cannot leave the tabs pointing at a stale index.
   const [activeId, setActiveId] = React.useState(() => draft.accused[0]?.id ?? "");
@@ -71,6 +85,12 @@ export function AccusedSection() {
   const index = found >= 0 ? found : draft.accused.length - 1;
   const a = draft.accused[index];
   const isIndividual = a.type === "individual";
+
+  const conflicts = mobileConflicts(draft);
+  const partyClashAt = firstAccusedClash(conflicts);
+  // A party with the advocate's own number stops the step the same way.
+  const clashAt = partyClashAt ?? advocateMobileClashes(draft, advocateMobile).accused;
+  const conflictMessage = useMobileConflictMessage();
 
   const confirmCheckboxId = React.useId();
   const confirmStatementId = React.useId();
@@ -100,6 +120,7 @@ export function AccusedSection() {
     const i = draft.accused.findIndex((x) => x.id === id);
     if (i < 0) return;
     const fallback = draft.accused[i + 1] ?? draft.accused[i - 1];
+    removePartyFromCase(draft.accused[i]);
     update((d) => {
       d.accused.splice(i, 1);
     });
@@ -118,13 +139,17 @@ export function AccusedSection() {
    */
   const missingContact = draft.accused.filter((acc) => !accusedHasContact(acc));
   const missingNames = nameList(
-    draft.accused.flatMap((acc, i) =>
-      accusedHasContact(acc) ? [] : [accusedLabel(acc, i)]
-    )
+    draft.accused.flatMap((acc, i) => (accusedHasContact(acc) ? [] : [accusedLabel(acc, i)])),
   );
 
   const handleContinue = () => {
-    if (missingContact.length === 0) {
+    // A number another party already has stops the step; the filer is taken to it.
+    if (clashAt !== undefined) {
+      setActiveId(draft.accused[clashAt].id);
+      return;
+    }
+    // Already declared for every one missing a contact: the filer is not asked twice.
+    if (missingContact.every(accusedContactUnknownDeclared)) {
       goToNext();
       return;
     }
@@ -145,13 +170,32 @@ export function AccusedSection() {
     setConfirmOpen(true);
   };
 
+  /** The tick is a declaration for the court, so it is kept on each accused it names. */
+  const confirmWithoutDetails = () => {
+    const at = new Date().toISOString();
+    const ids = new Set(missingContact.map((acc) => acc.id));
+    update((d) => {
+      for (const acc of d.accused) if (ids.has(acc.id)) acc.contactUnknownDeclaredAt = at;
+    });
+    goToNext();
+  };
+
   return (
     <>
-      <FilingMain>
+      <FilingMain {...autosaveProps}>
         <FilingPageHeader
-          title="Accused details"
-          description="Add the person or entity this complaint is filed against."
+          title={t("accusedSection_accusedDetails")}
+          description={t("accusedSection_addThePersonOrEntityThis")}
         />
+
+        {unsaved.length > 0 ? (
+          <UnsavedNotice
+            labels={unsaved.map((x) => accusedLabel(x, draft.accused.indexOf(x)))}
+            error={unsaved[0].syncError ?? ""}
+            noun="details"
+            onRetry={() => void retryUnsaved()}
+          />
+        ) : null}
 
         <SectionTabs
           tabs={draft.accused.map((acc, i) => ({
@@ -164,13 +208,13 @@ export function AccusedSection() {
           activeId={a.id}
           onSelect={setActiveId}
           onRemove={askRemove}
-          addLabel="Add accused"
+          addLabel={t("accusedSection_addAccused")}
           onAdd={addAccused}
         />
 
         {/* Which accused the fields below belong to, so a check can point at its field. */}
         <CorrectionInstance value={index}>
-        {/*
+          {/*
           Identity. "Is the accused a person or an institution?" and "what kind of
           institution?" are two questions: the old single list made you answer the second
           to get past the first, and left "Proprietorship" sitting next to "Individual" as
@@ -179,111 +223,134 @@ export function AccusedSection() {
           Age is gone. It was optional, nothing downstream read it, and nobody knows the
           age of the person they are suing (owner, 2026-08-19).
         */}
-        <FormCard title={isIndividual ? `Accused ${index + 1} details` : "Entity details"}>
-          <FormRow>
-            <FormField label="Accused type" required>
-              <OptionSelect
-                value={a.type}
-                onValueChange={(v) => setField("type", v as AccusedType)}
-                options={ACCUSED_TYPES}
-              />
-            </FormField>
-            {isIndividual ? null : (
-              <FormField label="Type of entity" name="entType" required>
+          <FormCard
+            title={
+              isIndividual
+                ? t("accusedSection_accusedValueDetails", { value: String(index + 1) })
+                : t("accusedSection_entityDetails")
+            }
+          >
+            <FormRow>
+              <FormField label={t("accusedSection_accusedType")} required>
                 <OptionSelect
-                  value={a.entType}
-                  onValueChange={(v) => setField("entType", v)}
-                  options={ACCUSED_ENTITY_TYPES}
-                  placeholder="Select type"
+                  value={a.type}
+                  onValueChange={(v) => setField("type", v as AccusedType)}
+                  options={ACCUSED_TYPES}
                 />
               </FormField>
-            )}
-          </FormRow>
-          <HalfWidth>
-            <FormField label={isIndividual ? "Full name" : "Entity name"} name="name" required>
-              <TextField
-                value={a.name}
-                onChange={(v) => setField("name", v)}
-                placeholder="As it should appear on the summons"
-                autoComplete="off"
-              />
-            </FormField>
-          </HalfWidth>
-        </FormCard>
+              {isIndividual ? null : (
+                <FormField label={t("accusedSection_typeOfEntity")} name="entType" required>
+                  <OptionSelect
+                    value={a.entType}
+                    onValueChange={(v) => setField("entType", v)}
+                    options={ACCUSED_ENTITY_TYPES}
+                    placeholder={t("accusedSection_selectType")}
+                  />
+                </FormField>
+              )}
+            </FormRow>
+            <HalfWidth>
+              <FormField
+                label={isIndividual ? t("accusedSection_fullName") : t("accusedSection_entityName")}
+                name="name"
+                required
+              >
+                <TextField
+                  value={a.name}
+                  onChange={(v) => setField("name", v)}
+                  placeholder={t("accusedSection_asItShouldAppearOnThe")}
+                  autoComplete="off"
+                />
+              </FormField>
+            </HalfWidth>
+          </FormCard>
 
-        {/*
+          {/*
           Who answers for the entity. Under S-141 the company is not summoned alone —
           every person who was in charge of its business when the cheque bounced is
           proceeded against with it, so this is a list, not a field.
         */}
-        {isIndividual ? null : (
+          {isIndividual ? null : (
+            <FormCard
+              title={t("accusedSection_whoIsSummonedForTheEntity")}
+              description={t("accusedSection_directorsPartnersOrOfficersInCharge")}
+            >
+              <RepresentativeList
+                reps={a.reps}
+                onChange={(reps) => setField("reps", reps)}
+                advocateMobile={advocateMobile}
+              />
+            </FormCard>
+          )}
+
+          {/* Contact */}
           <FormCard
-            title="Who is summoned for the entity"
-            description="Directors, partners or officers in charge of the business when the cheque was dishonoured. Each is summoned with the entity."
+            title={t("accusedSection_contactDetails")}
+            description={t("accusedSection_whereTheCourtCanReachThe")}
           >
-            <RepresentativeList
-              reps={a.reps}
-              onChange={(reps) => setField("reps", reps)}
+            <ContactList
+              contacts={a.contacts}
+              onChange={(contacts) => setField("contacts", contacts)}
+              advocateMobile={advocateMobile}
+              mobileConflicts={conflicts.accused[index]?.map((other) => conflictMessage(other))}
             />
           </FormCard>
-        )}
 
-        {/* Contact */}
-        <FormCard
-          title="Contact details"
-          description="Where the court can reach the accused."
-        >
-          <ContactList
-            contacts={a.contacts}
-            onChange={(contacts) => setField("contacts", contacts)}
-          />
-        </FormCard>
-
-        {/* Service addresses */}
-        <FormCard title="Address details">
-          {!draft.dismissed.accusedAddress ? (
-            <SectionNotice
-              variant="info"
-              onDismiss={() =>
-                update((d) => {
-                  d.dismissed.accusedAddress = true;
-                })
-              }
-            >
-              The summons goes to every address listed here.
-            </SectionNotice>
-          ) : null}
-          <AddressBlockList
-            blocks={a.addresses}
-            onChange={(addresses) => setField("addresses", addresses)}
-          />
-        </FormCard>
-
-        {/* Jurisdiction */}
-        <FormCard title="Jurisdiction">
-          <FormField
-            asGroup
-            label="Does the accused reside within the jurisdiction of this court?"
-            help="The court decides jurisdiction on the facts."
-          >
-            <YesNoSegmented
-              value={a.jurisdiction}
-              onValueChange={(v) => setField("jurisdiction", v)}
-              ariaLabel="Does the accused reside within the jurisdiction of this court?"
+          {/* Service addresses */}
+          <FormCard title={t("accusedSection_addressDetails")}>
+            {!draft.dismissed.accusedAddress ? (
+              <SectionNotice
+                variant="info"
+                onDismiss={() =>
+                  update((d) => {
+                    d.dismissed.accusedAddress = true;
+                  })
+                }
+              >
+                {t("accusedSection_theSummonsGoesToEveryAddress")}
+              </SectionNotice>
+            ) : null}
+            <AddressBlockList
+              blocks={a.addresses}
+              onChange={(addresses) => setField("addresses", addresses)}
             />
-          </FormField>
-        </FormCard>
+          </FormCard>
+
+          {/* Jurisdiction */}
+          <FormCard title={t("accusedSection_jurisdiction")}>
+            <FormField
+              asGroup
+              label={t("accusedSection_doesTheAccusedResideWithinThe")}
+              help={t("accusedSection_theCourtDecidesJurisdictionOnThe")}
+            >
+              <YesNoSegmented
+                value={a.jurisdiction}
+                onValueChange={(v) => setField("jurisdiction", v)}
+                ariaLabel={t("accusedSection_doesTheAccusedResideWithinThe")}
+              />
+            </FormField>
+          </FormCard>
         </CorrectionInstance>
       </FilingMain>
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={handleContinue}
+        continueBlocked={clashAt !== undefined}
+        continueHint={t(
+          partyClashAt !== undefined
+            ? "mobileConflict_continueHint"
+            : "mobileConflict_advocateContinueHint",
+        )}
       />
 
       {/* Continue while some accused — named here — has no phone or email. */}
       <Dialog open={noContactOpen} onOpenChange={setNoContactOpen}>
-        <ChromeDialogContent mobileSheet className="sm:max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          className="sm:max-w-lg"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
             <div className="flex items-center gap-3">
               <span
@@ -292,19 +359,18 @@ export function AccusedSection() {
               >
                 <InfoIcon className="size-5" />
               </span>
-              <DialogTitle>No contact details added</DialogTitle>
+              <DialogTitle>{t("accusedSection_noContactDetailsAdded")}</DialogTitle>
             </div>
             <DialogDescription>
-              No phone number or email has been added for {missingNames}. Adding one
-              increases the chances of the summons being delivered.
+              {t("accusedSection_noPhoneNumberOrEmailHas", { missingNames })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={proceedWithoutDetails}>
-              Proceed without details
+              {t("accusedSection_proceedWithoutDetails")}
             </Button>
             <Button type="button" onClick={goToMissing}>
-              Add details
+              {t("accusedSection_addDetails")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
@@ -312,9 +378,14 @@ export function AccusedSection() {
 
       {/* The confirmation itself — the court is told this was a considered choice. */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <ChromeDialogContent mobileSheet aria-describedby={confirmStatementId} className="sm:max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          aria-describedby={confirmStatementId}
+          className="sm:max-w-lg"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
-            <DialogTitle>Confirm: proceed without details</DialogTitle>
+            <DialogTitle>{t("accusedSection_confirmProceedWithoutDetails")}</DialogTitle>
           </DialogHeader>
           <Label
             htmlFor={confirmCheckboxId}
@@ -329,35 +400,34 @@ export function AccusedSection() {
             />
             {/* Wraps to several lines — the Label's own leading-none would collide. */}
             <span className="leading-normal">
-              I confirm that I have no knowledge of the electronic contact details of{" "}
-              {missingNames}, and cannot locate them with reasonable effort.
+              {t("accusedSection_iConfirmThatIHaveNo", { missingNames })}
             </span>
           </Label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={goToMissing}>
-              Add details
+              {t("accusedSection_addDetails")}
             </Button>
             <Button
               type="button"
-              onClick={goToNext}
+              onClick={confirmWithoutDetails}
               disabled={!confirmChecked}
               aria-disabled={!confirmChecked || undefined}
             >
-              Confirm
+              {t("accusedSection_confirm")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
       </Dialog>
 
       <ConfirmDialog
-        note="This cannot be undone."
+        note={t("accusedSection_thisCannotBeUndone")}
         open={pendingRemove !== null}
         onOpenChange={(open) => {
           if (!open) setPendingRemove(null);
         }}
         title={`Remove ${pendingRemoveLabel || "accused"}`}
-        description="Are you sure you want to delete this accused and all their contact and address details?"
-        confirmLabel="Yes, remove"
+        description={t("accusedSection_areYouSureYouWantTo")}
+        confirmLabel={t("accusedSection_yesRemove")}
         onConfirm={() => {
           if (pendingRemove) removeAccused(pendingRemove);
           setPendingRemove(null);

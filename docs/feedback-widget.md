@@ -12,12 +12,12 @@ Product: <https://www.faster-fixes.com> · Source: <https://github.com/manucoffi
 
 ## What is already wired
 
-| Change | File |
-|---|---|
-| Widget mount, disabled unless a key is present | `apps/dristi-app/src/components/feedback-provider.tsx` |
-| Mounted inside `ThemeProvider`, wrapping the app | `apps/dristi-app/src/app/layout.tsx` |
-| Dependency `@fasterfixes/react` | `apps/dristi-app/package.json` |
-| Key documented | `apps/dristi-app/.env.example` |
+| Change                                           | File                                                   |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| Widget mount, disabled unless a key is present   | `apps/dristi-app/src/components/feedback-provider.tsx` |
+| Mounted inside `ThemeProvider`, wrapping the app | `apps/dristi-app/src/app/layout.tsx`                   |
+| Dependency `@fasterfixes/react`                  | `apps/dristi-app/package.json`                         |
+| Key documented                                   | `apps/dristi-app/.env.example`                         |
 
 **The widget is off by default, twice over.** It renders only when
 `NEXT_PUBLIC_FASTERFIXES_PROJECT_ID` is set at build time **and** the visitor carries a
@@ -81,7 +81,7 @@ Netlify. Two things to know:
 
 - **Netlify deploy previews and branch deploys will not match.** Those URLs are
   `deploy-preview-42--<site>.netlify.app` and `<branch>--<site>.netlify.app` — the `--`
-  sits *inside* one DNS label, so the host does not end in `.<site>.netlify.app` and the
+  sits _inside_ one DNS label, so the host does not end in `.<site>.netlify.app` and the
   subdomain rule above does not apply. Only the production URL will carry the widget.
 - Localhost still works regardless, so local review is unaffected.
 
@@ -165,10 +165,9 @@ Two levers if that constraint is too tight: set
   last published June 2026. Fine for internal design review; not a dependency to build on.
 - **Exact GitHub permission scope** requested at authorisation time is not documented —
   read the consent screen before accepting, and record what it asked for.
-- **Design system**: the widget draws its own UI, which does not come from
-  pucar-design-system. It is review tooling layered over the app rather than product UI,
-  so it sits outside the DS gate — but it will be visible in screenshots, and it should
-  not be enabled on anything shown as a finished design.
+- **Own UI**: the widget draws its own UI, not the app's shared components. It is review
+  tooling layered over the app rather than product UI — but it will be visible in
+  screenshots, and it should not be enabled on anything shown as a finished design.
 - **Data retention** on the FasterFixes side has not been checked.
 
 ---
@@ -223,14 +222,14 @@ NEXT_PUBLIC_FASTERFIXES_API_ORIGIN=https://feedback.internal.example
 **What self-hosting actually requires.** It is a Next.js app deployment, not a container
 you drop in. There is no Docker Compose in the repo. You need:
 
-| Piece | Note |
-|---|---|
-| Node host running `apps/web` | Vercel recommended; anything running Next.js works |
-| PostgreSQL 14+ | Prisma migrations committed; `migrate:deploy` in the pipeline |
-| S3-compatible object store | Cloudflare R2 or AWS S3 — holds the screenshots |
-| **Inngest** account | Background jobs (screenshot processing, GitHub sync). *Required in production* — so "self-hosted" still depends on a third-party SaaS |
-| Resend or Plunk | Transactional email; sign-up confirmation and password reset need it |
-| GitHub App | Optional, only for the GitHub integration |
+| Piece                        | Note                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Node host running `apps/web` | Vercel recommended; anything running Next.js works                                                                                    |
+| PostgreSQL 14+               | Prisma migrations committed; `migrate:deploy` in the pipeline                                                                         |
+| S3-compatible object store   | Cloudflare R2 or AWS S3 — holds the screenshots                                                                                       |
+| **Inngest** account          | Background jobs (screenshot processing, GitHub sync). _Required in production_ — so "self-hosted" still depends on a third-party SaaS |
+| Resend or Plunk              | Transactional email; sign-up confirmation and password reset need it                                                                  |
+| GitHub App                   | Optional, only for the GitHub integration                                                                                             |
 
 Stripe is not needed — billing code is cloud-only.
 

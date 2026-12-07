@@ -9,11 +9,7 @@ import { aiModeFrom } from "@/lib/bulk/ai-review";
 import { useCourt } from "@/components/court/court-provider";
 
 import { cn } from "@/lib/utils";
-import {
-  PAGE_GROUND,
-  PAGE_GUTTER,
-  PAGE_TITLE,
-} from "@/components/shell/page-frame";
+import { PAGE_GROUND, PAGE_GUTTER, PAGE_TITLE } from "@/components/shell/page-frame";
 import { BatchBreadcrumbLabel } from "@/components/filing/chrome";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,7 +32,14 @@ import { ReviewTab } from "./review-tab";
 import { OathTab } from "./oath-tab";
 import { ScrutinyTab } from "./scrutiny-tab";
 import { SignTab } from "./sign-tab";
-import { BULK_COLUMN, BulkSteps, StageRow, bulkStepTitle, type BulkStepId, type BulkWidth } from "./bulk-steps";
+import {
+  BULK_COLUMN,
+  BulkSteps,
+  StageRow,
+  bulkStepTitle,
+  type BulkStepId,
+  type BulkWidth,
+} from "./bulk-steps";
 import { StatusLine } from "@/components/feedback";
 import { FooterSlot } from "./batch-footer";
 import { commonHref } from "./setup-flow";
@@ -135,13 +138,7 @@ export function BatchScreen({ batchId }: { batchId: string }) {
 
   if (error) {
     return (
-      <div
-        className={cn(
-          "flex w-full flex-1 flex-col gap-6",
-          PAGE_GROUND,
-          PAGE_GUTTER,
-        )}
-      >
+      <div className={cn("flex w-full flex-1 flex-col gap-6", PAGE_GROUND, PAGE_GUTTER)}>
         <StatusLine tone="error" still title="This batch could not be opened">
           {error}
         </StatusLine>
@@ -157,13 +154,7 @@ export function BatchScreen({ batchId }: { batchId: string }) {
 
   if (!batch || batch.notCreated) {
     return (
-      <div
-        className={cn(
-          "flex w-full flex-1 flex-col gap-6",
-          PAGE_GROUND,
-          PAGE_GUTTER,
-        )}
-      >
+      <div className={cn("flex w-full flex-1 flex-col gap-6", PAGE_GROUND, PAGE_GUTTER)}>
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-32" />
         <Skeleton className="h-96" />
@@ -185,41 +176,73 @@ export function BatchScreen({ batchId }: { batchId: string }) {
     const qs = p.toString();
     return `${pathname}${qs ? `?${qs}` : ""}`;
   };
-  const TAB_OF: Record<BulkStepId, TabId> = { common: "common", cases: "cases", details: "scrutiny", documents: "documents", sign: "sign", pay: "pay" };
-  const marks = batchMarks(batch, step, (id) => (id === "common" ? commonHref(batch.id) : q(TAB_OF[id])));
+  const TAB_OF: Record<BulkStepId, TabId> = {
+    common: "common",
+    cases: "cases",
+    details: "scrutiny",
+    documents: "documents",
+    sign: "sign",
+    pay: "pay",
+  };
+  const marks = batchMarks(batch, step, (id) =>
+    id === "common" ? commonHref(batch.id) : q(TAB_OF[id]),
+  );
   // The Cases step reopens on its Check, its earlier sub-steps ticked: the file was read
   // and its facts chosen when the batch was made (owner, 2026-11-11).
   const stages =
     step === "cases" && fromFile
       ? [
-          ...(batch.source.kind === "excel" ? [{ id: "format", title: "Choose a format", done: true }] : []),
-          { id: "file", title: batch.source.kind === "documents" ? "Case documents" : "Excel file", done: true },
+          ...(batch.source.kind === "excel"
+            ? [{ id: "format", title: "Choose a format", done: true }]
+            : []),
+          {
+            id: "file",
+            title: batch.source.kind === "documents" ? "Case documents" : "Excel file",
+            done: true,
+          },
           { id: "facts", title: "Facts of the case", done: true },
           { id: "cases", title: "Check", href: q("cases") },
         ]
       : step === "cases" && batch.source.kind === "api"
-      ? // A push started at Facts of the case and was created on its Check (§3).
-        [
-          { id: "sent", title: `Sent by ${batch.source.system}`, done: true },
-          { id: "facts", title: "Facts of the case", done: true },
-          { id: "cases", title: "Check", href: q("cases") },
-        ]
-      : step === "sign"
-      ? [
-          { id: "review", title: "Review", href: workable ? q("review") : undefined },
-          { id: "sign", title: "Sign", href: q("sign"), done: batch.counts.signed + batch.counts.filed > 0 && workable === 0 },
-          // The complainant's one oath for the batch, after the signatures (owner, 2026-11-17).
-          { id: "oath", title: "Oath", href: q("oath"), done: !!batch.oath.takenAt },
-        ]
-      : step === "pay"
-        ? [
-            { id: "pay", title: "Pay", href: q("pay") },
-            { id: "filed", title: "Filed", href: batch.counts.filed ? q("filed") : undefined, done: allFiled },
+        ? // A push started at Facts of the case and was created on its Check (§3).
+          [
+            { id: "sent", title: `Sent by ${batch.source.system}`, done: true },
+            { id: "facts", title: "Facts of the case", done: true },
+            { id: "cases", title: "Check", href: q("cases") },
           ]
-        : null;
+        : step === "sign"
+          ? [
+              { id: "review", title: "Review", href: workable ? q("review") : undefined },
+              {
+                id: "sign",
+                title: "Sign",
+                href: q("sign"),
+                done: batch.counts.signed + batch.counts.filed > 0 && workable === 0,
+              },
+              // The complainant's one oath for the batch, after the signatures (owner, 2026-11-17).
+              { id: "oath", title: "Oath", href: q("oath"), done: !!batch.oath.takenAt },
+            ]
+          : step === "pay"
+            ? [
+                { id: "pay", title: "Pay", href: q("pay") },
+                {
+                  id: "filed",
+                  title: "Filed",
+                  href: batch.counts.filed ? q("filed") : undefined,
+                  done: allFiled,
+                },
+              ]
+            : null;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const shown: TabId = allFiled && tab !== "common" && tab !== "cases" ? "filed" : tab;
-  const width: BulkWidth = shown === "cases" || shown === "scrutiny" || shown === "documents" || shown === "review" || shown === "filed" ? "wide" : "medium";
+  const width: BulkWidth =
+    shown === "cases" ||
+    shown === "scrutiny" ||
+    shown === "documents" ||
+    shown === "review" ||
+    shown === "filed"
+      ? "wide"
+      : "medium";
   // The title is the step's (or sub-step's) name, so it never changes between visits; the
   // counts are the subtitle's (audit rule 2, owner 2026-11-11).
   const title = {
@@ -236,7 +259,10 @@ export function BatchScreen({ batchId }: { batchId: string }) {
   const subtitle: string | null = {
     common: null,
     // What to do here; the batch's facts sit in their own strip below (owner, 2026-11-17).
-    cases: batch.source.kind === "api" ? `Check what ${batch.source.system} sent.` : "Check what this file made.",
+    cases:
+      batch.source.kind === "api"
+        ? `Check what ${batch.source.system} sent.`
+        : "Check what this file made.",
     // What to do, not the counts the pills already give (BLK-08, BLK-12; owner, 2026-11-17:
     // say clearly what needs doing).
     scrutiny: fixing
@@ -248,9 +274,13 @@ export function BatchScreen({ batchId }: { batchId: string }) {
       ? `${plural(docsMissing, "case is", "cases are")} missing documents.`
       : "Every case here has its documents.",
     review: null,
-    oath: batch.oath.takenAt ? "Oath taken. Pay when ready." : "The complainant's representative takes one oath for the batch.",
+    oath: batch.oath.takenAt
+      ? "Oath taken. Pay when ready."
+      : "The complainant's representative takes one oath for the batch.",
     sign: clear ? `${plural(clear, "case is", "cases are")} ready to sign.` : null,
-    pay: batch.counts.signed ? `${plural(batch.counts.signed, "signed case", "signed cases")} to pay and file.` : null,
+    pay: batch.counts.signed
+      ? `${plural(batch.counts.signed, "signed case", "signed cases")} to pay and file.`
+      : null,
     filed: `${plural(batch.counts.filed, "case", "cases")} filed.`,
   }[shown];
   const body = {
@@ -267,72 +297,70 @@ export function BatchScreen({ batchId }: { batchId: string }) {
 
   return (
     <FooterSlot.Provider value={footerSlot}>
-    <div className="flex w-full flex-1 flex-col">
-      <BatchBreadcrumbLabel number={batch.number} id={batch.id} />
-      <BulkSteps
-        marks={marks}
-        secondColumn={BULK_COLUMN[width]}
-        second={
-          stages ? (
-            <StageRow
-              label={`Step ${step === "cases" ? 2 : step === "sign" ? 5 : 6} · ${bulkStepTitle(step === "cases" ? "cases" : step === "sign" ? "sign" : "pay")}`}
-              stages={stages}
-              current={tab}
-            />
-          ) : undefined
-        }
-      />
-      {/* No side panel on a batch's steps, so the page sits in the middle (v8): the narrow
+      <div className="flex w-full flex-1 flex-col">
+        <BatchBreadcrumbLabel number={batch.number} id={batch.id} />
+        <BulkSteps
+          marks={marks}
+          secondColumn={BULK_COLUMN[width]}
+          second={
+            stages ? (
+              <StageRow
+                label={`Step ${step === "cases" ? 2 : step === "sign" ? 5 : 6} · ${bulkStepTitle(step === "cases" ? "cases" : step === "sign" ? "sign" : "pay")}`}
+                stages={stages}
+                current={tab}
+              />
+            ) : undefined
+          }
+        />
+        {/* No side panel on a batch's steps, so the page sits in the middle (v8): the narrow
           column for forms and summaries, the wide one for lists of cases. */}
-      <div className={cn("flex w-full flex-1 px-6 pt-6 pb-8 lg:px-12", PAGE_GROUND)}>
-        <div className={cn(BULK_COLUMN[width], "flex flex-col gap-6")}>
-        {/* Each step is titled by its job, the way the prototypes were. Which batch it is
+        <div className={cn("flex w-full flex-1 px-6 pt-6 pb-8 lg:px-12", PAGE_GROUND)}>
+          <div className={cn(BULK_COLUMN[width], "flex flex-col gap-6")}>
+            {/* Each step is titled by its job, the way the prototypes were. Which batch it is
             sits in the breadcrumb, not repeated under every title (round 3). */}
-        <div className="flex flex-col gap-1">
-          <h1 className={cn(PAGE_TITLE, "text-foreground")}>{title}</h1>
-          {subtitle ? <p className="text-body text-muted-foreground tabular-nums">{subtitle}</p> : null}
-        </div>
-        {shown === "cases" ? <BatchFacts facts={batchFacts(batch)} /> : null}
+            <div className="flex flex-col gap-1">
+              <h1 className={cn(PAGE_TITLE, "text-foreground")}>{title}</h1>
+              {subtitle ? (
+                <p className="text-body text-muted-foreground tabular-nums">{subtitle}</p>
+              ) : null}
+            </div>
+            {shown === "cases" ? <BatchFacts facts={batchFacts(batch)} /> : null}
 
-        {/* A standing condition, said still (skill `feedback-states`). */}
-        {ai === "unavailable" ? (
-          <StatusLine tone="warning" still>
-            AI review unavailable. Documents are not compared with the cases;
-            check them manually.
-          </StatusLine>
-        ) : null}
+            {/* A standing condition, said still (skill `feedback-states`). */}
+            {ai === "unavailable" ? (
+              <StatusLine tone="warning" still>
+                AI review unavailable. Documents are not compared with the cases; check them
+                manually.
+              </StatusLine>
+            ) : null}
 
-        {allFiled ? (
-          <StatusLine
-            tone="success"
-            still
-            title={<span className="tabular-nums">Done: all {batch.total} cases filed</span>}
-          >
-            Last payment{" "}
-            {batch.payments.at(-1) ? ist(batch.payments.at(-1)!.at) : ""}.
-          </StatusLine>
-        ) : null}
-
-        {batch.clubbedInto ? (
-          <Alert variant="info">
-            <AlertTitle>Clubbed into {batch.clubbedIntoNumber}</AlertTitle>
-            <AlertDescription>
-              The open cases moved there. This batch is closed.{" "}
-              <Link
-                className="underline"
-                href={`/filings/bulk/${batch.clubbedInto}`}
+            {allFiled ? (
+              <StatusLine
+                tone="success"
+                still
+                title={<span className="tabular-nums">Done: all {batch.total} cases filed</span>}
               >
-                Open {batch.clubbedIntoNumber}
-              </Link>
-            </AlertDescription>
-          </Alert>
-        ) : null}
+                Last payment {batch.payments.at(-1) ? ist(batch.payments.at(-1)!.at) : ""}.
+              </StatusLine>
+            ) : null}
 
-        {body}
+            {batch.clubbedInto ? (
+              <Alert variant="info">
+                <AlertTitle>Clubbed into {batch.clubbedIntoNumber}</AlertTitle>
+                <AlertDescription>
+                  The open cases moved there. This batch is closed.{" "}
+                  <Link className="underline" href={`/filings/bulk/${batch.clubbedInto}`}>
+                    Open {batch.clubbedIntoNumber}
+                  </Link>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
+            {body}
+          </div>
         </div>
+        <div ref={setFooterSlot} data-bulk-footer className="sticky bottom-0 z-30" />
       </div>
-      <div ref={setFooterSlot} data-bulk-footer className="sticky bottom-0 z-30" />
-    </div>
     </FooterSlot.Provider>
   );
 }
@@ -345,7 +373,12 @@ export type BatchFact = { label: string; value: React.ReactNode };
 function shortDate(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
 }
 
 /** "Anjali Parmar", or "Anjali Parmar +2" when more are on record. */
@@ -388,10 +421,19 @@ function batchFacts(batch: BatchView): BatchFact[] {
  * The batch's facts in one lifted strip under the page's title: label over value, side by
  * side from `lg`, and the DS's own label-and-value rows on a phone.
  */
-export function BatchFacts({ facts, label = "About this batch" }: { facts: BatchFact[]; label?: string }) {
+export function BatchFacts({
+  facts,
+  label = "About this batch",
+}: {
+  facts: BatchFact[];
+  label?: string;
+}) {
   return (
     <Card variant="raised" className="gap-0 px-6 py-2 lg:py-4">
-      <DescriptionList aria-label={label} className="lg:flex-row lg:flex-wrap lg:gap-x-12 lg:gap-y-4">
+      <DescriptionList
+        aria-label={label}
+        className="lg:flex-row lg:flex-wrap lg:gap-x-12 lg:gap-y-4"
+      >
         {facts.map((f) => (
           <DescriptionRow
             key={f.label}

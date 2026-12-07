@@ -41,27 +41,24 @@
  *   (`oath-capture`). Advocates never take one.
  * `sworn` — the oath, settled.
  *
- * Signing here writes to the draft and nothing else: no e-sign provider is called, no
- * message is sent, and every screen that stands in for a real service says so in place.
+ * Aadhaar OTP on a filing saved to the backend case goes to C-DAC for real (`startAadhaar`
+ * below). Everything else here writes to the draft and nothing more: the DSC, the paper
+ * path and the links to other parties call no provider and send no message, and every
+ * screen that stands in for a real service says so in place.
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import {
-  CheckIcon,
-  FileTextIcon,
-  SignatureIcon,
-  UploadIcon,
-} from "lucide-react";
+import { CheckIcon, FileTextIcon, SignatureIcon, UploadIcon } from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
-import {
-  StagedOverlay,
-  useStagedFlow,
-} from "@/components/chrome/staged-overlay";
+import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
+import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
+import { beginCaseEsign } from "@/lib/filing/case-esign";
+import { signingFailure } from "@/lib/filing/signing-package";
 import { signingRules } from "@/lib/filing/config";
-import { getRepository, storeUpload } from "@/lib/filing/data";
-import { forgetFile, formatBytes } from "@/lib/filing/files";
+import { storeUpload } from "@/lib/filing/data";
+import { discardStoredFile, formatBytes } from "@/lib/filing/files";
 import { useProfile } from "@/lib/filing/profile";
 import {
   confirmationComplete,
@@ -104,21 +101,16 @@ import {
   type TrailStep,
 } from "@/components/filing/sign-stages";
 import { pickErrorMessage, useFilePicker } from "@/components/filing/use-file-picker";
+import { esignProblemMessage, type EsignProblem } from "@/components/esign/esign-messages";
+import { postProviderForm } from "@/components/esign/post-provider-form";
+import { Spinner } from "@/components/ui/spinner";
+import { useTranslations } from "next-intl";
 
 /** Where the window opens, decided by what has happened to the complaint so far. */
 export type SignFlowStart = "choose" | "sign" | "fallback" | "paper" | "oath" | "status";
 
 type Stage =
-  | "choose"
-  | "sign"
-  | "otp"
-  | "dsc"
-  | "done"
-  | "fallback"
-  | "paper"
-  | "uploaded"
-  | "oath"
-  | "sworn";
+  "choose" | "sign" | "otp" | "dsc" | "done" | "fallback" | "paper" | "uploaded" | "oath" | "sworn";
 
 /**
  * Every stage, in the order the act moves through them — read by `useStagedFlow` for the
@@ -130,10 +122,43 @@ type Stage =
 const ORDER: Record<SignFlowStart, readonly Stage[]> = {
   /* Reopened where signing stands: the roster, for a complaint already out for
      signature (the scrutiny correction screen reopens here). */
-  status: ["done", "oath", "sworn", "choose", "sign", "otp", "dsc", "fallback", "paper", "uploaded"],
-  choose: ["choose", "sign", "otp", "dsc", "done", "fallback", "paper", "uploaded", "oath", "sworn"],
+  status: [
+    "done",
+    "oath",
+    "sworn",
+    "choose",
+    "sign",
+    "otp",
+    "dsc",
+    "fallback",
+    "paper",
+    "uploaded",
+  ],
+  choose: [
+    "choose",
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+    "fallback",
+    "paper",
+    "uploaded",
+    "oath",
+    "sworn",
+  ],
   sign: ["sign", "otp", "dsc", "done", "fallback", "paper", "uploaded", "oath", "sworn", "choose"],
-  fallback: ["fallback", "paper", "uploaded", "oath", "sworn", "choose", "sign", "otp", "dsc", "done"],
+  fallback: [
+    "fallback",
+    "paper",
+    "uploaded",
+    "oath",
+    "sworn",
+    "choose",
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+  ],
   paper: ["paper", "uploaded", "oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback"],
   oath: ["oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback", "paper", "uploaded"],
 };
@@ -173,6 +198,7 @@ export function SignFlowDialog({
   completeNote,
   unlocks,
   outcome,
+  justSigned,
 }: {
   open: boolean;
   /** Where to open — computed by the step from the draft, once, as the window opens. */
@@ -191,6 +217,8 @@ export function SignFlowDialog({
   /** What the host has done since, shown on the roster in place of the signing outcome —
    *  the corrections sent to scrutiny. */
   outcome?: { title: string; headline: string; footnote: string };
+  /** Opened on the outcome of a signature just made elsewhere (back from Aadhaar e-sign). */
+  justSigned?: SignInstrument;
 }) {
   /* A fresh opening is a fresh act: the body remounts so it starts on the stage the
      complaint is actually at, with nothing typed into it from last time. */
@@ -213,6 +241,7 @@ export function SignFlowDialog({
           completeNote={completeNote}
           unlocks={unlocks}
           outcome={outcome}
+          justSigned={justSigned}
         />
       ) : null}
     </Dialog>
@@ -227,6 +256,7 @@ function SignFlowBody({
   completeNote,
   unlocks = "The court fee opens",
   outcome,
+  justSigned,
 }: {
   start: SignFlowStart;
   onClose: () => void;
@@ -235,7 +265,9 @@ function SignFlowBody({
   completeNote?: string;
   unlocks?: string;
   outcome?: { title: string; headline: string; footnote: string };
+  justSigned?: SignInstrument;
 }) {
+  const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const { profile } = useProfile();
   const router = useRouter();
@@ -256,12 +288,9 @@ function SignFlowBody({
   /* ── who signs ─────────────────────────────────────────────────────────── */
   const { complainants, advocates } = React.useMemo(
     () => signatories(draft, profile),
-    [draft, profile]
+    [draft, profile],
   );
-  const everyone = React.useMemo(
-    () => [...complainants, ...advocates],
-    [complainants, advocates]
-  );
+  const everyone = React.useMemo(() => [...complainants, ...advocates], [complainants, advocates]);
   const yous = everyone.filter((s) => s.you);
   const youSigned = yous.length > 0 && yous.every((s) => s.status === "signed");
   const pending = everyone.filter((s) => s.status === "pending").length;
@@ -291,19 +320,24 @@ function SignFlowBody({
   const onPaperPath = start === "paper" || sign.mode === "upload";
   /** The two acts, named for an advocate before the first one starts. */
   const trail = (current: "sign" | "oath"): TrailStep[] => [
-    { label: onPaperPath ? "Confirm by OTP" : "E-sign", state: current === "sign" ? "current" : "done" },
-    { label: "Oath", state: current === "oath" ? "current" : "next" },
+    {
+      label: onPaperPath ? t("signFlowDialog_confirmByOtp") : t("signFlowDialog_eSign"),
+      state: current === "sign" ? "current" : "done",
+    },
+    { label: t("signFlowDialog_oath"), state: current === "oath" ? "current" : "next" },
   ];
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
-    otherSigners === 1 ? "The other party" : `The other ${otherSigners} parties`;
+    otherSigners === 1
+      ? t("signFlowDialog_theOtherParty")
+      : t("signFlowDialog_theOtherOtherSignersParties", { otherSigners: String(otherSigners) });
   const have = otherSigners === 1 ? "has" : "have";
 
   /* ── the filer's own signature ─────────────────────────────────────────── */
   const [otp, setOtp] = React.useState("");
   const [resent, setResent] = React.useState(false);
   const [dscFound, setDscFound] = React.useState(false);
-  const [signedWith, setSignedWith] = React.useState<SignInstrument | null>(null);
+  const [signedWith, setSignedWith] = React.useState<SignInstrument | null>(justSigned ?? null);
   const resendTimer = React.useRef<number | null>(null);
 
   /* ── turning to paper ──────────────────────────────────────────────────── */
@@ -337,7 +371,7 @@ function SignFlowBody({
       if (resendTimer.current) window.clearTimeout(resendTimer.current);
       if (rowResendTimer.current) window.clearTimeout(rowResendTimer.current);
     },
-    []
+    [],
   );
 
   /*
@@ -361,15 +395,14 @@ function SignFlowBody({
   /** OTP and, where the state asks for one, the oath — a confirmation is both. */
   const isConfirmed = React.useCallback(
     (person: PhoneConfirmer) => confirmationComplete(draft, person),
-    [draft]
+    [draft],
   );
   const confirmedCount = confirmRows.filter(isConfirmed).length;
-  const allConfirmed =
-    confirmRows.length > 0 && confirmedCount === confirmRows.length;
+  const allConfirmed = confirmRows.length > 0 && confirmedCount === confirmRows.length;
   /** The confirmer at this keyboard, if the uploader is one of the complainants. */
   const isYouRow = React.useCallback(
     (person: PhoneConfirmer) => isYourConfirmation(person, profile),
-    [profile]
+    [profile],
   );
 
   /* ── acts ──────────────────────────────────────────────────────────────── */
@@ -386,9 +419,7 @@ function SignFlowBody({
       d.sign.paperFallback = null;
       d.sign.requestedAt = now;
       // Everyone but the people at this keyboard — "you" sign here, not by link.
-      d.sign.notified = Object.fromEntries(
-        everyone.filter((s) => !s.you).map((s) => [s.id, now])
-      );
+      d.sign.notified = Object.fromEntries(everyone.filter((s) => !s.you).map((s) => [s.id, now]));
     });
     setSentThisOpening(true);
     flow.go(yous.length > 0 ? "sign" : "done");
@@ -414,7 +445,7 @@ function SignFlowBody({
       d.sign.confirmed = {};
       // Each other complainant confirms on their own device, through a link (`SIG-05`).
       d.sign.notified = Object.fromEntries(
-        confirmRows.filter((p) => !isYouRow(p)).map((p) => [confirmerSlot(p.id), now])
+        confirmRows.filter((p) => !isYouRow(p)).map((p) => [confirmerSlot(p.id), now]),
       );
     });
     setSentThisOpening(false);
@@ -422,6 +453,38 @@ function SignFlowBody({
     setOtpFor(null);
     setRowOtp("");
     flow.go("paper");
+  };
+
+  /*
+   * Aadhaar e-sign through C-DAC, for a filing saved on the backend case. "Aadhaar OTP"
+   * leaves the app: the backend opens a signing attempt on the case's current signing copy
+   * and the browser posts its form to C-DAC in this tab. The OTP is entered on C-DAC's
+   * page, and the result comes back to the landing route, which records it and returns
+   * here. A scrutiny correction (a demo) and the DSC keep the simulated signature below.
+   */
+  const caseEsign = !!draft.caseId && !draft.scrutinyReturn;
+  const [esign, setEsign] = React.useState<
+    { status: "idle" } | { status: "opening" } | { status: "blocked"; problem: EsignProblem }
+  >({ status: "idle" });
+
+  const startAadhaar = async () => {
+    const caseId = draft.caseId;
+    if (!caseId || esign.status === "opening") return;
+    setEsign({ status: "opening" });
+    try {
+      const started = await beginCaseEsign(caseId, draft, profile);
+      if (started.kind !== "redirect") {
+        setEsign({ status: "blocked", problem: started.kind });
+        return;
+      }
+      // Kept "opening" while the browser leaves for the provider.
+      postProviderForm(started.form);
+    } catch (error) {
+      setEsign({
+        status: "blocked",
+        problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
+      });
+    }
   };
 
   /** One person's own signature, by the instrument in their own hands. */
@@ -447,16 +510,13 @@ function SignFlowBody({
     try {
       ref = await storeUpload(file);
     } catch {
-      setUploadError("We couldn't store that file in this browser. Please try again.");
+      setUploadError(t("signFlowDialog_weCouldntStoreThatFileIn"));
       return;
     }
     update((d) => {
       d.sign.signedCopy = ref;
     });
-    if (previous) {
-      forgetFile(previous.id);
-      void getRepository().deleteFile(previous.id);
-    }
+    if (previous) discardStoredFile(previous.id);
   };
 
   const chooseSignedCopy = () => {
@@ -538,23 +598,23 @@ function SignFlowBody({
   /* ── the window ────────────────────────────────────────────────────────── */
 
   const baseTitle = {
-    choose: "How will this complaint be signed?",
-    sign: "Add your e-signature",
-    otp: "Enter the OTP",
-    dsc: "Sign with your DSC",
+    choose: t("signFlowDialog_howWillThisComplaintBeSigned"),
+    sign: t("signFlowDialog_addYourESignature"),
+    otp: t("signFlowDialog_enterTheOtp"),
+    dsc: t("signFlowDialog_signWithYourDsc"),
     /* Reopened with everyone in, nothing was just added or sent out. */
     done: signedWith
-      ? "Signature added"
+      ? t("signFlowDialog_signatureAdded")
       : outstanding === 0
-        ? "Everyone has signed"
+        ? t("signFlowDialog_everyoneHasSigned")
         : youSigned
-          ? "Signature added"
-          : "Out for signature",
-    fallback: "Unable to e-sign?",
-    paper: "Upload the signed complaint",
-    uploaded: "Signed copy accepted",
-    oath: "Take your oath",
-    sworn: "Oath recorded",
+          ? t("signFlowDialog_signatureAdded")
+          : t("signFlowDialog_outForSignature"),
+    fallback: t("signFlowDialog_unableToESign"),
+    paper: t("signFlowDialog_uploadTheSignedComplaint"),
+    uploaded: t("signFlowDialog_signedCopyAccepted"),
+    oath: t("signFlowDialog_takeYourOath"),
+    sworn: t("signFlowDialog_oathRecorded"),
   }[flow.stage];
   /* Once the host has acted (sent to scrutiny), the roster stages say so. */
   const settledStage = flow.stage === "done" || flow.stage === "sworn";
@@ -565,7 +625,10 @@ function SignFlowBody({
   const signedCount = (
     <Badge variant="success">
       <CheckIcon aria-hidden />
-      {everyone.length - pending} of {everyone.length} signed
+      {t("signFlowDialog_valueOfLengthSigned", {
+        value: String(everyone.length - pending),
+        length: String(everyone.length),
+      })}
     </Badge>
   );
 
@@ -573,18 +636,17 @@ function SignFlowBody({
     choose:
       everyone.length > 1
         ? `All ${everyone.length} signatories sign the same way.`
-        : "Choose how this complaint is signed.",
-    sign: "Either one is your own signature — use whichever you have.",
+        : t("signFlowDialog_chooseHowThisComplaintIsSigned"),
+    sign: t("signFlowDialog_eitherOneIsYourOwnSignature"),
     otp: mobileTail
       ? `Sent to your Aadhaar-linked mobile ending ${mobileTail}.`
-      : "Sent to your Aadhaar-linked mobile.",
-    dsc: "Your certificate has to be plugged in, with the signing utility running on this computer.",
+      : t("signFlowDialog_sentToYourAadhaarLinkedMobile"),
+    dsc: t("signFlowDialog_yourCertificateHasToBePlugged"),
     done: null,
-    fallback:
-      "E-signing is quicker for everyone. On paper, every party signs by hand and each complainant confirms by OTP.",
+    fallback: t("signFlowDialog_eSigningIsQuickerForEveryone"),
     paper: null,
     uploaded: null,
-    oath: "Record yourself reading the oath. It is kept with the case file.",
+    oath: t("signFlowDialog_recordYourselfReadingTheOathIt"),
     sworn: null,
   }[flow.stage];
 
@@ -592,26 +654,26 @@ function SignFlowBody({
     choose: null,
     sign: (
       <Button type="button" variant="ghost" onClick={onClose}>
-        I&rsquo;ll sign later
+        {t("signFlowDialog_illSignLater")}
       </Button>
     ),
     otp: (
       <>
         <Button type="button" variant="outline" onClick={() => flow.go("sign")}>
-          Back
+          {t("common_back")}
         </Button>
         <Button type="button" disabled={otp.length < 6} onClick={() => signYou("aadhaar")}>
-          Verify and sign
+          {t("signFlowDialog_verifyAndSign")}
         </Button>
       </>
     ),
     dsc: (
       <>
         <Button type="button" variant="outline" onClick={() => flow.go("sign")}>
-          Back
+          {t("common_back")}
         </Button>
         <Button type="button" disabled={!dscFound} onClick={() => signYou("dsc")}>
-          Sign with this certificate
+          {t("signFlowDialog_signWithThisCertificate")}
         </Button>
       </>
     ),
@@ -619,17 +681,17 @@ function SignFlowBody({
       youSigned && oathOwed ? (
         <>
           <Button type="button" variant="ghost" onClick={onClose}>
-            I&rsquo;ll take it later
+            {t("signFlowDialog_illTakeItLater")}
           </Button>
           <Button type="button" onClick={() => flow.go("oath")}>
-            Continue to the oath
+            {t("signFlowDialog_continueToTheOath")}
           </Button>
         </>
       ) : statusActions ? (
         statusActions
       ) : (
         <Button type="button" onClick={onClose}>
-          Done
+          {t("signFlowDialog_done")}
         </Button>
       ),
     fallback: (
@@ -639,46 +701,46 @@ function SignFlowBody({
           variant="outline"
           onClick={() => (start === "fallback" ? onClose() : flow.go("choose"))}
         >
-          Keep e-signing
+          {t("signFlowDialog_keepESigning")}
         </Button>
         <Button type="button" disabled={!fallbackReason} onClick={continueToPaper}>
-          Continue to upload
+          {t("signFlowDialog_continueToUpload")}
         </Button>
       </>
     ),
     paper: (
       <>
         <Button type="button" variant="outline" onClick={() => flow.go("choose")}>
-          Choose another way
+          {t("signFlowDialog_chooseAnotherWay")}
         </Button>
         <Button
           type="button"
           disabled={!sign.signedCopy || !allConfirmed}
           onClick={submitSignedCopy}
         >
-          Submit as fully signed
+          {t("signFlowDialog_submitAsFullySigned")}
         </Button>
       </>
     ),
     uploaded: statusActions ?? (
       <Button type="button" onClick={onClose}>
-        Done
+        {t("signFlowDialog_done")}
       </Button>
     ),
     oath: (
       <>
         <Button type="button" variant="ghost" onClick={onClose}>
-          I&rsquo;ll take it later
+          {t("signFlowDialog_illTakeItLater")}
         </Button>
         <Button type="button" disabled={!yourOath} onClick={afterOath}>
-          Submit oath
+          {t("signFlowDialog_submitOath")}
         </Button>
       </>
     ),
     // The oath settles on the same roster, so the host's controls follow it here too.
     sworn: statusActions ?? (
       <Button type="button" onClick={onClose}>
-        Done
+        {t("signFlowDialog_done")}
       </Button>
     ),
   }[flow.stage];
@@ -686,7 +748,8 @@ function SignFlowBody({
   return (
     <>
       {input}
-      <StagedOverlay mobileSheet
+      <StagedOverlay
+        mobileSheet
         {...guard.contentProps}
         {...guard.outsideProps}
         className="sm:max-w-2xl"
@@ -702,17 +765,17 @@ function SignFlowBody({
         {flow.stage === "choose" ? (
           <StageColumn>
             <ChoiceCard
-              title="Sign digitally"
+              title={t("signFlowDialog_signDigitally")}
               tone="bg-brand-muted text-brand-muted-foreground"
               icon={<SignatureIcon className="size-5" />}
               onClick={chooseDigital}
             >
-              You sign the complaint with your DSC or Aadhaar e-sign.
+              {t("signFlowDialog_youSignTheComplaintWithYour")}
               {otherSigners > 0 ? (
                 <>
                   {" "}
-                  {others} {have === "has" ? "gets" : "get"} a link on the mobile number
-                  given in the complaint.
+                  {others} {have === "has" ? "gets" : "get"} a link on the mobile number given in
+                  the complaint.
                 </>
               ) : null}
             </ChoiceCard>
@@ -724,9 +787,12 @@ function SignFlowBody({
             {/* Said before the act, in the window that does it: other people already
                 hold a request against this complaint, and paper takes it back. */}
             {requested || anySigned ? (
-              <SectionNotice variant="warning" title="This withdraws the e-sign requests">
+              <SectionNotice
+                variant="warning"
+                title={t("signFlowDialog_thisWithdrawsTheESignRequests")}
+              >
                 {otherSigners === 0
-                  ? "Your e-signature is voided. The PDF you upload has to carry your signature by hand instead."
+                  ? t("signFlowDialog_yourESignatureIsVoidedThe")
                   : `${others} ${have} been asked to e-sign. Continuing withdraws ${
                       otherSigners === 1 ? "that request" : "those requests"
                     }${
@@ -746,23 +812,47 @@ function SignFlowBody({
                 straight on this stage, the request went out on an earlier visit and the
                 line would be stale — and could be false, if the other party has signed. */}
             {sentThisOpening && otherSigners > 0 ? (
-              <SectionNotice variant="success" announce="polite" title="Sent for signature">
-                {others} {have} a link on the mobile number given in the complaint.
+              <SectionNotice
+                variant="success"
+                announce="polite"
+                title={t("signFlowDialog_sentForSignature")}
+              >
+                {t("signFlowDialog_othersHaveALinkOnThe", { others, have })}
               </SectionNotice>
             ) : null}
 
             {oathYours ? <StepTrail steps={trail("sign")} /> : null}
 
-            <InstrumentChoice
-              onAadhaar={() => {
-                setOtp("");
-                flow.go("otp");
-              }}
-              onDsc={() => {
-                setDscFound(false);
-                flow.go("dsc");
-              }}
-            />
+            {esign.status === "blocked" ? (
+              <SectionNotice variant="warning" announce="polite" still={false}>
+                {esignProblemMessage(t, esign.problem)}
+              </SectionNotice>
+            ) : null}
+
+            {esign.status === "opening" ? (
+              <p
+                role="status"
+                className="flex items-center gap-3 py-6 text-body-compact text-muted-foreground"
+              >
+                <Spinner className="size-5" />
+                {t("signFlowDialog_openingAadhaarESign")}
+              </p>
+            ) : (
+              <InstrumentChoice
+                onAadhaar={() => {
+                  if (caseEsign) {
+                    void startAadhaar();
+                    return;
+                  }
+                  setOtp("");
+                  flow.go("otp");
+                }}
+                onDsc={() => {
+                  setDscFound(false);
+                  flow.go("dsc");
+                }}
+              />
+            )}
           </StageColumn>
         ) : flow.stage === "otp" ? (
           <StageColumn>
@@ -779,35 +869,35 @@ function SignFlowBody({
             <DscLookup found={dscFound} holder={certHolder} />
           </StageColumn>
         ) : flow.stage === "done" ? (
-            <SettledCard
-              title={title}
-              aside={signedCount}
-              /* Reopened onto where signing stands: already true, so nothing plays. */
-              still={start === "status" && !leftOpening}
-              /* Only sent out, others still to sign: sent, not decided. */
-              tone={!outcome && !(youSigned && signedWith) && outstanding !== 0 ? "info" : "success"}
-              headline={
-                outcome
-                  ? outcome.headline
-                  : youSigned && signedWith
-                    ? INSTRUMENT_LABEL[signedWith]
-                    : outstanding === 0
-                      ? signingRules().oath
-                        ? "Every signature and oath is in"
-                        : "Every signature is in"
-                      : "Sent for signature"
-              }
-              rows={everyone}
-              footnote={
-                outcome
-                  ? outcome.footnote
-                  : youSigned && oathOwed
+          <SettledCard
+            title={title}
+            aside={signedCount}
+            /* Reopened onto where signing stands: already true, so nothing plays. */
+            still={start === "status" && !leftOpening}
+            /* Only sent out, others still to sign: sent, not decided. */
+            tone={!outcome && !(youSigned && signedWith) && outstanding !== 0 ? "info" : "success"}
+            headline={
+              outcome
+                ? outcome.headline
+                : youSigned && signedWith
+                  ? INSTRUMENT_LABEL[signedWith]
+                  : outstanding === 0
+                    ? signingRules().oath
+                      ? "Every signature and oath is in"
+                      : "Every signature is in"
+                    : "Sent for signature"
+            }
+            rows={everyone}
+            footnote={
+              outcome
+                ? outcome.footnote
+                : youSigned && oathOwed
                   ? `Your oath is next. ${unlocks} once every signature and oath is in.`
                   : outstanding === 0
-                    ? completeNote ?? "You can pay the court fee now."
+                    ? (completeNote ?? "You can pay the court fee now.")
                     : `It waits under Take action until every signature${signingRules().oath ? " and oath" : ""} is in.`
-              }
-            />
+            }
+          />
         ) : flow.stage === "paper" ? (
           <PaperStage
             file={sign.signedCopy}
@@ -841,36 +931,36 @@ function SignFlowBody({
             onPrint={onPrint}
           />
         ) : flow.stage === "uploaded" ? (
-            <SettledCard
-              title={title}
-              aside={signedCount}
-              headline="Signed copy accepted"
-              rows={everyone}
-              footnote={
-                outstanding === 0
-                  ? completeNote ?? "You can pay the court fee now."
-                  : `${unlocks} once every signature is in.`
-              }
-            />
+          <SettledCard
+            title={title}
+            aside={signedCount}
+            headline="Signed copy accepted"
+            rows={everyone}
+            footnote={
+              outstanding === 0
+                ? (completeNote ?? "You can pay the court fee now.")
+                : `${unlocks} once every signature is in.`
+            }
+          />
         ) : flow.stage === "oath" ? (
           <StageColumn>
             <StepTrail steps={trail("oath")} />
             <OathCapture name={oathName} forWhom={oathFor} value={yourOath} onChange={saveOath} />
           </StageColumn>
         ) : (
-            <SettledCard
-              title={title}
-              aside={signedCount}
-              headline={outcome ? outcome.headline : "Oath recorded"}
-              rows={everyone}
-              footnote={
-                outcome
-                  ? outcome.footnote
-                  : outstanding === 0
-                  ? completeNote ?? "You can pay the court fee now."
+          <SettledCard
+            title={title}
+            aside={signedCount}
+            headline={outcome ? outcome.headline : "Oath recorded"}
+            rows={everyone}
+            footnote={
+              outcome
+                ? outcome.footnote
+                : outstanding === 0
+                  ? (completeNote ?? "You can pay the court fee now.")
                   : `It waits under Take action until every signature${signingRules().oath ? " and oath" : ""} is in.`
-              }
-            />
+            }
+          />
         )}
         <DiscardQuestion guard={guard} />
       </StagedOverlay>
@@ -933,10 +1023,11 @@ function PaperStage({
   onAddNumber: () => void;
   onPrint: () => void;
 }) {
+  const t = useTranslations();
   return (
     <div className="flex flex-col gap-4">
-      <SectionNotice variant="warning" title="Every party's signature should be on the PDF">
-        Each complainant, and their advocate on record.
+      <SectionNotice variant="warning" title={t("signFlowDialog_everyPartysSignatureShouldBeOn")}>
+        {t("signFlowDialog_eachComplainantAndTheirAdvocateOn")}
       </SectionNotice>
 
       {file ? (
@@ -950,7 +1041,7 @@ function PaperStage({
             </p>
           </div>
           <Button type="button" variant="ghost" onClick={onChoose}>
-            Replace
+            {t("signFlowDialog_replace")}
           </Button>
         </div>
       ) : (
@@ -961,10 +1052,13 @@ function PaperStage({
         >
           <UploadIcon className="size-8 text-muted-foreground" aria-hidden />
           <span className="text-body-compact text-muted-foreground">
-            Choose the signed file from{" "}
-            <span className="font-medium text-primary underline underline-offset-2">
-              my files
-            </span>
+            {t.rich("signFlowDialog_chooseTheSignedFileFromMy", {
+              span: (chunks) => (
+                <span className="font-medium text-primary underline underline-offset-2">
+                  {chunks}
+                </span>
+              ),
+            })}
           </span>
         </button>
       )}
@@ -973,14 +1067,14 @@ function PaperStage({
         <SectionNotice
           variant="destructive"
           announce="assertive"
-          title="That file wasn’t added"
+          title={t("signFlowDialog_thatFileWasntAdded")}
         >
           {error}
         </SectionNotice>
       ) : null}
 
       <p className="text-body-compact text-muted-foreground">
-        Upload .jpg, .png, .jpeg, .webp or .pdf. Maximum upload size of 15 MB.
+        {t("signFlowDialog_uploadJpgPngJpegWebpOr")}
       </p>
 
       {/* The rows carry their own dividers, so the header keeps the card's padding and
@@ -989,15 +1083,20 @@ function PaperStage({
       <div className="rounded-xl border border-hairline bg-card">
         <div className="flex flex-col gap-1 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-body font-semibold">Confirm each complainant</h3>
+            <h3 className="text-body font-semibold">
+              {t("signFlowDialog_confirmEachComplainant")}
+            </h3>
             <span className="text-body-compact font-medium text-muted-foreground tabular-nums">
-              {confirmedCount} of {rows.length} confirmed
+              {t("signFlowDialog_confirmedCountOfLengthConfirmed", {
+                confirmedCount: String(confirmedCount),
+                length: String(rows.length),
+              })}
             </span>
           </div>
           <p className="text-body-compact text-muted-foreground">
             {oathOn
-              ? "Each one gets a link by SMS, confirms with the OTP on their own device that they signed this copy, and records their oath there."
-              : "Each one gets a link by SMS and confirms with the OTP on their own device that they signed this copy."}
+              ? t("signFlowDialog_eachOneGetsALinkBy")
+              : t("signFlowDialog_eachOneGetsALinkBySms")}
           </p>
         </div>
         <ul className="border-t border-hairline px-4">
@@ -1028,15 +1127,13 @@ function PaperStage({
       </div>
 
       <p className="flex flex-wrap items-center gap-1 text-body-compact">
-        Need the unsigned document to sign on paper?
-        <Button
-          type="button"
-          variant="link"
-          className="h-auto p-0 underline"
-          onClick={onPrint}
-        >
-          Print or save as PDF
-        </Button>
+        {t.rich("signFlowDialog_needTheUnsignedDocumentToSign", {
+          button: (chunks) => (
+            <Button type="button" variant="link" className="h-auto p-0 underline" onClick={onPrint}>
+              {chunks}
+            </Button>
+          ),
+        })}
       </p>
     </div>
   );
@@ -1098,6 +1195,7 @@ function ConfirmRow({
   onConfirm: () => void;
   onAddNumber: () => void;
 }) {
+  const t = useTranslations();
   const tail = mobileTailOf(person.mobile);
   const otpId = `confirm-otp-${person.id}`;
 
@@ -1111,9 +1209,7 @@ function ConfirmRow({
           {index + 1}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-body-compact font-semibold text-foreground">
-            {person.name}
-          </p>
+          <p className="text-body-compact font-semibold text-foreground">{person.name}</p>
           <p className="text-body-compact text-muted-foreground">
             {/* A party with no name of their own is already called "Complainant 1" above;
                 repeating the role would say it twice in one row. */}
@@ -1121,7 +1217,7 @@ function ConfirmRow({
             {tail ? (
               <span className="tabular-nums">•••• {tail}</span>
             ) : (
-              "No number on file"
+              t("signFlowDialog_noNumberOnFile")
             )}
           </p>
         </div>
@@ -1129,7 +1225,7 @@ function ConfirmRow({
         {confirmed ? (
           <Badge variant="success">
             <CheckIcon aria-hidden />
-            Confirmed
+            {t("signFlowDialog_confirmed")}
           </Badge>
         ) : !tail ? (
           <Button
@@ -1138,21 +1234,21 @@ function ConfirmRow({
             className="h-auto p-0 underline"
             onClick={onAddNumber}
           >
-            Add number
+            {t("signFlowDialog_addNumber")}
           </Button>
         ) : you && otpIn && oathOn ? (
           <Button type="button" variant="outline" size="sm" onClick={onRecordOath}>
-            Record your oath
+            {t("signFlowDialog_recordYourOath")}
           </Button>
         ) : you ? (
           open ? null : (
             <Button type="button" variant="outline" size="sm" onClick={onOpen}>
-              Send OTP
+              {t("signFlowDialog_sendOtp")}
             </Button>
           )
         ) : (
           <Badge variant="secondary">
-            {otpIn && oathOn ? "Oath pending" : "Waiting"}
+            {otpIn && oathOn ? t("signFlowDialog_oathPending") : t("signFlowDialog_waiting")}
           </Badge>
         )}
       </div>
@@ -1170,16 +1266,18 @@ function ConfirmRow({
             className="h-auto p-0 underline"
             onClick={onResendLink}
           >
-            Resend link
+            {t("signFlowDialog_resendLink")}
           </Button>
-          <a
-            href={linkHref}
-            target="_blank"
-            rel="noreferrer"
-            className="text-body-compact font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            Sandbox: open their link
-          </a>
+          {IS_SANDBOX ? (
+            <a
+              href={linkHref}
+              target="_blank"
+              rel="noreferrer"
+              className="text-body-compact font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {t("signFlowDialog_sandboxOpenTheirLink")}
+            </a>
+          ) : null}
         </div>
       ) : null}
 
@@ -1187,17 +1285,15 @@ function ConfirmRow({
         <div className="mt-3 flex flex-col gap-3 rounded-lg bg-surface-sunken p-4">
           <p className="text-body-compact text-muted-foreground">
             A 6-digit OTP goes to{" "}
-            <strong className="font-semibold text-foreground tabular-nums">
-              •••• {tail}
-            </strong>
-            . Entering it confirms that{" "}
-            <strong className="font-semibold text-foreground">{person.name}</strong> has
-            signed this complaint{oathOn ? ". Your oath is recorded next" : ""}.
+            <strong className="font-semibold text-foreground tabular-nums">•••• {tail}</strong>.
+            Entering it confirms that{" "}
+            <strong className="font-semibold text-foreground">{person.name}</strong> has signed this
+            complaint{oathOn ? ". Your oath is recorded next" : ""}.
           </p>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor={otpId} className="text-body-compact">
-              Enter OTP
+              {t("signFlowDialog_enterOtp")}
             </Label>
             <InputOTP
               id={otpId}
@@ -1228,15 +1324,10 @@ function ConfirmRow({
               className="h-auto p-0 underline"
               onClick={onResend}
             >
-              {resent ? "Sent again" : "Resend OTP"}
+              {resent ? t("signFlowDialog_sentAgain") : t("signFlowDialog_resendOtp")}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={otp.length < 6}
-              onClick={onConfirm}
-            >
-              Confirm
+            <Button type="button" size="sm" disabled={otp.length < 6} onClick={onConfirm}>
+              {t("signFlowDialog_confirm")}
             </Button>
           </div>
         </div>

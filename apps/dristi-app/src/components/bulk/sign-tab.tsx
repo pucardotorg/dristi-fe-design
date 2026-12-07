@@ -41,11 +41,25 @@ import type { PaperFallbackReason, Signatory } from "@/lib/filing/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   TABLE_CELL,
   TABLE_HEAD,
@@ -70,7 +84,14 @@ import type { BatchCtx } from "./batch-screen";
 import { RemoveCaseMenu, useRemoveCase } from "./remove-case";
 import { FileDrop } from "./file-drop";
 
-type Signer = { id: string; name: string; role: string; initials: string; you?: boolean; mobile?: string };
+type Signer = {
+  id: string;
+  name: string;
+  role: string;
+  initials: string;
+  you?: boolean;
+  mobile?: string;
+};
 
 const initialsOf = (name: string) =>
   name
@@ -100,7 +121,9 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
   // card's head scrolls away with the page.
   const [listPage, setListPage] = React.useState(0);
   const list = useListDock();
-  const fit = useFitRows(list.dock, { onFit: (from, to) => setListPage((p) => Math.floor((p * from) / to)) });
+  const fit = useFitRows(list.dock, {
+    onFit: (from, to) => setListPage((p) => Math.floor((p * from) / to)),
+  });
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [round, setRoundState] = React.useState<Round | null>(() => readRound(batch.id));
   const [busy, setBusy] = React.useState(false);
@@ -164,7 +187,9 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
     setBusy(true);
     setError(null);
     try {
-      setBatch(await bulkApi.act(batch.id, { action: "sign", method: r.method, caseIds: r.caseIds }));
+      setBatch(
+        await bulkApi.act(batch.id, { action: "sign", method: r.method, caseIds: r.caseIds }),
+      );
       setRound(null);
       // The page moves on to the oath or Pay, so the signing is confirmed in a toast.
       notify.success(`${r.caseIds.length} complaint${r.caseIds.length === 1 ? "" : "s"} signed`);
@@ -180,11 +205,17 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
 
   const statusOf = (s: Signer) =>
     signedIds.includes(s.id) ? (
-      <Badge variant="success" className="text-body-compact">{round?.method === "upload" ? "Confirmed" : "Signed"}</Badge>
+      <Badge variant="success" className="text-body-compact">
+        {round?.method === "upload" ? "Confirmed" : "Signed"}
+      </Badge>
     ) : round?.sent && !s.you ? (
-      <Badge variant="info" className="text-body-compact">Link sent</Badge>
+      <Badge variant="info" className="text-body-compact">
+        Link sent
+      </Badge>
     ) : (
-      <Badge variant="secondary" className="text-body-compact">Not signed</Badge>
+      <Badge variant="secondary" className="text-body-compact">
+        Not signed
+      </Badge>
     );
 
   const allOn = chosen.length === clear.length;
@@ -200,7 +231,11 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
       lead={`${waiting} ${waiting === 1 ? "case" : "cases"} not ready to sign`}
       elsewhere={[
         { count: fixing, label: `in ${bulkStepTitle("details")}`, onGo: () => go("scrutiny") },
-        { count: docsMissing, label: `in ${bulkStepTitle("documents")}`, onGo: () => go("documents") },
+        {
+          count: docsMissing,
+          label: `in ${bulkStepTitle("documents")}`,
+          onGo: () => go("documents"),
+        },
       ]}
     />
   ) : null;
@@ -222,7 +257,11 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
               showSaveState={false}
               onBack={() => go("documents")}
               continueLabel={
-                !batch.counts.signed ? "Continue to signing" : batch.oath.takenAt ? `Pay for ${batch.counts.signed} signed` : "Continue to the oath"
+                !batch.counts.signed
+                  ? "Continue to signing"
+                  : batch.oath.takenAt
+                    ? `Pay for ${batch.counts.signed} signed`
+                    : "Continue to the oath"
               }
               continueDisabled={!batch.counts.signed}
               onContinue={() => go(batch.oath.takenAt ? "pay" : "oath")}
@@ -238,7 +277,10 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
             <CardContent>
               <ul className="flex flex-col">
                 {signers.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center gap-3 border-b border-hairline py-3 last:border-b-0">
+                  <li
+                    key={s.id}
+                    className="flex flex-wrap items-center gap-3 border-b border-hairline py-3 last:border-b-0"
+                  >
                     <span
                       aria-hidden
                       className="flex size-9 items-center justify-center rounded-full bg-brand-muted text-caption font-semibold text-brand-muted-foreground"
@@ -248,7 +290,9 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                     <span className="flex min-w-0 flex-1 basis-48 flex-col">
                       <span className="text-body-compact font-medium">
                         {s.name}
-                        {s.you ? <span className="font-normal text-muted-foreground"> · you</span> : null}
+                        {s.you ? (
+                          <span className="font-normal text-muted-foreground"> · you</span>
+                        ) : null}
                       </span>
                       <span className="text-body-compact text-muted-foreground">{s.role}</span>
                     </span>
@@ -275,9 +319,13 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
           <Card variant="raised" className={cn("overflow-visible", listOpen && "gap-4")}>
             <CardHeader>
               <CardTitle className="text-body font-semibold tabular-nums">
-                {allOn ? `All ${plural(clear.length, "ready complaint")}` : `${chosen.length} of ${clear.length} complaints`}
+                {allOn
+                  ? `All ${plural(clear.length, "ready complaint")}`
+                  : `${chosen.length} of ${clear.length} complaints`}
               </CardTitle>
-              <CardDescription>{inRound ? "Locked until every party signs." : "Untick any to sign later."}</CardDescription>
+              <CardDescription>
+                {inRound ? "Locked until every party signs." : "Untick any to sign later."}
+              </CardDescription>
               <CardAction>
                 <Button
                   variant="ghost"
@@ -302,7 +350,10 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                   {/* Every ready case is ticked to begin with, so a tick is the norm, not news:
                       no fill on ticked rows (a whole table of grey bands, owner 2026-11-17).
                       A case left for later is the exception, and its row goes quiet. */}
-                  <Table className="border-separate border-spacing-0" aria-label="Complaints to sign">
+                  <Table
+                    className="border-separate border-spacing-0"
+                    aria-label="Complaints to sign"
+                  >
                     <TableHeader {...dockHead(list.dock)}>
                       <TableRow className={TABLE_HEAD_ROW}>
                         <TableHead className={cn(TABLE_HEAD, "w-10")}>
@@ -310,12 +361,16 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                             aria-label="Every complaint"
                             disabled={!!inRound}
                             checked={allOn ? true : chosen.length ? "indeterminate" : false}
-                            onCheckedChange={(v) => setPicked(v === true ? new Set(clear.map((c) => c.id)) : new Set())}
+                            onCheckedChange={(v) =>
+                              setPicked(v === true ? new Set(clear.map((c) => c.id)) : new Set())
+                            }
                           />
                         </TableHead>
                         <TableHead className={TABLE_HEAD}>Accused</TableHead>
                         <TableHead className={cn(TABLE_HEAD, "w-44")}>Draft number</TableHead>
-                        <TableHead className={cn(TABLE_HEAD, "w-40 text-right")}>Cheque amount</TableHead>
+                        <TableHead className={cn(TABLE_HEAD, "w-40 text-right")}>
+                          Cheque amount
+                        </TableHead>
                         <TableHead className={cn(TABLE_HEAD, "w-14")}>
                           <span className="sr-only">More</span>
                         </TableHead>
@@ -327,7 +382,11 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                         return (
                           <TableRow
                             key={c.id}
-                            className={cn(tableRowClass({ hover: false }), "transition-colors", !on && "[&>td]:text-muted-foreground")}
+                            className={cn(
+                              tableRowClass({ hover: false }),
+                              "transition-colors",
+                              !on && "[&>td]:text-muted-foreground",
+                            )}
                           >
                             <TableCell className={TABLE_CELL}>
                               <Checkbox
@@ -344,9 +403,19 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                                 }
                               />
                             </TableCell>
-                            <TableCell className={cn(TABLE_CELL, "font-medium", !on && "font-normal")}>{c.accused}</TableCell>
-                            <TableCell className={cn(TABLE_CELL, "font-mono text-muted-foreground")}>{c.draftNumber}</TableCell>
-                            <TableCell className={cn(TABLE_CELL, "text-right tabular-nums")}>{money(c.amount)}</TableCell>
+                            <TableCell
+                              className={cn(TABLE_CELL, "font-medium", !on && "font-normal")}
+                            >
+                              {c.accused}
+                            </TableCell>
+                            <TableCell
+                              className={cn(TABLE_CELL, "font-mono text-muted-foreground")}
+                            >
+                              {c.draftNumber}
+                            </TableCell>
+                            <TableCell className={cn(TABLE_CELL, "text-right tabular-nums")}>
+                              {money(c.amount)}
+                            </TableCell>
                             <TableCell className={cn(TABLE_CELL, "px-2 text-right")}>
                               <RemoveCaseMenu c={c} onSelect={askRemove} disabled={!!inRound} />
                             </TableCell>
@@ -394,11 +463,17 @@ export function SignTab({ batch, setBatch, go }: BatchCtx) {
                 : allSigned
                   ? `Continue to pay for ${chosen.length}`
                   : round && signedIds.includes(you.id)
-                    ? `Waiting for ${others.filter((o) => !signedIds.includes(o.id)).map((o) => o.name).join(" and ")}`
+                    ? `Waiting for ${others
+                        .filter((o) => !signedIds.includes(o.id))
+                        .map((o) => o.name)
+                        .join(" and ")}`
                     : "Continue to signing"
             }
             continueDisabled={
-              busy || !!batch.clubbedInto || chosen.length === 0 || (!!round && signedIds.includes(you.id) && !allSigned)
+              busy ||
+              !!batch.clubbedInto ||
+              chosen.length === 0 ||
+              (!!round && signedIds.includes(you.id) && !allSigned)
             }
             onContinue={() => (allSigned && round ? void complete(round) : setFlowOpen(true))}
           />
@@ -440,7 +515,8 @@ const SCENES: Record<Stage, string> = {
   uploaded: "done",
 };
 
-const names = (xs: Signer[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(xs.map((x) => x.name));
+const names = (xs: Signer[]) =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(xs.map((x) => x.name));
 
 /**
  * The window: e-filing's stages, for N complaints at once. Choose (one card that signs
@@ -482,7 +558,13 @@ function SignWindow({
     setDownloading(true);
     try {
       const blob = await buildPrintPack(
-        cases.map((c) => ({ draftNumber: c.draftNumber, title: c.title, accused: c.accused, cheque: c.cheque, amount: money(c.amount) })),
+        cases.map((c) => ({
+          draftNumber: c.draftNumber,
+          title: c.title,
+          accused: c.accused,
+          cheque: c.cheque,
+          amount: money(c.amount),
+        })),
         [you, ...others].map((s) => s.name),
       );
       const a = document.createElement("a");
@@ -495,8 +577,16 @@ function SignWindow({
     }
   };
 
-  const base: Round = round ?? { caseIds: cases.map((c) => c.id), method: "aadhaar", sent: false, signed: [] };
-  const guard = useDiscardGuard(otp.length > 0 || files.length > 0 || (otpRound > 1 && flow.stage === "otp"), onClose);
+  const base: Round = round ?? {
+    caseIds: cases.map((c) => c.id),
+    method: "aadhaar",
+    sent: false,
+    signed: [],
+  };
+  const guard = useDiscardGuard(
+    otp.length > 0 || files.length > 0 || (otpRound > 1 && flow.stage === "otp"),
+    onClose,
+  );
 
   // A DSC is read off this computer, and the utility takes a beat to answer.
   React.useEffect(() => {
@@ -515,7 +605,12 @@ function SignWindow({
     setBusy(true);
     await new Promise((r) => setTimeout(r, 600));
     setBusy(false);
-    onRound({ ...base, sent: others.length > 0 || base.sent, method, signed: [...new Set([...base.signed, you.id])] });
+    onRound({
+      ...base,
+      sent: others.length > 0 || base.sent,
+      method,
+      signed: [...new Set([...base.signed, you.id])],
+    });
     flow.go("done");
   };
 
@@ -550,7 +645,10 @@ function SignWindow({
   const last = Math.min(n, otpRound * AADHAAR_DOCS_PER_OTP);
 
   const copy: Record<Stage, { title: string; description?: string }> = {
-    choose: { title: "How will these complaints be signed?", description: `${plural(n, "complaint")}, one way for all of them.` },
+    choose: {
+      title: "How will these complaints be signed?",
+      description: `${plural(n, "complaint")}, one way for all of them.`,
+    },
     fallback: { title: "Unable to e-sign?", description: "Tell us what went wrong." },
     sign: { title: "Add your e-signature", description: "Use whichever you have." },
     otp: {
@@ -560,7 +658,10 @@ function SignWindow({
           ? `Sent to your Aadhaar-linked mobile. OTP ${otpRound} of ${rounds}: complaints ${first}–${last}.`
           : "Sent to your Aadhaar-linked mobile.",
     },
-    dsc: { title: "Sign with your DSC", description: `Signs all ${plural(n, "complaint")} at once.` },
+    dsc: {
+      title: "Sign with your DSC",
+      description: `Signs all ${plural(n, "complaint")} at once.`,
+    },
     done: { title: "Signature added" },
     paper: {
       title: "Upload the signed complaints",
@@ -648,7 +749,9 @@ function SignWindow({
             You sign all {n} with your DSC or Aadhaar e-sign.
             {others.length
               ? ` ${others
-                  .map((o) => (o.mobile ? `${o.name} gets a link on ${o.mobile}` : `${o.name} gets a link`))
+                  .map((o) =>
+                    o.mobile ? `${o.name} gets a link on ${o.mobile}` : `${o.name} gets a link`,
+                  )
                   .join("; ")}.`
               : null}
           </ChoiceCard>
@@ -662,7 +765,8 @@ function SignWindow({
         <StageColumn>
           {sentNow && others.length ? (
             <SectionNotice variant="success" announce="polite" title="Sent for signature">
-              {names(others)} {others.length === 1 ? "has" : "have"} been sent a link to sign all {n}.
+              {names(others)} {others.length === 1 ? "has" : "have"} been sent a link to sign all{" "}
+              {n}.
             </SectionNotice>
           ) : null}
           <InstrumentChoice
@@ -679,7 +783,12 @@ function SignWindow({
           {rounds > 1 ? (
             <p className="text-body-compact text-muted-foreground tabular-nums">
               Aadhaar e-sign takes one OTP for every {AADHAAR_DOCS_PER_OTP} complaints (
-              <a href={AADHAAR_LIMIT_SOURCE.url} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={AADHAAR_LIMIT_SOURCE.url}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
                 {AADHAAR_LIMIT_SOURCE.title}
               </a>
               ): {rounds} OTPs for these {n}. A DSC signs them all at once.
@@ -731,7 +840,12 @@ function SignWindow({
             <p className="min-w-0 flex-1 text-body-compact text-muted-foreground">
               Keep each file&apos;s name when you scan it; that&apos;s how it&apos;s matched.
             </p>
-            <Button variant="outline" className="w-fit shrink-0" disabled={downloading} onClick={() => void download()}>
+            <Button
+              variant="outline"
+              className="w-fit shrink-0"
+              disabled={downloading}
+              onClick={() => void download()}
+            >
               <DownloadIcon data-icon="inline-start" aria-hidden />
               Download {plural(n, "complaint")}
             </Button>
@@ -747,7 +861,9 @@ function SignWindow({
                 setFiles((prev) => [...prev, ...picked]);
                 const map: Record<string, string> = { ...matched };
                 for (const f of picked) {
-                  const c = cases.find((x) => f.name.toLowerCase().startsWith(`${x.draftNumber.toLowerCase()}_signed`));
+                  const c = cases.find((x) =>
+                    f.name.toLowerCase().startsWith(`${x.draftNumber.toLowerCase()}_signed`),
+                  );
                   if (c) map[c.id] = f.name;
                 }
                 setMatched(map);
@@ -758,13 +874,20 @@ function SignWindow({
           </Field>
           <ul className="flex max-h-60 flex-col overflow-y-auto rounded-lg border border-hairline">
             {cases.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 border-b border-hairline px-3 py-2 text-body-compact last:border-b-0">
+              <li
+                key={c.id}
+                className="flex items-center gap-3 border-b border-hairline px-3 py-2 text-body-compact last:border-b-0"
+              >
                 <FileUpIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-mono">{c.draftNumber}</span>
                 {matched[c.id] ? (
-                  <Badge variant="success" className="text-body-compact">Matched</Badge>
+                  <Badge variant="success" className="text-body-compact">
+                    Matched
+                  </Badge>
                 ) : (
-                  <Badge variant="secondary" className="text-body-compact">Waiting</Badge>
+                  <Badge variant="secondary" className="text-body-compact">
+                    Waiting
+                  </Badge>
                 )}
               </li>
             ))}

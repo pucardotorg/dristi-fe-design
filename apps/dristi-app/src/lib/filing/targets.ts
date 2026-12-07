@@ -20,13 +20,9 @@
  */
 
 import type { DefectTarget } from "@/lib/tasks/types";
-import { rupees, toDisplayDate } from "./format";
 import type { FilingDraft, StepId } from "./types";
 
-type Row = Record<string, unknown> & {
-  prefilled?: Record<string, boolean>;
-  edited?: Record<string, boolean>;
-};
+type Row = Record<string, unknown>;
 
 /**
  * Every field a scrutiny defect can point at today: the step, and the keys whose
@@ -45,12 +41,13 @@ export const TARGETABLE_FIELDS = {
     "ifsc",
     "bankName",
     "bankBranch",
+    "accountNumber",
     "presentDate",
     "returnDate",
     "returnReason",
   ],
   complainant: ["name", "age", "email"],
-  "demand-notice": ["natureDebt", "dispatchDate", "modeService", "tracking"],
+  "demand-notice": ["natureDebt", "natureDebtOther", "dispatchDate", "modeService", "tracking"],
   jurisdiction: [
     "deposited",
     "ifsc",
@@ -136,18 +133,6 @@ const DATE_FIELDS = new Set([
 ]);
 
 /**
- * Fields whose value is a unique identifier — a cheque number, an IFSC, the tracking
- * number of a posted notice. These are transcribed character by character, where the
- * amount and the dates beside them are read as quantities.
- */
-const ID_FIELDS = new Set(["chequeNumber", "ifsc", "tracking"]);
-
-/** Is the value at this target an identifier rather than a quantity, a date or prose? */
-export function isIdentifierTarget(target: DefectTarget): boolean {
-  return target.kind === "field" && ID_FIELDS.has(target.field);
-}
-
-/**
  * Which control the inset's "Your corrected value" should be (brief §15.2, tier 3): the
  * same kind the flagged field uses, so a corrected date is picked and a corrected amount
  * is typed in rupees rather than both being loose text.
@@ -161,26 +146,12 @@ export function targetControlKind(target: DefectTarget): TargetControlKind {
   return "text";
 }
 
-/** A stored value in the notation the form uses for that field. Never a lossy rewrite. */
-export function displayTargetValue(target: DefectTarget, value: string | undefined): string {
-  const raw = (value ?? "").trim();
-  if (!raw || target.kind !== "field") return raw;
-  if (AMOUNT_FIELDS.has(target.field)) return rupees(raw) || raw;
-  if (DATE_FIELDS.has(target.field)) return toDisplayDate(raw) || raw;
-  return raw;
-}
-
-/**
- * Write a corrected value at this target. Also clears the machine-read marker the way an
- * ordinary edit does — a value a person has just corrected is no longer "read, unverified"
- * (`foundations/colors`: `prefilled`).
- */
+/** Write a corrected value at this target. */
 export function writeTarget(draft: FilingDraft, target: DefectTarget, value: string): void {
   if (target.kind !== "field") return;
   const row = rowFor(draft, target);
   if (!row) return;
   row[target.field] = value;
-  if (row.edited) row.edited[target.field] = true;
   // A corrected IFSC retires whatever the last registry lookup filled from it.
   if (target.step === "cheque" && target.field === "ifsc") row.ifscFetched = false;
 }

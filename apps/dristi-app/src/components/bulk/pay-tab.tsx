@@ -84,36 +84,24 @@ function Receipts({
           <TableRow className={TABLE_HEAD_ROW}>
             <TableHead className={cn(TABLE_HEAD, "pl-4")}>Reference</TableHead>
             <TableHead className={TABLE_HEAD}>Receipt</TableHead>
-            <TableHead className={cn(TABLE_HEAD, !fees && "pr-4")}>
-              Case file number
-            </TableHead>
+            <TableHead className={cn(TABLE_HEAD, !fees && "pr-4")}>Case file number</TableHead>
             {fees ? (
-              <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>
-                Paid
-              </TableHead>
+              <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>Paid</TableHead>
             ) : null}
           </TableRow>
         </TableHeader>
         <TableBody className={tableBodyClass({ hover: false })}>
           {cases.map((c) => (
             <TableRow key={c.id} className={tableRowClass({ hover: false })}>
-              <TableCell
-                className={cn(TABLE_CELL, "pl-4 font-medium tabular-nums")}
-              >
+              <TableCell className={cn(TABLE_CELL, "pl-4 font-medium tabular-nums")}>
                 {c.draftNumber}
               </TableCell>
-              <TableCell className={cn(TABLE_CELL, "tabular-nums")}>
-                {c.receiptNumber}
-              </TableCell>
-              <TableCell
-                className={cn(TABLE_CELL, "tabular-nums", !fees && "pr-4")}
-              >
+              <TableCell className={cn(TABLE_CELL, "tabular-nums")}>{c.receiptNumber}</TableCell>
+              <TableCell className={cn(TABLE_CELL, "tabular-nums", !fees && "pr-4")}>
                 {c.caseFileNumber}
               </TableCell>
               {fees ? (
-                <TableCell
-                  className={cn(TABLE_CELL, "pr-4 text-right tabular-nums")}
-                >
+                <TableCell className={cn(TABLE_CELL, "pr-4 text-right tabular-nums")}>
                   {money(c.fee)}
                 </TableCell>
               ) : null}
@@ -140,9 +128,7 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
     return new Set((only.length ? only : due).map((c) => c.id));
   };
   const [picked, setPicked] = React.useState<Set<string>>(start);
-  const [dialog, setDialog] = React.useState<
-    "confirm" | "processing" | "done" | null
-  >(null);
+  const [dialog, setDialog] = React.useState<"confirm" | "processing" | "done" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   // Re-select everything when the set on offer changes — adjusted during render, not in
@@ -181,7 +167,9 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
   // is (`useFitRows`); the card's head scrolls away with the page.
   const [listPage, setListPage] = React.useState(0);
   const list = useListDock();
-  const fit = useFitRows(list.dock, { onFit: (from, to) => setListPage((p) => Math.floor((p * from) / to)) });
+  const fit = useFitRows(list.dock, {
+    onFit: (from, to) => setListPage((p) => Math.floor((p * from) / to)),
+  });
   const { pages, at, shown } = pageOf(due, listPage, fit.size);
   const last = batch.payments.at(-1);
   // What the batch still has to do after this payment, shown on the success screen.
@@ -220,13 +208,22 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
           <Card variant="raised">
             <CardContent className="text-body-compact text-muted-foreground">
               Nothing to pay yet. Cases come here once every party has signed them.{" "}
-              <button type="button" className="text-foreground underline" onClick={() => go("sign")}>
+              <button
+                type="button"
+                className="text-foreground underline"
+                onClick={() => go("sign")}
+              >
                 Go to Sign
               </button>
             </CardContent>
           </Card>
           <BatchFooter>
-            <FilingFooter showSaveState={false} onBack={() => go("sign")} continueLabel="Pay" continueDisabled />
+            <FilingFooter
+              showSaveState={false}
+              onBack={() => go("sign")}
+              continueLabel="Pay"
+              continueDisabled
+            />
           </BatchFooter>
         </>
       ) : (
@@ -298,88 +295,85 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
               </CardAction>
             </CardHeader>
             {listOpen ? (
-          <div className="px-2 pb-2">
-          <ListBox list={list}>
-            <Table
-              className="border-separate border-spacing-0"
-              aria-label="Cases to pay for"
-            >
-              <TableHeader {...dockHead(list.dock)}>
-                <TableRow className={TABLE_HEAD_ROW}>
-                  <TableHead className={cn(TABLE_HEAD, "w-12 pl-4")}>
-                    <Checkbox
-                      checked={
-                        chosen.length === due.length
-                          ? true
-                          : chosen.length
-                            ? "indeterminate"
-                            : false
-                      }
-                      onCheckedChange={(v) =>
-                        setPicked(
-                          v === true
-                            ? new Set(due.map((c) => c.id))
-                            : new Set(),
-                        )
-                      }
-                      aria-label="Select every case"
-                    />
-                  </TableHead>
-                  <TableHead className={TABLE_HEAD}>Accused</TableHead>
-                  <TableHead className={TABLE_HEAD}>Draft number</TableHead>
-                  <TableHead className={cn(TABLE_HEAD, "text-right")}>
-                    Fees
-                  </TableHead>
-                  <TableHead className={cn(TABLE_HEAD, "w-12 pr-4")}>
-                    <span className="sr-only">More</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className={tableBodyClass({ selectable: true })}>
-                {shown.map((c) => (
-                  <TableRow
-                    key={c.id}
-                    className={tableRowClass({ selectable: true })}
-                    data-state={picked.has(c.id) ? "selected" : undefined}
-                  >
-                    <TableCell className={cn(TABLE_CELL, "w-12 pl-4")}>
-                      <Checkbox
-                        checked={picked.has(c.id)}
-                        onCheckedChange={(v) =>
-                          setPicked((prev) => {
-                            const next = new Set(prev);
-                            if (v === true) next.add(c.id);
-                            else next.delete(c.id);
-                            return next;
-                          })
-                        }
-                        aria-label={`Select ${c.draftNumber}`}
-                      />
-                    </TableCell>
-                    <TableCell className={cn(TABLE_CELL, "whitespace-normal")}>{c.accused || c.title}</TableCell>
-                    <TableCell className={cn(TABLE_CELL, "font-mono")}>{c.draftNumber}</TableCell>
-                    <TableCell className={cn(TABLE_CELL, "text-right tabular-nums")}>{money(c.fee)}</TableCell>
-                    <TableCell className={cn(TABLE_CELL, "w-12 pr-4")}>
-                      <RemoveCaseMenu c={c} onSelect={askRemove} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </ListBox>
-          <Pager
-            total={due.length}
-            at={at}
-            pages={pages}
-            onPage={setListPage}
-            size={fit.size}
-            sizes={fit.sizes}
-            onSize={(n) => {
-              setListPage(Math.floor((at * fit.size) / n));
-              fit.pick(n);
-            }}
-          />
-          </div>
+              <div className="px-2 pb-2">
+                <ListBox list={list}>
+                  <Table className="border-separate border-spacing-0" aria-label="Cases to pay for">
+                    <TableHeader {...dockHead(list.dock)}>
+                      <TableRow className={TABLE_HEAD_ROW}>
+                        <TableHead className={cn(TABLE_HEAD, "w-12 pl-4")}>
+                          <Checkbox
+                            checked={
+                              chosen.length === due.length
+                                ? true
+                                : chosen.length
+                                  ? "indeterminate"
+                                  : false
+                            }
+                            onCheckedChange={(v) =>
+                              setPicked(v === true ? new Set(due.map((c) => c.id)) : new Set())
+                            }
+                            aria-label="Select every case"
+                          />
+                        </TableHead>
+                        <TableHead className={TABLE_HEAD}>Accused</TableHead>
+                        <TableHead className={TABLE_HEAD}>Draft number</TableHead>
+                        <TableHead className={cn(TABLE_HEAD, "text-right")}>Fees</TableHead>
+                        <TableHead className={cn(TABLE_HEAD, "w-12 pr-4")}>
+                          <span className="sr-only">More</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className={tableBodyClass({ selectable: true })}>
+                      {shown.map((c) => (
+                        <TableRow
+                          key={c.id}
+                          className={tableRowClass({ selectable: true })}
+                          data-state={picked.has(c.id) ? "selected" : undefined}
+                        >
+                          <TableCell className={cn(TABLE_CELL, "w-12 pl-4")}>
+                            <Checkbox
+                              checked={picked.has(c.id)}
+                              onCheckedChange={(v) =>
+                                setPicked((prev) => {
+                                  const next = new Set(prev);
+                                  if (v === true) next.add(c.id);
+                                  else next.delete(c.id);
+                                  return next;
+                                })
+                              }
+                              aria-label={`Select ${c.draftNumber}`}
+                            />
+                          </TableCell>
+                          <TableCell className={cn(TABLE_CELL, "whitespace-normal")}>
+                            {c.accused || c.title}
+                          </TableCell>
+                          <TableCell className={cn(TABLE_CELL, "font-mono")}>
+                            {c.draftNumber}
+                          </TableCell>
+                          <TableCell className={cn(TABLE_CELL, "text-right tabular-nums")}>
+                            {money(c.fee)}
+                          </TableCell>
+                          <TableCell className={cn(TABLE_CELL, "w-12 pr-4")}>
+                            <RemoveCaseMenu c={c} onSelect={askRemove} />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </ListBox>
+                <Pager
+                  total={due.length}
+                  at={at}
+                  pages={pages}
+                  onPage={setListPage}
+                  size={fit.size}
+                  sizes={fit.sizes}
+                  onSize={(n) => {
+                    setListPage(Math.floor((at * fit.size) / n));
+                    fit.pick(n);
+                  }}
+                />
+              </div>
             ) : null}
           </Card>
 
@@ -407,13 +401,8 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
 
       {batch.counts.filed ? (
         <p className="text-body-compact text-muted-foreground">
-          <span className="tabular-nums">{batch.counts.filed}</span> already
-          paid and filed.{" "}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => go("filed")}
-          >
+          <span className="tabular-nums">{batch.counts.filed}</span> already paid and filed.{" "}
+          <button type="button" className="underline" onClick={() => go("filed")}>
             See them under Filed
           </button>
         </p>
@@ -448,9 +437,8 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                 title="Payment successful"
                 body={
                   <>
-                    <span className="tabular-nums">{last.caseIds.length}</span>{" "}
-                    case file{last.caseIds.length === 1 ? " is" : "s are"}{" "}
-                    complete.
+                    <span className="tabular-nums">{last.caseIds.length}</span> case file
+                    {last.caseIds.length === 1 ? " is" : "s are"} complete.
                   </>
                 }
               >
@@ -464,7 +452,10 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                       label: "Payment reference",
                       value: <Identifier value={last.ref} label="payment reference" />,
                     },
-                    { label: "Filed on", value: <span className="tabular-nums">{ist(last.at)}</span> },
+                    {
+                      label: "Filed on",
+                      value: <span className="tabular-nums">{ist(last.at)}</span>,
+                    },
                   ]}
                 />
 
@@ -472,17 +463,11 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
                 <Tabs defaultValue="filed" className="gap-3">
                   <TabsList variant="line">
                     <TabsTrigger value="filed">
-                      Filed{" "}
-                      <span className="tabular-nums">
-                        {last.caseIds.length}
-                      </span>
+                      Filed <span className="tabular-nums">{last.caseIds.length}</span>
                     </TabsTrigger>
                     {pendingAfter.length ? (
                       <TabsTrigger value="pending">
-                        Still pending{" "}
-                        <span className="tabular-nums">
-                          {pendingAfter.length}
-                        </span>
+                        Still pending <span className="tabular-nums">{pendingAfter.length}</span>
                       </TabsTrigger>
                     ) : null}
                   </TabsList>
@@ -528,39 +513,36 @@ export function PayTab({ batch, setBatch, go }: BatchCtx) {
 
               {/* The warm band every outcome closes on; it stays put while the lists scroll. */}
               <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
-                  {pendingAfter.length ? (
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      className="sm:flex-1"
-                      onClick={() => {
-                        setDialog(null);
-                        go(
-                          pendingAfter.some((c) => c.stage === "signed")
-                            ? "pay"
-                            : pendingAfter.some(
-                                  (c) => c.stage === "ready" && !c.flags.length,
-                                )
-                              ? "sign"
-                              : "scrutiny",
-                        );
-                      }}
-                    >
-                      Finish the pending{" "}
-                      {pendingAfter.length === 1 ? "case" : "cases"}
-                    </Button>
-                  ) : null}
+                {pendingAfter.length ? (
                   <Button
                     variant="outline"
                     size="lg"
                     className="sm:flex-1"
                     onClick={() => {
                       setDialog(null);
-                      go("filed");
+                      go(
+                        pendingAfter.some((c) => c.stage === "signed")
+                          ? "pay"
+                          : pendingAfter.some((c) => c.stage === "ready" && !c.flags.length)
+                            ? "sign"
+                            : "scrutiny",
+                      );
                     }}
                   >
-                    See filed cases
+                    Finish the pending {pendingAfter.length === 1 ? "case" : "cases"}
                   </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="sm:flex-1"
+                  onClick={() => {
+                    setDialog(null);
+                    go("filed");
+                  }}
+                >
+                  See filed cases
+                </Button>
               </footer>
             </>
           ) : dialog === "processing" ? (

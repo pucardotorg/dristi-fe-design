@@ -6,13 +6,17 @@
  * values arrive from what the person uploads (document reading) or types.
  */
 
+import { withoutComplainant } from "./advocates";
 import { newId } from "./data";
 import {
   AFFIDAVIT_PIP_TEMPLATE,
   DELIVERY_CHANNEL,
   FINAL_RELIEF_TEMPLATE,
   INTERIM_RELIEF_TEMPLATE,
+  PSS_FINAL_RELIEF_TEMPLATE,
+  PSS_INTERIM_RELIEF_TEMPLATE,
 } from "./options";
+import { documentGroupForParty, intakeSlots, resolveIntakeSlot } from "./selectors";
 import { WALK_ORDER } from "./steps";
 import type {
   Accused,
@@ -26,12 +30,15 @@ import type {
   Contact,
   DemandNotice,
   DocumentGroup,
+  FailedDebit,
   FilingDraft,
+  Intake,
+  IntakeDocType,
   IntakeGroup,
   IntakeSlot,
   Jurisdiction,
+  Mandate,
   SignInstrument,
-  StoredFileRef,
   UserProfile,
   Representative,
   Witness,
@@ -62,6 +69,7 @@ export const blankRepresentative = (): Representative => ({
   designation: "",
   email: "",
   addr: blankAddress(),
+  police: "",
   gender: "",
   differentlyAbled: "",
 });
@@ -105,18 +113,29 @@ export function blankComplainant(): Complainant {
     entAddr: blankAddress(),
     rep: blankRepresentative(),
     affidavit: AFFIDAVIT_PIP_TEMPLATE,
-    prefilled: {},
-    edited: {},
-    toReview: false,
   };
 }
 
-export const blankAdvocate = (profile?: UserProfile | null): Advocate => ({
-  id: uid("adv"),
-  forComplainants: [0],
-  barNumber: profile?.barNumber ?? "",
-  name: profile?.name ?? "",
-});
+/** A litigant filing is the first complainant, so it starts with their account's name and contact. */
+function firstComplainant(profile?: UserProfile | null): Complainant {
+  const c = blankComplainant();
+  if (profile?.role !== "LITIGANT") return c;
+  c.name = profile.name;
+  c.mobile = profile.mobile;
+  c.email = profile.email;
+  return c;
+}
+
+export const blankAdvocate = (profile?: UserProfile | null): Advocate => {
+  // Only an advocate filing their own case is the advocate; anyone else's name would be wrong here.
+  const self = profile?.role === "ADVOCATE" ? profile : null;
+  return {
+    id: uid("adv"),
+    forComplainants: [0],
+    barNumber: self?.barNumber ?? "",
+    name: self?.name ?? "",
+  };
+};
 
 export const blankAccused = (): Accused => ({
   id: uid("acc"),
@@ -127,6 +146,7 @@ export const blankAccused = (): Accused => ({
   reps: [blankRepresentative()],
   addresses: [blankAddressBlock()],
   jurisdiction: "yes",
+  contactUnknownDeclaredAt: null,
 });
 
 export const blankCheque = (): ChequeDetails => ({
@@ -138,17 +158,41 @@ export const blankCheque = (): ChequeDetails => ({
   ifsc: "",
   bankName: "",
   bankBranch: "",
+  accountNumber: "",
   presentDate: "",
   returnDate: "",
   returnReason: "",
-  prefilled: {},
-  edited: {},
   ifscFetched: false,
+});
+
+export const blankMandate = (): Mandate => ({
+  type: "",
+  umrn: "",
+  date: "",
+  loanNumber: "",
+  ifsc: "",
+  bankName: "",
+  bankBranch: "",
+  ifscFetched: false,
+  accountNumber: "",
+  filed: "",
+  notFiledReason: "",
+});
+
+export const blankDebit = (): FailedDebit => ({
+  id: uid("dbt"),
+  amount: "",
+  presentDate: "",
+  dishonourDate: "",
+  informedDate: "",
+  returnReason: "",
+  transactionNumber: "",
 });
 
 export const blankNotice = (): DemandNotice => ({
   id: uid("dn"),
   natureDebt: "",
+  natureDebtOther: "",
   dispatchDate: "",
   modeService: "",
   tracking: "",
@@ -159,8 +203,6 @@ export const blankNotice = (): DemandNotice => ({
   nonDeliveryReason: "",
   paymentStatus: "",
   partAmount: "",
-  prefilled: {},
-  edited: {},
 });
 
 export const blankJurisdiction = (): Jurisdiction => ({
@@ -241,7 +283,8 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
         docType: "delivery-proof",
         label: "Proof of delivery of demand notice (AD card)",
         desc: "Acknowledgement-due card or tracking proof of delivery.",
-        required: true,
+        // Optional: the backend's completeness check does not require it (PRD DCM-5).
+        required: false,
         file: null,
       },
       {
@@ -256,21 +299,55 @@ export function intakeNoticeGroup(n: number): IntakeGroup {
   };
 }
 
+/** A draft's case type; drafts saved before there were two read as Section 138. */
+type CaseType = FilingDraft["caseType"];
+
 /**
- * Keep the cheques and notices the form holds and the upload groups that hold their
- * documents the same in number. Either side can add one — the Cheque step's "Add cheque",
- * the upload step's "Add another cheque" — and the list of documents is built from the
- * upload groups, so a cheque added on the form would otherwise never be asked for.
- * Grows the shorter side only; removal is done by whoever removes, on both sides.
- * A side with no upload groups at all (a bulk setup) is left alone.
+ * PSS Act: the one document every failed debit needs, its return memo (`DCM-P2`). Debits
+ * use the cheques' upload groups: group `i` holds failed debit `i`'s memo.
+ */
+export function intakeDebitGroup(n: number): IntakeGroup {
+  return {
+    n,
+    slots: [
+      {
+        key: `c${n}m`,
+        docType: "return-memo",
+        label: "Return memo",
+        desc: "The bank's or payment aggregator's memo with the return reason.",
+        required: true,
+        file: null,
+      },
+    ],
+  };
+}
+
+/** The upload group for the case's first card: a cheque, or on a PSS Act draft a failed debit. */
+export function intakeInstrumentGroup(n: number, caseType?: CaseType): IntakeGroup {
+  return caseType === "pss25" ? intakeDebitGroup(n) : intakeChequeGroup(n);
+}
+
+/**
+ * Keep the cheques, notices and complainants the form holds and the upload groups that
+ * hold their documents the same in number — every upload-step party is a complainant.
+ * Either side can add one — the Cheque step's "Add cheque", the upload step's "Add
+ * another cheque" — and the list of documents is built from the upload groups, so a
+ * cheque added on the form would otherwise never be asked for. Group `i` is record `i`.
+ * Grows the shorter side only; removal is done by whoever removes, on both sides
+ * (`removeCaseRecord`). A side with no upload groups at all (a bulk setup) is left alone.
  */
 export function syncIntakeCounts(draft: FilingDraft): void {
   const taken = new Set(
     [...draft.intake.cheques, ...draft.intake.notices, ...draft.intake.parties]
       .flatMap((g) => g.slots)
-      .map((s) => s.key)
+      .map((s) => s.key),
   );
-  const grow = (groups: IntakeGroup[], records: unknown[], make: (n: number) => IntakeGroup, blank: () => unknown) => {
+  const grow = (
+    groups: IntakeGroup[],
+    records: unknown[],
+    make: (n: number) => IntakeGroup,
+    blank: () => unknown,
+  ) => {
     if (groups.length === 0) return;
     while (groups.length < records.length) {
       const group = make(groups.length + 1);
@@ -279,29 +356,87 @@ export function syncIntakeCounts(draft: FilingDraft): void {
     }
     while (records.length < groups.length) records.push(blank());
   };
-  grow(draft.intake.cheques, draft.cheques, intakeChequeGroup, blankCheque);
+  // A PSS Act draft's first cards are its failed debits, not its (unused) cheques.
+  if (draft.caseType === "pss25")
+    grow(draft.intake.cheques, draft.debits, intakeDebitGroup, blankDebit);
+  else grow(draft.intake.cheques, draft.cheques, intakeChequeGroup, blankCheque);
   grow(draft.intake.notices, draft.notices, intakeNoticeGroup, blankNotice);
+  grow(
+    draft.intake.parties,
+    draft.complainants,
+    (n) => intakePartyGroup(n, draft.caseType),
+    blankComplainant,
+  );
 }
 
 /**
- * Remove cheque or notice `index` (0-based) from the form and its upload group with it,
- * renumbering the groups after it. Returns the files that group held, for the caller to
- * delete from storage.
+ * A form record with an upload group of its own: group `i` holds record `i`'s documents.
+ * On a PSS Act draft, "cheque" is a failed debit, as the step it lives on is.
  */
-export function removeCaseRecord(
-  draft: FilingDraft,
-  kind: "cheque" | "notice",
-  index: number
-): StoredFileRef[] {
-  const records: unknown[] = kind === "cheque" ? draft.cheques : draft.notices;
-  const groups = kind === "cheque" ? draft.intake.cheques : draft.intake.notices;
-  if (records.length > 1 && index < records.length) records.splice(index, 1);
-  if (groups.length <= 1 || index >= groups.length) return [];
-  const [gone] = groups.splice(index, 1);
+export type CaseRecordKind = "cheque" | "notice" | "party";
+
+function groupsOf(draft: Pick<FilingDraft, "intake">, kind: CaseRecordKind): IntakeGroup[] {
+  if (kind === "cheque") return draft.intake.cheques;
+  return kind === "notice" ? draft.intake.notices : draft.intake.parties;
+}
+
+/** The form's records of a kind: its cheques (failed debits on a PSS Act draft), notices or complainants. */
+export function caseRecords(
+  draft: Pick<FilingDraft, "caseType" | "cheques" | "debits" | "notices" | "complainants">,
+  kind: CaseRecordKind,
+): unknown[] {
+  if (kind === "cheque") return draft.caseType === "pss25" ? draft.debits : draft.cheques;
+  return kind === "notice" ? draft.notices : draft.complainants;
+}
+
+/**
+ * The upload group `removeCaseRecord` would take with record `index` — the last one
+ * always stays — so the caller can discard its files first.
+ */
+export function caseRecordGroup(
+  draft: Pick<FilingDraft, "intake">,
+  kind: CaseRecordKind,
+  index: number,
+): IntakeGroup | undefined {
+  const groups = groupsOf(draft, kind);
+  return groups.length > 1 ? groups[index] : undefined;
+}
+
+/**
+ * Remove cheque, notice or complainant `index` (0-based) from the form and its upload
+ * group with it, renumbering the groups after it. Discard the group's files first
+ * (`caseRecordGroup`); a complainant is taken off the case by the caller.
+ */
+export function removeCaseRecord(draft: FilingDraft, kind: CaseRecordKind, index: number): void {
+  const records = caseRecords(draft, kind);
+  const groups = groupsOf(draft, kind);
+  if (records.length > 1 && index < records.length) {
+    records.splice(index, 1);
+    // Advocates name their clients by complainant index.
+    if (kind === "party") withoutComplainant(draft.advocates, index);
+  }
+  if (!caseRecordGroup(draft, kind, index)) return;
+  groups.splice(index, 1);
   groups.forEach((g, i) => {
     g.n = i + 1;
   });
-  return gone.slots.flatMap((s) => (s.file ? [s.file] : []));
+}
+
+/** Why a file whose upload a reload cut short is listed as not saved. */
+export const UPLOAD_INTERRUPTED = "Saving this file was interrupted. Try again.";
+
+/**
+ * An upload in flight when the page closed never finishes, but `syncing` was saved with
+ * the draft — left set, the file would never be retried or listed as unsaved. A loaded
+ * draft has nothing in flight, so each such file becomes one to try again.
+ */
+export function settleInterruptedUploads(draft: Pick<FilingDraft, "intake" | "documents">): void {
+  const custom = draft.documents.flatMap((g) => g.docs.filter((d) => d.custom));
+  for (const record of [...intakeSlots(draft.intake), ...custom]) {
+    if (!record.syncing) continue;
+    record.syncing = false;
+    if (!record.caseDocumentId) record.syncError ??= UPLOAD_INTERRUPTED;
+  }
 }
 
 /**
@@ -321,7 +456,7 @@ export function uniqueSlotKeys(slots: IntakeSlot[], taken: Set<string>): IntakeS
   });
 }
 
-export function intakePartyGroup(n: number): IntakeGroup {
+export function intakePartyGroup(n: number, caseType?: CaseType): IntakeGroup {
   return {
     n,
     slots: [
@@ -341,6 +476,8 @@ export function intakePartyGroup(n: number): IntakeGroup {
         required: false,
         file: null,
       },
+      poaHolderIdSlot(n),
+      ...(caseType === "pss25" ? [representativeAuthoritySlot(n)] : []),
       {
         key: `p${n}vak`,
         docType: "vakalatnama",
@@ -351,6 +488,51 @@ export function intakePartyGroup(n: number): IntakeGroup {
       },
     ],
   };
+}
+
+/** The PoA holder's own identity proof (`DCM-10`); the upload step cannot yet know if there is one. */
+function poaHolderIdSlot(n: number): IntakeSlot {
+  return {
+    key: `p${n}phid`,
+    docType: "poa-holder-id-proof",
+    label: "Identity proof (PoA holder)",
+    desc: "If the complaint is filed through a PoA holder: their PAN, Aadhaar, Passport, Driving licence, Voter ID, Ration card or Bank passbook.",
+    required: false,
+    file: null,
+  };
+}
+
+/**
+ * PSS Act: what lets a person file for an institution complainant (`DCM-P3`). The upload
+ * step comes before the complainant's type is known, so the slot is optional there; the
+ * list of documents asks for it, required, for an institution only.
+ */
+function representativeAuthoritySlot(n: number): IntakeSlot {
+  return {
+    key: `p${n}ra`,
+    docType: "representative-authority",
+    label: "Authority of the representative",
+    desc: "For an institution complainant: a board resolution, power of attorney or letter of authority.",
+    required: false,
+    file: null,
+  };
+}
+
+/**
+ * Give an older draft's party groups the PoA holder's identity proof slot, after the PoA
+ * document. Groups that already have it are left alone. True when any slot was added.
+ */
+export function addPoaHolderIdSlots(intake: Intake): boolean {
+  const taken = new Set(intakeSlots(intake).map((s) => s.key));
+  let added = false;
+  for (const group of intake.parties) {
+    if (group.slots.some((s) => s.docType === "poa-holder-id-proof")) continue;
+    const [slot] = uniqueSlotKeys([poaHolderIdSlot(group.n)], taken);
+    const after = group.slots.findIndex((s) => s.docType === "poa");
+    group.slots.splice(after === -1 ? group.slots.length : after + 1, 0, slot);
+    added = true;
+  }
+  return added;
 }
 
 export function intakeOtherPartyDoc(partyN: number, index: number): IntakeSlot {
@@ -377,6 +559,86 @@ export function intakeSupporting(): IntakeSlot[] {
   ];
 }
 
+/**
+ * PSS Act: the mandate and the loan papers, asked once for the case (`DCM-P1`, `DCM-P4`,
+ * `DCM-P5`). They take the place of the cheque case's single supporting slot.
+ */
+export function intakePssSupporting(): IntakeSlot[] {
+  return [
+    {
+      key: "pm",
+      docType: "debit-mandate",
+      label: "Debit mandate",
+      desc: "The NACH or ECS form, e-mandate report or standing instruction.",
+      required: true,
+      file: null,
+    },
+    {
+      key: "pls",
+      docType: "loan-statement",
+      label: "Loan account statement",
+      desc: "Shows the debt and the missed instalments.",
+      required: false,
+      file: null,
+    },
+    {
+      key: "pla",
+      docType: "loan-agreement",
+      label: "Loan agreement or sanction letter",
+      desc: "Shows the accused agreed to the loan and its repayments.",
+      required: false,
+      file: null,
+    },
+  ];
+}
+
+/** The case's supporting slots for its case type. */
+export function intakeSupportingFor(caseType?: CaseType): IntakeSlot[] {
+  return caseType === "pss25" ? intakePssSupporting() : intakeSupporting();
+}
+
+/**
+ * Give a PSS Act draft started before its documents were built the upload slots the
+ * Section 138 draft had in their place: a failed debit's group holds only its return memo,
+ * the supporting card holds the mandate and loan papers, and each party can add the
+ * representative's authority. A slot already holding a file is kept, so nothing saved is
+ * lost. True when anything changed.
+ */
+function migratePssIntake(draft: FilingDraft): boolean {
+  if (draft.caseType !== "pss25") return false;
+  const taken = new Set(intakeSlots(draft.intake).map((s) => s.key));
+  let changed = false;
+  const [memo] = intakeDebitGroup(1).slots;
+  for (const group of draft.intake.cheques) {
+    const slots = group.slots
+      .filter((s) => s.docType !== "cheque-front" || !!s.file || !!s.caseDocumentId)
+      .map((s) =>
+        s.docType === "return-memo" && s.label !== memo.label
+          ? { ...s, label: memo.label, desc: memo.desc }
+          : s,
+      );
+    if (slots.length !== group.slots.length || slots.some((s, i) => s !== group.slots[i])) {
+      group.slots = slots;
+      changed = true;
+    }
+  }
+  if (!draft.intake.supporting.some((s) => s.docType === "debit-mandate")) {
+    draft.intake.supporting = [
+      ...uniqueSlotKeys(intakePssSupporting(), taken),
+      ...draft.intake.supporting.filter((s) => !!s.file || !!s.caseDocumentId),
+    ];
+    changed = true;
+  }
+  for (const group of draft.intake.parties) {
+    if (group.slots.some((s) => s.docType === "representative-authority")) continue;
+    const [slot] = uniqueSlotKeys([representativeAuthoritySlot(group.n)], taken);
+    const vakalatnama = group.slots.findIndex((s) => s.docType === "vakalatnama");
+    group.slots.splice(vakalatnama === -1 ? group.slots.length : vakalatnama, 0, slot);
+    changed = true;
+  }
+  return changed;
+}
+
 /* ───────────────────────────── List of documents ───────────────────── */
 
 type DocSpec = {
@@ -385,24 +647,80 @@ type DocSpec = {
   intakeKey?: string;
 };
 
-function docRow(spec: DocSpec, existing: CaseDocument | undefined, slot?: IntakeSlot): CaseDocument {
-  const mirrored = spec.intakeKey ? slot ?? null : null;
+function docRow(
+  spec: DocSpec,
+  existing: CaseDocument | undefined,
+  slot?: IntakeSlot,
+): CaseDocument {
+  const mirrored = spec.intakeKey ? (slot ?? null) : null;
   return {
     id: existing?.id ?? uid("doc"),
     name: spec.name,
     required: spec.required,
     // Rows that mirror an intake slot always show that slot's file; others keep their own.
-    file: mirrored ? mirrored.file : existing?.file ?? null,
+    file: mirrored ? mirrored.file : (existing?.file ?? null),
+    // Only bulk filing marks a slot `poor` (its server reads each scan); single filing
+    // never does, so its rows stay "good".
     quality: mirrored
       ? mirrored.file
         ? mirrored.poor
           ? "bad"
           : "good"
         : null
-      : existing?.quality ?? null,
+      : (existing?.quality ?? null),
     digital: existing?.digital ?? false,
     intakeKey: spec.intakeKey,
     custom: false,
+  };
+}
+
+const POA_HOLDER_ID_NAME = "Identity proof: PoA holder";
+
+/**
+ * The PoA holder's identity proof is listed, and required, only for a complainant who
+ * acts through one (`DCM-10`). A file already uploaded keeps its row after the answer
+ * changes, so it is never hidden while still saved on the case. A group without the slot
+ * (a draft not yet migrated) lists nothing: the row would keep a file the case never gets.
+ */
+export function poaHolderIdListed(c: Complainant, party: IntakeGroup | undefined): boolean {
+  const slot = party?.slots.find((s) => s.docType === "poa-holder-id-proof");
+  return !!slot && (c.poa === "yes" || !!slot.file);
+}
+
+function poaHolderIdSpec(c: Complainant, party: IntakeGroup | undefined): DocSpec {
+  const key = party?.slots.find((s) => s.docType === "poa-holder-id-proof")?.key;
+  return { name: POA_HOLDER_ID_NAME, required: c.poa === "yes", intakeKey: key };
+}
+
+/**
+ * PSS Act: the debit mandate is listed, and required, once the filer says it is filed
+ * with the complaint (`MND-9`, `DCM-P1`). As with the PoA holder's proof, a file already
+ * uploaded keeps its row after the answer changes.
+ */
+export function mandateListed(draft: Pick<FilingDraft, "mandate" | "intake">): boolean {
+  const slot = draft.intake.supporting.find((s) => s.docType === "debit-mandate");
+  return !!slot && (draft.mandate.filed === "yes" || !!slot.file);
+}
+
+function mandateSpec(draft: Pick<FilingDraft, "mandate">, key: string | undefined): DocSpec {
+  return { name: "Debit mandate", required: draft.mandate.filed === "yes", intakeKey: key };
+}
+
+/**
+ * PSS Act: the representative's authority is listed, and required, for an institution
+ * complainant (`DCM-P3`). A file already uploaded keeps its row.
+ */
+export function authorityListed(c: Complainant, party: IntakeGroup | undefined): boolean {
+  const slot = party?.slots.find((s) => s.docType === "representative-authority");
+  return !!slot && (c.type === "institution" || !!slot.file);
+}
+
+function authoritySpec(c: Complainant, party: IntakeGroup | undefined): DocSpec {
+  const key = party?.slots.find((s) => s.docType === "representative-authority")?.key;
+  return {
+    name: "Authority of the representative",
+    required: c.type === "institution",
+    intakeKey: key,
   };
 }
 
@@ -412,77 +730,125 @@ function docRow(spec: DocSpec, existing: CaseDocument | undefined, slot?: Intake
  * digital flag and any file uploaded on that step; custom rows the person added are kept.
  */
 export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
-  const slotByKey = new Map<string, IntakeSlot>();
-  for (const g of draft.intake.cheques) g.slots.forEach((s) => slotByKey.set(s.key, s));
-  for (const g of draft.intake.notices) g.slots.forEach((s) => slotByKey.set(s.key, s));
-  for (const g of draft.intake.parties) g.slots.forEach((s) => slotByKey.set(s.key, s));
-  draft.intake.supporting.forEach((s) => slotByKey.set(s.key, s));
-
+  const resolveSlot = (key?: string) => (key ? resolveIntakeSlot(draft.intake, key) : undefined);
   const prevGroups = new Map(draft.documents.map((g) => [g.id, g]));
-  const findExisting = (groupId: string, spec: DocSpec) => {
-    const g = prevGroups.get(groupId);
+  const findExisting = (g: DocumentGroup | undefined, spec: DocSpec) => {
     if (!g) return undefined;
     return (
       (spec.intakeKey && g.docs.find((d) => d.intakeKey === spec.intakeKey)) ||
       g.docs.find((d) => !d.custom && d.name === spec.name)
     );
   };
-  const customOf = (groupId: string) => prevGroups.get(groupId)?.docs.filter((d) => d.custom) ?? [];
+  const customOf = (g: DocumentGroup | undefined) => g?.docs.filter((d) => d.custom) ?? [];
+  /*
+   * The group's own slot for a document. Keys are not rebuilt from the group number: a
+   * removal renumbers the groups after it but keeps their keys, so "Cheque 1" after
+   * removing the first cheque holds `c2f`.
+   */
+  const keyIn = (group: IntakeGroup | undefined, docType: IntakeDocType) =>
+    group?.slots.find((s) => s.docType === docType)?.key;
 
   const groups: DocumentGroup[] = [];
 
-  // Case details — per cheque, then per demand notice (`DCM-1`…`DCM-6`).
+  const pss = draft.caseType === "pss25";
+  const supportingKey = (docType: IntakeDocType) =>
+    draft.intake.supporting.find((s) => s.docType === docType)?.key;
+
+  // Case details — per cheque, then per demand notice (`DCM-1`…`DCM-6`). A PSS Act draft
+  // lists the mandate and one return memo per failed debit instead, and its loan papers
+  // after the notices (`DCM-P1`, `DCM-P2`, `DCM-P4`, `DCM-P5`).
   const manyCheques = draft.intake.cheques.length > 1;
   const manyNotices = draft.intake.notices.length > 1;
+  const instrumentSpecs: DocSpec[] = pss
+    ? [
+        ...(mandateListed(draft) ? [mandateSpec(draft, supportingKey("debit-mandate"))] : []),
+        ...draft.intake.cheques.map((g) => ({
+          name: manyCheques ? `Return memo: failed debit ${g.n}` : "Return memo",
+          required: true,
+          intakeKey: keyIn(g, "return-memo"),
+        })),
+      ]
+    : draft.intake.cheques.flatMap((g) => {
+        const sfx = manyCheques ? ` ${g.n}` : "";
+        return [
+          { name: `Cheque${sfx}`, required: true, intakeKey: keyIn(g, "cheque-front") },
+          { name: `Cheque return memo${sfx}`, required: true, intakeKey: keyIn(g, "return-memo") },
+        ];
+      });
+  const loanSpecs: DocSpec[] = pss
+    ? [
+        {
+          name: "Loan account statement",
+          required: false,
+          intakeKey: supportingKey("loan-statement"),
+        },
+        {
+          name: "Loan agreement or sanction letter",
+          required: false,
+          intakeKey: supportingKey("loan-agreement"),
+        },
+      ].filter((spec) => !!spec.intakeKey)
+    : [];
   const caseSpecs: DocSpec[] = [
-    ...draft.intake.cheques.flatMap((g) => {
-      const sfx = manyCheques ? ` ${g.n}` : "";
-      return [
-        { name: `Cheque${sfx}`, required: true, intakeKey: `c${g.n}f` },
-        { name: `Cheque return memo${sfx}`, required: true, intakeKey: `c${g.n}m` },
-      ];
-    }),
+    ...instrumentSpecs,
     ...draft.intake.notices.flatMap((g) => {
       const sfx = manyNotices ? ` ${g.n}` : "";
       return [
-        { name: `Demand notice${sfx}`, required: true, intakeKey: `n${g.n}dn` },
-        { name: `Proof of dispatch of demand notice (postal receipt)${sfx}`, required: true, intakeKey: `n${g.n}dp` },
-        { name: `Proof of delivery of demand notice (AD card)${sfx}`, required: true, intakeKey: `n${g.n}ad` },
-        { name: `Reply to the demand notice${sfx}`, required: false, intakeKey: `n${g.n}rp` },
+        { name: `Demand notice${sfx}`, required: true, intakeKey: keyIn(g, "demand-notice") },
+        {
+          name: `Proof of dispatch of demand notice (postal receipt)${sfx}`,
+          required: true,
+          intakeKey: keyIn(g, "dispatch-proof"),
+        },
+        {
+          // Optional: the backend's completeness check does not require it (PRD DCM-5).
+          name: `Proof of delivery of demand notice (AD card)${sfx}`,
+          required: false,
+          intakeKey: keyIn(g, "delivery-proof"),
+        },
+        {
+          name: `Reply to the demand notice${sfx}`,
+          required: false,
+          intakeKey: keyIn(g, "notice-reply"),
+        },
       ];
     }),
+    ...loanSpecs,
   ];
-  // Intake keys can carry a "-2" suffix after a remove/add; resolve by prefix.
-  const resolveSlot = (key?: string) => {
-    if (!key) return undefined;
-    if (slotByKey.has(key)) return slotByKey.get(key);
-    for (const [k, s] of slotByKey) if (k.startsWith(`${key}-`)) return s;
-    return undefined;
-  };
+  const prevCase = prevGroups.get("case");
   groups.push({
     id: "case",
     title: "Case details",
     docs: [
-      ...caseSpecs.map((s) => docRow(s, findExisting("case", s), resolveSlot(s.intakeKey))),
-      ...customOf("case"),
+      ...caseSpecs.map((s) => docRow(s, findExisting(prevCase, s), resolveSlot(s.intakeKey))),
+      ...customOf(prevCase),
     ],
   });
 
-  // One group per complainant.
+  // One group per complainant, with the documents of the upload group in its place.
   draft.complainants.forEach((c, i) => {
     const n = i + 1;
     const id = `complainant-${n}`;
+    const party = draft.intake.parties[i];
+    /*
+     * Rows, ticks and custom rows follow the complainant, not the position: after
+     * complainant 1 is removed, complainant 2's group is found by their slot keys. Only a
+     * draft without upload groups (a bulk setup) falls back to the id.
+     */
+    const prev = party ? documentGroupForParty(draft.documents, party) : prevGroups.get(id);
     const specs: DocSpec[] = [
-      { name: "Identity proof: complainant", required: true, intakeKey: `p${n}id` },
-      { name: "Power of attorney", required: c.poa === "yes", intakeKey: `p${n}poa` },
-      { name: "Vakalatnama", required: c.pip !== "yes", intakeKey: `p${n}vak` },
+      { name: "Identity proof: complainant", required: true, intakeKey: keyIn(party, "id-proof") },
+      { name: "Power of attorney", required: c.poa === "yes", intakeKey: keyIn(party, "poa") },
+      ...(poaHolderIdListed(c, party) ? [poaHolderIdSpec(c, party)] : []),
+      ...(authorityListed(c, party) ? [authoritySpec(c, party)] : []),
+      { name: "Vakalatnama", required: c.pip !== "yes", intakeKey: keyIn(party, "vakalatnama") },
     ];
     groups.push({
       id,
       title: `Complainant ${n}: documents`,
       docs: [
-        ...specs.map((s) => docRow(s, findExisting(id, s), resolveSlot(s.intakeKey))),
-        ...customOf(id),
+        ...specs.map((s) => docRow(s, findExisting(prev, s), resolveSlot(s.intakeKey))),
+        ...customOf(prev),
       ],
     });
   });
@@ -499,28 +865,34 @@ export function buildDocumentGroups(draft: FilingDraft): DocumentGroup[] {
 
 /* ───────────────────────────── Blank draft ─────────────────────────── */
 
-export function createBlankDraft(id: string, profile?: UserProfile | null): FilingDraft {
+export function createBlankDraft(
+  id: string,
+  profile?: UserProfile | null,
+  caseType: FilingDraft["caseType"] = "s138",
+): FilingDraft {
   const now = new Date().toISOString();
   const draft: FilingDraft = {
     version: 7,
     id,
-    caseType: "s138",
+    caseType,
     status: "draft",
     lastStep: "upload",
     visited: [],
     intake: {
-      cheques: [intakeChequeGroup(1)],
+      cheques: [intakeInstrumentGroup(1, caseType)],
       notices: [intakeNoticeGroup(1)],
-      parties: [intakePartyGroup(1)],
-      supporting: intakeSupporting(),
+      parties: [intakePartyGroup(1, caseType)],
+      supporting: intakeSupportingFor(caseType),
     },
-    complainants: [blankComplainant()],
+    complainants: [firstComplainant(profile)],
     advocates: [blankAdvocate(profile)],
     accused: [blankAccused()],
     cheques: [blankCheque()],
+    mandate: blankMandate(),
+    debits: [blankDebit()],
     notices: [blankNotice()],
     jurisdiction: blankJurisdiction(),
-    adr: blankAdr(),
+    adr: blankAdr(caseType),
     witnesses: [blankWitness()],
     affidavit: "",
     documents: [],
@@ -580,13 +952,26 @@ type SettlementShaped = {
   finalRelief?: string;
 };
 
-/** The ADR block as it stands when nothing on disk has one. */
-const blankAdr = (): AdrPrayer => ({
+/** The ADR block as it stands when nothing on disk has one, with the case type's prayer. */
+export const blankAdr = (caseType?: FilingDraft["caseType"]): AdrPrayer => ({
   adr: "yes",
   otherDetails: "",
-  interimRelief: INTERIM_RELIEF_TEMPLATE,
-  finalRelief: FINAL_RELIEF_TEMPLATE,
+  interimRelief: caseType === "pss25" ? PSS_INTERIM_RELIEF_TEMPLATE : INTERIM_RELIEF_TEMPLATE,
+  finalRelief: caseType === "pss25" ? PSS_FINAL_RELIEF_TEMPLATE : FINAL_RELIEF_TEMPLATE,
 });
+
+/**
+ * Give a PSS Act draft its own prayer where it still holds the Section 138 text untouched:
+ * a draft started before the PSS Act templates, or a prayer read back from a case saved
+ * then (`PRY-2`, `PRY-3`). A prayer the filer has edited is theirs and stays as it is.
+ */
+export function applyPssPrayer(draft: Pick<FilingDraft, "caseType" | "adr">): void {
+  if (draft.caseType !== "pss25" || !draft.adr) return;
+  if (draft.adr.interimRelief === INTERIM_RELIEF_TEMPLATE)
+    draft.adr.interimRelief = PSS_INTERIM_RELIEF_TEMPLATE;
+  if (draft.adr.finalRelief === FINAL_RELIEF_TEMPLATE)
+    draft.adr.finalRelief = PSS_FINAL_RELIEF_TEMPLATE;
+}
 
 /**
  * Bring a stored draft up to the current shape.
@@ -604,6 +989,7 @@ const blankAdr = (): AdrPrayer => ({
  */
 export function migrateDraft(draft: FilingDraft): FilingDraft {
   migrateAdr(draft);
+  applyPssPrayer(draft);
 
   // migrateAdr moves the one renamed id this branch knows to carry across
   // ("settlement"); a step dropped or renamed some other way — the next one will not
@@ -616,25 +1002,43 @@ export function migrateDraft(draft: FilingDraft): FilingDraft {
   if (!WALK_ORDER.includes(draft.lastStep)) draft.lastStep = "upload";
 
   draft.intake ??= {
-    cheques: [intakeChequeGroup(1)],
+    cheques: [intakeInstrumentGroup(1, draft.caseType)],
     notices: [intakeNoticeGroup(1)],
-    parties: [intakePartyGroup(1)],
-    supporting: intakeSupporting(),
+    parties: [intakePartyGroup(1, draft.caseType)],
+    supporting: intakeSupportingFor(draft.caseType),
   };
   migrateNoticeIntake(draft);
+  // The PoA holder's identity proof is newer than these drafts (`DCM-10`).
+  const addedPoaHolderIds = addPoaHolderIdSlots(draft.intake);
+  // So are a PSS Act draft's own documents.
+  const movedPssIntake = migratePssIntake(draft);
   draft.complainants ??= [blankComplainant()];
   draft.advocates ??= [blankAdvocate()];
   draft.accused ??= [blankAccused()];
   draft.cheques ??= [blankCheque()];
+  // Drafts saved before the PSS Act screen had no mandate or failed debits.
+  draft.mandate ??= blankMandate();
+  if (!draft.debits?.length) draft.debits = [blankDebit()];
   draft.notices ??= [blankNotice()];
   draft.jurisdiction ??= blankJurisdiction();
-  draft.witnesses ??= [blankWitness()];
+  // The witnesses step always shows one form; a blank row there is "no witness". A draft
+  // saved with an empty list (the step briefly allowed it) gets that row back.
+  if (!draft.witnesses?.length) draft.witnesses = [blankWitness()];
   draft.documents ??= [];
-  // Cheques and notices added on the form steps never reached the upload groups before
-  // they were kept in step; give such a draft the groups its form already has.
-  const groupsBefore = draft.intake.cheques.length + draft.intake.notices.length;
+  settleInterruptedUploads(draft);
+  // Cheques, notices and complainants added on one side never reached the other before
+  // they were kept in step; give such a draft the groups (and records) it is missing.
+  const groupCount = () =>
+    draft.intake.cheques.length + draft.intake.notices.length + draft.intake.parties.length;
+  const groupsBefore = groupCount();
+  const complainantsBefore = draft.complainants.length;
   syncIntakeCounts(draft);
-  if (draft.intake.cheques.length + draft.intake.notices.length !== groupsBefore)
+  if (
+    addedPoaHolderIds ||
+    movedPssIntake ||
+    groupCount() !== groupsBefore ||
+    draft.complainants.length !== complainantsBefore
+  )
     draft.documents = buildDocumentGroups(draft);
   draft.sign ??= {
     mode: "digital",
@@ -681,12 +1085,17 @@ export function migrateDraft(draft: FilingDraft): FilingDraft {
     c.entCinPan ??= "";
     c.entCinPanSkippedAt ??= null;
   }
+  // The no-contact declaration was asked before it was kept; an older draft has none.
+  for (const a of draft.accused) a.contactUnknownDeclaredAt ??= null;
   // "Why was the cheque issued?" was a prototype-only question that the nature of the
-  // debt already answers (LDN-1); it was retired, with any prefill marker it carried.
+  // debt already answers (LDN-1); it was retired.
   for (const n of draft.notices) {
     delete (n as DemandNotice & { whyIssued?: unknown }).whyIssued;
-    delete (n.prefilled as Record<string, unknown> | undefined)?.whyIssued;
+    // The "other" nature of debt's description (`LDN-1a`) is newer than these drafts.
+    n.natureDebtOther ??= "";
   }
+  // The cheque's bank account number (`CHQ-7a`) is newer than these drafts.
+  for (const c of draft.cheques) c.accountNumber ??= "";
   // The upfront choice used to be one set of rounds for the whole case; it is now made
   // per accused (§19.3). Nothing is carried across: an old draft's single choice cannot
   // say which accused it was for, and the defaults it falls back to are the court's.
@@ -809,7 +1218,7 @@ function migrateAdr(draft: FilingDraft) {
         interimRelief: settlement.interimRelief ?? INTERIM_RELIEF_TEMPLATE,
         finalRelief: settlement.finalRelief ?? FINAL_RELIEF_TEMPLATE,
       }
-    : blankAdr();
+    : blankAdr(draft.caseType);
 
   /* The step it was last on may be an id this branch's router does not have. */
   if ((draft.lastStep as string) === "settlement") draft.lastStep = "adr-prayer";

@@ -12,7 +12,15 @@
 import type { BatchView, CaseView } from "./api";
 import type { BulkStepId, StepMark } from "./bulk-steps";
 
-export { aboutDetails, caseState, detailFlags, documentFlags, progressState, readyToSign, type CaseState } from "@/lib/bulk/case-state";
+export {
+  aboutDetails,
+  caseState,
+  detailFlags,
+  documentFlags,
+  progressState,
+  readyToSign,
+  type CaseState,
+} from "@/lib/bulk/case-state";
 import { caseState, documentFlags, readyToSign, type CaseState } from "@/lib/bulk/case-state";
 
 /** Cases that can still change: everything before signing. */
@@ -30,7 +38,9 @@ export function batchTallies(batch: BatchView) {
   const allFiled = batch.total > 0 && batch.counts.filed === batch.total;
   // Documents works on every case not still being fixed (v8: those join it later).
   const atDocuments = open.filter((c) => caseState(c) !== "fix");
-  const docsCases = atDocuments.filter((c) => documentFlags(c).length > 0 || c.docs.have < c.docs.need);
+  const docsCases = atDocuments.filter(
+    (c) => documentFlags(c).length > 0 || c.docs.have < c.docs.need,
+  );
   const docsMissing = docsCases.length;
   // Cases being fixed that will also need a file once they reach Documents.
   const docsLater = fixingCases.filter((c) => c.docs.have < c.docs.need).length;
@@ -39,9 +49,10 @@ export function batchTallies(batch: BatchView) {
   const attention = fixing + checking;
   const clear = completeCases.length;
   // Case details' count, in the words its list uses.
-  const detailsNote = [fixing ? `${fixing} to fix` : "", checking ? `${checking} to check` : ""]
-    .filter(Boolean)
-    .join(" · ") || undefined;
+  const detailsNote =
+    [fixing ? `${fixing} to fix` : "", checking ? `${checking} to check` : ""]
+      .filter(Boolean)
+      .join(" · ") || undefined;
   return {
     open,
     workable,
@@ -68,7 +79,12 @@ export function batchMarks(
   href: (step: BulkStepId) => string,
 ): Record<BulkStepId, StepMark> {
   const t = batchTallies(batch);
-  const mark = (id: BulkStepId, done: boolean, note?: string, tone?: StepMark["tone"]): StepMark => ({
+  const mark = (
+    id: BulkStepId,
+    done: boolean,
+    note?: string,
+    tone?: StepMark["tone"],
+  ): StepMark => ({
     status: current === id ? "current" : done ? "complete" : "upcoming",
     href: href(id),
     note: current === id ? undefined : note,
@@ -92,7 +108,12 @@ export function batchMarks(
       // (owner, 2026-11-12: red on Case details shouted about a step not yet begun).
       t.docsMissing ? (current === "sign" || current === "pay" ? "fix" : "neutral") : undefined,
     ),
-    sign: mark("sign", batch.counts.signed + batch.counts.filed > 0 && t.workable === 0, t.clear ? `${t.clear} ready` : undefined, "ready"),
+    sign: mark(
+      "sign",
+      batch.counts.signed + batch.counts.filed > 0 && t.workable === 0,
+      t.clear ? `${t.clear} ready` : undefined,
+      "ready",
+    ),
     pay: mark(
       "pay",
       t.allFiled,

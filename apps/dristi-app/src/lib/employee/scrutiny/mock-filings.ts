@@ -94,9 +94,14 @@ const FILE_STEM: Record<IntakeDocType, [string, string, string]> = {
   "notice-reply": ["reply-to-notice", "PDF", "application/pdf"],
   "id-proof": ["aadhaar", "JPG", "image/jpeg"],
   poa: ["power-of-attorney", "PDF", "application/pdf"],
+  "poa-holder-id-proof": ["poa-holder-aadhaar", "JPG", "image/jpeg"],
   vakalatnama: ["vakalatnama", "PDF", "application/pdf"],
   other: ["document", "PDF", "application/pdf"],
   supporting: ["invoice", "PDF", "application/pdf"],
+  "debit-mandate": ["debit-mandate", "PDF", "application/pdf"],
+  "loan-statement": ["loan-statement", "PDF", "application/pdf"],
+  "loan-agreement": ["loan-agreement", "PDF", "application/pdf"],
+  "representative-authority": ["board-resolution", "PDF", "application/pdf"],
 };
 
 function upload(slot: IntakeSlot, read?: Read, poor?: boolean) {
@@ -264,7 +269,7 @@ function build(spec: Spec): FilingDraft {
       const needed =
         slot.docType === "id-proof" ||
         (slot.docType === "vakalatnama" && c.pip !== "yes") ||
-        (slot.docType === "poa" && c.poa === "yes") ||
+        ((slot.docType === "poa" || slot.docType === "poa-holder-id-proof") && c.poa === "yes") ||
         optional.has(slot.key);
       if (!needed) continue;
       let read: Read | undefined;
@@ -334,7 +339,8 @@ function build(spec: Spec): FilingDraft {
   }
   if (paper) {
     draft.complainants.forEach((c) => {
-      const tail = c.type === "institution" ? c.rep.mobile : c.poa === "yes" ? c.poaHolder.mobile : c.mobile;
+      const tail =
+        c.type === "institution" ? c.rep.mobile : c.poa === "yes" ? c.poaHolder.mobile : c.mobile;
       // Keyed as `phoneConfirmers` keys the row: a PoA holder confirms as themselves.
       const id = c.poa === "yes" ? `poa-${c.id}` : `sig-c-${c.id}`;
       draft.sign.confirmed[id] = { mobileTail: tail.slice(-4), at };
@@ -391,7 +397,10 @@ const SPECS: Spec[] = [
         name: "Deepak Choudhary",
         contacts: [{ mobile: "9867566316", email: "" }],
         addresses: [
-          { addr: addr("12, Shanti Kunj Society, Naroda", "Ahmedabad", "382330"), police: "Naroda" },
+          {
+            addr: addr("12, Shanti Kunj Society, Naroda", "Ahmedabad", "382330"),
+            police: "Naroda",
+          },
         ],
       },
     ],
@@ -803,7 +812,9 @@ const SPECS: Spec[] = [
       deposited: "no",
       drawerPolice: "Chandkheda",
       otherPending: "yes",
-      otherCases: [{ court: "Chief Judicial Magistrate, Ahmedabad (Rural)", caseNumber: "CC/1182/2025" }],
+      otherCases: [
+        { court: "Chief Judicial Magistrate, Ahmedabad (Rural)", caseNumber: "CC/1182/2025" },
+      ],
       filingDate: "2026-06-08",
     },
     adr: { adr: "no" },
@@ -1053,7 +1064,10 @@ const SPECS: Spec[] = [
         name: "Mahendra Shah",
         contacts: [{ mobile: "9426511804", email: "" }],
         addresses: [
-          { addr: addr("19, Ratnadeep Society, Naranpura", "Ahmedabad", "380013"), police: "Naranpura" },
+          {
+            addr: addr("19, Ratnadeep Society, Naranpura", "Ahmedabad", "380013"),
+            police: "Naranpura",
+          },
         ],
       },
     ],

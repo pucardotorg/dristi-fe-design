@@ -24,7 +24,10 @@ export interface BulkStore {
   /** Add a new batch, numbering it. */
   insertBatch(batch: Omit<Batch, "number">): Promise<Batch>;
   /** Change one batch in place; `change` returns the new one, or `null` to leave it. */
-  updateBatch(id: string, change: (batch: Batch, all: Batch[]) => Batch | null): Promise<Batch | null>;
+  updateBatch(
+    id: string,
+    change: (batch: Batch, all: Batch[]) => Batch | null,
+  ): Promise<Batch | null>;
   /** Forget one batch: one whose every case was removed no longer exists (BLK-08b). */
   deleteBatch(id: string): Promise<void>;
   /** Replace several batches at once: clubbing closes the originals and opens a new one. */
@@ -63,7 +66,11 @@ export function currentNumber(number: string): string {
  * A case's draft number: its batch number, R, and its row in the Excel file (BLK-04b).
  * A case from the API has no row; its place in the request stands in.
  */
-export function draftNumber(batch: Pick<Batch, "number">, bc: Pick<BatchCase, "row">, index: number): string {
+export function draftNumber(
+  batch: Pick<Batch, "number">,
+  bc: Pick<BatchCase, "row">,
+  index: number,
+): string {
   return `${currentNumber(batch.number)}-R${bc.row ?? index + 1}`;
 }
 
@@ -87,9 +94,13 @@ export function batchOps(
   serial: <T>(work: () => Promise<T>) => Promise<T>,
   readStored: () => Promise<Batch[]>,
   writeAll: (batches: Batch[]) => Promise<void>,
-): Pick<BulkStore, "listBatches" | "getBatch" | "insertBatch" | "updateBatch" | "applyBatches" | "deleteBatch"> {
+): Pick<
+  BulkStore,
+  "listBatches" | "getBatch" | "insertBatch" | "updateBatch" | "applyBatches" | "deleteBatch"
+> {
   // Batches stored before B-numbers read in the filer's count.
-  const readAll = async () => (await readStored()).map((b) => ({ ...b, number: currentNumber(b.number) }));
+  const readAll = async () =>
+    (await readStored()).map((b) => ({ ...b, number: currentNumber(b.number) }));
   return {
     listBatches: () => serial(readAll),
     async getBatch(id) {

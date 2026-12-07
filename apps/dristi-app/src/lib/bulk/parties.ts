@@ -32,7 +32,8 @@ export function partiesOf(draft: FilingDraft): BatchParties {
 export function advocatesMissing(advocates: { name: string; barNumber: string }[]): string | null {
   if (!advocates.length) return "Add the advocate who files these cases first";
   // Registered means on the register the batch resolves names against when it is created.
-  if (advocates.some((a) => !a.barNumber.trim() || !findAdvocate(a.barNumber))) return "Choose a registered advocate first";
+  if (advocates.some((a) => !a.barNumber.trim() || !findAdvocate(a.barNumber)))
+    return "Choose a registered advocate first";
   return null;
 }
 

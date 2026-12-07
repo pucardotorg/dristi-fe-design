@@ -91,18 +91,276 @@ type Demo = Partial<Pick<ScaleCase, "story" | "missing" | "oddReason">> & {
 
 /** Twelve cases: mostly clean, a few with something for scrutiny to show. */
 const CASES: Demo[] = [
-  { ref: "TCL-AHD-PL-1001", witnesses: [{ name: "Kunal S. Shah", designation: "Branch Manager, Tata Capital, C G Road", prove: "The loan account statement and the dishonour", mobile: "9879055501" }], name: "Harsh V. Bhavsar", type: "individual", age: "34", mobile: "9879012301", email: "harsh.bhavsar@mail.example", address: "B-12, Sundaram Flats, Vastrapur", city: "Ahmedabad", pin: "380015", police: "Vastrapur Police Station", cheque: "204511", amount: 148500, ifsc: "SBIN0060421", account: "38291004512", reason: "funds-insufficient", mode: "rpad", served: 19, delivered: true },
-  { ref: "TCL-AHD-PL-1002", name: "Snehal K. Mistry", type: "individual", age: "41", mobile: "9879012302", email: "snehal.mistry@mail.example", address: "14, Gokul Row Houses, Naranpura", city: "Ahmedabad", pin: "380013", police: "Naranpura Police Station", cheque: "331207", amount: 92750, ifsc: "HDFC0000521", account: "50100221834", reason: "funds-insufficient", mode: "rpad", served: 20, delivered: true, presentedLate: true },
-  { ref: "TCL-AHD-BL-1003", coAccused: { name: "Kusum P. Solanki", age: "49", mobile: "9879012313" }, name: "Pravin D. Solanki", type: "individual", age: "52", mobile: "9879012303", email: "pravin.solanki@mail.example", address: "7, Shreeji Society, Maninagar", city: "Ahmedabad", pin: "380008", police: "Maninagar Police Station", cheque: "118034", amount: 365000, ifsc: "BARB0MANINA", account: "21950100004471", reason: "exceeds-arrangement", mode: "speed", served: 21, delivered: true },
-  { ref: "TCL-AHD-PL-1004", name: "Mitali R. Shah", type: "individual", age: "29", mobile: "9879012304", email: "mitali.shah@mail.example", address: "C-403, Orchid Greens, Bopal", city: "Ahmedabad", pin: "380058", police: "Bopal Police Station", cheque: "560921", amount: 76400, ifsc: "KKBK0002561", account: "7612004893", reason: "payment-stopped", mode: "rpad", served: 60, delivered: true },
-  { ref: "TCL-AHD-TL-1005", name: "Rakesh J. Prajapati", type: "individual", age: "38", mobile: "9879012305", email: "rakesh.prajapati@mail.example", address: "33, Shiv Shakti Nagar, Naroda", city: "Ahmedabad", pin: "382330", police: "Naroda Police Station", cheque: "009812", amount: 58900, ifsc: "PUNB0458600", account: "4586000100023911", reason: "funds-insufficient", mode: "rpad", served: 22, delivered: false },
-  { ref: "TCL-AHD-BL-1006", witnesses: [{ name: "Kunal S. Shah", designation: "Branch Manager, Tata Capital, C G Road", prove: "The loan account statement", mobile: "9879055501" }, { name: "Dipti R. Vora", designation: "Collections Officer", prove: "Presentation and return of the cheque", mobile: "9879055502" }], name: "Sarthak Packaging Pvt Ltd", type: "institution", entity: "private-limited", person: ["Nikhil S. Desai", "Managing Director", "9879044401"], mobile: "9879012306", email: "accounts@sarthakpack.example", address: "Plot 41, GIDC Phase 2, Naroda", city: "Ahmedabad", pin: "382330", police: "Naroda Police Station", cheque: "442190", amount: 512000, ifsc: "UTIB0000080", account: "917020045512230", reason: "funds-insufficient", mode: "speed", served: 17, delivered: true },
-  { ref: "TCL-AHD-PL-1007", name: "Jayesh M. Rana", type: "individual", age: "45", mobile: "9879012307", email: "jayesh.rana@mail.example", address: "9, Sahjanand Park, Paldi", city: "Vadodara", pin: "380006", police: "Paldi Police Station", cheque: "671455", amount: 133250, ifsc: "CNRB0002627", account: "2627101009981", reason: "funds-insufficient", mode: "rpad", served: 19, delivered: true, paid: 25000 },
-  { ref: "TCL-AHD-PL-1008", name: "Kinjal A. Trivedi", type: "individual", age: "31", mobile: "9879012308", email: "kinjal.trivedi@mail.example", address: "A-22, Satyam Tenements, Satellite", city: "Ahmedabad", pin: "38001", police: "Satellite Police Station", cheque: "780312", amount: 64800, ifsc: "ICIC0000317", account: "031701509872", reason: "funds-insufficient", mode: "rpad", served: 20, delivered: true },
-  { ref: "TCL-AHD-BL-1009", otherCase: { court: "SARAS Court, Ahmedabad", number: "eCC/2210/2026" }, name: "Devang P. Joshi", type: "individual", age: "48", mobile: "9879012309", email: "devang.joshi@mail.example", address: "5, Rajpath Bungalows, Bodakdev", city: "Ahmedabad", pin: "380054", police: "Vastrapur Police Station", cheque: "253660", amount: 214000, ifsc: "HDFC0000521", account: "50100332918", reason: "funds-insufficient", mode: "speed", served: 21, delivered: true, second: { cheque: "253661", amount: 120000 } },
-  { ref: "TCL-AHD-PL-1010", name: "Shree Ganesh Traders", type: "individual", age: "36", mobile: "9879012310", email: "ganesh.traders@mail.example", address: "18, Nilkanth Society, Navrangpura", city: "Ahmedabad", pin: "380009", police: "Navrangpura Police Station", cheque: "904417", amount: 87300, ifsc: "SBIN0060421", account: "38291007788", reason: "funds-insufficient", mode: "rpad", served: 18, delivered: true, replied: true },
-  { ref: "TCL-AHD-TL-1011", name: "Imran S. Shaikh", type: "individual", age: "39", mobile: "9879012311", email: "imran.shaikh@mail.example", address: "27, Al-Burhan Park, Juhapura", city: "Ahmedabad", pin: "380055", police: "Vejalpur Police Station", cheque: "118904", amount: 69900, ifsc: "BARB0MANINA", account: "21950100009934", reason: "account-closed", mode: "rpad", served: 22, delivered: true },
-  { ref: "TCL-AHD-BL-1012", name: "Anand Fabricators", type: "institution", entity: "partnership", person: ["Mahesh B. Anand", "Partner", "9879044402"], mobile: "9879012312", email: "anand.fab@mail.example", address: "Shed 12, Odhav Industrial Estate, Odhav", city: "Ahmedabad", pin: "382415", police: "Odhav Police Station", cheque: "331876", amount: 289500, ifsc: "KKBK0002561", account: "7612009021", reason: "funds-insufficient", mode: "speed", served: 20, delivered: true },
+  {
+    ref: "TCL-AHD-PL-1001",
+    witnesses: [
+      {
+        name: "Kunal S. Shah",
+        designation: "Branch Manager, Tata Capital, C G Road",
+        prove: "The loan account statement and the dishonour",
+        mobile: "9879055501",
+      },
+    ],
+    name: "Harsh V. Bhavsar",
+    type: "individual",
+    age: "34",
+    mobile: "9879012301",
+    email: "harsh.bhavsar@mail.example",
+    address: "B-12, Sundaram Flats, Vastrapur",
+    city: "Ahmedabad",
+    pin: "380015",
+    police: "Vastrapur Police Station",
+    cheque: "204511",
+    amount: 148500,
+    ifsc: "SBIN0060421",
+    account: "38291004512",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 19,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-PL-1002",
+    name: "Snehal K. Mistry",
+    type: "individual",
+    age: "41",
+    mobile: "9879012302",
+    email: "snehal.mistry@mail.example",
+    address: "14, Gokul Row Houses, Naranpura",
+    city: "Ahmedabad",
+    pin: "380013",
+    police: "Naranpura Police Station",
+    cheque: "331207",
+    amount: 92750,
+    ifsc: "HDFC0000521",
+    account: "50100221834",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 20,
+    delivered: true,
+    presentedLate: true,
+  },
+  {
+    ref: "TCL-AHD-BL-1003",
+    coAccused: { name: "Kusum P. Solanki", age: "49", mobile: "9879012313" },
+    name: "Pravin D. Solanki",
+    type: "individual",
+    age: "52",
+    mobile: "9879012303",
+    email: "pravin.solanki@mail.example",
+    address: "7, Shreeji Society, Maninagar",
+    city: "Ahmedabad",
+    pin: "380008",
+    police: "Maninagar Police Station",
+    cheque: "118034",
+    amount: 365000,
+    ifsc: "BARB0MANINA",
+    account: "21950100004471",
+    reason: "exceeds-arrangement",
+    mode: "speed",
+    served: 21,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-PL-1004",
+    name: "Mitali R. Shah",
+    type: "individual",
+    age: "29",
+    mobile: "9879012304",
+    email: "mitali.shah@mail.example",
+    address: "C-403, Orchid Greens, Bopal",
+    city: "Ahmedabad",
+    pin: "380058",
+    police: "Bopal Police Station",
+    cheque: "560921",
+    amount: 76400,
+    ifsc: "KKBK0002561",
+    account: "7612004893",
+    reason: "payment-stopped",
+    mode: "rpad",
+    served: 60,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-TL-1005",
+    name: "Rakesh J. Prajapati",
+    type: "individual",
+    age: "38",
+    mobile: "9879012305",
+    email: "rakesh.prajapati@mail.example",
+    address: "33, Shiv Shakti Nagar, Naroda",
+    city: "Ahmedabad",
+    pin: "382330",
+    police: "Naroda Police Station",
+    cheque: "009812",
+    amount: 58900,
+    ifsc: "PUNB0458600",
+    account: "4586000100023911",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 22,
+    delivered: false,
+  },
+  {
+    ref: "TCL-AHD-BL-1006",
+    witnesses: [
+      {
+        name: "Kunal S. Shah",
+        designation: "Branch Manager, Tata Capital, C G Road",
+        prove: "The loan account statement",
+        mobile: "9879055501",
+      },
+      {
+        name: "Dipti R. Vora",
+        designation: "Collections Officer",
+        prove: "Presentation and return of the cheque",
+        mobile: "9879055502",
+      },
+    ],
+    name: "Sarthak Packaging Pvt Ltd",
+    type: "institution",
+    entity: "private-limited",
+    person: ["Nikhil S. Desai", "Managing Director", "9879044401"],
+    mobile: "9879012306",
+    email: "accounts@sarthakpack.example",
+    address: "Plot 41, GIDC Phase 2, Naroda",
+    city: "Ahmedabad",
+    pin: "382330",
+    police: "Naroda Police Station",
+    cheque: "442190",
+    amount: 512000,
+    ifsc: "UTIB0000080",
+    account: "917020045512230",
+    reason: "funds-insufficient",
+    mode: "speed",
+    served: 17,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-PL-1007",
+    name: "Jayesh M. Rana",
+    type: "individual",
+    age: "45",
+    mobile: "9879012307",
+    email: "jayesh.rana@mail.example",
+    address: "9, Sahjanand Park, Paldi",
+    city: "Vadodara",
+    pin: "380006",
+    police: "Paldi Police Station",
+    cheque: "671455",
+    amount: 133250,
+    ifsc: "CNRB0002627",
+    account: "2627101009981",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 19,
+    delivered: true,
+    paid: 25000,
+  },
+  {
+    ref: "TCL-AHD-PL-1008",
+    name: "Kinjal A. Trivedi",
+    type: "individual",
+    age: "31",
+    mobile: "9879012308",
+    email: "kinjal.trivedi@mail.example",
+    address: "A-22, Satyam Tenements, Satellite",
+    city: "Ahmedabad",
+    pin: "38001",
+    police: "Satellite Police Station",
+    cheque: "780312",
+    amount: 64800,
+    ifsc: "ICIC0000317",
+    account: "031701509872",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 20,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-BL-1009",
+    otherCase: { court: "SARAS Court, Ahmedabad", number: "eCC/2210/2026" },
+    name: "Devang P. Joshi",
+    type: "individual",
+    age: "48",
+    mobile: "9879012309",
+    email: "devang.joshi@mail.example",
+    address: "5, Rajpath Bungalows, Bodakdev",
+    city: "Ahmedabad",
+    pin: "380054",
+    police: "Vastrapur Police Station",
+    cheque: "253660",
+    amount: 214000,
+    ifsc: "HDFC0000521",
+    account: "50100332918",
+    reason: "funds-insufficient",
+    mode: "speed",
+    served: 21,
+    delivered: true,
+    second: { cheque: "253661", amount: 120000 },
+  },
+  {
+    ref: "TCL-AHD-PL-1010",
+    name: "Shree Ganesh Traders",
+    type: "individual",
+    age: "36",
+    mobile: "9879012310",
+    email: "ganesh.traders@mail.example",
+    address: "18, Nilkanth Society, Navrangpura",
+    city: "Ahmedabad",
+    pin: "380009",
+    police: "Navrangpura Police Station",
+    cheque: "904417",
+    amount: 87300,
+    ifsc: "SBIN0060421",
+    account: "38291007788",
+    reason: "funds-insufficient",
+    mode: "rpad",
+    served: 18,
+    delivered: true,
+    replied: true,
+  },
+  {
+    ref: "TCL-AHD-TL-1011",
+    name: "Imran S. Shaikh",
+    type: "individual",
+    age: "39",
+    mobile: "9879012311",
+    email: "imran.shaikh@mail.example",
+    address: "27, Al-Burhan Park, Juhapura",
+    city: "Ahmedabad",
+    pin: "380055",
+    police: "Vejalpur Police Station",
+    cheque: "118904",
+    amount: 69900,
+    ifsc: "BARB0MANINA",
+    account: "21950100009934",
+    reason: "account-closed",
+    mode: "rpad",
+    served: 22,
+    delivered: true,
+  },
+  {
+    ref: "TCL-AHD-BL-1012",
+    name: "Anand Fabricators",
+    type: "institution",
+    entity: "partnership",
+    person: ["Mahesh B. Anand", "Partner", "9879044402"],
+    mobile: "9879012312",
+    email: "anand.fab@mail.example",
+    address: "Shed 12, Odhav Industrial Estate, Odhav",
+    city: "Ahmedabad",
+    pin: "382415",
+    police: "Odhav Police Station",
+    cheque: "331876",
+    amount: 289500,
+    ifsc: "KKBK0002561",
+    account: "7612009021",
+    reason: "funds-insufficient",
+    mode: "speed",
+    served: 20,
+    delivered: true,
+  },
 ];
 
 /** The dates each case needs, counted back from service. */
@@ -125,7 +383,11 @@ function header(ws: ExcelJS.Worksheet) {
 
 /** HTML paragraphs as the sheet holds them: plain text, one line per paragraph. */
 const plain = (html: string) =>
-  html.split(/<\/p>/).map((p) => p.replace(/<[^>]+>/g, "").trim()).filter(Boolean).join("\n");
+  html
+    .split(/<\/p>/)
+    .map((p) => p.replace(/<[^>]+>/g, "").trim())
+    .filter(Boolean)
+    .join("\n");
 
 const rupees = (n: number) => n.toLocaleString("en-IN");
 
@@ -183,14 +445,29 @@ async function templateFile(
   // second cheque (TCL-AHD-BL-1009) and a second witness (TCL-AHD-BL-1006).
   const all = templateColumns({ ...TEMPLATE_COUNTS, cheque: 2, witness: 2 });
   const id = (key: string, instance: number[]) => `${key}@${instance.join(".")}`;
-  ws.columns = all.map((t) => ({ header: t.header, key: id(t.column.key, t.instance), width: Math.max(18, t.header.length + 4) }));
+  ws.columns = all.map((t) => ({
+    header: t.header,
+    key: id(t.column.key, t.instance),
+    width: Math.max(18, t.header.length + 4),
+  }));
   header(ws);
   ws.views = [{ state: "frozen", ySplit: 2 }];
   // The template's own guide rows, left in as a filer would: upload discards them.
-  const grey = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF2F2F2" } };
-  const hints = ws.addRow(Object.fromEntries(all.map((t) => [id(t.column.key, t.instance), formatHint(t.column)])));
+  const grey = {
+    type: "pattern" as const,
+    pattern: "solid" as const,
+    fgColor: { argb: "FFF2F2F2" },
+  };
+  const hints = ws.addRow(
+    Object.fromEntries(all.map((t) => [id(t.column.key, t.instance), formatHint(t.column)])),
+  );
   const ex = ws.addRow(
-    Object.fromEntries(all.map((t) => [id(t.column.key, t.instance), t.instance.every((n) => n === 1) ? t.column.example : ""])),
+    Object.fromEntries(
+      all.map((t) => [
+        id(t.column.key, t.instance),
+        t.instance.every((n) => n === 1) ? t.column.example : "",
+      ]),
+    ),
   );
   for (const r of [hints, ex]) {
     r.font = { italic: true, color: { argb: "FF555555" } };
@@ -203,8 +480,19 @@ async function templateFile(
     const t = timeline(c);
     const x = texts(c);
     const row: Record<string, string | number> = {};
-    const set = (key: string, instance: number[], value: string | number) => (row[id(key, instance)] = value);
-    const accused = (n: number, a: { type: string; name: string; age?: string; entity?: string; mobile: string; email?: string }) => {
+    const set = (key: string, instance: number[], value: string | number) =>
+      (row[id(key, instance)] = value);
+    const accused = (
+      n: number,
+      a: {
+        type: string;
+        name: string;
+        age?: string;
+        entity?: string;
+        mobile: string;
+        email?: string;
+      },
+    ) => {
       set("accusedType", [n], label("accusedType", a.type));
       set("accusedName", [n], a.name);
       set("accusedAge", [n], a.age ?? "");
@@ -296,12 +584,40 @@ async function misFile(cases: Demo[] = CASES, name = "tata-capital-recovery-mis.
   wb.creator = "Tata Capital recovery MIS (demo)";
   const ws = wb.addWorksheet("NI 138 MIS");
   const cols = [
-    "Sr No", "Loan A/c No", "Product", "Customer Name", "Cust Type", "Director/Partner", "Mobile No", "Email Id",
-    "Communication Address", "City", "PIN", "Chq No", "Chq Amount (Rs)", "Drawee Bank IFSC", "Drawer A/c No",
-    "Bounce Date", "Bounce Reason", "Collecting IFSC", "Notice Sent On", "Sent Via", "AWB No",
-    "Notice Status", "Served On", "Returned On", "Remarks", "Reply Recd", "Recovered After Notice",
+    "Sr No",
+    "Loan A/c No",
+    "Product",
+    "Customer Name",
+    "Cust Type",
+    "Director/Partner",
+    "Mobile No",
+    "Email Id",
+    "Communication Address",
+    "City",
+    "PIN",
+    "Chq No",
+    "Chq Amount (Rs)",
+    "Drawee Bank IFSC",
+    "Drawer A/c No",
+    "Bounce Date",
+    "Bounce Reason",
+    "Collecting IFSC",
+    "Notice Sent On",
+    "Sent Via",
+    "AWB No",
+    "Notice Status",
+    "Served On",
+    "Returned On",
+    "Remarks",
+    "Reply Recd",
+    "Recovered After Notice",
     // A second cheque, in the lender's own column names with _2.
-    "Chq No_2", "Chq Amount (Rs)_2", "Drawee Bank IFSC_2", "Drawer A/c No_2", "Bounce Date_2", "Bounce Reason_2",
+    "Chq No_2",
+    "Chq Amount (Rs)_2",
+    "Drawee Bank IFSC_2",
+    "Drawer A/c No_2",
+    "Bounce Date_2",
+    "Bounce Reason_2",
   ];
   ws.columns = cols.map((h) => ({ header: h, key: h, width: Math.max(14, h.length + 4) }));
   header(ws);
@@ -310,9 +626,14 @@ async function misFile(cases: Demo[] = CASES, name = "tata-capital-recovery-mis.
     return {
       "Sr No": i + 1,
       "Loan A/c No": c.ref,
-      Product: c.ref.includes("-PL-") ? "Personal Loan" : c.ref.includes("-BL-") ? "Business Loan" : "Two Wheeler Loan",
+      Product: c.ref.includes("-PL-")
+        ? "Personal Loan"
+        : c.ref.includes("-BL-")
+          ? "Business Loan"
+          : "Two Wheeler Loan",
       "Customer Name": c.name,
-      "Cust Type": c.type === "individual" ? "INDIVIDUAL" : c.entity === "partnership" ? "FIRM" : "COMPANY",
+      "Cust Type":
+        c.type === "individual" ? "INDIVIDUAL" : c.entity === "partnership" ? "FIRM" : "COMPANY",
       "Director/Partner": c.person?.[0] ?? "",
       "Mobile No": `+91 ${c.mobile.slice(0, 5)} ${c.mobile.slice(5)}`,
       "Email Id": c.email,
@@ -352,11 +673,22 @@ async function misFile(cases: Demo[] = CASES, name = "tata-capital-recovery-mis.
   // 2026-11-04): the first case exported twice, and a row with a cheque but nothing that
   // says whose case it is.
   ws.addRow(rowOf(cases[0], cases.length));
-  ws.addRow({ "Sr No": CASES.length + 2, "Chq No": "498120", "Chq Amount (Rs)": "75,000", "Bounce Reason": "INSUFFICIENT FUNDS" });
+  ws.addRow({
+    "Sr No": CASES.length + 2,
+    "Chq No": "498120",
+    "Chq Amount (Rs)": "75,000",
+    "Bounce Reason": "INSUFFICIENT FUNDS",
+  });
   // At scale, a few more of each: repeated exports and rows with no name (BLK-37).
   if (cases.length > CASES.length) {
     for (const k of [40, 120, 210]) ws.addRow(rowOf(cases[k], cases.length + k));
-    for (const k of [1, 2]) ws.addRow({ "Sr No": cases.length + 10 + k, "Chq No": String(498120 + k), "Chq Amount (Rs)": "75,000", "Bounce Reason": "INSUFFICIENT FUNDS" });
+    for (const k of [1, 2])
+      ws.addRow({
+        "Sr No": cases.length + 10 + k,
+        "Chq No": String(498120 + k),
+        "Chq Amount (Rs)": "75,000",
+        "Bounce Reason": "INSUFFICIENT FUNDS",
+      });
   }
   const file = path.join(OUT, name);
   await wb.xlsx.writeFile(file);
@@ -376,17 +708,40 @@ async function misFile(cases: Demo[] = CASES, name = "tata-capital-recovery-mis.
  * accused) have to be aligned by hand first, and bring more words when they are.
  */
 const VENDOR_REASON: Record<string, string[]> = {
-  "funds-insufficient": ["INSUFF FUNDS", "01 - FUNDS INSUFFICIENT", "Insufficient Bal", "FUNDS INSUFF."],
+  "funds-insufficient": [
+    "INSUFF FUNDS",
+    "01 - FUNDS INSUFFICIENT",
+    "Insufficient Bal",
+    "FUNDS INSUFF.",
+  ],
   "exceeds-arrangement": ["EXCEEDS ARRNGMT", "02 - EXCEEDS ARRANGEMENT"],
   "payment-stopped": ["STOP PYMT", "PAYMENT STOPPED BY DRAWER", "STOPPED"],
   "account-closed": ["A/C CLSD", "ACCT CLOSED"],
 };
-const VENDOR_CATEGORY = ["IND", "INDIVIDUAL", "Indiv.", "PROP", "PVT LTD", "PARTNERSHIP FIRM", "LLP", "HUF"];
-const VENDOR_MODE: Record<string, string[]> = { rpad: ["RPAD", "Regd A.D.", "REGD POST"], speed: ["SPD PST", "Speed Post", "SP"] };
+const VENDOR_CATEGORY = [
+  "IND",
+  "INDIVIDUAL",
+  "Indiv.",
+  "PROP",
+  "PVT LTD",
+  "PARTNERSHIP FIRM",
+  "LLP",
+  "HUF",
+];
+const VENDOR_MODE: Record<string, string[]> = {
+  rpad: ["RPAD", "Regd A.D.", "REGD POST"],
+  speed: ["SPD PST", "Speed Post", "SP"],
+};
 const VENDOR_DEBT = ["PL", "BL", "Two Wheeler Loan", "Consumer Durable", "Gold Loan"];
 const VENDOR_YES = ["Y", "YES", "1", "TRUE"];
 const VENDOR_NO = ["N", "No", "0", "FALSE"];
-const VENDOR_UNSERVED = ["Door Locked", "Addressee Moved", "Refused", "Insufficient Address", "Unclaimed"];
+const VENDOR_UNSERVED = [
+  "Door Locked",
+  "Addressee Moved",
+  "Refused",
+  "Insufficient Address",
+  "Unclaimed",
+];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.xlsx") {
@@ -395,14 +750,65 @@ async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.x
   const ws = wb.addWorksheet("DUMP_NOV");
   const cheque = (n: number) =>
     n === 1
-      ? ["Instr #", "Instr Dt", "Instr Amt", "Drawee IFSC Code", "Drawer Acct", "Dep Dt", "Rtn Dt", "Rtn Rsn"]
-      : [`Instr #_${n}`, `Instr Dt_${n}`, `Instr Amt_${n}`, `Drawee IFSC Code_${n}`, `Drawer Acct_${n}`, `Dep Dt_${n}`, `Rtn Dt_${n}`, `Rtn Rsn_${n}`];
+      ? [
+          "Instr #",
+          "Instr Dt",
+          "Instr Amt",
+          "Drawee IFSC Code",
+          "Drawer Acct",
+          "Dep Dt",
+          "Rtn Dt",
+          "Rtn Rsn",
+        ]
+      : [
+          `Instr #_${n}`,
+          `Instr Dt_${n}`,
+          `Instr Amt_${n}`,
+          `Drawee IFSC Code_${n}`,
+          `Drawer Acct_${n}`,
+          `Dep Dt_${n}`,
+          `Rtn Dt_${n}`,
+          `Rtn Rsn_${n}`,
+        ];
   const cols = [
-    "S.No", "LAN", "Zone", "Branch", "Agent Nm", "Bucket", "DPD", "Loan Amt", "EMI", "Sanction Dt", "Disb Dt",
-    "Cust_Nm", "Party Type", "Auth Signatory", "Contact #", "E-mail Addr", "Addr Ln1", "Town/City", "Postal", "Thana",
-    "Within Jurisdiction", ...cheque(1), "Coll Br IFSC", "Deposited in own account", ...cheque(2), ...cheque(3),
-    "Debt Type", "LN Dt", "Notice Mode", "LN Consignment", "Notice Served", "LN Served Dt", "Undelivered Reason", "Reply Received",
-    "Paid Post LN", "Paid Amt", "Other Case Pending", "Remarks",
+    "S.No",
+    "LAN",
+    "Zone",
+    "Branch",
+    "Agent Nm",
+    "Bucket",
+    "DPD",
+    "Loan Amt",
+    "EMI",
+    "Sanction Dt",
+    "Disb Dt",
+    "Cust_Nm",
+    "Party Type",
+    "Auth Signatory",
+    "Contact #",
+    "E-mail Addr",
+    "Addr Ln1",
+    "Town/City",
+    "Postal",
+    "Thana",
+    "Within Jurisdiction",
+    ...cheque(1),
+    "Coll Br IFSC",
+    "Deposited in own account",
+    ...cheque(2),
+    ...cheque(3),
+    "Debt Type",
+    "LN Dt",
+    "Notice Mode",
+    "LN Consignment",
+    "Notice Served",
+    "LN Served Dt",
+    "Undelivered Reason",
+    "Reply Received",
+    "Paid Post LN",
+    "Paid Amt",
+    "Other Case Pending",
+    "Remarks",
   ];
   ws.columns = cols.map((h) => ({ header: h, key: h, width: Math.max(12, h.length + 3) }));
   header(ws);
@@ -411,9 +817,15 @@ async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.x
     const dd = String(d.getUTCDate()).padStart(2, "0");
     const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
     const yy = d.getUTCFullYear();
-    return [`${dd}/${mm}/${yy}`, `${dd}-${MONTHS[d.getUTCMonth()]}-${String(yy).slice(2)}`, `${yy}.${mm}.${dd}`, `${dd}-${mm}-${yy}`][i % 4];
+    return [
+      `${dd}/${mm}/${yy}`,
+      `${dd}-${MONTHS[d.getUTCMonth()]}-${String(yy).slice(2)}`,
+      `${yy}.${mm}.${dd}`,
+      `${dd}-${mm}-${yy}`,
+    ][i % 4];
   };
-  const money = (n: number, i: number) => [`Rs. ${n.toLocaleString("en-IN")}/-`, `${n}.00`, n.toLocaleString("en-IN"), `INR ${n}`][i % 4];
+  const money = (n: number, i: number) =>
+    [`Rs. ${n.toLocaleString("en-IN")}/-`, `${n}.00`, n.toLocaleString("en-IN"), `INR ${n}`][i % 4];
   const pick = <T,>(xs: T[], i: number) => xs[i % xs.length];
   cases.forEach((c, i) => {
     const t = timeline(c);
@@ -444,7 +856,10 @@ async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.x
       "Sanction Dt": date(sanction, i),
       "Disb Dt": date(daysAgo(c.served + 390), i + 1),
       Cust_Nm: c.name,
-      "Party Type": c.type === "individual" ? pick(VENDOR_CATEGORY.slice(0, 3), i) : pick(VENDOR_CATEGORY.slice(3), i),
+      "Party Type":
+        c.type === "individual"
+          ? pick(VENDOR_CATEGORY.slice(0, 3), i)
+          : pick(VENDOR_CATEGORY.slice(3), i),
       "Auth Signatory": c.person?.[0] ?? "",
       "Contact #": i % 3 ? `+91-${c.mobile}` : `0${c.mobile}`,
       "E-mail Addr": c.email,
@@ -462,11 +877,15 @@ async function vendorFile(cases: Demo[], name = "sahyog-collections-ni138-dump.x
       "LN Dt": date(t.dispatched, i + 2),
       "Notice Mode": pick(VENDOR_MODE[c.mode], i),
       "LN Consignment": `EK${c.cheque}${i}IN`,
-      "Notice Served": c.delivered ? pick(["DLVD", "Delivered", "SERVED"], i) : pick(["RTO", "Returned", "UNDELIVERED"], i),
+      "Notice Served": c.delivered
+        ? pick(["DLVD", "Delivered", "SERVED"], i)
+        : pick(["RTO", "Returned", "UNDELIVERED"], i),
       "LN Served Dt": c.delivered ? date(t.served, i + 3) : "",
       "Undelivered Reason": c.delivered ? "" : pick(VENDOR_UNSERVED, i),
       "Reply Received": c.replied ? pick(VENDOR_YES, i) : pick(VENDOR_NO, i),
-      "Paid Post LN": c.paid ? pick(["PART PAID", "Partial"], i) : pick(["NIL", "No Payment", "-"], i),
+      "Paid Post LN": c.paid
+        ? pick(["PART PAID", "Partial"], i)
+        : pick(["NIL", "No Payment", "-"], i),
       "Paid Amt": c.paid ? money(c.paid, i) : "",
       "Other Case Pending": c.otherCase ? "Y" : pick(VENDOR_NO, i),
       Remarks: i % 6 === 0 ? "Customer not traceable" : "",
@@ -483,11 +902,23 @@ const only = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".
 const builders: [string, () => Promise<string>][] = [
   ["tata-capital-bulk-filing-template.xlsx", () => templateFile()],
   ["tata-capital-recovery-mis.xlsx", () => misFile()],
-  ["tata-capital-template-with-stories.xlsx", () => templateFile("tata-capital-template-with-stories.xlsx", STORIES)],
+  [
+    "tata-capital-template-with-stories.xlsx",
+    () => templateFile("tata-capital-template-with-stories.xlsx", STORIES),
+  ],
   // At scale (owner, 2026-11-16): 300 cases each, the three scenarios of `sandbox-scale.ts`.
-  ["scale-300-clean-template.xlsx", () => templateFile("scale-300-clean-template.xlsx", {}, scaleCases("clean"))],
-  ["scale-300-lender-export-with-gaps.xlsx", () => misFile(scaleCases("gaps"), "scale-300-lender-export-with-gaps.xlsx")],
-  ["scale-300-every-edge.xlsx", () => templateFile("scale-300-every-edge.xlsx", {}, scaleCases("mixed"))],
+  [
+    "scale-300-clean-template.xlsx",
+    () => templateFile("scale-300-clean-template.xlsx", {}, scaleCases("clean")),
+  ],
+  [
+    "scale-300-lender-export-with-gaps.xlsx",
+    () => misFile(scaleCases("gaps"), "scale-300-lender-export-with-gaps.xlsx"),
+  ],
+  [
+    "scale-300-every-edge.xlsx",
+    () => templateFile("scale-300-every-edge.xlsx", {}, scaleCases("mixed")),
+  ],
   ["sahyog-collections-ni138-dump.xlsx", () => vendorFile(scaleCases("mixed", 40))],
 ];
 const files: string[] = [];

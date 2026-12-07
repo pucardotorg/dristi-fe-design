@@ -14,7 +14,13 @@
 
 import { notify } from "@/components/ui/notify";
 import * as React from "react";
-import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon, PencilLineIcon, Undo2Icon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  PencilLineIcon,
+  Undo2Icon,
+} from "lucide-react";
 
 import type { FactsPicks } from "@/lib/bulk/types";
 import { money } from "@/lib/filing/format";
@@ -37,7 +43,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidePanel, SIDE_PANEL_INSET } from "@/components/ui/side-panel";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { RichTextEditor, type BracketMarks } from "@/components/filing/rich-text-editor";
 
 import { CaseSearch, Pager, PagerTop, pageOf } from "./case-list-tools";
@@ -63,7 +76,8 @@ export type FactsRow = {
 export const NO_PICKS: FactsPicks = { batchFor: [], written: {} };
 
 /** "Row 5", before the batch has draft numbers; a pushed case keeps its reference. */
-export const rowLabel = (reference: string) => (/^R\d+$/.test(reference) ? `Row ${reference.slice(1)}` : reference);
+export const rowLabel = (reference: string) =>
+  /^R\d+$/.test(reference) ? `Row ${reference.slice(1)}` : reference;
 
 const SOURCE_LABEL: Record<FactsSource, string> = {
   own: "Your own",
@@ -111,8 +125,14 @@ function Marked({ text }: { text: string }) {
 
 /** HTML with its `[parts still to write]` marked, for the panel's reading view. */
 function markedHtml(html: string): string {
-  return html.replace(/(^|>)([^<]*)/g, (_, open: string, text: string) =>
-    open + text.replace(/\[([^\]\n]+)\]/g, (_w, name: string) => `<mark class="${BLANK_MARK}">${name}</mark>`),
+  return html.replace(
+    /(^|>)([^<]*)/g,
+    (_, open: string, text: string) =>
+      open +
+      text.replace(
+        /\[([^\]\n]+)\]/g,
+        (_w, name: string) => `<mark class="${BLANK_MARK}">${name}</mark>`,
+      ),
   );
 }
 
@@ -124,7 +144,10 @@ const READ_CLASS =
 
 /** "Cheque 204511 · ₹1,48,500", or "2 cheques · ₹3,34,000". */
 const chequeLine = (r: FactsRow) =>
-  [r.cheques > 1 ? `${r.cheques} cheques` : r.cheque ? `Cheque ${r.cheque}` : "", r.amount ? money(r.amount) : ""]
+  [
+    r.cheques > 1 ? `${r.cheques} cheques` : r.cheque ? `Cheque ${r.cheque}` : "",
+    r.amount ? money(r.amount) : "",
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -190,7 +213,13 @@ export function FactsCases({
   const term = q.trim().toLowerCase();
   const list = rows
     .filter((r) => show === "all" || r.source === show)
-    .filter((r) => !term || [r.title, r.reference, rowLabel(r.reference), r.cheque].some((v) => v.toLowerCase().includes(term)));
+    .filter(
+      (r) =>
+        !term ||
+        [r.title, r.reference, rowLabel(r.reference), r.cheque].some((v) =>
+          v.toLowerCase().includes(term),
+        ),
+    );
   const { pages, at, shown } = pageOf(list, page);
   const chosen = rows.filter((r) => selected.has(r.key));
   const pageKeys = shown.map((r) => r.key);
@@ -201,12 +230,17 @@ export function FactsCases({
   const apply = (next: FactsPicks, toBatch: boolean) => {
     const before = picks;
     // Only the cases this changes: an own-text switch skips rows that brought none.
-    const n = chosen.filter((r) => (toBatch ? r.source !== "batch" : r.own && r.source !== "own")).length;
+    const n = chosen.filter((r) =>
+      toBatch ? r.source !== "batch" : r.own && r.source !== "own",
+    ).length;
     onPicks(next);
     setSelected(new Set());
-    notify.success(`${n} ${n === 1 ? "case uses" : "cases use"} ${toBatch ? "the batch text" : n === 1 ? "its own text" : "their own text"}`, {
-      action: { label: "Undo", onClick: () => onPicks(before) },
-    });
+    notify.success(
+      `${n} ${n === 1 ? "case uses" : "cases use"} ${toBatch ? "the batch text" : n === 1 ? "its own text" : "their own text"}`,
+      {
+        action: { label: "Undo", onClick: () => onPicks(before) },
+      },
+    );
   };
   const toggle = (key: string, on: boolean) =>
     setSelected((prev) => {
@@ -229,7 +263,11 @@ export function FactsCases({
             setPage(0);
           }}
           total={rows.length}
-          filters={(["own", "batch", "written", "none"] as const).map((s) => ({ id: s, label: SOURCE_LABEL[s], count: count(s) }))}
+          filters={(["own", "batch", "written", "none"] as const).map((s) => ({
+            id: s,
+            label: SOURCE_LABEL[s],
+            count: count(s),
+          }))}
           label="Show cases by where their facts come from"
         />
         <CaseSearch
@@ -251,23 +289,38 @@ export function FactsCases({
         className="@container sticky top-14 z-20 rounded-lg border border-hairline bg-card px-4 py-3"
       >
         <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center">
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground @2xl:mr-auto" aria-live="polite">
+          <p
+            className="flex min-w-0 flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground @2xl:mr-auto"
+            aria-live="polite"
+          >
             <span className="tabular-nums">
               {chosen.length
                 ? `${chosen.length} case${chosen.length === 1 ? "" : "s"} selected.`
                 : "None selected"}
             </span>
             {chosen.length ? (
-              <Button variant="link" className="h-auto p-0 font-normal underline" onClick={() => setSelected(new Set())}>
+              <Button
+                variant="link"
+                className="h-auto p-0 font-normal underline"
+                onClick={() => setSelected(new Set())}
+              >
                 Clear
               </Button>
             ) : null}
           </p>
           <div className="flex flex-wrap gap-2 @2xl:flex-nowrap [&>button]:flex-1 @2xl:[&>button]:flex-none">
-            <Button variant="outline" disabled={!canOwn} onClick={() => apply(pickOwn(picks, chosen), false)}>
+            <Button
+              variant="outline"
+              disabled={!canOwn}
+              onClick={() => apply(pickOwn(picks, chosen), false)}
+            >
               Use their own text
             </Button>
-            <Button variant="outline" disabled={!canBatch} onClick={() => apply(pickBatch(picks, chosen), true)}>
+            <Button
+              variant="outline"
+              disabled={!canBatch}
+              onClick={() => apply(pickBatch(picks, chosen), true)}
+            >
               Use the batch text
             </Button>
           </div>
@@ -281,7 +334,10 @@ export function FactsCases({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <Table className="table-fixed border-separate border-spacing-0" aria-label="Every case's facts">
+            <Table
+              className="table-fixed border-separate border-spacing-0"
+              aria-label="Every case's facts"
+            >
               <colgroup>
                 <col className="w-12" />
                 <col className="w-[30%]" />
@@ -294,7 +350,13 @@ export function FactsCases({
                   <TableHead className={TABLE_HEAD}>
                     <Checkbox
                       aria-label="Every case on this page"
-                      checked={pageOn && pageOn === pageKeys.length ? true : pageOn ? "indeterminate" : false}
+                      checked={
+                        pageOn && pageOn === pageKeys.length
+                          ? true
+                          : pageOn
+                            ? "indeterminate"
+                            : false
+                      }
                       onCheckedChange={(v) =>
                         setSelected((prev) => {
                           const next = new Set(prev);
@@ -324,11 +386,18 @@ export function FactsCases({
                       key={r.key}
                       data-state={on ? "selected" : undefined}
                       aria-current={openKey === r.key ? "true" : undefined}
-                      className={cn(tableRowClass({ selectable: true, open: openKey === r.key && !on }), "cursor-pointer")}
+                      className={cn(
+                        tableRowClass({ selectable: true, open: openKey === r.key && !on }),
+                        "cursor-pointer",
+                      )}
                       onClick={() => setOpenKey(r.key)}
                     >
                       <TableCell className={TABLE_CELL} onClick={(e) => e.stopPropagation()}>
-                        <Checkbox aria-label={`Select ${r.title}`} checked={on} onCheckedChange={(v) => toggle(r.key, v === true)} />
+                        <Checkbox
+                          aria-label={`Select ${r.title}`}
+                          checked={on}
+                          onCheckedChange={(v) => toggle(r.key, v === true)}
+                        />
                       </TableCell>
                       <TableCell className={cn(TABLE_CELL, "whitespace-normal")}>
                         <button
@@ -355,10 +424,18 @@ export function FactsCases({
                           <span className="text-muted-foreground">No facts of the case</span>
                         )}
                       </TableCell>
-                      <TableCell className={cn(TABLE_CELL, r.source === "own" ? "text-foreground" : "text-muted-foreground")}>
+                      <TableCell
+                        className={cn(
+                          TABLE_CELL,
+                          r.source === "own" ? "text-foreground" : "text-muted-foreground",
+                        )}
+                      >
                         {SOURCE_LABEL[r.source]}
                       </TableCell>
-                      <TableCell className={cn(TABLE_CELL, "px-2")} onClick={(e) => e.stopPropagation()}>
+                      <TableCell
+                        className={cn(TABLE_CELL, "px-2")}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <RowMenu
                           row={r}
                           hasBatch={hasBatch}
@@ -412,7 +489,12 @@ function RowMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`More for ${row.title}`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          aria-label={`More for ${row.title}`}
+        >
           <EllipsisIcon aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -468,11 +550,11 @@ function FactsPanel({
   const r = row ?? last;
   const at = r ? list.findIndex((x) => x.key === r.key) : -1;
   const draft = editing && editing.key === r?.key ? editing.html : null;
-  const setDraft = (html: string | null) => setEditing(html === null || !r ? null : { key: r.key, html });
+  const setDraft = (html: string | null) =>
+    setEditing(html === null || !r ? null : { key: r.key, html });
 
   const acts = r ? actsFor(r, hasBatch) : { toBatch: null, toOwn: null };
-  const whence =
-    r?.source === "own" ? `Your own, from ${from}` : r ? SOURCE_LABEL[r.source] : "";
+  const whence = r?.source === "own" ? `Your own, from ${from}` : r ? SOURCE_LABEL[r.source] : "";
 
   return (
     <SidePanel
@@ -490,18 +572,34 @@ function FactsPanel({
       }
       header={
         r ? (
-          <div className={cn(SIDE_PANEL_INSET, "flex flex-col gap-3 border-b border-hairline pb-4")}>
+          <div
+            className={cn(SIDE_PANEL_INSET, "flex flex-col gap-3 border-b border-hairline pb-4")}
+          >
             <div className="flex items-center gap-3">
-              <p className="min-w-0 flex-1 text-body-compact text-muted-foreground">{draft !== null ? "Editing this case" : whence}</p>
+              <p className="min-w-0 flex-1 text-body-compact text-muted-foreground">
+                {draft !== null ? "Editing this case" : whence}
+              </p>
               {list.length > 1 && at >= 0 && draft === null ? (
                 <div className="-mr-2 flex shrink-0 items-center gap-1 text-body-compact text-muted-foreground tabular-nums">
-                  <Button variant="ghost" size="icon-sm" disabled={at <= 0} onClick={() => onGo(list[at - 1].key)} aria-label="Previous case">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={at <= 0}
+                    onClick={() => onGo(list[at - 1].key)}
+                    aria-label="Previous case"
+                  >
                     <ChevronLeftIcon aria-hidden />
                   </Button>
                   <span className="min-w-16 text-center">
                     {at + 1} of {list.length}
                   </span>
-                  <Button variant="ghost" size="icon-sm" disabled={at >= list.length - 1} onClick={() => onGo(list[at + 1].key)} aria-label="Next case">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={at >= list.length - 1}
+                    onClick={() => onGo(list[at + 1].key)}
+                    aria-label="Next case"
+                  >
                     <ChevronRightIcon aria-hidden />
                   </Button>
                 </div>
@@ -538,7 +636,11 @@ function FactsPanel({
                   </Button>
                 ) : null}
                 {acts.toBatch ? (
-                  <Button size="sm" variant="outline" onClick={() => onPicks(pickBatch(picks, [r]))}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onPicks(pickBatch(picks, [r]))}
+                  >
                     {acts.toBatch}
                   </Button>
                 ) : null}
@@ -563,7 +665,10 @@ function FactsPanel({
         ) : (
           <div key={r.key} className="animate-in pt-5 duration-200 fade-in-0">
             {plainText(r.facts) ? (
-              <div className={READ_CLASS} dangerouslySetInnerHTML={{ __html: markedHtml(r.facts) }} />
+              <div
+                className={READ_CLASS}
+                dangerouslySetInnerHTML={{ __html: markedHtml(r.facts) }}
+              />
             ) : (
               <p className="text-body text-muted-foreground">No facts of the case yet.</p>
             )}

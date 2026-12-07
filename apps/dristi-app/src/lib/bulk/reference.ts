@@ -125,5 +125,7 @@ export function resolveBar(barNumber: string): string | null {
   const n = barNumber.trim().toUpperCase();
   // The same register the filing's advocate search uses, so a choice there resolves here.
   const k = n.replace(/^G\//, "K/");
-  return BAR_REGISTER[n] ?? BAR_REGISTER[k] ?? findAdvocate(n)?.name ?? findAdvocate(k)?.name ?? null;
+  return (
+    BAR_REGISTER[n] ?? BAR_REGISTER[k] ?? findAdvocate(n)?.name ?? findAdvocate(k)?.name ?? null
+  );
 }

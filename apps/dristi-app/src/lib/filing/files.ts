@@ -75,6 +75,12 @@ export function forgetFile(id: string) {
   pageCache.delete(id);
 }
 
+/** Drop a stored file for good: its cached previews here and its bytes in the file store. */
+export function discardStoredFile(id: string) {
+  forgetFile(id);
+  void getRepository().deleteFile(id);
+}
+
 const urlCache = new Map<string, string>();
 
 /** Object URL for the raw bytes (images render directly; PDFs open in an iframe). */
@@ -121,7 +127,7 @@ const pageCache = new Map<string, Promise<RenderedPage | null>>();
  */
 export function renderPdfFirstPage(
   blob: Blob,
-  opts: { maxEdge?: number; cacheId?: string } = {}
+  opts: { maxEdge?: number; cacheId?: string } = {},
 ): Promise<RenderedPage | null> {
   const { maxEdge = 1600, cacheId } = opts;
   if (cacheId) {
@@ -157,7 +163,10 @@ export function renderPdfFirstPage(
         items.push({ str: it.str, x, y, w: (it.width ?? 0) * scale, h });
         lines.push(it.str + (it.hasEOL ? "\n" : " "));
       }
-      const text = lines.join("").replace(/[ \t]+\n/g, "\n").trim();
+      const text = lines
+        .join("")
+        .replace(/[ \t]+\n/g, "\n")
+        .trim();
       const out: RenderedPage = {
         dataUrl: canvas.toDataURL("image/png"),
         width: canvas.width,
@@ -180,7 +189,12 @@ export function renderPdfFirstPage(
 export type FilePreview =
   | { status: "loading" }
   | { status: "missing" }
-  | { status: "ready"; kind: "image" | "pdf" | "other"; imageUrl: string | null; fileUrl: string | null };
+  | {
+      status: "ready";
+      kind: "image" | "pdf" | "other";
+      imageUrl: string | null;
+      fileUrl: string | null;
+    };
 
 /**
  * A displayable picture of a stored file: the image itself, page 1 of a PDF, or nothing

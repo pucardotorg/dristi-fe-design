@@ -24,28 +24,17 @@ import { COLLAPSE_MOTION } from "@/components/cases/motion";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { caseOf, tasksInView } from "@/lib/tasks/selectors";
 import { compareUrgency, daysUntil, isOverdue } from "@/lib/tasks/urgency";
-import {
-  focusNavTrigger,
-  navTriggerAttr,
-  useChrome,
-  type Crumb,
-} from "@/components/shell/chrome";
+import { focusNavTrigger, navTriggerAttr, useChrome, type Crumb } from "@/components/shell/chrome";
 import { CourtSwitch } from "@/components/court/court-switch";
 import { useLocale } from "@/components/shell/locale";
 import { useProfile } from "@/components/shell/profile";
 import { noticeToShell, normalizePhone, useAccess } from "@/components/access/access-state";
 import { registeredUserByName } from "@/lib/access/content";
 import { VIEWER_CLERK_NAME } from "@/lib/cases/viewer";
-import {
-  NotificationsBell,
-  type ShellNotification,
-} from "@/components/shell/notifications";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
-import { pick, ui, type Locale } from "@/lib/onboarding/content";
-import { LANGUAGE_NAME, SECOND_LANGUAGES } from "@/lib/locale-config";
+import { NotificationsBell, type ShellNotification } from "@/components/shell/notifications";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { pick, ui } from "@/lib/onboarding/content";
+import { fallbackLanguages, languagePair } from "@/lib/languages/languages";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCourtText } from "@/components/court/court-provider";
+import { useTranslations } from "next-intl";
 
 /**
  * The one breadcrumb in the app. Route-aware: Tasks › the task › the action. The task
@@ -105,17 +95,17 @@ function TrailList({
     <BreadcrumbList className={cn("flex-nowrap", className)}>
       {lead ? <BreadcrumbItem className="shrink-0">{lead}</BreadcrumbItem> : null}
       {skip > 0 ? null : (
-      <BreadcrumbItem className="shrink-0" data-trail-entry>
-        {crumbs.length && root.href ? (
-          <BreadcrumbLink asChild>
-            <Link href={root.href} className={idFace(root)}>
-              {root.label}
-            </Link>
-          </BreadcrumbLink>
-        ) : (
-          <BreadcrumbPage className={idFace(root)}>{root.label}</BreadcrumbPage>
-        )}
-      </BreadcrumbItem>
+        <BreadcrumbItem className="shrink-0" data-trail-entry>
+          {crumbs.length && root.href ? (
+            <BreadcrumbLink asChild>
+              <Link href={root.href} className={idFace(root)}>
+                {root.label}
+              </Link>
+            </BreadcrumbLink>
+          ) : (
+            <BreadcrumbPage className={idFace(root)}>{root.label}</BreadcrumbPage>
+          )}
+        </BreadcrumbItem>
       )}
       {crumbs.map((crumb, i) => {
         const isLast = i === last;
@@ -124,10 +114,7 @@ function TrailList({
         return (
           <React.Fragment key={`${i}-${crumb.label}`}>
             <BreadcrumbSeparator className="shrink-0" data-trail-separator />
-            <BreadcrumbItem
-              className={isLast ? "min-w-0" : "shrink-0"}
-              data-trail-entry
-            >
+            <BreadcrumbItem className={isLast ? "min-w-0" : "shrink-0"} data-trail-entry>
               {isLast ? (
                 <BreadcrumbPage className={cn("truncate font-medium", idFace(crumb))}>
                   {crumb.label}
@@ -176,6 +163,7 @@ function ChromeBreadcrumb({
   /** A quiet control that belongs to the page the trail names, set just after it. */
   after?: React.ReactNode;
 }) {
+  const tr = useTranslations();
   const { crumbs, root } = useTrail();
   const slotRef = React.useRef<HTMLDivElement>(null);
   const measureRef = React.useRef<HTMLDivElement>(null);
@@ -198,11 +186,11 @@ function ChromeBreadcrumb({
       const room = slot.clientWidth;
       const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
       const widths = [...list.querySelectorAll<HTMLElement>("[data-trail-entry]")].map(
-        (node) => node.getBoundingClientRect().width
+        (node) => node.getBoundingClientRect().width,
       );
       const separator =
-        list.querySelector<HTMLElement>("[data-trail-separator]")?.getBoundingClientRect()
-          .width ?? 0;
+        list.querySelector<HTMLElement>("[data-trail-separator]")?.getBoundingClientRect().width ??
+        0;
       const step = separator + gap * 2;
       const total = widths.reduce((sum, w) => sum + w, 0) + step * (widths.length - 1);
       let next = 0;
@@ -248,7 +236,7 @@ function ChromeBreadcrumb({
                 type="button"
                 aria-expanded={open}
                 aria-controls={TRAIL_ROW_ID}
-                aria-label="Show the full path"
+                aria-label={tr("topBar_showTheFullPath")}
                 onClick={onToggle}
                 className="-mx-2 flex size-10 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors active:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
               >
@@ -259,7 +247,7 @@ function ChromeBreadcrumb({
                   <ChevronDownIcon
                     className={cn(
                       "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
-                      open && "rotate-180"
+                      open && "rotate-180",
                     )}
                   />
                 </span>
@@ -283,6 +271,7 @@ const FOLD_BUTTON_WIDTH = 24;
  * label instead. On a phone it opens the sheet, and says so while the sheet is up.
  */
 function NavTrigger() {
+  const tr = useTranslations();
   const { open, openMobile, isMobile } = useSidebar();
   const { navOverlay } = useChrome();
   // An open rail carries its own collapse control, in its header. Repeating it here
@@ -301,7 +290,7 @@ function NavTrigger() {
       <SidebarTrigger
         {...navTriggerAttr("expand")}
         size="icon"
-        aria-label="Expand main navigation"
+        aria-label={tr("topBar_expandMainNavigation")}
         aria-expanded={isMobile && openMobile}
         // The sheet below `md` mounts only while open, under no id of ours.
         aria-controls={isMobile ? undefined : MAIN_NAV_ID}
@@ -322,10 +311,7 @@ function NavTrigger() {
           here, with the trigger, so the two appear and disappear together. */}
       <Separator
         orientation="vertical"
-        className={cn(
-          "h-5! shrink-0 self-center! bg-hairline",
-          deskOpen && "min-[1440px]:hidden",
-        )}
+        className={cn("h-5! shrink-0 self-center! bg-hairline", deskOpen && "min-[1440px]:hidden")}
       />
     </>
   );
@@ -412,62 +398,75 @@ function useTaskNotifications() {
  * instead — it is the page origin, and it should not move when this bar's contents change.
  */
 /**
- * The app-wide language switch: English beside a second language, and a menu beside them
- * that changes which second language that is — Hindi, Gujarati or Punjabi (owner,
- * 2026-10-08). Hindi stays the default. Choosing a language from the menu also switches
- * to it, since that is why anyone opens the menu. Only Malayalam has strings today, so all
- * three show English until translations arrive (`pick` falls back).
+ * The app-wide language switch: the backend's default language (English) beside a second
+ * one, and a menu that changes which second language that is. The backend lists the
+ * languages (read from `useLocale().uiLanguages`); Hindi sits beside English until the person picks another
+ * (owner, 2026-10-08). Choosing from the menu also switches to that language, since that
+ * is why anyone opens the menu. A language without a message catalog shows English.
+ *
+ * Until the list arrives, or if it can't be had, the switch keeps English and the chosen
+ * language working and leaves the menu out: there is nothing else to offer.
  */
 function LanguageToggle() {
-  const { locale, setLocale, secondLanguage, setSecondLanguage } = useLocale();
-  const options = [
-    { value: "en" as Locale, label: LANGUAGE_NAME.en },
-    { value: secondLanguage as Locale, label: LANGUAGE_NAME[secondLanguage] },
-  ];
+  const tr = useTranslations();
+  const {
+    locale,
+    language,
+    setLanguage,
+    secondLanguage,
+    setSecondLanguage,
+    uiLanguages: listed,
+  } = useLocale();
+  const ready = listed.status === "ready" && listed.languages.length > 0;
+  const languages = ready ? listed.languages : fallbackLanguages(language);
+  const pair = languagePair(languages, { selected: language, chosenSecond: secondLanguage });
+  if (!pair) return null;
+  const shown = pair.second ? [pair.primary, pair.second] : [pair.primary];
   return (
     <div className="ml-auto flex shrink-0 items-center gap-0.5">
       <SegmentedControl
         size="compact"
         type="single"
-        value={locale}
-        onValueChange={(value) => value && setLocale(value as Locale)}
+        value={language}
+        onValueChange={(value) => value && setLanguage(value)}
         aria-label={pick(ui.language, locale)}
       >
-        {options.map((l) => (
-          <SegmentedControlItem key={l.value} value={l.value} lang={l.value}>
-            {l.label}
+        {shown.map((l) => (
+          <SegmentedControlItem key={l.code} value={l.code} lang={l.code}>
+            {l.nativeName}
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Choose the second language"
-            className="relative after:absolute after:-inset-1"
-          >
-            <ChevronDownIcon className="size-4" aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-40">
-          <DropdownMenuLabel>Second language</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={secondLanguage}
-            onValueChange={(next) => {
-              const language = SECOND_LANGUAGES.find((l) => l === next);
-              if (language) setSecondLanguage(language);
-            }}
-          >
-            {SECOND_LANGUAGES.map((l) => (
-              <DropdownMenuRadioItem key={l} value={l} lang={l}>
-                {LANGUAGE_NAME[l]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {ready && pair.choices.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={tr("topBar_chooseTheSecondLanguage")}
+              className="relative after:absolute after:-inset-1"
+            >
+              <ChevronDownIcon className="size-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-40">
+            <DropdownMenuLabel>{tr("topBar_secondLanguage")}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={pair.second?.code ?? ""}
+              onValueChange={(next) => {
+                if (pair.choices.some((l) => l.code === next)) setSecondLanguage(next);
+              }}
+            >
+              {pair.choices.map((l) => (
+                <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.code}>
+                  {l.nativeName}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
@@ -499,33 +498,31 @@ export function TopBar() {
   return (
     // `sticky` is positioned, so the phone search row can hang under it, full width.
     <header className="sticky top-0 z-30 flex shrink-0 flex-col border-b border-hairline bg-card">
-     <div className="flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
-      <NavTrigger />
-      <ChromeBreadcrumb
-        open={trailOpen}
-        onToggle={() => setTrailFor(trailOpen ? null : pathname)}
-        onFitsChange={setTrailFits}
-        /* Which state's court the app runs as: a demo switch, kept to one icon beside
+      <div className="flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
+        <NavTrigger />
+        <ChromeBreadcrumb
+          open={trailOpen}
+          onToggle={() => setTrailFor(trailOpen ? null : pathname)}
+          onFitsChange={setTrailFits}
+          /* Which state's court the app runs as: a demo switch, kept to one icon beside
            the Settings title rather than a section of the page (owner, 2026-10-08). */
-        after={
-          pathname === "/settings" ? (
-            <CourtSwitch className="text-muted-foreground" />
-          ) : undefined
-        }
-      />
-      <LanguageToggle />
-      {/* The person is named once, at the foot of the rail. A second avatar here said
+          after={
+            pathname === "/settings" ? <CourtSwitch className="text-muted-foreground" /> : undefined
+          }
+        />
+        <LanguageToggle />
+        {/* The person is named once, at the foot of the rail. A second avatar here said
           the same thing twice and put two account controls on one screen. What stays is
           the one thing this bar owes you that the rail cannot give: what changed. */}
-      <NotificationsBell
-        notifications={items}
-        onRead={() => {
-          notifications.markAllRead();
-          if (profileRole === "clerk" && clerkPhone) markNoticesRead(clerkPhone);
-        }}
-        onClearAll={notifications.clearStale}
-      />
-     </div>
+        <NotificationsBell
+          notifications={items}
+          onRead={() => {
+            notifications.markAllRead();
+            if (profileRole === "clerk" && clerkPhone) markNoticesRead(clerkPhone);
+          }}
+          onClearAll={notifications.clearStale}
+        />
+      </div>
       <Collapsible open={trailOpen}>
         <CollapsibleContent id={TRAIL_ROW_ID} className={COLLAPSE_MOTION}>
           <Breadcrumb className="overflow-x-auto border-t border-hairline px-4 py-3 sm:px-6">

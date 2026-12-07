@@ -43,7 +43,10 @@ function bracketRanges(editor: HTMLElement, rule: string): Range[] {
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
 /** Where a check is on the page now, or `null`. */
-export function findTarget(f: Pick<Flag, "rule" | "message">, root: ParentNode = document): Target | null {
+export function findTarget(
+  f: Pick<Flag, "rule" | "message">,
+  root: ParentNode = document,
+): Target | null {
   if (f.rule === "pry-1-unfilled" || f.rule === "pry-1-blanks") {
     for (const editor of root.querySelectorAll<HTMLElement>("main [contenteditable=true]")) {
       const ranges = bracketRanges(editor, f.rule);
@@ -59,8 +62,11 @@ export function findTarget(f: Pick<Flag, "rule" | "message">, root: ParentNode =
   }
   // A check the section says in its own words, inside the form (a note in the cheque's
   // card): the note itself, in its card. Nothing is focused; there is no one field.
-  for (const el of root.querySelectorAll<HTMLElement>("main [data-slot=card] div, main [data-slot=card] p")) {
-    if (el.closest("[data-fix-list]") || el.children.length > 3 || norm(el.textContent) !== message) continue;
+  for (const el of root.querySelectorAll<HTMLElement>(
+    "main [data-slot=card] div, main [data-slot=card] p",
+  )) {
+    if (el.closest("[data-fix-list]") || el.children.length > 3 || norm(el.textContent) !== message)
+      continue;
     const frame = (el.closest(".ring-1") as HTMLElement | null) ?? el;
     return { kind: "field", frame, control: null };
   }
@@ -71,14 +77,21 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /** One soft ring around what was found; a held ring, without motion, when motion is off. */
 function light(el: HTMLElement) {
-  const ring = getComputedStyle(document.documentElement).getPropertyValue("--focus-ring").trim() || "rgb(59 130 246 / 0.5)";
+  const ring =
+    getComputedStyle(document.documentElement).getPropertyValue("--focus-ring").trim() ||
+    "rgb(59 130 246 / 0.5)";
   const radius = getComputedStyle(el).borderRadius;
   if (!radius || radius === "0px") el.style.borderRadius = "0.75rem";
   const shown = [{ boxShadow: `0 0 0 4px ${ring}` }];
   el.animate(
     calm()
       ? [...shown, ...shown, { boxShadow: "0 0 0 0 transparent" }]
-      : [{ boxShadow: "0 0 0 0 transparent" }, ...shown, ...shown, { boxShadow: "0 0 0 0 transparent" }],
+      : [
+          { boxShadow: "0 0 0 0 transparent" },
+          ...shown,
+          ...shown,
+          { boxShadow: "0 0 0 0 transparent" },
+        ],
     { duration: calm() ? 1600 : 1400, easing: "ease-out" },
   );
 }

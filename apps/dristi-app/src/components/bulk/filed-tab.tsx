@@ -20,13 +20,7 @@ import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { BatchFooter } from "./batch-footer";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -52,10 +46,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
   const left = batch.total - filed.length;
   // A filed case opens read-only, as the court will read it.
   const [openId, setOpenId] = React.useState<string | null>(null);
-  const [drafts, setDrafts] = React.useState<Record<
-    string,
-    FilingDraft
-  > | null>(null);
+  const [drafts, setDrafts] = React.useState<Record<string, FilingDraft> | null>(null);
   React.useEffect(() => {
     if (!openId || drafts) return;
     let live = true;
@@ -77,9 +68,14 @@ export function FiledTab({ batch, go }: BatchCtx) {
             Nothing filed yet. Cases appear here once paid.
           </CardContent>
         </Card>
-      <BatchFooter>
-        <FilingFooter showSaveState={false} onBack={() => go("pay")} continueLabel="All batches" continueHref="/filings/bulk" />
-      </BatchFooter>
+        <BatchFooter>
+          <FilingFooter
+            showSaveState={false}
+            onBack={() => go("pay")}
+            continueLabel="All batches"
+            continueHref="/filings/bulk"
+          />
+        </BatchFooter>
       </>
     );
   }
@@ -93,22 +89,24 @@ export function FiledTab({ batch, go }: BatchCtx) {
           tone="neutral"
           icon={ListChecksIcon}
           still
-          title={<span className="tabular-nums">{`${filed.length} of ${batch.total} cases filed`}</span>}
+          title={
+            <span className="tabular-nums">{`${filed.length} of ${batch.total} cases filed`}</span>
+          }
         >
-            Each case now goes to court scrutiny on its own.
-            {left ? (
-              <>
-                {" "}
-                <span className="tabular-nums">{left}</span> still to go.{" "}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => go(batch.counts.signed ? "pay" : "scrutiny")}
-                >
-                  {batch.counts.signed ? "Go to payment" : "Open scrutiny"}
-                </button>
-              </>
-            ) : null}
+          Each case now goes to court scrutiny on its own.
+          {left ? (
+            <>
+              {" "}
+              <span className="tabular-nums">{left}</span> still to go.{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() => go(batch.counts.signed ? "pay" : "scrutiny")}
+              >
+                {batch.counts.signed ? "Go to payment" : "Open scrutiny"}
+              </button>
+            </>
+          ) : null}
         </StatusLine>
       ) : null}
 
@@ -131,35 +129,21 @@ export function FiledTab({ batch, go }: BatchCtx) {
               >
                 <TableHeader>
                   <TableRow className={TABLE_HEAD_ROW}>
-                    <TableHead className={cn(TABLE_HEAD, "pl-4")}>
-                      Reference
-                    </TableHead>
+                    <TableHead className={cn(TABLE_HEAD, "pl-4")}>Reference</TableHead>
                     <TableHead className={TABLE_HEAD}>Parties</TableHead>
-                    <TableHead className={TABLE_HEAD}>
-                      Case file number
-                    </TableHead>
+                    <TableHead className={TABLE_HEAD}>Case file number</TableHead>
                     <TableHead className={TABLE_HEAD}>Receipt</TableHead>
-                    <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>
-                      Paid
-                    </TableHead>
+                    <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>Paid</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className={tableBodyClass({ hover: true })}>
                   {cases.map((c) => (
                     <TableRow
                       key={c.id}
-                      className={cn(
-                        tableRowClass({ hover: true }),
-                        "cursor-pointer",
-                      )}
+                      className={cn(tableRowClass({ hover: true }), "cursor-pointer")}
                       onClick={() => setOpenId(c.id)}
                     >
-                      <TableCell
-                        className={cn(
-                          TABLE_CELL,
-                          "pl-4 font-medium tabular-nums",
-                        )}
-                      >
+                      <TableCell className={cn(TABLE_CELL, "pl-4 font-medium tabular-nums")}>
                         <button
                           type="button"
                           className="underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
@@ -171,9 +155,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                           {c.draftNumber}
                         </button>
                       </TableCell>
-                      <TableCell
-                        className={cn(TABLE_CELL, "min-w-56 whitespace-normal")}
-                      >
+                      <TableCell className={cn(TABLE_CELL, "min-w-56 whitespace-normal")}>
                         {c.title}
                       </TableCell>
                       <TableCell className={cn(TABLE_CELL, "tabular-nums")}>
@@ -182,12 +164,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                       <TableCell className={cn(TABLE_CELL, "tabular-nums")}>
                         {c.receiptNumber}
                       </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE_CELL,
-                          "pr-4 text-right tabular-nums",
-                        )}
-                      >
+                      <TableCell className={cn(TABLE_CELL, "pr-4 text-right tabular-nums")}>
                         {money(c.fee)}
                       </TableCell>
                     </TableRow>
@@ -208,8 +185,8 @@ export function FiledTab({ batch, go }: BatchCtx) {
                   {opened.title}
                 </DialogTitle>
                 <DialogDescription className="tabular-nums">
-                  {opened.draftNumber} · Case file {opened.caseFileNumber} ·
-                  Receipt {opened.receiptNumber}
+                  {opened.draftNumber} · Case file {opened.caseFileNumber} · Receipt{" "}
+                  {opened.receiptNumber}
                 </DialogDescription>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken p-4 sm:p-6">
@@ -230,7 +207,12 @@ export function FiledTab({ batch, go }: BatchCtx) {
         </ChromeDialogContent>
       </Dialog>
       <BatchFooter>
-        <FilingFooter showSaveState={false} onBack={() => go("pay")} continueLabel="All batches" continueHref="/filings/bulk" />
+        <FilingFooter
+          showSaveState={false}
+          onBack={() => go("pay")}
+          continueLabel="All batches"
+          continueHref="/filings/bulk"
+        />
       </BatchFooter>
     </div>
   );

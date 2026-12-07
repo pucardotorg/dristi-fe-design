@@ -51,7 +51,8 @@ export type ListDockHandle = { dock: ListDock; boxRef: ElRef; sentinelRef: SpanR
 
 type Measure = Pick<ListDock, "top" | "headH" | "tight">;
 
-const same = (a: Measure, b: Measure) => a.top === b.top && a.headH === b.headH && a.tight === b.tight;
+const same = (a: Measure, b: Measure) =>
+  a.top === b.top && a.headH === b.headH && a.tight === b.tight;
 
 /** Where the page's sticky stack ends: the batch's steps row if there is one, else the top bar. */
 function stackBottom(): number {
@@ -94,7 +95,8 @@ export function useListDock(): ListDockHandle {
     const watch = () => {
       ro.disconnect();
       const steps = document.querySelector('nav[aria-label="Batch steps"]')?.parentElement;
-      for (const el of [box, box?.querySelector("table"), box?.querySelector("thead"), steps]) if (el) ro.observe(el);
+      for (const el of [box, box?.querySelector("table"), box?.querySelector("thead"), steps])
+        if (el) ro.observe(el);
     };
     watch();
     const mo = new MutationObserver(watch);
@@ -134,7 +136,11 @@ export function useListDock(): ListDockHandle {
  * the second its edge, a hairline and the overlay shadow, clipped to show below the band
  * only, easing in. Nothing, where the table scrolls sideways.
  */
-export function dockHead(d: ListDock): { className?: string; style?: React.CSSProperties; "data-stuck"?: true } {
+export function dockHead(d: ListDock): {
+  className?: string;
+  style?: React.CSSProperties;
+  "data-stuck"?: true;
+} {
   if (d.tight) return {};
   return {
     "data-stuck": d.stuck || undefined,
@@ -179,7 +185,11 @@ export function ListBox({
       style={clear ? ({ "--row-clear": `${clear}px` } as React.CSSProperties) : undefined}
     >
       {/* Says when the headings are pinned (`useListDock`): a line just above the table. */}
-      <span ref={sentinelRef} aria-hidden className="pointer-events-none absolute inset-x-0 -top-px h-px" />
+      <span
+        ref={sentinelRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-px h-px"
+      />
       {children}
     </div>
   );
@@ -224,7 +234,10 @@ function fitOf(box: HTMLElement): number | null {
   if (!rows.length) return null;
   const rowH = rows.reduce((n, r) => n + r.getBoundingClientRect().height, 0) / rows.length;
   const head = box.querySelector<HTMLElement>("thead");
-  const band = head && head.offsetHeight && getComputedStyle(head).position === "sticky" ? head.offsetHeight + 2 * BAND_AIR : 0;
+  const band =
+    head && head.offsetHeight && getComputedStyle(head).position === "sticky"
+      ? head.offsetHeight + 2 * BAND_AIR
+      : 0;
   const pager = card.querySelector<HTMLElement>("[data-list-pager]")?.offsetHeight || PAGER_GUESS;
   const footer = document.querySelector<HTMLElement>("[data-bulk-footer]")?.offsetHeight ?? 0;
   const room = window.innerHeight - stackBottom() - band - pager - footer - FIT_AIR;
@@ -240,7 +253,10 @@ function fitOf(box: HTMLElement): number | null {
  *
  * `onFit(from, to)` lets the list keep its first row in view when the decided size lands.
  */
-export function useFitRows(d: ListDock, { onFit }: { onFit?: (from: number, to: number) => void } = {}) {
+export function useFitRows(
+  d: ListDock,
+  { onFit }: { onFit?: (from: number, to: number) => void } = {},
+) {
   const [fit, setFit] = React.useState<number>(FIT_STEPS[0]);
   const [picked, setPicked] = React.useState<number | null>(null);
   const decided = React.useRef(false);

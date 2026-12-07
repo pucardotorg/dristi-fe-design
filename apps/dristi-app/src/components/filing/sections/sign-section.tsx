@@ -17,7 +17,8 @@
  * signs the one way that was chosen.
  *
  * The paying half of the flow lives here too: fees → process and address → payment →
- * the case file number. The document itself is the shared court sheet Preview renders.
+ * the case file number. The document is the backend's PDF of the copy being signed once
+ * the case is locked for signing, and otherwise the shared court sheet Preview renders.
  *
  * Signing and payment are the one part of this flow with no real system behind them yet.
  * They are wired to the draft (who signed, in what mode, what was chosen, what was
@@ -27,7 +28,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { notify, OutcomeAmount, OutcomeHeader, OutcomeSummary } from "@/components/feedback";
 import {
   DescriptionDetails,
@@ -49,9 +50,13 @@ import {
   LockIcon,
 } from "lucide-react";
 
+import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
-import { getRepository, newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
-import { forgetFile } from "@/lib/filing/files";
+import { returnCaseToDraft as reopenCaseOnBackend } from "@/lib/filing/case-esign";
+import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
+import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
+import { useSigningPackage } from "@/lib/filing/use-signing-package";
+import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
 import {
   CHANNEL_FEE,
@@ -78,6 +83,7 @@ import { useFiling } from "@/lib/filing/store";
 import { useTasks } from "@/lib/tasks/store";
 import { refile } from "@/lib/tasks/transitions";
 import type { Signatory } from "@/lib/filing/types";
+import { IS_SANDBOX } from "@/lib/data/source";
 import { cn } from "@/lib/utils";
 import {
   Accordion,
@@ -122,30 +128,22 @@ import { SectionNotice } from "@/components/filing/notices";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell";
+import { useCourt, useCourtText } from "@/components/court/court-provider";
 import { useLeaveGuard } from "@/components/filing/leave-guard";
 import { useTaskActions } from "@/components/tasks/use-task-actions";
-import {
-  SignFlowDialog,
-  type SignFlowStart,
-} from "@/components/filing/sign-flow-dialog";
+import { SignFlowDialog, type SignFlowStart } from "@/components/filing/sign-flow-dialog";
+import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { useFilePicker } from "@/components/filing/use-file-picker";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { Identifier } from "@/components/chrome/identifier";
-import { useCourt, useCourtText } from "@/components/court/court-provider";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 type ModalKey =
-  | "esign"
-  | "dsc"
-  | "upload"
-  | "payment"
-  | "procaddr"
-  | "processing"
-  | "success"
-  | null;
+  "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | null;
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
-
 
 /**
  * Who must sign, and where each of them has got to.
@@ -189,6 +187,7 @@ function SignatureGroup({
   rows: Signatory[];
   requested: boolean;
 }) {
+  const tr = useTranslations();
   if (!rows.length) return null;
   const done = rows.filter((s) => !isOutstanding(s)).length;
   return (
@@ -196,16 +195,13 @@ function SignatureGroup({
       <AccordionTrigger className="items-center gap-3 py-3 text-body-compact hover:no-underline">
         <span className="flex-1 font-medium text-foreground">{title}</span>
         <span className="font-normal text-muted-foreground tabular-nums">
-          {done} of {rows.length} done
+          {tr("signSection_doneOfLengthDone", { done: String(done), length: String(rows.length) })}
         </span>
       </AccordionTrigger>
       <AccordionContent className="pb-0">
         <ul className="flex flex-col">
           {rows.map((s) => (
-            <li
-              key={s.id}
-              className="flex items-center gap-3 border-t border-hairline py-3"
-            >
+            <li key={s.id} className="flex items-center gap-3 border-t border-hairline py-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-body-compact font-semibold text-foreground">
@@ -213,7 +209,9 @@ function SignatureGroup({
                   </span>
                   {/* "You" is a caption, not a second chip. */}
                   {s.you ? (
-                    <span className="shrink-0 text-body-compact text-muted-foreground">You</span>
+                    <span className="shrink-0 text-body-compact text-muted-foreground">
+                      {tr("signSection_you")}
+                    </span>
                   ) : null}
                 </span>
                 <span className="truncate text-body-compact text-muted-foreground">{s.role}</span>
@@ -239,16 +237,17 @@ function SignatureGroup({
 function stateChip(
   all: Signatory[],
   requested: boolean,
-  onPaper: boolean
+  onPaper: boolean,
 ): { variant: "secondary" | "info" | "success"; label: string } {
   const signed = all.filter((s) => s.status === "signed").length;
   if (all.length > 0 && !all.some(isOutstanding)) {
     return { variant: "success", label: `${signed} of ${all.length} signed` };
   }
   // Every signature is in and an oath is not — not done, and not "signing".
-  if (all.length > 0 && signed === all.length) return { variant: "info", label: "Oath pending" };
-  if (onPaper) return { variant: "secondary", label: "Physical document" };
-  if (!requested) return { variant: "secondary", label: "Not sent" };
+  if (all.length > 0 && signed === all.length)
+    return { variant: "info", label: "signSection_oathPending" };
+  if (onPaper) return { variant: "secondary", label: "signSection_physicalDocument" };
+  if (!requested) return { variant: "secondary", label: "signSection_notSent" };
   return { variant: "info", label: `${signed} of ${all.length} signed` };
 }
 
@@ -268,6 +267,7 @@ function SignatureSummary({
   /** A control beside the state chip — the sandbox's links menu. */
   action?: React.ReactNode;
 }) {
+  const tr = useTranslations();
   const all = [...complainants, ...advocates];
   const chip = stateChip(all, requested, onPaper);
 
@@ -278,11 +278,11 @@ function SignatureSummary({
       <div className="flex flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h2 id={SIGNATURES_HEADING} className="text-body font-semibold text-foreground">
-            Signatures
+            {tr("signSection_signatures")}
           </h2>
           <span className="flex items-center gap-1">
             <Badge variant={chip.variant} className="tabular-nums">
-              {chip.label}
+              {translateText(tr, chip.label)}
             </Badge>
             {action}
           </span>
@@ -293,8 +293,8 @@ function SignatureSummary({
         {requested || onPaper ? (
           <p className="text-body-compact text-muted-foreground">
             {onPaper
-              ? "One PDF carrying every party's signature"
-              : "Each party e-signs with their own Aadhaar OTP or DSC"}
+              ? tr("signSection_onePdfCarryingEveryPartysSignature")
+              : tr("signSection_eachPartyESignsWithTheir")}
           </p>
         ) : null}
       </div>
@@ -307,13 +307,13 @@ function SignatureSummary({
       >
         <SignatureGroup
           value="complainants"
-          title="Complainants"
+          title={tr("signSection_complainants")}
           rows={complainants}
           requested={requested}
         />
         <SignatureGroup
           value="advocates"
-          title="Advocates"
+          title={tr("signSection_advocates")}
           rows={advocates}
           requested={requested}
         />
@@ -358,9 +358,7 @@ function FeeGroup({
     <div className="flex shrink-0 flex-col gap-3 rounded-lg bg-surface-sunken p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-body-compact font-semibold text-foreground">{title}</h3>
-        <span className="text-body-compact font-semibold tabular-nums">
-          {money(total)}
-        </span>
+        <span className="text-body-compact font-semibold tabular-nums">{money(total)}</span>
       </div>
       {caption ? <p className="text-caption text-muted-foreground">{caption}</p> : null}
       <dl className="flex flex-col divide-y divide-hairline">
@@ -392,6 +390,7 @@ function FeeGroup({
 }
 
 export function SignSection() {
+  const tr = useTranslations();
   const courtText = useCourtText();
   const { draft, update, hrefFor, flush } = useFiling();
   const { profile } = useProfile();
@@ -402,9 +401,19 @@ export function SignSection() {
   const slot = useSourceRailSlot();
 
   const [modal, setModal] = React.useState<ModalKey>(null);
+  /*
+   * Back from Aadhaar e-sign with the signature recorded (`?esign=signed`, set by the
+   * landing route): the signing window opens on its outcome, once, and the query is
+   * dropped so a reload does not announce it again.
+   */
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const [esignReturn] = React.useState(() => searchParams.get("esign") === "signed");
   /** The signing window, and the stage the complaint is actually at when it opens. */
-  const [flowOpen, setFlowOpen] = React.useState(false);
-  const [flowStart, setFlowStart] = React.useState<SignFlowStart>("choose");
+  const [flowOpen, setFlowOpen] = React.useState(esignReturn);
+  const [flowStart, setFlowStart] = React.useState<SignFlowStart>(
+    esignReturn ? "status" : "choose",
+  );
   /** Where the person asked to go while this version is out for signature. */
   const [leaveTo, setLeaveTo] = React.useState<string | null>(null);
   /** The other way round, asked only when there is an uploaded copy to discard. */
@@ -422,7 +431,7 @@ export function SignSection() {
       if (copyTimer.current) window.clearTimeout(copyTimer.current);
       if (remindTimer.current) window.clearTimeout(remindTimer.current);
     },
-    []
+    [],
   );
 
   const filed = draft.status === "filed";
@@ -449,6 +458,48 @@ export function SignSection() {
   const requested = sign.requestedAt !== null;
   const onPaper = sign.mode === "upload";
 
+  /*
+   * A filing saved on the backend case is signed there: "Continue to sign" froze the case
+   * and prepared the copy everyone signs, and Aadhaar e-sign signs that copy through C-DAC.
+   * The roster below is still the draft's; each slot whose backend signatories have all
+   * signed is marked signed here, so signatures made elsewhere (by another party, or on
+   * the return from C-DAC) show on arrival. A scrutiny correction stays the demo it is.
+   */
+  const caseEsign = !!draft.caseId && !returned && !filed;
+  const { state: packageState, clear: clearPackage } = useSigningPackage(
+    caseEsign ? draft.caseId : undefined,
+  );
+  const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
+  const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
+    .filter((slot) => !sign.signed[slot])
+    .join(" ");
+  // Aadhaar marks the package no longer has: the case was returned to draft and prepared
+  // again, so this round starts unsigned (and the question how to sign is asked again).
+  const voidedKey = (signingPackage ? voidedSlots(draft, signingPackage) : []).join(" ");
+  React.useEffect(() => {
+    if (!newlySignedKey && !voidedKey) return;
+    const at = new Date().toISOString();
+    update((d) => {
+      for (const slot of voidedKey ? voidedKey.split(" ") : []) delete d.sign.signed[slot];
+      if (newlySignedKey) {
+        // Signatures exist, so the complaint is out for e-signature, whoever sent it.
+        d.sign.mode = "digital";
+        d.sign.requestedAt ??= at;
+        for (const slot of newlySignedKey.split(" ")) {
+          d.sign.signed[slot] ??= { at, with: "aadhaar" };
+        }
+      } else if (Object.keys(d.sign.signed).length === 0) {
+        d.sign.requestedAt = null;
+      }
+    });
+  }, [newlySignedKey, voidedKey, update]);
+
+  /** The window's outcome names the Aadhaar signature until it is first closed. */
+  const [returnOutcome, setReturnOutcome] = React.useState(esignReturn);
+  React.useEffect(() => {
+    if (esignReturn) router.replace(pathname);
+  }, [esignReturn, pathname, router]);
+
   /** The bill, derived from this draft — see `feeBill` for what makes it specific. */
   // The selected state's schedule (`CourtSwitch`); Kerala's is the default.
   const courtFees = useCourt().profile.fees;
@@ -459,12 +510,9 @@ export function SignSection() {
   // Who signs is derived from the parties, never stored: editing a party changes this list.
   const { complainants, advocates } = React.useMemo(
     () => signatories(draft, profile),
-    [draft, profile]
+    [draft, profile],
   );
-  const everyone = React.useMemo(
-    () => [...complainants, ...advocates],
-    [complainants, advocates]
-  );
+  const everyone = React.useMemo(() => [...complainants, ...advocates], [complainants, advocates]);
   // The same person can be both a complainant and the advocate — one signature covers
   // every capacity they sign in.
   const yous = everyone.filter((s) => s.you);
@@ -490,27 +538,30 @@ export function SignSection() {
     () =>
       onPaper && !allSigned
         ? phoneConfirmers(draft).filter(
-            (p) => !isYourConfirmation(p, profile) && !confirmationComplete(draft, p)
+            (p) => !isYourConfirmation(p, profile) && !confirmationComplete(draft, p),
           )
         : [],
-    [onPaper, allSigned, draft, profile]
+    [onPaper, allSigned, draft, profile],
   );
-  const othersOutstanding: Signatory[] = onPaper && !allSigned
-    ? complainants.filter((s) => paperOthers.some((p) => confirmerSlot(p.id) === s.id))
-    : everyone.filter((s) => !s.you && isOutstanding(s));
+  const othersOutstanding: Signatory[] =
+    onPaper && !allSigned
+      ? complainants.filter((s) => paperOthers.some((p) => confirmerSlot(p.id) === s.id))
+      : everyone.filter((s) => !s.you && isOutstanding(s));
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
-    otherSigners === 1 ? "The other party" : `The other ${otherSigners} parties`;
+    otherSigners === 1
+      ? tr("signSection_theOtherParty")
+      : tr("signSection_theOtherOtherSignersParties", { otherSigners: String(otherSigners) });
   const have = otherSigners === 1 ? "has" : "have";
 
   /** What the footer's act waits on — the court fee, or the send back to scrutiny. */
-  const opens = returned ? "Sending back opens" : "The court fee opens";
+  const opens = returned ? tr("signSection_sendingBackOpens") : tr("signSection_theCourtFeeOpens");
   /** Why the court fee is not open yet — said on the button that is shut, not beside it. */
   const payGate = allSigned
     ? `${opens} once ${oathsOwed.length === 1 ? "the last oath is" : "every oath is"} in.`
     : onPaper
-      ? `${opens} once the signed copy is in.`
+      ? tr("signSection_opensOnceTheSignedCopyIs", { opens })
       : requested
         ? `${opens} once ${pending === 1 ? "the last signature is" : `all ${everyone.length} signatures are`} in${signingRules().oath ? ", with every oath" : ""}.`
         : `${opens} once every signature${signingRules().oath ? " and oath is" : " is"} in.`;
@@ -524,13 +575,68 @@ export function SignSection() {
    * other people are holding a task against this document, editing it makes them sign
    * something else. So the guard catches "asked but nobody has signed yet" too.
    */
+  /*
+   * A case frozen for signing refuses every edit on the backend, so going back to edit
+   * returns it to draft first: signatures cleared, the signing copy dropped. Nothing to
+   * lose (nobody asked, nobody signed) means nothing to ask; otherwise the question below
+   * is asked first. Refused while someone is mid-signature (E07039): the person stays.
+   */
+  const frozenOnBackend = caseEsign && !(packageState.status === "ready" && !packageState.pkg);
+  const returnCaseToDraft = React.useCallback(async (): Promise<boolean> => {
+    const caseId = draft.caseId;
+    if (!frozenOnBackend || !caseId) return true;
+    const result = await reopenCaseOnBackend(caseId);
+    if (result === "returned") {
+      // The package read on arrival is gone with the round. Kept, it would mark its
+      // signatures again the moment they are discarded, and the next visit would open on them.
+      clearPackage();
+      return true;
+    }
+    notify.error(
+      result === "someone-signing"
+        ? tr("signSection_someoneIsSigningNow")
+        : tr("signSection_couldntReopenTheCase"),
+    );
+    return false;
+  }, [draft.caseId, frozenOnBackend, tr, clearPackage]);
+
   const guardLeaving = React.useCallback(
     (href: string) => {
-      if (filed || (!anySigned && !requested)) return false;
+      if (filed) return false;
+      if (!leavingSignAsks({ anySigned, requested, backendCase: caseEsign })) {
+        // Nobody has signed: how to sign is asked again on the next visit.
+        const forgetChoice = () => {
+          if (!requested) return;
+          update((d) => {
+            d.sign.requestedAt = null;
+            d.sign.notified = {};
+          });
+        };
+        if (!frozenOnBackend) {
+          forgetChoice();
+          return false;
+        }
+        void returnCaseToDraft().then((reopened) => {
+          if (!reopened) return;
+          forgetChoice();
+          router.push(href);
+        });
+        return true;
+      }
       setLeaveTo(href);
       return true;
     },
-    [filed, anySigned, requested, setLeaveTo]
+    [
+      filed,
+      anySigned,
+      requested,
+      caseEsign,
+      update,
+      setLeaveTo,
+      frozenOnBackend,
+      returnCaseToDraft,
+      router,
+    ],
   );
   useLeaveGuard(guardLeaving);
 
@@ -557,20 +663,15 @@ export function SignSection() {
       // exists takes its confirmations with it.
       d.sign.confirmed = {};
     });
-    if (copy) {
-      forgetFile(copy.id);
-      void getRepository().deleteFile(copy.id);
-    }
-    for (const id of oathFiles) {
-      forgetFile(id);
-      void getRepository().deleteFile(id);
-    }
+    if (copy) discardStoredFile(copy.id);
+    for (const id of oathFiles) discardStoredFile(id);
   };
 
-  const confirmLeave = () => {
+  const confirmLeave = async () => {
     const href = leaveTo;
-    discardSignatures();
     setLeaveTo(null);
+    if (!(await returnCaseToDraft())) return;
+    discardSignatures();
     if (href) router.push(href);
   };
 
@@ -615,7 +716,7 @@ export function SignSection() {
    * are, and then the question arrives over it.
    */
   const shouldAsk =
-    !filed && !requested && !onPaper && everyone.length > 0 && !allSigned;
+    !esignReturn && !filed && !requested && !onPaper && everyone.length > 0 && !allSigned;
   /** Asked already on this visit — a close is not undone by a re-render. */
   const askedThisVisit = React.useRef(false);
   React.useEffect(() => {
@@ -652,10 +753,7 @@ export function SignSection() {
       d.sign.confirmed = {};
       d.sign.signedCopy = null;
     });
-    if (copy) {
-      forgetFile(copy.id);
-      void getRepository().deleteFile(copy.id);
-    }
+    if (copy) discardStoredFile(copy.id);
     setDigitalSwitchOpen(false);
     openFlow("choose");
   };
@@ -697,7 +795,11 @@ export function SignSection() {
    */
   const editPlan = (
     plan: AccusedPlan,
-    change: (draft: { rounds: Record<string, number>; delivery: number; addresses: number[] }) => void
+    change: (draft: {
+      rounds: Record<string, number>;
+      delivery: number;
+      addresses: number[];
+    }) => void,
   ) =>
     update((d) => {
       const next = {
@@ -720,20 +822,14 @@ export function SignSection() {
       if (!option) return;
       next.rounds[key] = Math.min(option.maxRounds, Math.max(option.minRounds, value));
       if (key === "summons") {
-        next.delivery = Math.min(
-          next.rounds.summons,
-          Math.max(DELIVERY_MIN_ROUNDS, next.delivery)
-        );
+        next.delivery = Math.min(next.rounds.summons, Math.max(DELIVERY_MIN_ROUNDS, next.delivery));
       }
     });
 
   /** How many of this accused's summons rounds go by e-post — separately chosen. */
   const setDelivery = (plan: AccusedPlan, value: number) =>
     editPlan(plan, (next) => {
-      next.delivery = Math.min(
-        next.rounds.summons,
-        Math.max(DELIVERY_MIN_ROUNDS, value)
-      );
+      next.delivery = Math.min(next.rounds.summons, Math.max(DELIVERY_MIN_ROUNDS, value));
     });
 
   /** Where this accused's summons goes — at least one address stays selected. */
@@ -769,9 +865,7 @@ export function SignSection() {
   const copyLink = () => {
     if (typeof window !== "undefined") {
       try {
-        void navigator.clipboard?.writeText(
-          `${window.location.origin}${hrefFor("preview")}`
-        );
+        void navigator.clipboard?.writeText(appUrl(hrefFor("preview")));
       } catch {
         /* clipboard blocked — the case number is on screen either way */
       }
@@ -789,44 +883,51 @@ export function SignSection() {
   const filedRecord = () => (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-body font-semibold">Filed</h2>
+        <h2 className="text-body font-semibold">{tr("signSection_filed")}</h2>
         <p className="text-body-compact text-muted-foreground">
-          This complaint has been submitted and paid for.
+          {tr("signSection_thisComplaintHasBeenSubmittedAnd")}
         </p>
       </div>
 
       <dl className="flex flex-col gap-3 rounded-lg bg-surface-sunken p-4">
         <div className="flex flex-col gap-0.5">
           <dt className="text-body-compact font-medium text-muted-foreground">
-            Case file number
+            {tr("signSection_caseFileNumber")}
           </dt>
           <dd className="text-body font-semibold">
             {sign.caseFileNumber ? (
-              <Identifier value={sign.caseFileNumber} label="case file number" />
+              <Identifier
+                value={sign.caseFileNumber}
+                label={tr("signSection_caseFileNumberLabel")}
+              />
             ) : (
               <span className="tabular-nums">—</span>
             )}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5">
-          <dt className="text-body-compact font-medium text-muted-foreground">Filed on</dt>
+          <dt className="text-body-compact font-medium text-muted-foreground">
+            {tr("signSection_filedOn")}
+          </dt>
           <dd className="text-body-compact font-medium tabular-nums">
             {draft.filedAt ? toLongDate(draft.filedAt.slice(0, 10)) : "—"}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5">
-          <dt className="text-body-compact font-medium text-muted-foreground">Amount paid</dt>
+          <dt className="text-body-compact font-medium text-muted-foreground">
+            {tr("signSection_amountPaid")}
+          </dt>
           <dd className="text-body-compact font-medium tabular-nums">
             {money(sign.paidAmount ?? bill.total)}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-body-compact font-medium text-muted-foreground">
-            Payment reference
+            {tr("signSection_paymentReference")}
           </dt>
           <dd className="text-body-compact font-medium break-all">
             {sign.paymentRef ? (
-              <Identifier value={sign.paymentRef} label="payment reference" />
+              <Identifier value={sign.paymentRef} label={tr("signSection_paymentReferenceLabel")} />
             ) : (
               "—"
             )}
@@ -837,11 +938,11 @@ export function SignSection() {
       <div className="flex flex-col gap-2">
         <Button type="button" variant="outline" onClick={copyLink}>
           <CopyIcon data-icon="inline-start" aria-hidden />
-          {copied ? "Copied" : "Copy link"}
+          {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
         </Button>
         <Button type="button" variant="ghost" onClick={printFile}>
           <PrinterIcon data-icon="inline-start" aria-hidden />
-          Print or save as PDF
+          {tr("signSection_printOrSaveAsPdf")}
         </Button>
       </div>
     </div>
@@ -863,7 +964,7 @@ export function SignSection() {
    * their side, or everyone else can be marked done in one go.
    */
   const sandboxLinks =
-    othersOutstanding.length > 0 ? (
+    IS_SANDBOX && othersOutstanding.length > 0 ? (
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -872,7 +973,7 @@ export function SignSection() {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Sandbox: open the signing links"
+                aria-label={tr("signSection_sandboxOpenTheSigningLinks")}
                 // 32px to sit quietly beside the chip; the inset widens the hit area to 40.
                 className="relative text-muted-foreground after:absolute after:-inset-1"
               >
@@ -880,10 +981,10 @@ export function SignSection() {
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent>Sandbox: open the signing links</TooltipContent>
+          <TooltipContent>{tr("signSection_sandboxOpenTheSigningLinks")}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuLabel>No link is sent — open one to see it</DropdownMenuLabel>
+          <DropdownMenuLabel>{tr("signSection_noLinkIsSentOpenOne")}</DropdownMenuLabel>
           {othersOutstanding.map((s) => (
             <DropdownMenuItem key={s.id} asChild>
               <a href={linkFor(s)} target="_blank" rel="noreferrer">
@@ -892,50 +993,52 @@ export function SignSection() {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={sandboxSignOthers}>Mark the others as done</DropdownMenuItem>
+          <DropdownMenuItem onSelect={sandboxSignOthers}>
+            {tr("signSection_markTheOthersAsDone")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     ) : null;
 
   /** Where things stand, in one sentence, while something is still owed. */
-  const waitingLine = !youSigned && yous.length > 0
-    ? yourOathAhead
-      ? "Your signature and oath are still needed."
-      : "Your signature is still needed."
-    : yourOathOwed
-      ? "Your signature is in. Take your oath to finish."
-      : yous.length === 0 && pending > 0
-        ? /*
-           * Nobody at this keyboard is a signatory — the clerk. An Aadhaar OTP or a DSC
-           * is personal and cannot be used on someone else's behalf, so there is no
-           * signing action here (owner's colleague, 2026-09-23).
-           */
-          `${others} ${have} the link; nobody here is a signatory.`
-        : pending > 0
-          ? `Waiting on ${pending === 1 ? "one more party" : `${pending} more parties`}.`
-          : `Waiting on ${oathsOwed.length === 1 ? "one oath" : `${oathsOwed.length} oaths`}.`;
+  const waitingLine =
+    !youSigned && yous.length > 0
+      ? yourOathAhead
+        ? tr("signSection_yourSignatureAndOathAreStill")
+        : tr("signSection_yourSignatureIsStillNeeded")
+      : yourOathOwed
+        ? tr("signSection_yourSignatureIsInTakeYour")
+        : yous.length === 0 && pending > 0
+          ? /*
+             * Nobody at this keyboard is a signatory — the clerk. An Aadhaar OTP or a DSC
+             * is personal and cannot be used on someone else's behalf, so there is no
+             * signing action here (owner's colleague, 2026-09-23).
+             */
+            tr("signSection_othersHaveTheLinkNobodyHere", { others, have })
+          : pending > 0
+            ? `Waiting on ${pending === 1 ? "one more party" : `${pending} more parties`}.`
+            : `Waiting on ${oathsOwed.length === 1 ? "one oath" : `${oathsOwed.length} oaths`}.`;
 
   const signActions = noSignatories ? (
     <p className="text-body-compact text-muted-foreground">
-      Add a complainant or an advocate before sending this for signature.
+      {tr("signSection_addAComplainantOrAnAdvocate")}
     </p>
   ) : complete ? (
     /* ── Every signature and oath is in ── */
     <div className="flex flex-col gap-3">
       <SectionNotice variant="success" announce="polite" still={completeOnOpen}>
-        {onPaper ? "The uploaded copy carries every signature" : "Every party has signed"}
-        {signingRules().oath ? ", and everyone has taken the oath." : "."}{" "}
-        {returned ? "You can send the corrections to scrutiny now." : "You can pay the court fee now."}
+        {onPaper
+          ? tr("signSection_theUploadedCopyCarriesEverySignature")
+          : tr("signSection_everyPartyHasSigned")}
+        {signingRules().oath ? tr("signSection_andEveryoneHasTakenTheOath") : "."}{" "}
+        {returned
+          ? tr("signSection_youCanSendTheCorrectionsTo")
+          : tr("signSection_youCanPayTheCourtFee")}
       </SectionNotice>
       {onPaper ? (
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full"
-          onClick={() => openFlow("paper")}
-        >
+        <Button type="button" variant="ghost" className="w-full" onClick={() => openFlow("paper")}>
           <UploadIcon data-icon="inline-start" aria-hidden />
-          Replace signed copy
+          {tr("signSection_replaceSignedCopy")}
         </Button>
       ) : null}
     </div>
@@ -943,15 +1046,10 @@ export function SignSection() {
     /* ── A physical document ── */
     <div className="flex flex-col gap-3">
       <p className="text-body-compact text-muted-foreground">
-        Print it, collect every signature, then upload the PDF.
+        {tr("signSection_printItCollectEverySignatureThen")}
       </p>
-      <Button
-        type="button"
-        size="lg"
-        className="w-full"
-        onClick={() => openFlow("paper")}
-      >
-        Upload signed copy
+      <Button type="button" size="lg" className="w-full" onClick={() => openFlow("paper")}>
+        {tr("signSection_uploadSignedCopy")}
       </Button>
       {/* Either mode can be chosen from the other: a filer who picked paper and then
           found everyone can e-sign was stuck with the printer (owner, 2026-09-24). */}
@@ -966,18 +1064,13 @@ export function SignSection() {
         }}
       >
         <SignatureIcon data-icon="inline-start" aria-hidden />
-        E-sign instead
+        {tr("signSection_eSignInstead")}
       </Button>
     </div>
   ) : !requested && !onPaper ? (
     /* ── Nobody has been asked yet ── */
-    <Button
-      type="button"
-      size="lg"
-      className="w-full"
-      onClick={() => openFlow("choose")}
-    >
-      {yourOathAhead ? "Sign and take your oath" : "Continue to signing"}
+    <Button type="button" size="lg" className="w-full" onClick={() => openFlow("choose")}>
+      {yourOathAhead ? tr("signSection_signAndTakeYourOath") : tr("signSection_continueToSigning")}
     </Button>
   ) : (
     /* ── Asked, and waiting — on a signature, or on an oath ── */
@@ -985,22 +1078,14 @@ export function SignSection() {
       <p className="text-body-compact text-muted-foreground">{waitingLine}</p>
 
       {yous.length > 0 && !youSigned && !onPaper ? (
-        <Button
-          type="button"
-          size="lg"
-          className="w-full"
-          onClick={() => openFlow("sign")}
-        >
-          {yourOathAhead ? "E-sign and take your oath" : "Add your e-signature"}
+        <Button type="button" size="lg" className="w-full" onClick={() => openFlow("sign")}>
+          {yourOathAhead
+            ? tr("signSection_eSignAndTakeYourOath")
+            : tr("signSection_addYourESignature")}
         </Button>
       ) : yourOathOwed ? (
-        <Button
-          type="button"
-          size="lg"
-          className="w-full"
-          onClick={() => openFlow("oath")}
-        >
-          Take your oath
+        <Button type="button" size="lg" className="w-full" onClick={() => openFlow("oath")}>
+          {tr("signSection_takeYourOath")}
         </Button>
       ) : null}
 
@@ -1014,7 +1099,7 @@ export function SignSection() {
             disabled={reminded}
           >
             <BellIcon data-icon="inline-start" aria-hidden />
-            {reminded ? "Reminder sent" : "Send a reminder"}
+            {reminded ? tr("signSection_reminderSent") : tr("signSection_sendAReminder")}
           </Button>
         ) : null}
         {!onPaper && !allSigned ? (
@@ -1027,7 +1112,7 @@ export function SignSection() {
             onClick={() => openFlow("fallback")}
           >
             <UploadIcon data-icon="inline-start" aria-hidden />
-            Upload a signed copy instead
+            {tr("signSection_uploadASignedCopyInstead")}
           </Button>
         ) : null}
       </div>
@@ -1067,10 +1152,10 @@ export function SignSection() {
   const sendBack = async () => {
     setSendOpen(false);
     if (!returnTask) {
-      notify.error("The scrutiny return for this filing could not be found.");
+      notify.error(tr("signSection_theScrutinyReturnForThisFiling"));
       return;
     }
-    const done = await act(returnTask.id, refile, "Corrections sent to scrutiny");
+    const done = await act(returnTask.id, refile, tr("signSection_correctionsSentToScrutiny"));
     if (!done) return;
     update((d) => {
       d.scrutinyReturn = { resubmittedAt: new Date().toISOString() };
@@ -1086,19 +1171,21 @@ export function SignSection() {
         <FilingPageHeader
           title={
             filed
-              ? "Complaint filed"
+              ? tr("signSection_complaintFiled")
               : returned
-                ? "Sign the corrected complaint"
-                : "Sign the complaint"
+                ? tr("signSection_signTheCorrectedComplaint")
+                : tr("signSection_signTheComplaint")
           }
           description={
             filed
-              ? `Filed in the ${courtText(COURT.name)} under S-138, Negotiable Instruments Act.`
+              ? tr("signSection_filedInTheCourtTextUnder", { courtText: courtText(COURT.name) })
               : resubmitted
-                ? "The corrections have been sent back to scrutiny."
+                ? tr("signSection_theCorrectionsHaveBeenSentBack")
                 : returned
-                  ? "Scrutiny returned this complaint. Everyone signs the corrected version again, the same way as when it was filed, before it goes back."
-                  : `A criminal complaint under S-138, Negotiable Instruments Act in the ${courtText(COURT.name)}.`
+                  ? tr("signSection_scrutinyReturnedThisComplaintEveryoneSigns")
+                  : tr("signSection_aCriminalComplaintUnderS138", {
+                      courtText: courtText(COURT.name),
+                    })
           }
         />
 
@@ -1111,36 +1198,54 @@ export function SignSection() {
             walk through the filing, and a control for the paper in the column was
             competing with it (owner, 2026-09-24). */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-body font-semibold text-foreground">The complaint</h2>
+          <h2 className="text-body font-semibold text-foreground">
+            {tr("signSection_theComplaint")}
+          </h2>
           <Button type="button" variant="outline" size="sm" onClick={printFile}>
             <PrinterIcon data-icon="inline-start" aria-hidden />
-            Print or save as PDF
+            {tr("signSection_printOrSaveAsPdf")}
           </Button>
         </div>
 
-        {/* Scrolls on its own, so it is focusable — a keyboard user must be able to
-            reach the scroll region to read the document. */}
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label="Complaint document"
-          className="max-h-[calc(100vh-18rem)] overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <CourtDocument draft={draft} />
-        </div>
+        {/* A case locked for signing shows the backend's copy, signatures and all; it is
+            fetched again whenever the package moves on (a new copy, a new signature).
+            Without a package (a local draft, a correction round, a filing never prepared)
+            the sheet is the draft's own. */}
+        {caseEsign && packageState.status === "loading" ? (
+          <div className="flex items-center justify-center py-16">
+            <Spinner className="size-5 text-muted-foreground" />
+          </div>
+        ) : caseEsign && signingPackage && draft.caseId ? (
+          <ComplaintPdf
+            key={`${signingPackage.currentFileId}:${signingPackage.signatories.filter((s) => s.hasSigned).length}`}
+            caseId={draft.caseId}
+            validate={false}
+          />
+        ) : (
+          /* Scrolls on its own, so it is focusable — a keyboard user must be able to
+             reach the scroll region to read the document. */
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={tr("signSection_complaintDocument")}
+            className="max-h-[calc(100vh-18rem)] overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <CourtDocument draft={draft} />
+          </div>
+        )}
       </FilingMain>
 
       {/* From xl the rail takes the shell's third column, beside the document. */}
       {docked && slot
         ? createPortal(
             <aside
-              aria-label={filed ? "Filing record" : "Signatures"}
+              aria-label={filed ? tr("signSection_filingRecord") : tr("signSection_signatures")}
               style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
               className="sticky flex w-80 shrink-0 flex-col self-start overflow-y-auto border-l border-hairline bg-card p-6"
             >
               {railBody}
             </aside>,
-            slot
+            slot,
           )
         : null}
 
@@ -1148,7 +1253,7 @@ export function SignSection() {
         <FilingFooter
           backHref={backHref}
           continueHref={FILINGS_HOME}
-          continueLabel="Back to dashboard"
+          continueLabel={tr("signSection_backToDashboard")}
           showSaveState={false}
         />
       ) : (
@@ -1156,7 +1261,11 @@ export function SignSection() {
           onBack={() => {
             if (!guardLeaving(backHref)) router.push(backHref);
           }}
-          continueLabel={returned ? "Send corrections to scrutiny" : "Continue to pay fees"}
+          continueLabel={
+            returned
+              ? tr("signSection_sendCorrectionsToScrutiny")
+              : tr("signSection_continueToPayFees")
+          }
           /*
            * Nothing to pay for until the sheet is signed, so the step's one real action
            * stays dead until it is — and then it is the focal teal, as on every other
@@ -1169,7 +1278,9 @@ export function SignSection() {
           showSaveState={false}
           onContinue={() => {
             if (resubmitted) {
-              notify.neutral("These corrections have already been sent to scrutiny.", { icon: SendIcon });
+              notify.neutral(tr("signSection_theseCorrectionsHaveAlreadyBeenSent"), {
+                icon: SendIcon,
+              });
               return;
             }
             if (!complete) {
@@ -1193,8 +1304,12 @@ export function SignSection() {
       <SignFlowDialog
         open={flowOpen}
         start={flowStart}
-        onOpenChange={setFlowOpen}
+        onOpenChange={(open) => {
+          setFlowOpen(open);
+          if (!open) setReturnOutcome(false);
+        }}
         onPrint={printFile}
+        justSigned={returnOutcome ? "aadhaar" : undefined}
       />
 
       {/* ── Choose process & address ── */}
@@ -1207,25 +1322,24 @@ export function SignSection() {
         offered as declinable rather than offered and then refused.
       */}
       <Dialog open={modal === "procaddr"} onOpenChange={(open) => !open && closeModal()}>
-        <ChromeDialogContent mobileSheet className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-2xl" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-2xl"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
-            <DialogTitle>Change process &amp; address</DialogTitle>
-            <DialogDescription>
-              What the court issues to the accused, how it is delivered, and where it
-              goes. The total moves as you change it.
-            </DialogDescription>
+            <DialogTitle>{tr("signSection_changeProcessAddress")}</DialogTitle>
+            <DialogDescription>{tr("signSection_whatTheCourtIssuesToThe")}</DialogDescription>
           </DialogHeader>
 
           <div className="flex min-h-0 flex-col gap-6 overflow-y-auto">
             {plans.map((plan) => {
               const rounds = plan.rounds;
-              const line = bill.delivery.find((l) =>
-                l.key.startsWith(`${plan.accusedId}:`)
-              );
+              const line = bill.delivery.find((l) => l.key.startsWith(`${plan.accusedId}:`));
               /** 1 … summons rounds — e-post never falls below the mandatory round. */
               const deliveryChoices = Array.from(
                 { length: Math.max(0, rounds.summons - DELIVERY_MIN_ROUNDS + 1) },
-                (_, i) => DELIVERY_MIN_ROUNDS + i
+                (_, i) => DELIVERY_MIN_ROUNDS + i,
               );
               return (
                 <section
@@ -1233,19 +1347,17 @@ export function SignSection() {
                   className={cn(
                     "flex flex-col gap-4",
                     // One accused needs no dividing from itself; several do.
-                    plans.length > 1 && "border-t border-hairline pt-6 first:border-t-0 first:pt-0"
+                    plans.length > 1 && "border-t border-hairline pt-6 first:border-t-0 first:pt-0",
                   )}
                 >
-                  <h3 className="text-body font-semibold text-foreground">
-                    {plan.label}
-                  </h3>
+                  <h3 className="text-body font-semibold text-foreground">{plan.label}</h3>
 
                   {/* Addresses first: they multiply the summons, so where comes before
                       how many — a round cannot be priced until you know how far it
                       travels. */}
                   <FieldSet className="gap-3">
                     <FieldLegend className="text-body-compact font-medium">
-                      Where summons is served
+                      {tr("signSection_whereSummonsIsServed")}
                     </FieldLegend>
                     {plan.addresses.length ? (
                       <>
@@ -1256,15 +1368,10 @@ export function SignSection() {
                               <Checkbox
                                 id={id}
                                 checked={plan.selected.includes(address.index)}
-                                onCheckedChange={() =>
-                                  toggleAddress(plan, address.index)
-                                }
+                                onCheckedChange={() => toggleAddress(plan, address.index)}
                               />
                               <FieldContent>
-                                <Label
-                                  htmlFor={id}
-                                  className="text-body-compact font-medium"
-                                >
+                                <Label htmlFor={id} className="text-body-compact font-medium">
                                   {address.label}
                                 </Label>
                                 <FieldDescription className="text-caption">
@@ -1275,26 +1382,28 @@ export function SignSection() {
                           );
                         })}
                         <p className="text-caption text-muted-foreground">
-                          Summons is charged for each address selected, every round.
+                          {tr("signSection_summonsIsChargedForEachAddress")}
                         </p>
                       </>
                     ) : (
                       <p className="text-body-compact text-muted-foreground">
-                        Add this accused’s address in the{" "}
-                        <Link
-                          href={hrefFor("accused")}
-                          className="font-medium text-primary underline underline-offset-2"
-                        >
-                          Accused section
-                        </Link>{" "}
-                        to choose where summons is served.
+                        {tr.rich("signSection_addThisAccusedsAddressInThe", {
+                          link: (chunks) => (
+                            <Link
+                              href={hrefFor("accused")}
+                              className="font-medium text-primary underline underline-offset-2"
+                            >
+                              {chunks}
+                            </Link>
+                          ),
+                        })}
                       </p>
                     )}
                   </FieldSet>
 
                   <FieldSet className="gap-3">
                     <FieldLegend className="text-body-compact font-medium">
-                      Process to pay for now
+                      {tr("signSection_processToPayForNow")}
                     </FieldLegend>
                     <div className="flex flex-col divide-y divide-hairline">
                       {PROCESS_OPTIONS.map((option) => {
@@ -1302,7 +1411,7 @@ export function SignSection() {
                         const chosen = rounds[option.key] ?? option.minRounds;
                         const choices = Array.from(
                           { length: option.maxRounds - option.minRounds + 1 },
-                          (_, i) => option.minRounds + i
+                          (_, i) => option.minRounds + i,
                         );
                         const amount = bill.process
                           .filter((l) => l.key === `${plan.accusedId}:${option.key}`)
@@ -1313,20 +1422,16 @@ export function SignSection() {
                             className="flex flex-wrap items-start justify-between gap-4 py-3 first:pt-0"
                           >
                             <div className="flex min-w-56 flex-1 flex-col gap-0.5">
-                              <Label
-                                htmlFor={id}
-                                className="text-body-compact font-medium"
-                              >
+                              <Label htmlFor={id} className="text-body-compact font-medium">
                                 {option.label}
                                 {option.minRounds > 0 ? (
                                   <span className="text-muted-foreground">
-                                    {" "}
-                                    · required
+                                    {tr("signSection_required")}
                                   </span>
                                 ) : null}
                               </Label>
                               <p className="text-caption text-muted-foreground">
-                                {option.note}
+                                {translateText(tr, option.note)}
                               </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-4">
@@ -1341,10 +1446,10 @@ export function SignSection() {
                                 {choices.map((n) => (
                                   <NativeSelectOption key={n} value={String(n)}>
                                     {n === 0
-                                      ? "Not now"
+                                      ? tr("signSection_notNow")
                                       : n === 1
-                                        ? "1 round"
-                                        : `${n} rounds`}
+                                        ? tr("signSection_1Round")
+                                        : tr("signSection_nRounds", { n: String(n) })}
                                   </NativeSelectOption>
                                 ))}
                               </NativeSelect>
@@ -1369,11 +1474,15 @@ export function SignSection() {
                             className="text-body-compact font-medium"
                           >
                             {CHANNEL_FEE.label}
-                            <span className="text-muted-foreground"> · required</span>
+                            <span className="text-muted-foreground">
+                              {" "}
+                              {tr("signSection_required")}
+                            </span>
                           </Label>
                           <p className="text-caption text-muted-foreground tabular-nums">
-                            {money(CHANNEL_FEE.amount)} for each address, every round,
-                            charged by the post office, not by the court.
+                            {tr("signSection_moneyForEachAddressEveryRound", {
+                              money: money(CHANNEL_FEE.amount),
+                            })}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-4">
@@ -1381,13 +1490,13 @@ export function SignSection() {
                             id={`delivery-${plan.accusedId}`}
                             className="w-40"
                             value={String(plan.delivery)}
-                            onChange={(e) =>
-                              setDelivery(plan, Number(e.target.value))
-                            }
+                            onChange={(e) => setDelivery(plan, Number(e.target.value))}
                           >
                             {deliveryChoices.map((n) => (
                               <NativeSelectOption key={n} value={String(n)}>
-                                {n === 1 ? "1 round" : `${n} rounds`}
+                                {n === 1
+                                  ? tr("signSection_1Round")
+                                  : tr("signSection_nRounds", { n: String(n) })}
                               </NativeSelectOption>
                             ))}
                           </NativeSelect>
@@ -1403,8 +1512,7 @@ export function SignSection() {
             })}
 
             <p className="text-caption text-muted-foreground">
-              Anything you leave out now is paid for later, if and when the court orders
-              it. What you pay for now is issued without a second payment step.
+              {tr("signSection_anythingYouLeaveOutNowIs")}
             </p>
           </div>
 
@@ -1414,15 +1522,13 @@ export function SignSection() {
             footer, which stacks on a narrow screen and would carry it off the bottom.
           */}
           <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
-            <span className="text-body font-semibold">Payable now</span>
-            <span className="text-title-s font-semibold tabular-nums">
-              {money(bill.total)}
-            </span>
+            <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
+            <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
           </div>
 
           <DialogFooter>
             <Button type="button" onClick={() => setModal("payment")}>
-              Back to fees
+              {tr("signSection_backToFees")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
@@ -1439,18 +1545,22 @@ export function SignSection() {
         process by process, and this screen only adds it up.
       */}
       <Dialog open={modal === "payment"} onOpenChange={(open) => !open && closeModal()}>
-        <ChromeDialogContent mobileSheet className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-xl" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-xl"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
-            <DialogTitle>Pay court fees</DialogTitle>
+            <DialogTitle>{tr("signSection_payCourtFees")}</DialogTitle>
             <DialogDescription>
-              Payable to the {courtText(COURT.name)} for this complaint.
+              {tr("signSection_payableToTheCourtTextFor", { courtText: courtText(COURT.name) })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             <FeeGroup
-              title="Court fees"
-              caption="Due before the complaint is registered."
+              title={tr("signSection_courtFees")}
+              caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
               lines={bill.court}
               total={bill.courtTotal}
             />
@@ -1458,14 +1568,14 @@ export function SignSection() {
             {/* One line, not itemised (owner, 2026-10-08): what was chosen per process is
                 on Change process & address, below, for anyone who wants the detail. */}
             <FeeGroup
-              title="Process fees"
+              title={tr("signSection_processFees")}
               lines={bill.process}
               total={bill.processTotal}
               summary
             />
 
             <FeeGroup
-              title={`Delivery of summons · ${DELIVERY_CHANNEL}`}
+              title={tr("signSection_deliveryOfSummonsDeliveryChannel", { DELIVERY_CHANNEL })}
               lines={bill.delivery}
               total={bill.deliveryTotal}
               summary
@@ -1473,23 +1583,17 @@ export function SignSection() {
           </div>
 
           <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
-            <span className="text-body font-semibold">Payable now</span>
-            <span className="text-title-s font-semibold tabular-nums">
-              {money(bill.total)}
-            </span>
+            <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
+            <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
           </div>
 
           <Button type="button" size="lg" className="w-full" onClick={payNow}>
-            Pay {money(bill.total)} online
+            {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
           </Button>
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setModal("procaddr")}
-            >
-              Change process &amp; address
+            <Button type="button" variant="outline" onClick={() => setModal("procaddr")}>
+              {tr("signSection_changeProcessAddress")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
@@ -1497,7 +1601,8 @@ export function SignSection() {
 
       {/* ── Processing ── */}
       <Dialog open={modal === "processing"}>
-        <ChromeDialogContent mobileSheet
+        <ChromeDialogContent
+          mobileSheet
           className="sm:max-w-sm"
           showCloseButton={false}
           onEscapeKeyDown={(e) => e.preventDefault()}
@@ -1506,10 +1611,10 @@ export function SignSection() {
           <div className="flex flex-col items-center gap-4 py-6 text-center">
             <Spinner className="size-8 text-primary" />
             <DialogTitle className="text-title-s font-semibold">
-              Processing payment…
+              {tr("signSection_processingPayment")}
             </DialogTitle>
             <DialogDescription className="text-body-compact">
-              Please don’t close or refresh this window while we confirm your payment.
+              {tr("signSection_pleaseDontCloseOrRefreshThis")}
             </DialogDescription>
           </div>
         </ChromeDialogContent>
@@ -1517,7 +1622,8 @@ export function SignSection() {
 
       {/* ── Payment successful ── */}
       <Dialog open={modal === "success"} onOpenChange={(open) => !open && closeModal()}>
-        <ChromeDialogContent mobileSheet
+        <ChromeDialogContent
+          mobileSheet
           showCloseButton={false}
           className="gap-0 overflow-hidden p-0 sm:max-w-lg"
         >
@@ -1525,34 +1631,43 @@ export function SignSection() {
           <OutcomeHeader
             compact
             titleFrom="dialog"
-            title="Payment successful"
-            body="Your case file is complete."
+            title={tr("signSection_paymentSuccessful")}
+            body={tr("signSection_yourCaseFileIsComplete")}
           >
-            <OutcomeAmount label="Amount paid" value={money(sign.paidAmount ?? bill.total)} />
+            <OutcomeAmount
+              label={tr("signSection_amountPaid")}
+              value={money(sign.paidAmount ?? bill.total)}
+            />
           </OutcomeHeader>
 
           <div className="flex flex-col gap-4 p-6">
             <OutcomeSummary>
               <DescriptionList>
                 <DescriptionRow className="items-center border-hairline">
-                  <DescriptionTerm>Case file number</DescriptionTerm>
+                  <DescriptionTerm>{tr("signSection_caseFileNumber")}</DescriptionTerm>
                   <DescriptionDetails className="flex flex-wrap items-center justify-end gap-2">
                     {sign.caseFileNumber ? (
-                      <Identifier value={sign.caseFileNumber} label="case file number" />
+                      <Identifier
+                        value={sign.caseFileNumber}
+                        label={tr("signSection_caseFileNumberLabel")}
+                      />
                     ) : (
                       <span className="tabular-nums">—</span>
                     )}
                     <Button type="button" variant="ghost" onClick={copyLink}>
                       <CopyIcon data-icon="inline-start" aria-hidden />
-                      {copied ? "Copied" : "Copy link"}
+                      {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
                     </Button>
                   </DescriptionDetails>
                 </DescriptionRow>
                 <DescriptionRow className="border-hairline">
-                  <DescriptionTerm>Payment reference</DescriptionTerm>
+                  <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
                   <DescriptionDetails>
                     {sign.paymentRef ? (
-                      <Identifier value={sign.paymentRef} label="payment reference" />
+                      <Identifier
+                        value={sign.paymentRef}
+                        label={tr("signSection_paymentReferenceLabel")}
+                      />
                     ) : (
                       "—"
                     )}
@@ -1560,13 +1675,12 @@ export function SignSection() {
                 </DescriptionRow>
               </DescriptionList>
             </OutcomeSummary>
-
           </div>
 
           {/* The warm band every outcome dialog closes on. */}
           <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
             <Button asChild variant="outline" size="lg" className="sm:flex-1">
-              <Link href={FILINGS_HOME}>Back to dashboard</Link>
+              <Link href={FILINGS_HOME}>{tr("signSection_backToDashboard")}</Link>
             </Button>
             <Button
               type="button"
@@ -1576,7 +1690,7 @@ export function SignSection() {
               onClick={printFile}
             >
               <PrinterIcon data-icon="inline-start" aria-hidden />
-              Print or save as PDF
+              {tr("signSection_printOrSaveAsPdf")}
             </Button>
           </footer>
         </ChromeDialogContent>
@@ -1589,21 +1703,25 @@ export function SignSection() {
           if (!open) setLeaveTo(null);
         }}
         title={
-          anySigned ? "Going back voids the signatures" : "Going back recalls the requests"
+          anySigned
+            ? tr("signSection_goingBackVoidsTheSignatures")
+            : tr("signSection_goingBackRecallsTheRequests")
         }
         description={
           onPaper
-            ? "The signed copy you uploaded was signed against this version of the complaint. Editing the case makes it a different document, so the copy is removed and every party has to sign again."
+            ? tr("signSection_theSignedCopyYouUploadedWas")
             : anySigned
               ? `The parties were asked to sign this version of the complaint. Editing the case makes it a different document, so ${
                   everyone.filter((s) => s.status === "signed").length === 1
                     ? "the signature already collected is"
                     : "the signatures already collected are"
                 } discarded, the outstanding requests are withdrawn, and everyone is asked again.`
-              : "The parties have already been asked to sign this version of the complaint. Editing the case makes it a different document, so those requests are withdrawn and everyone is asked again once you come back."
+              : tr("signSection_thePartiesHaveAlreadyBeenAsked")
         }
-        confirmLabel={anySigned ? "Go back and re-sign" : "Go back and recall"}
-        cancelLabel="Stay here"
+        confirmLabel={
+          anySigned ? tr("signSection_goBackAndReSign") : tr("signSection_goBackAndRecall")
+        }
+        cancelLabel={tr("signSection_stayHere")}
         icon={PenOffIcon}
         onConfirm={confirmLeave}
       />
@@ -1612,10 +1730,10 @@ export function SignSection() {
       <ConfirmDialog
         open={sendOpen}
         onOpenChange={setSendOpen}
-        title="Send these corrections to scrutiny?"
-        description="The re-signed complaint goes back to the Registry. A re-submission cannot be recalled, and limitation runs from the Registry's receipt."
-        confirmLabel="Send to scrutiny"
-        cancelLabel="Not yet"
+        title={tr("signSection_sendTheseCorrectionsToScrutiny")}
+        description={tr("signSection_theReSignedComplaintGoesBack")}
+        confirmLabel={tr("signSection_sendToScrutiny")}
+        cancelLabel={tr("signSection_notYet")}
         destructive={false}
         icon={SendIcon}
         onConfirm={() => void sendBack()}
@@ -1625,14 +1743,14 @@ export function SignSection() {
       <ConfirmDialog
         open={digitalSwitchOpen}
         onOpenChange={setDigitalSwitchOpen}
-        title="E-sign instead?"
+        title={tr("signSection_eSignInsteadTitle")}
         description={
           sign.signedCopy
-            ? "The copy you uploaded is removed, and every confirmation taken against it goes with it. Each party e-signs with their own Aadhaar OTP or DSC."
-            : "The signatures collected on the copy are discarded. Each party e-signs with their own Aadhaar OTP or DSC."
+            ? tr("signSection_theCopyYouUploadedIsRemoved")
+            : tr("signSection_theSignaturesCollectedOnTheCopy")
         }
-        confirmLabel="E-sign instead"
-        cancelLabel="Keep the physical document"
+        confirmLabel={tr("signSection_eSignInstead")}
+        cancelLabel={tr("signSection_keepThePhysicalDocument")}
         icon={FileXIcon}
         onConfirm={backToDigital}
       />

@@ -33,12 +33,14 @@ import {
   chequeReturnIssue,
   isCinOrPan,
   limitationView,
+  natureDebtOtherNeeded,
   noticeDispatchIssue,
   noticeServiceIssue,
   sameMobile,
   sectionComplete,
 } from "@/lib/filing/selectors";
 import { toLongDate } from "@/lib/filing/format";
+import { ACCOUNT_NUMBER_PATTERN, normaliseAccountNumber } from "@/lib/filing/lookups";
 import type { Address, FilingDraft, StepId } from "@/lib/filing/types";
 
 import { OFFICE_ADVOCATES } from "./clients";
@@ -93,8 +95,7 @@ const MOBILE = /^[6-9]\d{9}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 
-const listed = (options: { value: string }[], v: string) =>
-  options.some((o) => o.value === v);
+const listed = (options: { value: string }[], v: string) => options.some((o) => o.value === v);
 
 type Push = (f: Omit<Flag, "id"> & { at: string }) => void;
 
@@ -134,9 +135,7 @@ function addressFlags(
       rule: `${base.rule}-pin`,
       level: "hold",
       at: `${path}.pin`,
-      message: a.pin
-        ? `Pincode "${a.pin}" is not 6 digits.`
-        : "Pincode is missing.",
+      message: a.pin ? `Pincode "${a.pin}" is not 6 digits.` : "Pincode is missing.",
       fix: {
         kind: "text",
         path: `${path}.pin`,
@@ -181,8 +180,7 @@ function dateFlag(
 export function caseFlags(bc: BatchCase): Flag[] {
   const d: FilingDraft = bc.draft;
   const out: Flag[] = [];
-  const push: Push = ({ at, ...f }) =>
-    out.push({ ...f, id: `${f.rule}:${at}` });
+  const push: Push = ({ at, ...f }) => out.push({ ...f, id: `${f.rule}:${at}` });
 
   /*
    * ── Complainants (LIT) ── The first is the batch's own, the same on every case, so a
@@ -235,9 +233,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           field: "LIT-18a",
           level: "hold",
           at: `c${k}.entCinPan`,
-          message: c.entCinPan
-            ? `"${c.entCinPan}" is not a CIN or PAN.`
-            : "CIN or PAN is missing.",
+          message: c.entCinPan ? `"${c.entCinPan}" is not a CIN or PAN.` : "CIN or PAN is missing.",
           fix: {
             kind: "text",
             path: `complainants.${k}.entCinPan`,
@@ -363,9 +359,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           field: "LIT-5",
           level: "hold",
           at: `c${k}.age`,
-          message: c.age
-            ? `Age "${c.age}" is not valid.`
-            : "Complainant's age is missing.",
+          message: c.age ? `Age "${c.age}" is not valid.` : "Complainant's age is missing.",
           fix: {
             kind: "text",
             path: `complainants.${k}.age`,
@@ -374,12 +368,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
             inputMode: "numeric",
           },
         });
-      addressFlags(
-        push,
-        c.res,
-        { rule: "lit-7", field: "LIT-7", ...lit },
-        `complainants.${k}.res`,
-      );
+      addressFlags(push, c.res, { rule: "lit-7", field: "LIT-7", ...lit }, `complainants.${k}.res`);
     }
   });
 
@@ -477,8 +466,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "ACC-6",
         level: "hold",
         at: `${p}.contact`,
-        message:
-          "No mobile or email. Add one, or declare neither is known.",
+        message: "No mobile or email. Add one, or declare neither is known.",
         fix: { kind: "declare-no-contact", accusedId: a.id },
       });
     if (contact.mobile && !MOBILE.test(contact.mobile))
@@ -497,18 +485,14 @@ export function caseFlags(bc: BatchCase): Flag[] {
           inputMode: "tel",
         },
       });
-    if (
-      contact.mobile &&
-      complainantMobiles.some((m) => sameMobile(m, contact.mobile))
-    )
+    if (contact.mobile && complainantMobiles.some((m) => sameMobile(m, contact.mobile)))
       push({
         ...acc,
         rule: "lit-3-unique",
         field: "LIT-3",
         level: "hold",
         at: `${p}.mobile-dup`,
-        message:
-          "Same mobile as the complainant's. Each party needs their own.",
+        message: "Same mobile as the complainant's. Each party needs their own.",
         fix: {
           kind: "text",
           path: `${p}.contacts.0.mobile`,
@@ -556,8 +540,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           field: "ACC-14",
           level: "hold",
           at: `${p}.reps`,
-          message:
-            "No person responsible (S-141) is named for the institution.",
+          message: "No person responsible (S-141) is named for the institution.",
           fix: {
             kind: "text",
             path: `${p}.reps.0.name`,
@@ -629,9 +612,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "CHQ-5",
         level: "hold",
         at: `${p}.ifsc`,
-        message: q.ifsc
-          ? `IFSC "${q.ifsc}" is not a valid IFSC.`
-          : "IFSC is missing.",
+        message: q.ifsc ? `IFSC "${q.ifsc}" is not a valid IFSC.` : "IFSC is missing.",
         fix: {
           kind: "text",
           path: `${p}.ifsc`,
@@ -652,6 +633,24 @@ export function caseFlags(bc: BatchCase): Flag[] {
           path: `${p}.ifsc`,
           label: "Drawer bank IFSC",
           value: q.ifsc,
+        },
+      });
+    if (!ACCOUNT_NUMBER_PATTERN.test(normaliseAccountNumber(q.accountNumber)))
+      push({
+        ...chq,
+        rule: "chq-7a",
+        field: "CHQ-7a",
+        level: "hold",
+        at: `${p}.accountNumber`,
+        message: q.accountNumber
+          ? `Account number "${q.accountNumber}" must be 9 to 18 digits.`
+          : "Drawer's account number is missing.",
+        fix: {
+          kind: "text",
+          path: `${p}.accountNumber`,
+          label: "Drawer account number",
+          value: q.accountNumber,
+          inputMode: "numeric",
         },
       });
     const presented = dateFlag(
@@ -781,6 +780,22 @@ export function caseFlags(bc: BatchCase): Flag[] {
           options: NATURE_OF_DEBT,
         },
       });
+    // LDN-1a: an "other" debt needs its description, as the filing asks for it.
+    if (natureDebtOtherNeeded(n) && !n.natureDebtOther.trim())
+      push({
+        ...ldn,
+        rule: "ldn-1a",
+        field: "LDN-1a",
+        level: "hold",
+        at: `${p}.natureDebtOther`,
+        message: "Nature of debt is Other liability, but the liability is not described.",
+        fix: {
+          kind: "text",
+          path: `${p}.natureDebtOther`,
+          label: "Describe the other liability",
+          value: "",
+        },
+      });
     const sent = dateFlag(
       push,
       n.dispatchDate,
@@ -832,8 +847,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-5",
         level: "hold",
         at: `${p}.delivered`,
-        message:
-          "Delivery status unknown. The case can't be filed until the notice is served.",
+        message: "Delivery status unknown. The case can't be filed until the notice is served.",
         fix: {
           kind: "select",
           path: `${p}.delivered`,
@@ -1051,12 +1065,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         },
       });
     if (addr)
-      addressFlags(
-        push,
-        addr,
-        { rule: "wit-7", field: "WIT-7", ...wit },
-        `${p}.addresses.0.addr`,
-      );
+      addressFlags(push, addr, { rule: "wit-7", field: "WIT-7", ...wit }, `${p}.addresses.0.addr`);
   });
 
   /* ── Jurisdiction and limitation (JUR) ── */
@@ -1068,8 +1077,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
       field: "JUR-1",
       level: "hold",
       at: "jurisdiction.deposited",
-      message:
-        "Deposit account not stated.",
+      message: "Deposit account not stated.",
       fix: {
         kind: "select",
         path: "jurisdiction.deposited",
@@ -1120,9 +1128,8 @@ export function caseFlags(bc: BatchCase): Flag[] {
     // slip; a real but recent one means the case waits, or the date allows filing today.
     const today = new Date().toISOString().slice(0, 10);
     const served =
-      d.notices
-        .map((n) => (n.delivered === "no" ? n.returnDate : n.deliveryDate))
-        .find(Boolean) ?? "";
+      d.notices.map((n) => (n.delivered === "no" ? n.returnDate : n.deliveryDate)).find(Boolean) ??
+      "";
     push({
       ...jur,
       rule: "jur-9-early",
@@ -1134,11 +1141,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           ? `${toLongDate(served)} is in the future. Enter the day it was delivered.`
           : `Too early to file. It can be filed from ${toLongDate(lim.causeDate)}, when the cause of action arises.`,
     });
-  } else if (
-    lim.elapsed !== null &&
-    !lim.withinLimit &&
-    !d.jurisdiction.condonationReason.trim()
-  )
+  } else if (lim.elapsed !== null && !lim.withinLimit && !d.jurisdiction.condonationReason.trim())
     push({
       ...jur,
       rule: "jur-12",
@@ -1166,8 +1169,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           where: doc.name,
           level: "soft",
           at: `doc.${doc.intakeKey ?? doc.id}.poor`,
-          message:
-            "Blurry or cropped. Upload a clearer scan.",
+          message: "Blurry or cropped. Upload a clearer scan.",
           fix: doc.intakeKey
             ? { kind: "upload", slotKey: doc.intakeKey, label: doc.name }
             : { kind: "documents" },
@@ -1214,7 +1216,9 @@ export function caseFlags(bc: BatchCase): Flag[] {
       message: `${new Intl.ListFormat("en", { type: "conjunction" }).format(unfilled.map(say))}. Write ${unfilled.length === 1 ? (unfilled[0].values ? "the right one" : "it") : "them"} in the text.`,
     });
   }
-  const blanks = bracketsIn(facts).filter((b) => !unfilled.some((f) => f.name.toLowerCase() === b.trim().toLowerCase()));
+  const blanks = bracketsIn(facts).filter(
+    (b) => !unfilled.some((f) => f.name.toLowerCase() === b.trim().toLowerCase()),
+  );
   if (blanks.length)
     push({
       rule: "pry-1-blanks",
@@ -1260,9 +1264,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
 
 /** The flags still standing: every hold, and the soft flags not skipped. */
 export function openFlags(bc: BatchCase): Flag[] {
-  return caseFlags(bc).filter(
-    (f) => f.level === "hold" || !bc.skipped.includes(f.id),
-  );
+  return caseFlags(bc).filter((f) => f.level === "hold" || !bc.skipped.includes(f.id));
 }
 
 /** Where the case stands. Payment completes filing, as in the single flow. */

@@ -10,6 +10,8 @@
  * `./data/` persists it locally today; a backend replaces that layer, not this shape.
  */
 
+import type { BackendRole } from "@/lib/auth/types";
+
 export type YesNo = "yes" | "no";
 export type ISODate = string; // "yyyy-mm-dd" | ""
 
@@ -46,7 +48,7 @@ export type AddressBlock = {
   police: string;
 };
 
-/* ─────────────────────────────── Files & extraction ─────────────────────────────── */
+/* ────────────────────────────────────── Files ───────────────────────────────────── */
 
 /** A file the person uploaded; the bytes live in the file store under `id`. */
 export type StoredFileRef = {
@@ -70,7 +72,10 @@ export type ExtractedField = {
   box?: ExtractBox;
 };
 
-/** What document reading produced for one upload — the parsed fields, not the raw text. */
+/**
+ * What reading a document produced — the parsed fields, not the raw text. Only bulk
+ * filing reads documents now (on the server); scrutiny shows what it found.
+ */
 export type DocExtract = {
   engine: "pdf-text" | "tesseract";
   /** Mean word confidence, 0–100 (100 for a PDF text layer). */
@@ -92,27 +97,45 @@ export type IntakeDocType =
   | "notice-reply"
   | "id-proof"
   | "poa"
+  /** The complainant's PoA holder's own identity proof (`DCM-10`). */
+  | "poa-holder-id-proof"
   | "vakalatnama"
   | "other"
-  | "supporting";
+  | "supporting"
+  /** PSS Act: the mandate the accused signed (`DCM-P1`). */
+  | "debit-mandate"
+  /** PSS Act: the loan account statement (`DCM-P4`). */
+  | "loan-statement"
+  /** PSS Act: the loan agreement or sanction letter (`DCM-P5`). */
+  | "loan-agreement"
+  /** PSS Act: what lets a person file for an institution complainant (`DCM-P3`). */
+  | "representative-authority";
 
-export type IntakeSlot = {
+/** A file kept in this browser and also saved to the backend case as a case document. */
+export type SyncedFile = {
+  file: StoredFileRef | null;
+  /** The file's id on the backend case, once it is saved there. */
+  caseDocumentId?: string;
+  /** Being saved to the backend case. */
+  syncing?: boolean;
+  /** Saving to the backend case failed; the file is still in this browser. */
+  syncError?: string;
+  /** The participant the saved document is linked to on the case, once it is. */
+  linkedParticipantId?: string;
+  /** The demand notice's evidence row a saved notice paper is linked to, once it is. */
+  linkedEvidenceId?: string;
+};
+
+export type IntakeSlot = SyncedFile & {
   key: string;
   docType: IntakeDocType;
   label: string;
   desc?: string;
   /** Required for filing; optional slots render the "Optional" chip. */
   required: boolean;
-  file: StoredFileRef | null;
-  /** Reading in progress (upload landed, extraction running). */
-  processing?: boolean;
-  /** 0–100 while processing. */
-  progress?: number;
-  /** Extraction confidence too low, or the image too small, to trust the read. */
-  poor?: boolean;
+  /** Bulk filing: what reading the document found, and whether it was too poor to trust. */
   extract?: DocExtract;
-  /** Reading failed (unsupported file, engine error) — the upload itself is kept. */
-  error?: string;
+  poor?: boolean;
 };
 
 export type IntakeGroup = { n: number; slots: IntakeSlot[] };
@@ -133,6 +156,35 @@ export type Intake = {
 /* ───────────────────────────────── Complainant ──────────────────────────────────── */
 
 export type ComplainantType = "individual" | "institution";
+
+/**
+ * Where a complainant, an accused or a witness is saved on the backend case. An
+ * institution accused is saved once per person summoned for it (S-141), so a party can
+ * hold several.
+ */
+export type SavedParty = {
+  /** The backend participants, in the order of the bodies they were saved from. */
+  caseParticipantIds?: string[];
+  /** Each saved body as JSON — unchanged parties are not sent again. */
+  savedBodies?: string[];
+  /**
+   * The institution an accused company is on the case: each further person summoned for
+   * it is added to this one rather than to a new institution.
+   */
+  institutionId?: string;
+  /** Saving to the backend case failed; the details are still in this browser. */
+  syncError?: string;
+};
+
+/** Where a complainant's PoA holder is saved on the backend case. */
+export type SavedPoaHolder = {
+  participantId: string;
+  mandateIds: string[];
+  /** The complainant participant the mandate was granted for. */
+  forParticipantId: string;
+  /** The saved body as JSON — an unchanged holder is not sent again. */
+  body: string;
+};
 
 export type PoaHolder = {
   mobile: string;
@@ -155,14 +207,16 @@ export type Representative = {
   designation: string;
   email: string;
   addr: Address;
+  /**
+   * The police station `addr` falls under. Asked only of a person summoned for an accused
+   * entity, whose address the summons is served at; absent on older drafts.
+   */
+  police?: string;
   /** Optional. */
   gender: Gender;
   /** Optional. */
   differentlyAbled: DifferentlyAbled;
 };
-
-/** Field keys that document reading can machine-fill on a complainant. */
-export type ComplainantPrefillKey = "name" | "email" | "res" | "entName" | "age";
 
 /** A complainant's oath, recorded through the camera in the signing step (`OTH-1`). */
 export type OathVideo = {
@@ -171,7 +225,7 @@ export type OathVideo = {
   durationSeconds: number | null;
 };
 
-export type Complainant = {
+export type Complainant = SavedParty & {
   id: string;
   pip: YesNo;
   type: ComplainantType;
@@ -192,6 +246,9 @@ export type Complainant = {
   perm: Address;
   poa: YesNo;
   poaHolder: PoaHolder;
+  savedPoaHolder?: SavedPoaHolder;
+  /** Saving the PoA holder to the backend case failed, or is waiting on a field. */
+  poaSyncError?: string;
   entType: string;
   entName: string;
   /**
@@ -211,19 +268,28 @@ export type Complainant = {
   rep: Representative;
   /** Party-in-person affidavit body (HTML from the rich text editor). */
   affidavit: string;
-  prefilled: Partial<Record<ComplainantPrefillKey, boolean>>;
-  edited: Partial<Record<ComplainantPrefillKey, boolean>>;
-  toReview: boolean;
 };
 
 /* ─────────────────────────────────── Advocate ───────────────────────────────────── */
 
-export type Advocate = {
+/** Where an advocate is saved on the backend case: one representation per client. */
+export type SavedAdvocate = {
+  /** The advocate the representations below are for. */
+  savedAdvocateId?: string;
+  /** Representation ids, by the complainant participant each one acts for. */
+  representations?: Record<string, string>;
+  /** Saving to the backend case failed; the details are still in this browser. */
+  syncError?: string;
+};
+
+export type Advocate = SavedAdvocate & {
   id: string;
   /** Indices into `draft.complainants` this advocate appears for. */
   forComplainants: number[];
   barNumber: string;
   name: string;
+  /** Their id on the backend, from the advocate search; without it they cannot be saved. */
+  advocateId?: string;
 };
 
 /* ─────────────────────────────────── Accused ────────────────────────────────────── */
@@ -235,7 +301,7 @@ export type Advocate = {
  */
 export type AccusedType = "individual" | "institution";
 
-export type Accused = {
+export type Accused = SavedParty & {
   id: string;
   type: AccusedType;
   name: string;
@@ -250,6 +316,12 @@ export type Accused = {
    */
   reps: Representative[];
   jurisdiction: YesNo;
+  /**
+   * When the filer declared they have no knowledge of this accused's phone or email and
+   * cannot locate them with reasonable effort. `null` = no declaration. Counts only while
+   * the accused has no contact (`accusedContactUnknownDeclared`).
+   */
+  contactUnknownDeclaredAt: string | null;
 };
 
 /* ───────────────────────────── Cheque & return memo ─────────────────────────────── */
@@ -261,6 +333,7 @@ export type ChequeField =
   | "ifsc"
   | "bankName"
   | "bankBranch"
+  | "accountNumber"
   | "presentDate"
   | "returnDate"
   | "returnReason";
@@ -274,26 +347,79 @@ export type ChequeDetails = {
   ifsc: string;
   bankName: string;
   bankBranch: string;
+  /**
+   * The drawer's account the cheque is drawn on (`CHQ-7a`), 9 to 18 digits. Required by
+   * the form, as the bulk-upload spec requires it; the backend schema still accepts none.
+   */
+  accountNumber: string;
   presentDate: ISODate;
   returnDate: ISODate;
   returnReason: string;
-  prefilled: Partial<Record<ChequeField, boolean>>;
-  edited: Partial<Record<ChequeField, boolean>>;
   ifscFetched: boolean;
+  /** This cheque's CHEQUE evidence row on the backend case, once it has been saved there. */
+  chequeEvidenceId?: string;
+  /** The matching RETURN_MEMO evidence row on the backend case, once it has been saved there. */
+  returnMemoEvidenceId?: string;
 };
+
+/* ─────────────────────── Mandate & failed debit (PSS Act) ──────────────────────── */
+
+/**
+ * The debit mandate a PSS Act complaint rests on (`MND-1`…`MND-10`): asked once for the
+ * case, whatever the number of failed debits. It takes the place of the cheque leaf, and
+ * the accused's bank sits here rather than on each debit.
+ */
+export type Mandate = {
+  /** One of `MANDATE_TYPES`, or "" until chosen. */
+  type: string;
+  /** Optional: a paper standing instruction has no UMRN. */
+  umrn: string;
+  date: ISODate;
+  /** Optional; groups cases on the same loan. */
+  loanNumber: string;
+  ifsc: string;
+  bankName: string;
+  bankBranch: string;
+  ifscFetched: boolean;
+  accountNumber: string;
+  /** Whether the mandate itself is filed with the complaint; unanswered until chosen. */
+  filed: YesNo | "";
+  /** Why not, when `filed` is "no" — read at scrutiny. */
+  notFiledReason: string;
+};
+
+export type MandateField = Exclude<keyof Mandate, "ifscFetched" | "filed">;
+
+/** One debit the bank returned unpaid (`DBT-1`…`DBT-6`). Repeats per failed debit. */
+export type FailedDebit = {
+  id: string;
+  /** Can be an accumulated overdue, not one instalment. */
+  amount: string;
+  presentDate: ISODate;
+  dishonourDate: ISODate;
+  /** When the bank told the complainant: the 30 days for the demand notice count from here. */
+  informedDate: ISODate;
+  /** One of `DEBIT_RETURN_REASONS`, or "" until chosen. */
+  returnReason: string;
+  /** Optional; kept for a future lookup of the transaction with NPCI. */
+  transactionNumber: string;
+};
+
+export type FailedDebitField = Exclude<keyof FailedDebit, "id">;
 
 /* ───────────────────────────── Demand notice & debt ─────────────────────────────── */
 
 export type NoticeField =
-  | "natureDebt"
-  | "dispatchDate"
-  | "tracking"
-  | "modeService"
-  | "deliveryDate";
+  "natureDebt" | "natureDebtOther" | "dispatchDate" | "tracking" | "modeService" | "deliveryDate";
 
 export type DemandNotice = {
   id: string;
   natureDebt: string;
+  /**
+   * What the liability is, when the nature of debt is "other" (`LDN-1a`). Kept in this
+   * browser only until the backend's demand-notice schema has a field for it.
+   */
+  natureDebtOther: string;
   dispatchDate: ISODate;
   modeService: string;
   tracking: string;
@@ -304,8 +430,8 @@ export type DemandNotice = {
   nonDeliveryReason: string;
   paymentStatus: "" | "none" | "part";
   partAmount: string;
-  prefilled: Partial<Record<NoticeField, boolean>>;
-  edited: Partial<Record<NoticeField, boolean>>;
+  /** This notice's LEGAL_DEMAND_NOTICE evidence row on the backend case, once saved there. */
+  noticeEvidenceId?: string;
 };
 
 /* ─────────────────────────── Jurisdiction & limitation ──────────────────────────── */
@@ -340,7 +466,7 @@ export type AdrPrayer = {
 
 /* ─────────────────────────────────── Witnesses ──────────────────────────────────── */
 
-export type Witness = {
+export type Witness = SavedParty & {
   id: string;
   fullName: string;
   designation: string;
@@ -352,11 +478,14 @@ export type Witness = {
 
 /* ────────────────────────────── List of documents ───────────────────────────────── */
 
-export type CaseDocument = {
+/**
+ * A row on the list of documents. A row that mirrors an intake slot shows that slot's
+ * file and the slot is what is saved to the case; only a custom row saves its own.
+ */
+export type CaseDocument = SyncedFile & {
   id: string;
   name: string;
   required: boolean;
-  file: StoredFileRef | null;
   /** Readability check on the upload (image resolution / PDF text layer). */
   quality: "good" | "bad" | null;
   digital: boolean;
@@ -446,11 +575,7 @@ export type SignInstrument = "aadhaar" | "dsc" | "paper" | "otp";
 
 /** What stopped e-signing, as the person turning to paper says it (`PAPER_FALLBACK_REASONS`). */
 export type PaperFallbackReason =
-  | "otp-not-received"
-  | "dsc-not-working"
-  | "party-cannot-esign"
-  | "server-not-responding"
-  | "other";
+  "otp-not-received" | "dsc-not-working" | "party-cannot-esign" | "server-not-responding" | "other";
 
 /**
  * The confirmation taken before anyone is allowed onto the paper path: that they could
@@ -551,7 +676,16 @@ export type DismissedNotices = {
 export type FilingDraft = {
   version: 7;
   id: string;
-  /** `pss25` has no filing flow yet — such a draft opens the placeholder page. */
+  /**
+   * The backend case this draft saves to — the same value as `id`, since the backend
+   * keeps the draft session's id for the case. Absent on drafts that live only in this
+   * browser: batch drafts, and drafts made before the backend was wired.
+   */
+  caseId?: string;
+  /**
+   * Which complaint this is. A `pss25` draft fills `mandate` and `debits` where a
+   * Section 138 draft fills `cheques`; the other screens are shared.
+   */
   caseType: "s138" | "pss25";
   status: "draft" | "filed";
   /** Where the person last was — "Continue draft" resumes here. */
@@ -571,15 +705,27 @@ export type FilingDraft = {
   advocates: Advocate[];
   accused: Accused[];
   cheques: ChequeDetails[];
+  /** PSS Act only: the mandate, asked once for the case. */
+  mandate: Mandate;
+  /** PSS Act only: each debit the bank returned unpaid. */
+  debits: FailedDebit[];
   notices: DemandNotice[];
   jurisdiction: Jurisdiction;
   adr: AdrPrayer;
   witnesses: Witness[];
   /**
    * The affidavit as the filer edited it (HTML). Empty means it is still the standard
-   * text, which is composed from the case — see `affidavitBody`.
+   * text, which is composed from the case — see `affidavitBody` — *unless*
+   * `affidavitProvided` is set, when empty means the filer cleared it.
    */
   affidavit: string;
+  /**
+   * Whether the filer has given the affidavit its own value on the case (saved at least
+   * once as something other than the standard text) — including clearing it to empty. This
+   * tells a cleared affidavit (show it empty) from one never filled in (show the standard
+   * text), which otherwise look alike (both empty). Absent on older drafts: not provided.
+   */
+  affidavitProvided?: boolean;
   documents: DocumentGroup[];
   sign: SignState;
   dismissed: DismissedNotices;
@@ -596,6 +742,55 @@ export type FilingDraft = {
   scrutinyReturn?: { resubmittedAt: string | null; signingFrom?: string };
 };
 
+/* ──────────────────────────── Signing package (backend) ─────────────────────────── */
+
+/**
+ * One person who signs the complaint, as the backend's signing package lists them
+ * (`POST /cases/{id}/complaint-pdf`). Today that is each complainant and PoA holder.
+ */
+export type PackageSignatory = {
+  caseParticipantId: string;
+  name: string;
+  /** "Complainant 1", "PoA holder for Complainant 2". */
+  label: string;
+  hasSigned: boolean;
+  /**
+   * The signed-in person signs as this participant. Only when the backend says so; until
+   * it does, the app works it out from the draft (`mySignatories`).
+   */
+  isMe?: boolean;
+};
+
+/** Where one signatory's signature goes, as the backend computed it. */
+export type PackagePlaceholder = {
+  caseParticipantId: string;
+  /** 1-based page number. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  signerName: string;
+  reason: string;
+};
+
+/**
+ * The frozen copy of the complaint that every signatory signs, one signature on top of
+ * the last. `currentFileId` is what the next signer signs.
+ */
+export type SigningPackage = {
+  caseId: string;
+  signingRound: number;
+  status: string;
+  complaintFileId: string;
+  signingFileId: string;
+  currentFileId: string;
+  pageCount: number;
+  affidavitPage: number;
+  signatories: PackageSignatory[];
+  placeholders: PackagePlaceholder[];
+};
+
 /* ─────────────────────────────────── Profile ────────────────────────────────────── */
 
 /**
@@ -604,6 +799,8 @@ export type FilingDraft = {
  * prefill read from it.
  */
 export type UserProfile = {
+  /** `null` when the account could not be read. */
+  role: BackendRole | null;
   name: string;
   mobile: string;
   email: string;

@@ -3,35 +3,43 @@
 /**
  * Complainant details — one tab per complainant, individual or institution.
  *
- * Reading the uploaded identity proof machine-fills the name, age and residential address;
- * those fields carry the amber prefilled marker until they are checked, and clicking one
- * opens that upload beside the form with the read region highlighted.
+ * The complainant's uploaded identity proof, PoA and vakalatnama can be opened beside the
+ * form.
  */
 
 import * as React from "react";
 
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { useRouter } from "next/navigation";
-import { CheckIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankComplainant } from "@/lib/filing/blank";
 import { ENTITY_TYPES, GENDER_OPTIONS } from "@/lib/filing/options";
+import {
+  advocateMobileClashes,
+  firstComplainantClash,
+  mobileConflicts,
+} from "@/lib/filing/mobile-conflicts";
 import { fetchOnCourtRecord } from "@/lib/filing/registry";
 import {
+  complainantComplete,
   complainantLabel,
   complainantsMissingCinPan,
+  filingAdvocateMobile,
   isCinOrPan,
   normaliseCinPan,
   partySourceSlot,
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
+import { useProfile } from "@/lib/filing/profile";
 import { useFiling } from "@/lib/filing/store";
+import { useCaseParties } from "@/lib/filing/use-case-parties";
+import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
 import type {
   Address,
   Complainant,
-  ComplainantPrefillKey,
   ComplainantType,
   PoaHolder,
   Representative,
@@ -66,9 +74,9 @@ import {
   useCorrectionInstanceRequest,
   useInCorrection,
 } from "@/components/filing/posture";
-import { OptionSelect, PrefixInput, TextField } from "@/components/filing/inputs";
-import { InfoWell, SectionNotice } from "@/components/filing/notices";
-import { PrefillNotice } from "@/components/filing/prefill-notice";
+import { MobileInput, OptionSelect, TextField } from "@/components/filing/inputs";
+import { MobileField, useMobileConflictMessage } from "@/components/filing/mobile-field";
+import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import { RichTextEditor } from "@/components/filing/rich-text-editor";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { Segmented, YesNoSegmented } from "@/components/filing/segmented";
@@ -76,36 +84,9 @@ import { YesNoChoice } from "@/components/filing/yes-no-choice";
 import {
   SourcePanel,
   ViewSourceButton,
-  regionFromBox,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
-
-/** Panel title per machine-filled field. */
-const SOURCE_TITLES: Record<ComplainantPrefillKey, string> = {
-  name: "Full name",
-  age: "Age",
-  email: "Email address",
-  res: "Residential address",
-  entName: "Entity name",
-};
-
-/**
- * Which box on the identity proof each field was read from. An age is written as a date of
- * birth on most IDs, and an address line comes from the address block (or, failing that,
- * the pincode) — so each falls back to what the parser actually found.
- */
-const PREFILL_ORDER: ComplainantPrefillKey[] = ["name", "age", "res", "email", "entName"];
-
-const ADDRESS_SOURCE_KEYS: Record<keyof Address, string> = { line1: "address", pin: "pin", city: "city", district: "district", state: "state" };
-const ADDRESS_LABELS: Record<keyof Address, string> = { line1: "Address line", pin: "Pincode", city: "City / town", district: "District", state: "State / UT" };
-
-const SOURCE_BOX_KEYS: Record<ComplainantPrefillKey, string[]> = {
-  name: ["name"],
-  age: ["age", "dob"],
-  res: ["address", "pin"],
-  email: [],
-  entName: [],
-};
+import { useTranslations } from "next-intl";
 
 /** The documents uploaded for a complainant, in the order the panel offers them. */
 const PARTY_DOCS = ["id-proof", "poa", "vakalatnama"] as const;
@@ -124,31 +105,33 @@ const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
 ];
 
 export function ComplainantSection() {
+  const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
+  const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("complainant");
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("complainant");
+  const removeRecord = useRemoveCaseRecord();
 
   const complainants = draft.complainants;
   const [activeIndex, setActiveIndex] = React.useState(0);
   const active = Math.min(activeIndex, complainants.length - 1);
   const c = complainants[active];
 
+  const conflicts = mobileConflicts(draft);
+  const partyClashAt = firstComplainantClash(conflicts);
+  // A party with the advocate's own number stops the step the same way.
+  const clashAt = partyClashAt ?? advocateMobileClashes(draft, advocateMobile).complainant;
+  const conflictMessage = useMobileConflictMessage();
+
   /* A scrutiny defect on "Complainant 1 › Age" selects that tab before it takes focus. */
   useCorrectionInstanceRequest("complainant", setActiveIndex);
 
   /**
    * The source rail is a column beside the form from `xl` up, so it starts expanded
-   * there as in the demo; collapsed, it stays in the layout as a strip. Below that it
-   * is a sheet over the form — opened on request (a prefilled field, or "View source
-   * document") rather than covering the screen on arrival.
+   * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /**
-   * `null` until the person picks a field, so the panel lands on something the identity
-   * proof actually gave up rather than on a fixed field that may be empty.
-   */
-  const [chosenField, setChosenField] = React.useState<ComplainantPrefillKey | null>(null);
   /** Which of the complainant's uploads the panel shows; the chips switch between them. */
-  const [addressField, setAddressField] = React.useState<keyof Address>("line1");
   const [sourceDoc, setSourceDoc] = React.useState<PartyDoc>("id-proof");
   const [pendingRemove, setPendingRemove] = React.useState<number | null>(null);
   /** The sandbox stand-in for mobile verification — see the dialog at the foot of the file. */
@@ -196,6 +179,11 @@ export function ComplainantSection() {
 
   const continueHref = next ? hrefFor(next) : undefined;
   const handleContinue = () => {
+    // A number another party already has stops the step; the filer is taken to it.
+    if (clashAt !== undefined) {
+      setActiveIndex(clashAt);
+      return;
+    }
     if (continueHref && !askBeforeLeaving(continueHref)) router.push(continueHref);
   };
 
@@ -222,7 +210,7 @@ export function ComplainantSection() {
 
   const cinPanError =
     cinPanVisited[c.id] && c.entCinPan && !isCinOrPan(c.entCinPan)
-      ? "Enter a 21-character CIN or a 10-character PAN."
+      ? t("complainantSection_enterA21CharacterCinOr")
       : undefined;
 
   /* ── writes ──────────────────────────────────────────────────────────────── */
@@ -240,24 +228,9 @@ export function ComplainantSection() {
       target.mobile = value;
     });
 
-  /** Editing a machine-filled field clears its amber marker. */
-  const setRead = (key: ComplainantPrefillKey, value: string) =>
-    update((d) => {
-      const target = d.complainants[active];
-      if (key === "res") target.res[addressField] = value;
-      else if (key === "name") target.name = value;
-      else if (key === "age") target.age = value;
-      else if (key === "email") target.email = value;
-      else target.entName = value;
-      target.edited[key] = true;
-    });
-
   const setRes = (value: Address) =>
     update((d) => {
-      const target = d.complainants[active];
-      // Only the address line was read from the record, so only it clears the marker.
-      if (value.line1 !== target.res.line1) target.edited.res = true;
-      target.res = value;
+      d.complainants[active].res = value;
     });
 
   const setPoa = <K extends keyof PoaHolder>(key: K, value: PoaHolder[K]) =>
@@ -278,83 +251,26 @@ export function ComplainantSection() {
   };
 
   const removeComplainant = (index: number) => {
-    if (complainants.length <= 1) return;
-    update((d) => {
-      d.complainants.splice(index, 1);
-    });
+    if (!removeRecord("party", index)) return;
     setActiveIndex(Math.min(active, complainants.length - 2));
   };
 
   /* ── source panel ────────────────────────────────────────────────────────── */
 
-  const openSource = (field: ComplainantPrefillKey) => {
-    setChosenField(field);
-    setSourceDoc("id-proof");
-    setSourceOpen(true);
-  };
-
-  // Everything machine-read on a complainant comes off their identity proof; the PoA and
-  // Vakalatnama are here to be looked at while the rest of the form is filled in.
   const partySlots = PARTY_DOCS.map((doc) => ({
     doc,
     slot: partySourceSlot(draft, active, doc),
   }));
   /* Only documents actually uploaded are offered; with none there is no rail at all. */
   const uploadedDocs = partySlots.filter((s) => s.slot?.file);
-  const shownDoc = uploadedDocs.some((s) => s.doc === sourceDoc)
-    ? sourceDoc
-    : uploadedDocs[0]?.doc;
+  const shownDoc = uploadedDocs.some((s) => s.doc === sourceDoc) ? sourceDoc : uploadedDocs[0]?.doc;
   const sourceSlot = partySlots.find((s) => s.doc === shownDoc)?.slot;
-  const idProof = shownDoc === "id-proof" ? sourceSlot : undefined;
-  /* Only the identity proof is read, so it alone decides where the panel lands. */
-  const idProofSlot = partySlots.find((s) => s.doc === "id-proof")?.slot;
-  /* A field's value can come from more than one box (age from `age` or `dob`), so the
-     landing field is the first whose boxes the parser actually filled. */
-  const sourceField =
-    chosenField ??
-    PREFILL_ORDER.find((key) =>
-      SOURCE_BOX_KEYS[key].some((box) => idProofSlot?.extract?.fields[box]?.value)
-    ) ??
-    "name";
-  const sourceValue =
-    sourceField === "res"
-      ? c.res[addressField]
-      : sourceField === "entName"
-        ? c.entName
-        : sourceField === "email"
-          ? c.email
-          : sourceField === "age"
-            ? c.age
-            : c.name;
   /** The document in the rail, named as a person would name it, not by its file name. */
-  const sourceDocLabel =
-    sourceSlot?.label ?? PARTY_DOC_LABELS[shownDoc ?? "id-proof"];
-  const sourceBox = (sourceField === "res" ? [ADDRESS_SOURCE_KEYS[addressField]] : SOURCE_BOX_KEYS[sourceField])
-    .map((key) => idProof?.extract?.fields[key]?.box)
-    .find(Boolean);
-  const sourceRegion = regionFromBox(sourceBox, idProof?.extract?.page);
-
-  /** Amber shows only while the value is still the machine-read one. */
-  const isPrefilled = (key: ComplainantPrefillKey, value: string) =>
-    !!c.prefilled[key] && !c.edited[key] && !!value;
-
-  const namePrefilled = isPrefilled("name", c.name);
-  const agePrefilled = isPrefilled("age", c.age);
-  const emailPrefilled = isPrefilled("email", c.email);
-  const entNamePrefilled = isPrefilled("entName", c.entName);
-  const resPrefilled = !!c.prefilled.res && !c.edited.res;
-  /** Something on this complainant is still waiting to be checked. */
-  const anyPrefilled =
-    namePrefilled || agePrefilled || emailPrefilled || entNamePrefilled || resPrefilled;
-
-  const mobile10 = c.mobile.replace(/\D/g, "");
+  const sourceDocLabel = sourceSlot?.label ?? PARTY_DOC_LABELS[shownDoc ?? "id-proof"];
   /** Appearing in person settles the PoA question — see the note on the control. */
   const inPerson = c.pip === "yes";
   // A host whose cases are all advocate-filed doesn't ask (bulk filing).
   const pipAsked = useFieldPolicy()?.partyInPerson !== false;
-
-  /** Nothing to verify until there is a whole number to verify. */
-  const canVerify = mobile10.length === 10;
 
   /**
    * One step, not two: the OTP is what authorises reading a saved record back onto the
@@ -388,17 +304,26 @@ export function ComplainantSection() {
 
   return (
     <>
-      <FilingMain sourceOpen={sourceOpen}>
+      <FilingMain sourceOpen={sourceOpen} {...autosaveProps}>
         <FilingPageHeader
-          title="Complainant details"
-          description="Who is bringing this complaint, and where the court can reach them."
+          title={t("complainantSection_complainantDetails")}
+          description={t("complainantSection_whoIsBringingThisComplaintAnd")}
         />
+
+        {unsaved.length > 0 ? (
+          <UnsavedNotice
+            labels={unsaved.map((x) => complainantLabel(x, complainants.indexOf(x)))}
+            error={unsaved[0].syncError ?? unsaved[0].poaSyncError ?? ""}
+            noun="details"
+            onRetry={() => void retryUnsaved()}
+          />
+        ) : null}
 
         <SectionTabs
           tabs={complainants.map((cp, i) => ({
             id: cp.id,
             label: complainantLabel(cp, i),
-            status: cp.toReview ? "attention" : "complete",
+            status: complainantComplete(cp) ? "complete" : "attention",
             removable: complainants.length > 1,
           }))}
           activeId={c.id}
@@ -410,463 +335,436 @@ export function ComplainantSection() {
             const i = complainants.findIndex((cp) => cp.id === id);
             if (i >= 0) setPendingRemove(i);
           }}
-          addLabel="Add complainant"
+          addLabel={t("complainantSection_addComplainant")}
           onAdd={addComplainant}
-          trailing={
-            !sourceOpen ? (
-              <ViewSourceButton onClick={() => { setChosenField(null); setSourceOpen(true); }} />
-            ) : null
-          }
+          trailing={!sourceOpen ? <ViewSourceButton onClick={() => setSourceOpen(true)} /> : null}
         />
 
-        <PrefillNotice show={anyPrefilled} />
-
         <CorrectionInstance value={active}>
-        {/* Representation & type */}
-        <FormCard title="Representation & type">
-          {pipAsked || c.pip === "yes" ? (
-            <FormField
-              asGroup
-              label="Is this complainant appearing in person (party-in-person)?"
-            >
-              <YesNoSegmented
-                value={c.pip}
-                onValueChange={(v) => set("pip", v)}
-                ariaLabel="Is this complainant appearing in person (party-in-person)?"
+          {/* Representation & type */}
+          <FormCard title={t("complainantSection_representationType")}>
+            {pipAsked || c.pip === "yes" ? (
+              <FormField asGroup label={t("complainantSection_isThisComplainantAppearingInPerson")}>
+                <YesNoSegmented
+                  value={c.pip}
+                  onValueChange={(v) => set("pip", v)}
+                  ariaLabel={t("complainantSection_isThisComplainantAppearingInPerson")}
+                />
+              </FormField>
+            ) : null}
+            <FormField asGroup label={t("complainantSection_complainantType")}>
+              <Segmented
+                value={c.type}
+                onValueChange={(v) => set("type", v)}
+                options={COMPLAINANT_TYPES}
+                ariaLabel={t("complainantSection_complainantType")}
               />
             </FormField>
-          ) : null}
-          <FormField asGroup label="Complainant type">
-            <Segmented
-              value={c.type}
-              onValueChange={(v) => set("type", v)}
-              options={COMPLAINANT_TYPES}
-              ariaLabel="Complainant type"
-            />
-          </FormField>
-        </FormCard>
+          </FormCard>
 
-        {c.type === "individual" ? (
-          <>
-            {/* Contact */}
-            <FormCard
-              title="Contact"
-              description="Use the complainant's own number and email, not the advocate's."
-            >
-              {/* Why the number matters, said before it is typed. An Alert-based notice,
+          {c.type === "individual" ? (
+            <>
+              {/* Contact */}
+              <FormCard
+                title={t("complainantSection_contact")}
+                description={t("complainantSection_useTheComplainantsOwnNumberAnd")}
+              >
+                {/* Why the number matters, said before it is typed. An Alert-based notice,
                   not a Banner: the DS keeps Banner for page-wide conditions, and this
                   explains one field. Not dismissible; it governs a required field. */}
-              <SectionNotice variant="info">
-                The complainant verifies this number when signing the complaint. All case
-                updates are sent to it, and it is how they log in to see the case.
-              </SectionNotice>
-              {/* Email sat under Basic details, two cards from the number it belongs
+                <SectionNotice variant="info">
+                  {t("complainantSection_theComplainantVerifiesThisNumberWhen")}
+                </SectionNotice>
+                {/* Email sat under Basic details, two cards from the number it belongs
                   beside. Both are how this person is reached; they are asked together. */}
-              <FormRow>
-                <FormField label="Mobile number" name="mobile" required>
-                  <PrefixInput
-                    prefix="+91"
+                <FormRow>
+                  <MobileField
+                    label={t("complainantSection_mobileNumber")}
+                    name="mobile"
+                    required
                     value={c.mobile}
                     onChange={setMobile}
-                    placeholder="10-digit number"
-                    inputMode="numeric"
-                    autoComplete="tel-national"
+                    advocateMobile={advocateMobile}
+                    conflict={conflictMessage(conflicts.complainant[active])}
                   />
-                </FormField>
-                <FormField label="Email address" name="email" optional>
-                  <TextField
-                    type="email"
-                    value={c.email}
-                    onChange={(v) => setRead("email", v)}
-                    placeholder="optional@example.com"
-                    autoComplete="email"
-                    prefilled={emailPrefilled}
-                    onViewSource={() => openSource("email")}
-                  />
-                </FormField>
-              </FormRow>
-
-              {/* Verify & fetch details removed — the phone number is collected as
-                 contact information, not as a lookup key. */}
-            </FormCard>
-
-            {/* Basic details */}
-            {/* Who this person is; how to reach them is the card above. */}
-            <FormCard title="Basic details">
-              <FormRow>
-                <FormField label="Full name" name="name" required>
-                  <TextField
-                    value={c.name}
-                    onChange={(v) => setRead("name", v)}
-                    placeholder="As printed on the cheque"
-                    autoComplete="name"
-                    prefilled={namePrefilled}
-                    onViewSource={() => openSource("name")}
-                  />
-                </FormField>
-                <FormField label="Age" name="age" required>
-                  <TextField
-                    value={c.age}
-                    onChange={(v) => setRead("age", v)}
-                    placeholder="e.g. 47"
-                    inputMode="numeric"
-                    prefilled={agePrefilled}
-                    onViewSource={() => openSource("age")}
-                  />
-                </FormField>
-              </FormRow>
-              <FormRow>
-                <FormField label="Gender" name="gender" optional>
-                  <OptionSelect
-                    value={c.gender}
-                    onValueChange={(v) => set("gender", v as Complainant["gender"])}
-                    options={GENDER_OPTIONS}
-                    placeholder="Select"
-                  />
-                </FormField>
-                <FormField
-                  asGroup
-                  label="Differently abled?"
-                  optional
-                >
-                  <YesNoChoice
-                    value={c.differentlyAbled}
-                    onValueChange={(v) => set("differentlyAbled", v as Complainant["differentlyAbled"])}
-                    ariaLabel="Is the complainant differently abled?"
-                    name={`complainant-${c.id}-differently-abled`}
-                  />
-                </FormField>
-              </FormRow>
-            </FormCard>
-
-            {/* Residential address */}
-            <FormCard
-              title="Residential address"
-              description="Where the complainant currently lives."
-            >
-              <AddressFields
-                name="res"
-                value={c.res}
-                onChange={setRes}
-                prefilled={resPrefilled}
-                prefilledFields={Object.fromEntries((Object.keys(ADDRESS_SOURCE_KEYS) as (keyof Address)[]).map((key) => [key, !!idProof?.extract?.fields[ADDRESS_SOURCE_KEYS[key]]?.value && idProof.extract.fields[ADDRESS_SOURCE_KEYS[key]].value === c.res[key]]))}
-                onViewSource={(key) => { setAddressField(key); openSource("res"); }}
-              />
-              <FormField
-                asGroup
-                label="Is the permanent address the same as the residential address?"
-              >
-                <YesNoSegmented
-                  value={c.permSame}
-                  onValueChange={(v) => set("permSame", v)}
-                  ariaLabel="Is the permanent address the same as the residential address?"
-                />
-              </FormField>
-            </FormCard>
-
-            {c.permSame === "no" ? (
-              <FormCard title="Permanent address">
-                <AddressFields name="perm" value={c.perm} onChange={(v) => set("perm", v)} />
-              </FormCard>
-            ) : null}
-
-            {/* Power of attorney */}
-            <FormCard title="Power of attorney (PoA)">
-              <FormField
-                asGroup
-                label="Has the complainant authorised any person as their power of attorney in this case?"
-                help={
-                  inPerson
-                    ? "Answered by the complainant appearing in person: conducting the case in person and authorising someone else to conduct it are alternatives, not both."
-                    : undefined
-                }
-              >
-                <YesNoSegmented
-                  value={inPerson ? "no" : c.poa}
-                  onValueChange={(v) => set("poa", v)}
-                  ariaLabel="Has the complainant authorised any person as their power of attorney in this case?"
-                  disabled={inPerson}
-                />
-              </FormField>
-
-              {!inPerson && c.poa === "yes" ? (
-                <>
-                  <FormDivider />
-                  <FormSubhead>PoA holder details</FormSubhead>
-                  <HalfWidth>
-                    <FormField label="PoA holder mobile number" required>
-                      <PrefixInput
-                        prefix="+91"
-                        value={c.poaHolder.mobile}
-                        onChange={(v) => setPoa("mobile", v)}
-                        placeholder="10-digit number"
-                        inputMode="numeric"
-                      />
-                    </FormField>
-                  </HalfWidth>
-                  <FormRow>
-                    <FormField label="PoA holder full name" required>
-                      <TextField
-                        value={c.poaHolder.name}
-                        onChange={(v) => setPoa("name", v)}
-                        placeholder="Full name"
-                      />
-                    </FormField>
-                    <FormField label="PoA holder age" required>
-                      <TextField
-                        value={c.poaHolder.age}
-                        onChange={(v) => setPoa("age", v)}
-                        placeholder="e.g. 52"
-                        inputMode="numeric"
-                      />
-                    </FormField>
-                  </FormRow>
-                  <FormSubhead>PoA holder&apos;s residential address</FormSubhead>
-                  <AddressFields
-                    name="poaHolder.res"
-                    value={c.poaHolder.res}
-                    onChange={(v) => setPoa("res", v)}
-                  />
-                  <FormField
-                    asGroup
-                    label="Is the PoA holder's permanent address the same as residential?"
-                  >
-                    <YesNoSegmented
-                      value={c.poaHolder.permSame}
-                      onValueChange={(v) => setPoa("permSame", v)}
-                      ariaLabel="Is the PoA holder's permanent address the same as residential?"
+                  <FormField label={t("complainantSection_emailAddress")} name="email" optional>
+                    <TextField
+                      type="email"
+                      value={c.email}
+                      onChange={(v) => set("email", v)}
+                      placeholder="optional@example.com"
+                      autoComplete="email"
                     />
                   </FormField>
-                  {c.poaHolder.permSame === "no" ? (
-                    <>
-                      <FormSubhead>PoA holder&apos;s permanent address</FormSubhead>
-                      <AddressFields
-                        name="poaHolder.perm"
-                        value={c.poaHolder.perm}
-                        onChange={(v) => setPoa("perm", v)}
-                      />
-                    </>
-                  ) : null}
-                </>
+                </FormRow>
+
+                {/* Verify & fetch details removed — the phone number is collected as
+                 contact information, not as a lookup key. */}
+              </FormCard>
+
+              {/* Basic details */}
+              {/* Who this person is; how to reach them is the card above. */}
+              <FormCard title={t("complainantSection_basicDetails")}>
+                <FormRow>
+                  <FormField label={t("complainantSection_fullName")} name="name" required>
+                    <TextField
+                      value={c.name}
+                      onChange={(v) => set("name", v)}
+                      placeholder={t("complainantSection_asPrintedOnTheCheque")}
+                      autoComplete="name"
+                    />
+                  </FormField>
+                  <FormField label={t("complainantSection_age")} name="age" required>
+                    <TextField
+                      value={c.age}
+                      onChange={(v) => set("age", v)}
+                      placeholder={t("complainantSection_eG47")}
+                      inputMode="numeric"
+                    />
+                  </FormField>
+                </FormRow>
+                <FormRow>
+                  <FormField label={t("complainantSection_gender")} name="gender" optional>
+                    <OptionSelect
+                      value={c.gender}
+                      onValueChange={(v) => set("gender", v as Complainant["gender"])}
+                      options={GENDER_OPTIONS}
+                      placeholder={t("complainantSection_select")}
+                    />
+                  </FormField>
+                  <FormField asGroup label={t("complainantSection_differentlyAbled")} optional>
+                    <YesNoChoice
+                      value={c.differentlyAbled}
+                      onValueChange={(v) =>
+                        set("differentlyAbled", v as Complainant["differentlyAbled"])
+                      }
+                      ariaLabel={t("complainantSection_isTheComplainantDifferentlyAbled")}
+                      name={`complainant-${c.id}-differently-abled`}
+                    />
+                  </FormField>
+                </FormRow>
+              </FormCard>
+
+              {/* Residential address */}
+              <FormCard
+                title={t("complainantSection_residentialAddress")}
+                description={t("complainantSection_whereTheComplainantCurrentlyLives")}
+              >
+                <AddressFields name="res" value={c.res} onChange={setRes} />
+                <FormField asGroup label={t("complainantSection_isThePermanentAddressTheSame")}>
+                  <YesNoSegmented
+                    value={c.permSame}
+                    onValueChange={(v) => set("permSame", v)}
+                    ariaLabel={t("complainantSection_isThePermanentAddressTheSame")}
+                  />
+                </FormField>
+              </FormCard>
+
+              {c.permSame === "no" ? (
+                <FormCard title={t("complainantSection_permanentAddress")}>
+                  <AddressFields name="perm" value={c.perm} onChange={(v) => set("perm", v)} />
+                </FormCard>
               ) : null}
-            </FormCard>
-          </>
-        ) : (
-          <>
-            {/* Institution details */}
-            <FormCard title="Institution details">
-              <FormRow>
-                <FormField label="Type of entity" name="entType" required>
-                  <OptionSelect
-                    value={c.entType}
-                    onValueChange={(v) => set("entType", v)}
-                    options={ENTITY_TYPES}
-                    placeholder="Select type"
-                  />
-                </FormField>
-                <FormField label="Entity name" name="entName" required>
-                  <TextField
-                    value={c.entName}
-                    onChange={(v) => setRead("entName", v)}
-                    placeholder="Registered name"
-                    prefilled={entNamePrefilled}
-                    onViewSource={() => openSource("entName")}
-                  />
-                </FormField>
-              </FormRow>
-              <FormRow>
-                <FormField label="Contact number" optional>
-                  <PrefixInput
-                    prefix="+91"
-                    value={c.entPhone}
-                    onChange={(v) => set("entPhone", v)}
-                    placeholder="10-digit number"
-                    inputMode="numeric"
-                  />
-                </FormField>
-                <FormField label="Email address" optional>
-                  <TextField
-                    type="email"
-                    value={c.entEmail}
-                    onChange={(v) => set("entEmail", v)}
-                    placeholder="optional@example.com"
-                    autoComplete="email"
-                  />
-                </FormField>
-              </FormRow>
-              <HalfWidth className="flex flex-col gap-3">
-                <FormField
-                  label="CIN or PAN"
-                  name="entCinPan"
-                  required
-                  help="This will be used to identify cases belonging to the same complainant."
-                  error={c.entCinPanSkippedAt ? undefined : cinPanError}
-                >
-                  <TextField
-                    ref={cinPanInput}
-                    value={c.entCinPan}
-                    onChange={(v) => set("entCinPan", normaliseCinPan(v))}
-                    onBlur={() => setCinPanVisited((v) => ({ ...v, [c.id]: true }))}
-                    placeholder="21-character CIN or 10-character PAN"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={!!c.entCinPanSkippedAt}
-                  />
-                </FormField>
-                {/* Mandatory, but skippable by declaration (`LIT-18a`). The declaration is
-                    the skip — it is recorded on the filing, and it turns the field off.
-                    An option of the field, so it sits in the field's column, quietly. */}
-                <Label
-                  htmlFor={`${skipCinPanId}-${c.id}`}
-                  className="items-start gap-2 text-body-compact font-normal text-muted-foreground"
-                >
-                  <Checkbox
-                    id={`${skipCinPanId}-${c.id}`}
-                    checked={!!c.entCinPanSkippedAt}
-                    onCheckedChange={(checked) =>
-                      update((d) => {
-                        const target = d.complainants[active];
-                        target.entCinPanSkippedAt =
-                          checked === true ? new Date().toISOString() : null;
-                        if (checked === true) target.entCinPan = "";
-                      })
-                    }
-                    className="mt-0.5"
-                  />
-                  {/* Wraps to several lines — the Label's own leading-none would collide. */}
-                  <span className="leading-normal">
-                    Skip — I understand this case won&apos;t be linked to the
-                    complainant&apos;s other cases.
-                  </span>
-                </Label>
-              </HalfWidth>
-            </FormCard>
 
-            {/* Registered address */}
-            <FormCard title="Registered address">
-              <AddressFields name="entAddr" value={c.entAddr} onChange={(v) => set("entAddr", v)} />
-            </FormCard>
-
-            {/* Authorised representative */}
-            <FormCard
-              title="Authorised representative"
-              description="The person authorised to act for the institution in this case."
-            >
-              <HalfWidth>
-                <FormField label="Mobile number" name="rep.mobile" required>
-                  <PrefixInput
-                    prefix="+91"
-                    value={c.rep.mobile}
-                    onChange={(v) => setRep("mobile", v)}
-                    placeholder="10-digit number"
-                    inputMode="numeric"
-                  />
-                </FormField>
-              </HalfWidth>
-              <FormRow>
-                <FormField label="Full name" name="rep.name" required>
-                  <TextField
-                    value={c.rep.name}
-                    onChange={(v) => setRep("name", v)}
-                    placeholder="Full name"
-                  />
-                </FormField>
-                <FormField label="Age" name="rep.age" required>
-                  <TextField
-                    value={c.rep.age}
-                    onChange={(v) => setRep("age", v)}
-                    placeholder="e.g. 47"
-                    inputMode="numeric"
-                  />
-                </FormField>
-              </FormRow>
-              <HalfWidth>
-                <FormField label="Email address" name="rep.email" optional>
-                  <TextField
-                    type="email"
-                    value={c.rep.email}
-                    onChange={(v) => setRep("email", v)}
-                    placeholder="optional@example.com"
-                    autoComplete="email"
-                  />
-                </FormField>
-              </HalfWidth>
-              <FormRow>
-                <FormField label="Gender" name="repGender" optional>
-                  <OptionSelect
-                    value={c.rep.gender}
-                    onValueChange={(v) => setRep("gender", v as Representative["gender"])}
-                    options={GENDER_OPTIONS}
-                    placeholder="Select"
-                  />
-                </FormField>
+              {/* Power of attorney */}
+              <FormCard title={t("complainantSection_powerOfAttorneyPoA")}>
                 <FormField
                   asGroup
-                  label="Differently abled?"
-                  optional
+                  label={t("complainantSection_hasTheComplainantAuthorisedAnyPerson")}
+                  help={
+                    inPerson
+                      ? t("complainantSection_answeredByTheComplainantAppearingIn")
+                      : undefined
+                  }
                 >
-                  <YesNoChoice
-                    value={c.rep.differentlyAbled}
-                    onValueChange={(v) => setRep("differentlyAbled", v as Representative["differentlyAbled"])}
-                    ariaLabel="Is the representative differently abled?"
-                    name={`complainant-${c.id}-rep-differently-abled`}
+                  <YesNoSegmented
+                    value={inPerson ? "no" : c.poa}
+                    onValueChange={(v) => set("poa", v)}
+                    ariaLabel={t("complainantSection_hasTheComplainantAuthorisedAnyPerson")}
+                    disabled={inPerson}
                   />
                 </FormField>
-              </FormRow>
-              <FormSubhead>Representative&apos;s address</FormSubhead>
-              <AddressFields
-                name="rep.addr"
-                value={c.rep.addr}
-                onChange={(v) => setRep("addr", v)}
+
+                {!inPerson && c.poa === "yes" ? (
+                  <>
+                    <FormDivider />
+                    <FormSubhead>{t("complainantSection_poAHolderDetails")}</FormSubhead>
+                    <HalfWidth>
+                      <MobileField
+                        label={t("complainantSection_poAHolderMobileNumber")}
+                        required
+                        value={c.poaHolder.mobile}
+                        onChange={(v) => setPoa("mobile", v)}
+                        conflict={conflictMessage(conflicts.poaHolder[active], true)}
+                      />
+                    </HalfWidth>
+                    <FormRow>
+                      <FormField label={t("complainantSection_poAHolderFullName")} required>
+                        <TextField
+                          value={c.poaHolder.name}
+                          onChange={(v) => setPoa("name", v)}
+                          placeholder={t("complainantSection_fullName")}
+                        />
+                      </FormField>
+                      <FormField label={t("complainantSection_poAHolderAge")} required>
+                        <TextField
+                          value={c.poaHolder.age}
+                          onChange={(v) => setPoa("age", v)}
+                          placeholder={t("complainantSection_eG52")}
+                          inputMode="numeric"
+                        />
+                      </FormField>
+                    </FormRow>
+                    <FormSubhead>
+                      {t("complainantSection_poAHoldersResidentialAddress")}
+                    </FormSubhead>
+                    <AddressFields
+                      name="poaHolder.res"
+                      value={c.poaHolder.res}
+                      onChange={(v) => setPoa("res", v)}
+                    />
+                    <FormField asGroup label={t("complainantSection_isThePoAHoldersPermanent")}>
+                      <YesNoSegmented
+                        value={c.poaHolder.permSame}
+                        onValueChange={(v) => setPoa("permSame", v)}
+                        ariaLabel={t("complainantSection_isThePoAHoldersPermanent")}
+                      />
+                    </FormField>
+                    {c.poaHolder.permSame === "no" ? (
+                      <>
+                        <FormSubhead>
+                          {t("complainantSection_poAHoldersPermanentAddress")}
+                        </FormSubhead>
+                        <AddressFields
+                          name="poaHolder.perm"
+                          value={c.poaHolder.perm}
+                          onChange={(v) => setPoa("perm", v)}
+                        />
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
+              </FormCard>
+            </>
+          ) : (
+            <>
+              {/* Institution details */}
+              <FormCard title={t("complainantSection_institutionDetails")}>
+                <FormRow>
+                  <FormField label={t("complainantSection_typeOfEntity")} name="entType" required>
+                    <OptionSelect
+                      value={c.entType}
+                      onValueChange={(v) => set("entType", v)}
+                      options={ENTITY_TYPES}
+                      placeholder={t("complainantSection_selectType")}
+                    />
+                  </FormField>
+                  <FormField label={t("complainantSection_entityName")} name="entName" required>
+                    <TextField
+                      value={c.entName}
+                      onChange={(v) => set("entName", v)}
+                      placeholder={t("complainantSection_registeredName")}
+                    />
+                  </FormField>
+                </FormRow>
+                <FormRow>
+                  <FormField label={t("complainantSection_contactNumber")} optional>
+                    <MobileInput value={c.entPhone} onChange={(v) => set("entPhone", v)} />
+                  </FormField>
+                  <FormField label={t("complainantSection_emailAddress")} optional>
+                    <TextField
+                      type="email"
+                      value={c.entEmail}
+                      onChange={(v) => set("entEmail", v)}
+                      placeholder="optional@example.com"
+                      autoComplete="email"
+                    />
+                  </FormField>
+                </FormRow>
+                <HalfWidth className="flex flex-col gap-3">
+                  <FormField
+                    label={t("complainantSection_cinOrPan")}
+                    name="entCinPan"
+                    required
+                    help={t("complainantSection_thisWillBeUsedToIdentify")}
+                    error={c.entCinPanSkippedAt ? undefined : cinPanError}
+                  >
+                    <TextField
+                      ref={cinPanInput}
+                      value={c.entCinPan}
+                      onChange={(v) => set("entCinPan", normaliseCinPan(v))}
+                      onBlur={() => setCinPanVisited((v) => ({ ...v, [c.id]: true }))}
+                      placeholder={t("complainantSection_21CharacterCinOr10Character")}
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={!!c.entCinPanSkippedAt}
+                    />
+                  </FormField>
+                  {/* Mandatory, but skippable by declaration (`LIT-18a`). The declaration is
+                    the skip — it is recorded on the filing, and it turns the field off.
+                    An option of the field, so it sits in the field's column, quietly. */}
+                  <Label
+                    htmlFor={`${skipCinPanId}-${c.id}`}
+                    className="items-start gap-2 text-body-compact font-normal text-muted-foreground"
+                  >
+                    <Checkbox
+                      id={`${skipCinPanId}-${c.id}`}
+                      checked={!!c.entCinPanSkippedAt}
+                      onCheckedChange={(checked) =>
+                        update((d) => {
+                          const target = d.complainants[active];
+                          target.entCinPanSkippedAt =
+                            checked === true ? new Date().toISOString() : null;
+                          if (checked === true) target.entCinPan = "";
+                        })
+                      }
+                      className="mt-0.5"
+                    />
+                    {/* Wraps to several lines — the Label's own leading-none would collide. */}
+                    <span className="leading-normal">
+                      {t("complainantSection_skipIUnderstandThisCaseWont")}
+                    </span>
+                  </Label>
+                </HalfWidth>
+              </FormCard>
+
+              {/* Registered address */}
+              <FormCard title={t("complainantSection_registeredAddress")}>
+                <AddressFields
+                  name="entAddr"
+                  value={c.entAddr}
+                  onChange={(v) => set("entAddr", v)}
+                />
+              </FormCard>
+
+              {/* Authorised representative */}
+              <FormCard
+                title={t("complainantSection_authorisedRepresentative")}
+                description={t("complainantSection_thePersonAuthorisedToActFor")}
+              >
+                <HalfWidth>
+                  <MobileField
+                    label={t("complainantSection_mobileNumber")}
+                    name="rep.mobile"
+                    required
+                    value={c.rep.mobile}
+                    onChange={(v) => setRep("mobile", v)}
+                    advocateMobile={advocateMobile}
+                  />
+                </HalfWidth>
+                <FormRow>
+                  <FormField label={t("complainantSection_fullName")} name="rep.name" required>
+                    <TextField
+                      value={c.rep.name}
+                      onChange={(v) => setRep("name", v)}
+                      placeholder={t("complainantSection_fullName")}
+                    />
+                  </FormField>
+                  <FormField label={t("complainantSection_age")} name="rep.age" required>
+                    <TextField
+                      value={c.rep.age}
+                      onChange={(v) => setRep("age", v)}
+                      placeholder={t("complainantSection_eG47")}
+                      inputMode="numeric"
+                    />
+                  </FormField>
+                </FormRow>
+                <HalfWidth>
+                  <FormField
+                    label={t("complainantSection_designation")}
+                    name="rep.designation"
+                    required
+                  >
+                    <TextField
+                      value={c.rep.designation}
+                      onChange={(v) => setRep("designation", v)}
+                      placeholder={t("complainantSection_eGManagingDirector")}
+                    />
+                  </FormField>
+                </HalfWidth>
+                <HalfWidth>
+                  <FormField label={t("complainantSection_emailAddress")} name="rep.email" optional>
+                    <TextField
+                      type="email"
+                      value={c.rep.email}
+                      onChange={(v) => setRep("email", v)}
+                      placeholder="optional@example.com"
+                      autoComplete="email"
+                    />
+                  </FormField>
+                </HalfWidth>
+                <FormRow>
+                  <FormField label={t("complainantSection_gender")} name="repGender" optional>
+                    <OptionSelect
+                      value={c.rep.gender}
+                      onValueChange={(v) => setRep("gender", v as Representative["gender"])}
+                      options={GENDER_OPTIONS}
+                      placeholder={t("complainantSection_select")}
+                    />
+                  </FormField>
+                  <FormField asGroup label={t("complainantSection_differentlyAbled")} optional>
+                    <YesNoChoice
+                      value={c.rep.differentlyAbled}
+                      onValueChange={(v) =>
+                        setRep("differentlyAbled", v as Representative["differentlyAbled"])
+                      }
+                      ariaLabel={t("complainantSection_isTheRepresentativeDifferentlyAbled")}
+                      name={`complainant-${c.id}-rep-differently-abled`}
+                    />
+                  </FormField>
+                </FormRow>
+                <FormSubhead>{t("complainantSection_representativesAddress")}</FormSubhead>
+                <AddressFields
+                  name="rep.addr"
+                  value={c.rep.addr}
+                  onChange={(v) => setRep("addr", v)}
+                />
+              </FormCard>
+            </>
+          )}
+
+          {/* Affidavit — only when appearing without an advocate */}
+          {c.pip === "yes" ? (
+            <FormCard
+              title={t("complainantSection_affidavitForAppearingAsPartyIn")}
+              description={t("complainantSection_preFilledFromTheStandardTemplate")}
+            >
+              <RichTextEditor
+                value={c.affidavit}
+                onChange={(html) => set("affidavit", html)}
+                ariaLabel={t("complainantSection_affidavitForAppearingAsPartyIn")}
               />
             </FormCard>
-          </>
-        )}
-
-        {/* Affidavit — only when appearing without an advocate */}
-        {c.pip === "yes" ? (
-          <FormCard
-            title="Affidavit for appearing as party-in-person"
-            description="Pre-filled from the standard template. Edit if needed."
-          >
-            <RichTextEditor
-              value={c.affidavit}
-              onChange={(html) => set("affidavit", html)}
-              ariaLabel="Affidavit for appearing as party-in-person"
-            />
-          </FormCard>
-        ) : null}
+          ) : null}
         </CorrectionInstance>
       </FilingMain>
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
         onContinue={continueHref ? handleContinue : undefined}
+        continueBlocked={clashAt !== undefined}
+        continueHint={t(
+          partyClashAt !== undefined
+            ? "mobileConflict_continueHint"
+            : "mobileConflict_advocateContinueHint",
+        )}
       />
 
       <SourcePanel
         open={sourceOpen}
         onOpenChange={setSourceOpen}
         title={sourceDocLabel}
-        // Named only when the person asked about that field from the form; switching
-        // documents in the rail is a question about the document, so it clears it.
-        field={chosenField ? (chosenField === "res" ? ADDRESS_LABELS[addressField] : SOURCE_TITLES[chosenField]) : undefined}
-        value={sourceValue}
-        onValueChange={(v) => setRead(sourceField, v)}
         chips={uploadedDocs.map(({ doc, slot }) => ({
+          id: doc,
           label: slot?.file?.name ?? slot?.label ?? PARTY_DOC_LABELS[doc],
           active: doc === shownDoc,
-          onClick: () => {
-            setChosenField(null);
-            setSourceDoc(doc);
-          },
+          onClick: () => setSourceDoc(doc),
         }))}
         file={sourceSlot?.file ?? null}
         uploadHref={hrefFor("upload")}
         imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
-        region={sourceRegion}
-        note="Shown from your uploaded document."
+        note={t("complainantSection_shownFromYourUploadedDocument")}
       />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the
@@ -878,19 +776,23 @@ export function ComplainantSection() {
           if (!open) setOtp("");
         }}
       >
-        <ChromeDialogContent mobileSheet className="sm:max-w-md" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          className="sm:max-w-md"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
-            <DialogTitle>Verify &amp; fetch details</DialogTitle>
+            <DialogTitle>{t("complainantSection_verifyFetchDetails")}</DialogTitle>
             <DialogDescription>
-              This confirms the number the court will use to reach{" "}
-              {complainantLabel(c, active)} and, if ON Court already holds a record
-              against it, fills in the name and address it has.
+              {t("complainantSection_thisConfirmsTheNumberTheCourt", {
+                complainantLabel: complainantLabel(c, active),
+              })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="complainant-otp" className="text-body-compact">
-              Enter OTP
+              {t("complainantSection_enterOtp")}
             </Label>
             <InputOTP
               id="complainant-otp"
@@ -918,7 +820,7 @@ export function ComplainantSection() {
             disabled={otp.length < 6}
             onClick={() => void verifyAndFetch()}
           >
-            Verify &amp; fetch details
+            {t("complainantSection_verifyFetchDetails")}
           </Button>
         </ChromeDialogContent>
       </Dialog>
@@ -948,10 +850,8 @@ export function ComplainantSection() {
             >
               <TriangleAlertIcon className="size-5" />
             </span>
-            <DialogTitle>Continue without a CIN or PAN?</DialogTitle>
-            <DialogDescription>
-              The CIN or PAN is used to identify cases belonging to the same complainant.
-            </DialogDescription>
+            <DialogTitle>{t("complainantSection_continueWithoutACinOrPan")}</DialogTitle>
+            <DialogDescription>{t("complainantSection_theCinOrPanIsUsed")}</DialogDescription>
           </DialogHeader>
           {/* The acknowledgement is its own recessed well — a hairline, since it holds a control. */}
           <Label
@@ -966,13 +866,12 @@ export function ComplainantSection() {
             />
             {/* Wraps to several lines — the Label's own leading-none would collide. */}
             <span className="leading-normal">
-              I understand that without it, this case will not be linked to the
-              complainant&apos;s other cases.
+              {t("complainantSection_iUnderstandThatWithoutItThis")}
             </span>
           </Label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={addCinPan}>
-              Add CIN or PAN
+              {t("complainantSection_addCinOrPan")}
             </Button>
             <Button
               type="button"
@@ -980,24 +879,26 @@ export function ComplainantSection() {
               disabled={!skipCinPanUnderstood}
               aria-disabled={!skipCinPanUnderstood || undefined}
             >
-              Continue without it
+              {t("complainantSection_continueWithoutIt")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
       </Dialog>
 
       <ConfirmDialog
-        note="This cannot be undone."
+        note={t("complainantSection_thisCannotBeUndone")}
         open={pendingRemove !== null}
         onOpenChange={(open) => {
           if (!open) setPendingRemove(null);
         }}
         title={
           pendingRemove !== null && complainants[pendingRemove]
-            ? `Remove ${complainantLabel(complainants[pendingRemove], pendingRemove)}`
-            : "Remove complainant"
+            ? t("complainantSection_removeComplainantLabel", {
+                complainantLabel: complainantLabel(complainants[pendingRemove], pendingRemove),
+              })
+            : t("complainantSection_removeComplainant")
         }
-        description="Are you sure you want to delete this complainant and all their details?"
+        description={t("complainantSection_areYouSureYouWantTo")}
         onConfirm={() => {
           if (pendingRemove !== null) removeComplainant(pendingRemove);
           setPendingRemove(null);

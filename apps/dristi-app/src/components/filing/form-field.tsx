@@ -5,18 +5,8 @@ import { CheckIcon, InfoIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   FieldLock,
   FieldReadOnly,
@@ -25,22 +15,21 @@ import {
 } from "@/components/filing/posture";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { defectState } from "@/lib/tasks/defects";
+import { useTranslations } from "next-intl";
 import { inferEmpty, useMissingField } from "@/components/filing/missing-fields";
-
-const SourceFieldLabel = React.createContext("this field");
-export function useSourceFieldLabel() { return React.useContext(SourceFieldLabel); }
 
 /** The `*` / "optional" marker after a label. */
 export function RequiredMark({ optional }: { optional?: boolean }) {
+  const t = useTranslations();
   if (optional) {
-    return <span className="font-normal text-muted-foreground">optional</span>;
+    return <span className="font-normal text-muted-foreground">{t("formField_optional")}</span>;
   }
   return (
     <>
       <span aria-hidden className="text-destructive">
         *
       </span>
-      <span className="sr-only">required</span>
+      <span className="sr-only">{t("formField_required")}</span>
     </>
   );
 }
@@ -51,6 +40,7 @@ export function RequiredMark({ optional }: { optional?: boolean }) {
  * carries a tip is still the height of one that doesn't.
  */
 export function LabelTip({ children }: { children: React.ReactNode }) {
+  const t = useTranslations();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -58,7 +48,7 @@ export function LabelTip({ children }: { children: React.ReactNode }) {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="More about this field"
+          aria-label={t("formField_moreAboutThisField")}
           className="-my-3 -mr-2.5 -ml-2 align-middle text-muted-foreground"
         >
           <InfoIcon aria-hidden />
@@ -117,6 +107,7 @@ export function FormField({
   className?: string;
   children: React.ReactNode;
 }) {
+  const t = useTranslations();
   const correction = useCorrection();
   const instance = useCorrectionInstance();
   // A host's check on this field (bulk filing), when the section has nothing of its own to say.
@@ -127,17 +118,13 @@ export function FormField({
   const hostIssue = policy && name ? policy.issueAt(instance, name) : null;
   // Put right earlier in this visit: it stays where the filer fixed it, saying so.
   const hostFixed = !hostIssue && !!policy && !!name && !!policy.fixedAt?.(instance, name);
-  const error = ownError ?? hostIssue ?? (flagged ? "Required" : undefined);
-  const defect =
-    correction && name ? correction.defectAt(correction.step, instance, name) : null;
+  const error = ownError ?? hostIssue ?? (flagged ? t("formField_requiredError") : undefined);
+  const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const locked = !!correction && !defect;
 
-  const marker =
-    required || optional ? <RequiredMark optional={optional} /> : null;
+  const marker = required || optional ? <RequiredMark optional={optional} /> : null;
 
-  const resolved = defect
-    ? defectState(defect, correction?.valueOf(defect)) === "resolved"
-    : false;
+  const resolved = defect ? defectState(defect, correction?.valueOf(defect)) === "resolved" : false;
   const active = !!defect && correction?.activeDefect === defect.n;
   const hintId = defect ? `flagged-${defect.n}` : undefined;
 
@@ -155,14 +142,14 @@ export function FormField({
       id={hintId}
       className={cn(
         "shrink-0 self-center text-caption font-normal",
-        resolved ? "text-success-ink" : "text-muted-foreground"
+        resolved ? "text-success-ink" : "text-muted-foreground",
       )}
     >
-      · {resolved ? "corrected" : "flagged"}
+      · {resolved ? t("formField_corrected") : t("formField_flagged")}
       <span className="sr-only">
         {resolved
-          ? " by scrutiny, and corrected in the corrections panel"
-          : " by scrutiny. Correct it in the corrections panel"}
+          ? t("formField_byScrutinyAndCorrectedInThe")
+          : t("formField_byScrutinyCorrectItInThe")}
       </span>
     </span>
   ) : null;
@@ -198,9 +185,7 @@ export function FormField({
         <FieldLabel className="text-body-compact">{labelBody}</FieldLabel>
       )}
       {help && helpPlacement === "above" ? <FieldDescription>{help}</FieldDescription> : null}
-      <SourceFieldLabel.Provider value={typeof label === "string" ? label : "this field"}>
-        {children}
-      </SourceFieldLabel.Provider>
+      {children}
       {help && helpPlacement === "below" ? <FieldDescription>{help}</FieldDescription> : null}
       {error ? <FieldError>{error}</FieldError> : null}
       {hostFixed && !error ? (
@@ -230,11 +215,7 @@ export function FormField({
         data-defect={defect.n}
         className={cn(
           "scroll-mt-6 border-l-2 pl-3 transition-colors",
-          resolved
-            ? "border-l-success-ink"
-            : active
-              ? "border-l-primary"
-              : "border-l-border"
+          resolved ? "border-l-success-ink" : active ? "border-l-primary" : "border-l-border",
         )}
       >
         <FieldReadOnly readOnly hintId={hintId}>

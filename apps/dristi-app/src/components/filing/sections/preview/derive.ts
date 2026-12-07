@@ -8,7 +8,6 @@
 
 import {
   addressToString,
-  formatINR,
   joinDot,
   plural,
   rupees,
@@ -17,17 +16,21 @@ import {
 } from "@/lib/filing/format";
 import {
   ACCUSED_TYPES,
+  DEBIT_RETURN_REASONS,
+  MANDATE_TYPES,
   MODE_OF_SERVICE,
-  NATURE_OF_DEBT,
   NON_DELIVERY_REASONS,
   PAYMENT_STATUS,
   RETURN_REASONS,
   type Option,
 } from "@/lib/filing/options";
+import { chequeBank } from "@/lib/filing/evidence";
 import {
   advocateName,
   documentsProgress,
+  jurisdictionByPayee,
   limitationView,
+  natureOfDebtText,
   totalChequeAmount,
 } from "@/lib/filing/selectors";
 import type {
@@ -71,7 +74,7 @@ export function htmlToParagraphs(html: string): string[] {
         .replace(/&gt;/g, ">")
         .replace(/&#39;|&apos;/g, "'")
         .replace(/&quot;/g, '"')
-        .trim()
+        .trim(),
     )
     .filter(Boolean);
 }
@@ -98,6 +101,20 @@ export function complainantSummary(c: Complainant | undefined) {
   };
 }
 
+export type ComplainantSummary = ReturnType<typeof complainantSummary> & {
+  key: string;
+  label: string;
+};
+
+/** Every complainant on the case — a filing may have co-complainants. */
+export function complainantSummaries(draft: FilingDraft): ComplainantSummary[] {
+  return draft.complainants.map((c, i) => ({
+    key: c.id,
+    label: `Complainant ${i + 1}`,
+    ...complainantSummary(c),
+  }));
+}
+
 export type AdvocateSummary = {
   key: string;
   label: string;
@@ -113,8 +130,7 @@ export function advocateSummaries(draft: FilingDraft): AdvocateSummary[] {
   const complainants = draft.complainants;
   return draft.advocates.map((a, i) => {
     const forAll =
-      complainants.length > 0 &&
-      complainants.every((_, ci) => a.forComplainants.includes(ci));
+      complainants.length > 0 && complainants.every((_, ci) => a.forComplainants.includes(ci));
     const named = a.forComplainants
       .filter((ci) => ci < complainants.length)
       .map((ci) => `Complainant ${ci + 1}`)
@@ -183,6 +199,8 @@ export type ChequeSummary = {
   drawerBank: string;
   bankName: string;
   bankBranch: string;
+  /** `CHQ-7a`; inherited, like the bank, when the cheque shares the previous one's. */
+  accountNumber: string;
   presentDate: string;
   returnDate: string;
   returnReason: string;
@@ -203,6 +221,7 @@ export function chequeSummaries(draft: FilingDraft): ChequeSummary[] {
       drawerBank: orNot(commaJoin(c.bankName, c.bankBranch)),
       bankName: orNot(c.bankName),
       bankBranch: orNot(c.bankBranch),
+      accountNumber: orNot(chequeBank(draft.cheques, i).accountNumber),
       presentDate: displayDate(c.presentDate),
       returnDate: displayDate(c.returnDate),
       returnReason: orNot(reason),
@@ -215,25 +234,106 @@ export function chequeTotal(draft: FilingDraft): number {
   return totalChequeAmount(draft.cheques);
 }
 
+/* ─────────────── PSS Act: the mandate and its failed debits (brief §8, §9) ─────────────── */
+
+/** The mandate as the preview and the complaint print it (`SYN-P1`…`SYN-P7`, `MND-1`…`MND-10`). */
+export function mandateSummary(draft: FilingDraft) {
+  const m = draft.mandate;
+  const type = optionLabel(MANDATE_TYPES, m.type);
+  return {
+    type: orNot(type),
+    umrn: orNot(m.umrn),
+    typeAndUmrn: orNot(joinDot(type, m.umrn)),
+    date: displayDate(m.date),
+    dateIso: m.date,
+    loanNumber: orNot(m.loanNumber),
+    ifsc: orNot(m.ifsc),
+    bankName: orNot(m.bankName),
+    bankBranch: orNot(m.bankBranch),
+    accountNumber: orNot(m.accountNumber),
+    /** "Gujarat Gramin Bank, Ankleshwar · A/c 40213100008812" */
+    accusedBank: orNot(
+      joinDot(commaJoin(m.bankName, m.bankBranch), m.accountNumber && `A/c ${m.accountNumber}`),
+    ),
+    filed: m.filed === "yes" ? "Yes" : m.filed === "no" ? "No" : NOT_PROVIDED,
+    /** Asked only when the mandate is not filed; "" otherwise. */
+    notFiledReason: m.filed === "no" ? orNot(m.notFiledReason) : "",
+  };
+}
+
+export type DebitSummary = {
+  key: string;
+  label: string;
+  amount: string;
+  presentDate: string;
+  presentDateIso: string;
+  dishonourDate: string;
+  dishonourDateIso: string;
+  informedDate: string;
+  informedDateIso: string;
+  /** "05/09/2026 · 06/09/2026" */
+  presentedAndDishonoured: string;
+  returnReason: string;
+  transactionNumber: string;
+};
+
+/** One per failed debit, numbered as the screen numbers them (`SYN-P8`…`SYN-P12`). */
+export function debitSummaries(draft: FilingDraft): DebitSummary[] {
+  return draft.debits.map((d, i) => ({
+    key: d.id,
+    label: `Failed debit ${i + 1}`,
+    amount: orNot(rupees(d.amount)),
+    presentDate: displayDate(d.presentDate),
+    presentDateIso: d.presentDate,
+    dishonourDate: displayDate(d.dishonourDate),
+    dishonourDateIso: d.dishonourDate,
+    informedDate: displayDate(d.informedDate),
+    informedDateIso: d.informedDate,
+    presentedAndDishonoured: orNot(
+      joinDot(toDisplayDate(d.presentDate), toDisplayDate(d.dishonourDate)),
+    ),
+    returnReason: orNot(optionLabel(DEBIT_RETURN_REASONS, d.returnReason)),
+    transactionNumber: orNot(d.transactionNumber),
+  }));
+}
+
+/**
+ * The case's amount: the cheques on a Section 138 draft, the failed debits on a PSS Act
+ * one. The brief does not yet say the PSS figure is their sum; it is the reading the
+ * preview mock-up was reviewed with.
+ */
+export function caseAmountTotal(draft: FilingDraft): number {
+  return draft.caseType === "pss25" ? totalChequeAmount(draft.debits) : chequeTotal(draft);
+}
+
 /** The label the return memo carries for the first cheque — "" when none is chosen yet. */
 export function firstReturnReason(draft: FilingDraft): string {
   return optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
 }
 
 /**
- * What the complaint asks for, in one line each. Both follow the prayer templates in
- * options.ts: the interim figure is the statute's ceiling (S-143A), the final relief is
- * the cheque amount itself — so it is only stated in rupees once cheques have been typed.
+ * What the complaint asks for, read back from the prayer the filer actually wrote — not a
+ * canonical summary. These rich-text fields are stored as HTML; the synopsis flattens each
+ * to one line (its paragraphs joined by a space) and says "Not provided" when the field is
+ * empty, while the court sheet renders the same values as full paragraphs. See issue #61.
  */
-export const INTERIM_RELIEF_SUMMARY =
-  "Interim compensation of up to 20% of the cheque amount (S-143A)";
+export function otherDetailsText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.otherDetails).join(" "));
+}
 
-export function finalReliefSummary(draft: FilingDraft): string {
-  const total = chequeTotal(draft);
-  const compensation = total
-    ? `compensation of ₹${formatINR(total)} together with interest`
-    : "compensation equal to the cheque amount together with interest";
-  return `Conviction under S-138, ${compensation}, and process/summons`;
+export function interimReliefText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.interimRelief).join(" "));
+}
+
+export function finalReliefText(draft: FilingDraft): string {
+  return orNot(htmlToParagraphs(draft.adr.finalRelief).join(" "));
+}
+
+/** "₹96,000 (2 failed debits)" — a PSS Act draft's headline figure. */
+export function totalTransferText(draft: FilingDraft): string {
+  const total = caseAmountTotal(draft);
+  const count = plural(draft.debits.length, "failed debit");
+  return total ? `${rupees(total)} (${count})` : `${NOT_PROVIDED} (${count})`;
 }
 
 /** "₹52,05,000 (2 cheques)" — the filing summary's headline figure. */
@@ -244,8 +344,12 @@ export function totalChequeText(draft: FilingDraft): string {
 }
 
 export function amountClaimedText(draft: FilingDraft): string {
-  const total = chequeTotal(draft);
-  return total ? `${rupees(total)} + interest @ 6% p.a.` : NOT_PROVIDED;
+  const total = caseAmountTotal(draft);
+  if (!total) return NOT_PROVIDED;
+  // The PSS Act prayer leaves the interest rate for the filer (PRY-3), so none is promised here.
+  return draft.caseType === "pss25"
+    ? `${rupees(total)} + interest`
+    : `${rupees(total)} + interest @ 6% p.a.`;
 }
 
 export function noticeSummary(n: DemandNotice | undefined) {
@@ -254,12 +358,12 @@ export function noticeSummary(n: DemandNotice | undefined) {
   const payment = optionLabel(PAYMENT_STATUS, n?.paymentStatus ?? "");
   const partAmount = rupees(n?.partAmount ?? "");
   return {
-    nature: orNot(optionLabel(NATURE_OF_DEBT, n?.natureDebt ?? "")),
+    nature: orNot(natureOfDebtText(n)),
     dispatched: orNot(
       joinDot(
         toDisplayDate(n?.dispatchDate ?? ""),
-        optionLabel(MODE_OF_SERVICE, n?.modeService ?? "")
-      )
+        optionLabel(MODE_OF_SERVICE, n?.modeService ?? ""),
+      ),
     ),
     dispatchDate: displayDate(n?.dispatchDate ?? ""),
     mode: orNot(optionLabel(MODE_OF_SERVICE, n?.modeService ?? "")),
@@ -271,8 +375,22 @@ export function noticeSummary(n: DemandNotice | undefined) {
       payment && n?.paymentStatus === "part" && partAmount
         ? `${payment}: ${partAmount}`
         : orNot(payment),
-    paidYesNo: n?.paymentStatus === "part" ? "Yes, in part" : "No",
+    paidYesNo: n?.paymentStatus === "part" ? "previewDerive_yesInPart" : "No",
   };
+}
+
+export type NoticeSummary = ReturnType<typeof noticeSummary> & {
+  key: string;
+  label: string;
+};
+
+/** Every demand notice on the case — a filing may rely on more than one. */
+export function noticeSummaries(draft: FilingDraft): NoticeSummary[] {
+  return draft.notices.map((n, i) => ({
+    key: n.id,
+    label: `Demand notice ${i + 1}`,
+    ...noticeSummary(n),
+  }));
 }
 
 /**
@@ -311,15 +429,16 @@ export function jurisdictionSummary(draft: FilingDraft) {
   const lim = limitationView(draft);
   const delay = lim.elapsed;
   const beyond = delay === null ? 0 : delay - 30;
+  // A PSS Act draft is never asked about deposit: its complainant's branch always decides.
+  const byPayee = jurisdictionByPayee(draft);
   return {
-    depositedByPayee: j.deposited === "yes",
-    presentedBy:
-      j.deposited === "yes"
-        ? bank
-          ? `Complainant: ${bank}`
-          : "Complainant"
-        : "Drawer (accused) bank branch",
-    police: orNot(j.deposited === "yes" ? j.payeePolice : j.drawerPolice),
+    depositedByPayee: byPayee,
+    presentedBy: byPayee
+      ? bank
+        ? `Complainant: ${bank}`
+        : "Complainant"
+      : "Drawer (accused) bank branch",
+    police: orNot(byPayee ? j.payeePolice : j.drawerPolice),
     ifsc: orNot(j.ifsc),
     bankName: orNot(j.payeeBankName),
     bankBranch: orNot(j.payeeBankBranch),
@@ -335,7 +454,7 @@ export function jurisdictionSummary(draft: FilingDraft) {
       delay === null
         ? NOT_PROVIDED
         : delay <= 30
-          ? "None. Within limitation"
+          ? "previewDerive_noneWithinLimitation"
           : `${plural(beyond, "day")} beyond the one-month limit`,
     condonationReason: j.condonationReason.trim(),
   };
@@ -382,15 +501,13 @@ export function witnessSummaries(draft: FilingDraft): WitnessSummary[] {
 }
 
 export function documentSummary(draft: FilingDraft) {
-  const uploaded: CaseDocument[] = draft.documents.flatMap((g) =>
-    g.docs.filter((d) => !!d.file)
-  );
+  const uploaded: CaseDocument[] = draft.documents.flatMap((g) => g.docs.filter((d) => !!d.file));
   const lines = draft.documents
     .map((g) =>
       g.docs
         .filter((d) => !!d.file)
         .map((d) => d.name)
-        .join(" · ")
+        .join(" · "),
     )
     .filter(Boolean);
   return { uploaded, lines, ...documentsProgress(draft.documents) };
@@ -413,14 +530,10 @@ export function documentSummary(draft: FilingDraft) {
  */
 export function affidavitHtml(draft: FilingDraft): string {
   const notice = noticeAffidavit(draft.notices[0]);
-  const reason = optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
-  const dishonoured = reason
-    ? `It has been dishonoured, the return memo recording the reason as \u201c${reason}\u201d.`
-    : "It has been dishonoured.";
 
   return [
     "I am the complainant / authorised representative of the complainant in the above case and am fully acquainted with the facts and circumstances of the case. I am competent and authorised to swear to this affidavit.",
-    `The accused issued the above cheque in discharge of a legally enforceable debt or liability. ${dishonoured} ${notice.payment} All other requirements under Section 138 of the Negotiable Instruments Act, 1881 have been complied with.`,
+    draft.caseType === "pss25" ? PSS_AFFIDAVIT_FACTS : chequeAffidavitFacts(draft, notice.payment),
     notice.service,
     "In accordance with Section 225 of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that there is sufficient ground for proceeding against the accused.",
     "In accordance with Section 223 and other relevant provisions of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that the contents of this complaint are true and correct to the best of my knowledge, belief and information.",
@@ -431,7 +544,24 @@ export function affidavitHtml(draft: FilingDraft): string {
     .join("");
 }
 
-/** What the sheet and the editor both show — the edit when there is one, else the standard text. */
+/** Section 138: the cheque, its return reason as the memo records it, and the payment. */
+function chequeAffidavitFacts(draft: FilingDraft, payment: string): string {
+  const reason = optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
+  const dishonoured = reason
+    ? `It has been dishonoured, the return memo recording the reason as \u201c${reason}\u201d.`
+    : "It has been dishonoured.";
+  return `The accused issued the above cheque in discharge of a legally enforceable debt or liability. ${dishonoured} ${payment} All other requirements under Section 138 of the Negotiable Instruments Act, 1881 have been complied with.`;
+}
+
+/**
+ * PSS Act: the brief's own paragraph (§17, template 1 → `PRY-4`), in the words of Section
+ * 25(1). It states the return reason and the 30- and 15-day limits as the statute requires
+ * them, so a filer whose facts differ (another return reason, a late notice) edits it.
+ */
+const PSS_AFFIDAVIT_FACTS =
+  "The accused initiated the above electronic funds transfer, through a mandate given to their bank, in discharge of a legally enforceable debt or liability. The transfer was initiated in accordance with the procedural guidelines of the system provider and was returned unpaid because the amount in the accused\u2019s account was insufficient, or exceeded the amount arranged to be paid. A demand notice was issued to the accused within thirty days of the complainant receiving information of the dishonour from the bank, and the accused failed to pay within fifteen days of its receipt. All other requirements under Section 25 of the Payment and Settlement Systems Act, 2007 have been complied with.";
+
+/** What the sheet shows — the filer's edit when there is one, else the standard text. */
 export function affidavitBody(draft: FilingDraft): string {
   return draft.affidavit.trim() ? draft.affidavit : affidavitHtml(draft);
 }

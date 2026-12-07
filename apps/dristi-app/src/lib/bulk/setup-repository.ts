@@ -52,7 +52,10 @@ const DEMO_PLACES: Record<string, Pick<Address, "district" | "state">> = {
  * complainant filled in (`lib/bulk/clients.ts`, Tata Capital) and its identity proof
  * attached. The advocates, and the vakalatnama that names them, are left to the filer.
  */
-export async function prefillKnownComplainant(draft: FilingDraft, clientId = CLIENTS[0].id): Promise<void> {
+export async function prefillKnownComplainant(
+  draft: FilingDraft,
+  clientId = CLIENTS[0].id,
+): Promise<void> {
   const src = (CLIENTS.find((c) => c.id === clientId) ?? CLIENTS[0]).complainant;
   const addr = (a: { line1: string; city: string; pin: string }): Address => ({
     ...a,
@@ -84,7 +87,11 @@ export async function prefillKnownComplainant(draft: FilingDraft, clientId = CLI
 
   const file = demoPdf(`Identity proof: ${src.name}`);
   const ref = { id: newId("f"), name: file.name, size: file.size, type: file.type, ext: "PDF" };
-  await new BulkSetupRepository(draft.id).putFile({ ...ref, blob: file, createdAt: new Date().toISOString() });
+  await new BulkSetupRepository(draft.id).putFile({
+    ...ref,
+    blob: file,
+    createdAt: new Date().toISOString(),
+  });
   const slot = draft.intake.parties[0]?.slots.find((x) => x.docType === "id-proof");
   if (slot) slot.file = ref;
 }
@@ -176,16 +183,6 @@ export class BulkSetupRepository implements FilingRepository {
   async deleteFile(): Promise<void> {}
 
   async deleteFiles(): Promise<void> {}
-
-  /* Profile: the person at the keyboard, as everywhere else. */
-
-  getProfile(): Promise<UserProfile | null> {
-    return this.local.getProfile();
-  }
-
-  putProfile(profile: UserProfile): Promise<void> {
-    return this.local.putProfile(profile);
-  }
 }
 
 /**
@@ -195,9 +192,7 @@ export class BulkSetupRepository implements FilingRepository {
  * from the bulk file store, as the setup's did.
  */
 export class BatchCommonRepository extends BulkSetupRepository {
-  constructor(
-    private readonly draft: FilingDraft,
-  ) {
+  constructor(private readonly draft: FilingDraft) {
     super(draft.id);
   }
 
@@ -215,12 +210,15 @@ export class BatchCommonRepository extends BulkSetupRepository {
 }
 
 /** The draft the locked sections read: a blank one carrying the batch's Common details. */
-export function commonDraft(batchId: string, common: {
-  complainants: FilingDraft["complainants"];
-  advocates: FilingDraft["advocates"];
-  documents: FilingDraft["intake"]["parties"];
-  adr: FilingDraft["adr"]["adr"];
-}): FilingDraft {
+export function commonDraft(
+  batchId: string,
+  common: {
+    complainants: FilingDraft["complainants"];
+    advocates: FilingDraft["advocates"];
+    documents: FilingDraft["intake"]["parties"];
+    adr: FilingDraft["adr"]["adr"];
+  },
+): FilingDraft {
   const draft = createBlankDraft(`common-${batchId}`, null);
   draft.complainants = structuredClone(common.complainants);
   draft.advocates = structuredClone(common.advocates);

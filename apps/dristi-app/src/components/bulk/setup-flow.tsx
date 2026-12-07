@@ -54,7 +54,14 @@ import { Spinner } from "@/components/ui/spinner";
 import type { BatchView } from "./api";
 import { batchMarks } from "./batch-marks";
 import { BatchAdr } from "./batch-parties";
-import { BulkSteps, StageRow, bulkStepTitle, type BulkStepId, type Stage, type StepMark } from "./bulk-steps";
+import {
+  BulkSteps,
+  StageRow,
+  bulkStepTitle,
+  type BulkStepId,
+  type Stage,
+  type StepMark,
+} from "./bulk-steps";
 import { useGujarat } from "./court-guard";
 import { SetupKeeper, useKeptSetup } from "./setup-keeper";
 
@@ -141,10 +148,13 @@ export function BulkSetupFlow({
     format: null,
   });
   const onFile = pathname.endsWith("/file");
-  const uploadStep = (onFile ? params.get("step") ?? "file" : null) as UploadStep | null;
+  const uploadStep = (onFile ? (params.get("step") ?? "file") : null) as UploadStep | null;
 
   const repository = React.useMemo(
-    () => (batch ? new BatchCommonRepository(commonDraft(batch.id, batch.common)) : new BulkSetupRepository(setupId)),
+    () =>
+      batch
+        ? new BatchCommonRepository(commonDraft(batch.id, batch.common))
+        : new BulkSetupRepository(setupId),
     [setupId, batch],
   );
 
@@ -196,10 +206,28 @@ export function BulkSetupFlow({
             done: upload.read && uploadStep !== "file",
           },
           ...(upload.matchColumns
-            ? [{ id: "map", title: "Match columns", icon: Columns3Icon, href: uploadHref(setupId, "map", ai), active: uploadStep === "map", disabled: !upload.read }]
+            ? [
+                {
+                  id: "map",
+                  title: "Match columns",
+                  icon: Columns3Icon,
+                  href: uploadHref(setupId, "map", ai),
+                  active: uploadStep === "map",
+                  disabled: !upload.read,
+                },
+              ]
             : []),
           ...(upload.matchValues
-            ? [{ id: "values", title: "Match values", icon: ListChecksIcon, href: uploadHref(setupId, "values", ai), active: uploadStep === "values", disabled: !upload.read }]
+            ? [
+                {
+                  id: "values",
+                  title: "Match values",
+                  icon: ListChecksIcon,
+                  href: uploadHref(setupId, "values", ai),
+                  active: uploadStep === "values",
+                  disabled: !upload.read,
+                },
+              ]
             : []),
           {
             id: "review",
@@ -218,7 +246,11 @@ export function BulkSetupFlow({
   if (!ready) return null;
   if (kept === undefined)
     return (
-      <div role="status" aria-live="polite" className="flex flex-1 items-center justify-center py-16 text-body-compact text-muted-foreground">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex flex-1 items-center justify-center py-16 text-body-compact text-muted-foreground"
+      >
         <Spinner className="mr-2 size-4" />
         Opening the upload…
       </div>
@@ -233,7 +265,13 @@ export function BulkSetupFlow({
             batch ? (
               <BatchCommonSteps batch={batch} step={step} ai={ai} />
             ) : (
-              <SetupSteps setupId={setupId} step={step} uploadStep={uploadStep} upload={upload} ai={ai} />
+              <SetupSteps
+                setupId={setupId}
+                step={step}
+                uploadStep={uploadStep}
+                upload={upload}
+                ai={ai}
+              />
             )
           }
         >
@@ -285,7 +323,9 @@ export function BulkSetupFlow({
       {batch ? (
         <BatchBreadcrumbLabel number={batch.number} id={batch.id} />
       ) : (
-        <DraftBreadcrumbLabel label={againFor ? "Upload the file again" : ai === "on" ? "Upload cases" : "Upload Excel"} />
+        <DraftBreadcrumbLabel
+          label={againFor ? "Upload the file again" : ai === "on" ? "Upload cases" : "Upload Excel"}
+        />
       )}
       {batch || againFor ? (
         body
@@ -338,7 +378,12 @@ function SetupPolicy({
     [policy.step, locked],
   );
   const value = React.useMemo(
-    () => ({ ...policy, holdContinue: hold, underTitle: picker ?? policy.underTitle, belowForm: adr }),
+    () => ({
+      ...policy,
+      holdContinue: hold,
+      underTitle: picker ?? policy.underTitle,
+      belowForm: adr,
+    }),
     [policy, hold, picker, adr],
   );
   return <FieldPolicyProvider value={value}>{children}</FieldPolicyProvider>;
@@ -351,7 +396,15 @@ const LOCKED = "Applies to every case. To change one case's parties, open it in 
  * A created batch's steps over its Common details: the batch's own counts on the step
  * row, and the three sections as they were when they were filled.
  */
-function BatchCommonSteps({ batch, step, ai }: { batch: BatchView; step: StepId | null; ai: string | null }) {
+function BatchCommonSteps({
+  batch,
+  step,
+  ai,
+}: {
+  batch: BatchView;
+  step: StepId | null;
+  ai: string | null;
+}) {
   const tabOf: Record<BulkStepId, string | null> = {
     common: null,
     cases: "cases",
@@ -364,14 +417,30 @@ function BatchCommonSteps({ batch, step, ai }: { batch: BatchView; step: StepId 
     id === "common" ? commonHref(batch.id) : batchTabHref(batch.id, tabOf[id], ai),
   );
   const stages: Stage[] = [
-    { id: "complainant", title: "Complainant", href: commonHref(batch.id, "complainant"), done: true },
+    {
+      id: "complainant",
+      title: "Complainant",
+      href: commonHref(batch.id, "complainant"),
+      done: true,
+    },
     { id: "advocate", title: "Advocate", href: commonHref(batch.id, "advocate"), done: true },
-    { id: "documents", title: "Documents for every case", href: commonHref(batch.id, "documents"), done: true },
+    {
+      id: "documents",
+      title: "Documents for every case",
+      href: commonHref(batch.id, "documents"),
+      done: true,
+    },
   ];
   return (
     <BulkSteps
       marks={marks}
-      second={<StageRow label={`Step 1 · ${bulkStepTitle("common")}`} stages={stages} current={step ?? "complainant"} />}
+      second={
+        <StageRow
+          label={`Step 1 · ${bulkStepTitle("common")}`}
+          stages={stages}
+          current={step ?? "complainant"}
+        />
+      }
     />
   );
 }
@@ -385,7 +454,9 @@ function SavedComplainant() {
   const { draft, update } = useFiling();
   const [busy, setBusy] = React.useState(false);
   const first = draft.complainants[0];
-  const current = first ? CLIENTS.find((c) => c.complainant.name === complainantName(first))?.id ?? "" : "";
+  const current = first
+    ? (CLIENTS.find((c) => c.complainant.name === complainantName(first))?.id ?? "")
+    : "";
   return (
     <Field className="gap-1.5 sm:max-w-96">
       <FieldLabel htmlFor="saved-complainant">Fill from a saved complainant</FieldLabel>
@@ -445,12 +516,46 @@ function SetupSteps({
     { id: "documents", title: "Documents for every case", href: setupHref(setupId, "documents") },
   ];
   const caseStages: Stage[] = [
-    { id: "format", title: "Choose a format", href: uploadHref(setupId, "format", ai), done: !!upload.format },
-    { id: "file", title: upload.documents ? "Case documents" : "Excel file", href: uploadHref(setupId, "file", ai), done: upload.read },
-    ...(upload.matchColumns ? [{ id: "map", title: "Match columns", href: upload.read ? uploadHref(setupId, "map", ai) : undefined }] : []),
-    ...(upload.matchValues ? [{ id: "values", title: "Match values", href: upload.read ? uploadHref(setupId, "values", ai) : undefined }] : []),
-    { id: "facts", title: "Facts of the case", href: upload.read ? uploadHref(setupId, "facts", ai) : undefined },
-    { id: "review", title: "Check", href: upload.read ? uploadHref(setupId, "review", ai) : undefined },
+    {
+      id: "format",
+      title: "Choose a format",
+      href: uploadHref(setupId, "format", ai),
+      done: !!upload.format,
+    },
+    {
+      id: "file",
+      title: upload.documents ? "Case documents" : "Excel file",
+      href: uploadHref(setupId, "file", ai),
+      done: upload.read,
+    },
+    ...(upload.matchColumns
+      ? [
+          {
+            id: "map",
+            title: "Match columns",
+            href: upload.read ? uploadHref(setupId, "map", ai) : undefined,
+          },
+        ]
+      : []),
+    ...(upload.matchValues
+      ? [
+          {
+            id: "values",
+            title: "Match values",
+            href: upload.read ? uploadHref(setupId, "values", ai) : undefined,
+          },
+        ]
+      : []),
+    {
+      id: "facts",
+      title: "Facts of the case",
+      href: upload.read ? uploadHref(setupId, "facts", ai) : undefined,
+    },
+    {
+      id: "review",
+      title: "Check",
+      href: upload.read ? uploadHref(setupId, "review", ai) : undefined,
+    },
   ];
   const stages = inCases ? caseStages : commonStages;
   const current = inCases
@@ -464,7 +569,9 @@ function SetupSteps({
       marks={marks}
       second={
         <StageRow
-          label={inCases ? `Step 2 · ${bulkStepTitle("cases")}` : `Step 1 · ${bulkStepTitle("common")}`}
+          label={
+            inCases ? `Step 2 · ${bulkStepTitle("cases")}` : `Step 1 · ${bulkStepTitle("common")}`
+          }
           stages={stages.map((x, i) => ({ ...x, done: x.done ?? i < at }))}
           current={current ?? ""}
         />

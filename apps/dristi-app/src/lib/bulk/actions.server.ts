@@ -132,7 +132,12 @@ export type BatchView = BatchSummary & {
   advocates: { name: string; barNumber: string }[];
   representative: { name: string; designation: string; mobile: string } | null;
   /** The complainant's oath for the batch (`BatchOath`); paying waits for it. */
-  oath: { sentAt: string | null; takenAt: string | null; video: StoredFileRef | null; by: string | null };
+  oath: {
+    sentAt: string | null;
+    takenAt: string | null;
+    video: StoredFileRef | null;
+    by: string | null;
+  };
   /** Common details as filled, for the step's own pages (`BatchCommon`). */
   common: BatchCommon;
 };
@@ -176,9 +181,7 @@ export function caseView(bc: BatchCase, draft: string): CaseView {
     },
     stage: caseStage(bc, flags),
     flags,
-    skipped: every.filter(
-      (f) => f.level === "soft" && bc.skipped.includes(f.id),
-    ),
+    skipped: every.filter((f) => f.level === "soft" && bc.skipped.includes(f.id)),
     fee: d.sign.paidAmount ?? bill.total,
     feeParts: {
       court: bill.courtTotal - condonation,
@@ -213,17 +216,21 @@ function filingAdvocate(batch: Batch): BatchSummary["filingAdvocate"] {
   return a ? { name: a.name, barNumber: a.barNumber } : null;
 }
 
-export function summarise(
-  batch: Batch,
-  all: Batch[],
-): BatchSummary {
+export function summarise(batch: Batch, all: Batch[]): BatchSummary {
   const counts: Record<CaseStage, number> = {
     held: 0,
     ready: 0,
     signed: 0,
     filed: 0,
   };
-  const states: Record<CaseState, number> = { fix: 0, docs: 0, check: 0, complete: 0, signed: 0, filed: 0 };
+  const states: Record<CaseState, number> = {
+    fix: 0,
+    docs: 0,
+    check: 0,
+    complete: 0,
+    signed: 0,
+    filed: 0,
+  };
   let flagged = 0;
   // The earliest last day to file among the cases not yet signed, for Your filings.
   let fileBy: string | null = null;
@@ -239,13 +246,16 @@ export function summarise(
     // Only the facts caseState reads. A full caseView per case (fees, limitation, every
     // flag) made this list take minutes on a few hundred cases.
     const required = bc.draft.documents.flatMap((g) => g.docs).filter((d) => d.required);
-    states[progressState({ stage, flags, docs: { have: required.filter((d) => d.file).length, need: required.length } })] += 1;
-    if (flags.length && bc.draft.status !== "filed" && !bc.signedWith)
-      flagged += 1;
+    states[
+      progressState({
+        stage,
+        flags,
+        docs: { have: required.filter((d) => d.file).length, need: required.length },
+      })
+    ] += 1;
+    if (flags.length && bc.draft.status !== "filed" && !bc.signedWith) flagged += 1;
   }
-  const into = batch.clubbedInto
-    ? all.find((b) => b.id === batch.clubbedInto)
-    : null;
+  const into = batch.clubbedInto ? all.find((b) => b.id === batch.clubbedInto) : null;
   return {
     id: batch.id,
     number: batch.number,
@@ -271,15 +281,20 @@ export function summarise(
 function notCreatedSummary(batch: Batch): BatchSummary["notCreated"] {
   const n = batch.notCreated;
   if (!n) return null;
-  if (n.kind === "api") return { kind: "api", where: "Facts of the case, then Create", href: `/filings/bulk/${batch.id}/start` };
-  return { kind: "excel", where: n.where, href: `/filings/bulk/upload/${encodeURIComponent(n.setupId)}/${n.path}` };
+  if (n.kind === "api")
+    return {
+      kind: "api",
+      where: "Facts of the case, then Create",
+      href: `/filings/bulk/${batch.id}/start`,
+    };
+  return {
+    kind: "excel",
+    where: n.where,
+    href: `/filings/bulk/upload/${encodeURIComponent(n.setupId)}/${n.path}`,
+  };
 }
 
-export function batchView(
-  batch: Batch,
-  all: Batch[],
-  ai: AiMode = "off",
-): BatchView {
+export function batchView(batch: Batch, all: Batch[], ai: AiMode = "off"): BatchView {
   const first = batch.cases[0]?.draft;
   const rep = first?.complainants[0]?.rep;
   return {
@@ -327,7 +342,7 @@ const EDITABLE = [
   /^accused\.\d+\.contacts\.0\.(mobile|email)$/,
   /^accused\.\d+\.addresses\.\d+\.addr\.(line1|city|pin)$/,
   /^cheques\.\d+\.(dateOnCheque|amount|chequeNumber|ifsc|presentDate|returnDate|returnReason)$/,
-  /^notices\.\d+\.(natureDebt|dispatchDate|modeService|deliveryDate|returnDate|nonDeliveryReason|partAmount)$/,
+  /^notices\.\d+\.(natureDebt|natureDebtOther|dispatchDate|modeService|deliveryDate|returnDate|nonDeliveryReason|partAmount)$/,
   /^jurisdiction\.(deposited|ifsc|payeePolice|drawerPolice|condonationReason)$/,
   /^notices\.\d+\.(tracking|replied)$/,
 ];
@@ -341,33 +356,22 @@ function setPath(target: Record<string, unknown>, path: string, value: string) {
   let node: Record<string, unknown> = target;
   for (const k of keys.slice(0, -1)) {
     const next = node[k];
-    if (next === null || typeof next !== "object")
-      throw new Error("This field can't be changed.");
+    if (next === null || typeof next !== "object") throw new Error("This field can't be changed.");
     node = next as Record<string, unknown>;
   }
   node[keys.at(-1)!] = value;
 }
 
 /** Write one value to a draft, then redo the lookups that hang off it. */
-export async function applyFix(
-  d: FilingDraft,
-  path: string,
-  raw: string,
-): Promise<void> {
+export async function applyFix(d: FilingDraft, path: string, raw: string): Promise<void> {
   let value = raw.trim();
   if (/\.(ifsc|entCinPan)$/.test(path)) value = value.toUpperCase();
-  if (/\.(mobile)$/.test(path))
-    value = value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
-  if (/\.(pin|amount|partAmount|age|chequeNumber)$/.test(path))
-    value = value.replace(/[^\d]/g, "");
+  if (/\.(mobile)$/.test(path)) value = value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  if (/\.(pin|amount|partAmount|age|chequeNumber)$/.test(path)) value = value.replace(/[^\d]/g, "");
   if (/\.email$/.test(path)) value = value.toLowerCase();
   // A person responsible that does not exist yet is created by naming them.
   const rep = /^accused\.(\d+)\.reps\.0\./.exec(path);
-  if (
-    rep &&
-    d.accused[Number(rep[1])] &&
-    !d.accused[Number(rep[1])].reps.length
-  ) {
+  if (rep && d.accused[Number(rep[1])] && !d.accused[Number(rep[1])].reps.length) {
     d.accused[Number(rep[1])].reps.push(blankRepresentative());
   }
   setPath(d as unknown as Record<string, unknown>, path, value);
@@ -562,11 +566,7 @@ export function roundsFor(method: BulkSignMethod, n: number): number {
  * representative) and advocate (`SIG-03`) — in one mode for all parties (`SIG-04`).
  * The oath Gujarat asks for at signing is not taken in bulk; whether it can be is open.
  */
-export function signCases(
-  cases: BatchCase[],
-  method: BulkSignMethod,
-  at: string,
-): void {
+export function signCases(cases: BatchCase[], method: BulkSignMethod, at: string): void {
   for (const bc of cases) {
     const d = bc.draft;
     const { complainants, advocates } = signatories(d, null, false, true);
@@ -635,11 +635,8 @@ export function clubBatches(
     return { error: "A batch that was already clubbed is closed." };
   if (new Set(picked.map((b) => b.client)).size > 1)
     return { error: "Only batches for the same complainant can be clubbed." };
-  const moving = picked.flatMap((b) =>
-    b.cases.filter((c) => c.draft.status !== "filed"),
-  );
-  if (moving.length === 0)
-    return { error: "Every case in these batches is already filed." };
+  const moving = picked.flatMap((b) => b.cases.filter((c) => c.draft.status !== "filed"));
+  if (moving.length === 0) return { error: "Every case in these batches is already filed." };
 
   const result: Batch = {
     id: newId("batch"),
@@ -707,8 +704,7 @@ export function changePart(
             : d.witnesses;
   if (!list) return "No such accused.";
   if (op === "remove") {
-    if (list.length <= keep[part])
-      return `A case needs at least ${keep[part]} ${part}.`;
+    if (list.length <= keep[part]) return `A case needs at least ${keep[part]} ${part}.`;
     list.pop();
     if (part === "cheque") d.intake.cheques.pop();
     if (part === "notice") d.intake.notices.pop();
@@ -716,16 +712,14 @@ export function changePart(
     return null;
   }
   if (part === "accused") d.accused.push(blankAccused());
-  else if (part === "address")
-    d.accused[accused].addresses.push(blankAddressBlock());
+  else if (part === "address") d.accused[accused].addresses.push(blankAddressBlock());
   else if (part === "cheque") {
     d.cheques.push(blankCheque());
     d.intake.cheques.push(intakeChequeGroup(d.cheques.length));
   } else if (part === "notice") {
     d.notices.push(blankNotice());
     d.intake.notices.push(intakeNoticeGroup(d.notices.length));
-  }
-  else d.witnesses.push(blankWitness());
+  } else d.witnesses.push(blankWitness());
   // The documents follow the parts: a new cheque brings its cheque and memo, a new notice
   // its notice papers.
   d.documents = buildDocumentGroups(d);

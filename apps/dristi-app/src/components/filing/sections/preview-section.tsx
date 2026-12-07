@@ -21,12 +21,20 @@ import {
 } from "lucide-react";
 
 import { joinDot } from "@/lib/filing/format";
-import { CASE_TYPE, COURT } from "@/lib/filing/options";
+import { CASE_TYPE, COURT, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories } from "@/lib/filing/selectors";
-import { neighbours, type StepId } from "@/lib/filing/steps";
+import { prepareCaseForSigning } from "@/lib/filing/case-esign";
+import { getCaseFilingRepository } from "@/lib/filing/data";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { getStep, neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
+import {
+  participantSteps,
+  stepForValidationField,
+  type ValidationError,
+} from "@/lib/filing/validation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +45,7 @@ import {
 } from "@/components/ui/description-list";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -58,24 +67,34 @@ import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard } from "@/components/filing/form-card";
+import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
+import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import {
-  INTERIM_RELIEF_SUMMARY,
   NOT_PROVIDED,
   accusedSummaries,
   adrLabel,
   advocateSummaries,
   amountClaimedText,
   chequeSummaries,
+  complainantSummaries,
   complainantSummary,
+  debitSummaries,
   documentSummary,
-  finalReliefSummary,
+  finalReliefText,
+  interimReliefText,
   jurisdictionSummary,
+  mandateSummary,
+  noticeSummaries,
   noticeSummary,
+  otherDetailsText,
   totalChequeText,
+  totalTransferText,
   witnessSummaries,
 } from "@/components/filing/sections/preview/derive";
 import { useCourtText } from "@/components/court/court-provider";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 /* ───────────────────────────── Key-value rows ──────────────────────── */
 
@@ -116,18 +135,29 @@ function SubBlock({ title, rows }: { title: string; rows: Row[] }) {
 
 /** Opens the read-only panel for a section. Changing anything happens in the section. */
 function ReviewButton({ section, onClick }: { section: string; onClick: () => void }) {
+  const t = useTranslations();
   return (
     <>
       <Button type="button" variant="outline" onClick={onClick} className="max-sm:hidden">
         <PencilLineIcon data-icon="inline-start" aria-hidden />
-        Review
-        <span className="sr-only"> {section}</span>
+        {t.rich("previewSection_reviewSection", {
+          section,
+          span: (chunks) => <span className="sr-only">{chunks}</span>,
+        })}
       </Button>
       {/* Phone: the DS small button, so a long section title keeps its line. */}
-      <Button type="button" variant="outline" size="sm" onClick={onClick} className="h-10 sm:hidden">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onClick}
+        className="h-10 sm:hidden"
+      >
         <PencilLineIcon data-icon="inline-start" aria-hidden />
-        Review
-        <span className="sr-only"> {section}</span>
+        {t.rich("previewSection_reviewSection", {
+          section,
+          span: (chunks) => <span className="sr-only">{chunks}</span>,
+        })}
       </Button>
     </>
   );
@@ -138,15 +168,16 @@ function ReviewButton({ section, onClick }: { section: string; onClick: () => vo
  * unfinished ones take colour — nine green ticks would drown the one status that matters.
  */
 function SectionState({ complete }: { complete: boolean }) {
+  const t = useTranslations();
   return complete ? (
     <span className="flex items-center gap-1 text-caption font-medium text-muted-foreground">
       <CheckIcon className="size-3.5" aria-hidden />
-      Complete
+      {t("previewSection_complete")}
     </span>
   ) : (
     <span className="flex items-center gap-1 text-caption font-medium text-warning-ink">
       <TriangleAlertIcon className="size-3.5" aria-hidden />
-      Incomplete
+      {t("previewSection_incomplete")}
     </span>
   );
 }
@@ -227,6 +258,8 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
   const documents = documentSummary(draft);
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
 
   return {
     complainant: {
@@ -250,7 +283,7 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
         advocates.flatMap((a) => [
           { label: a.label, value: a.nameWithBar },
           { label: "Appearing for", value: a.appearingFor },
-        ])
+        ]),
       ),
     },
     accused: {
@@ -260,20 +293,33 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
         accused.flatMap((a) => [
           { label: a.label, value: joinDot(a.name, a.type) },
           { label: "Address", value: a.address },
-        ])
+        ]),
       ),
     },
-    cheque: {
-      title: "Cheque & return memo",
-      step: "cheque",
-      fields: entered(
-        cheques.flatMap((c) => [
-          { label: c.label, value: joinDot(c.amount, c.number) },
-          { label: "Drawer’s bank", value: c.drawerBank },
-          { label: "Returned", value: c.returned },
-        ])
-      ),
-    },
+    cheque: pss
+      ? {
+          title: "Mandate & failed debit",
+          step: "cheque",
+          fields: entered([
+            { label: "Mandate", value: mandate.typeAndUmrn },
+            { label: "Accused’s bank", value: mandate.accusedBank },
+            ...debitSummaries(draft).flatMap((d) => [
+              { label: d.label, value: joinDot(d.amount, d.presentedAndDishonoured) },
+              { label: "Reason", value: d.returnReason },
+            ]),
+          ]),
+        }
+      : {
+          title: "Cheque & return memo",
+          step: "cheque",
+          fields: entered(
+            cheques.flatMap((c) => [
+              { label: c.label, value: joinDot(c.amount, c.number) },
+              { label: "Drawer’s bank", value: c.drawerBank },
+              { label: "Returned", value: c.returned },
+            ]),
+          ),
+        },
     demand: {
       title: "Demand notice & debt",
       step: "demand-notice",
@@ -290,7 +336,9 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
       title: "Jurisdiction & limitation",
       step: "jurisdiction",
       fields: entered([
-        { label: "Cheque presented by", value: jurisdiction.presentedBy },
+        pss
+          ? { label: "Complainant’s bank", value: jurisdiction.bank }
+          : { label: "Cheque presented by", value: jurisdiction.presentedBy },
         { label: "Bank", value: jurisdiction.bank },
         { label: "IFSC", value: jurisdiction.ifsc },
         { label: "Police station", value: jurisdiction.police },
@@ -303,8 +351,9 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
       step: "adr-prayer",
       fields: entered([
         { label: "Open to settlement (ADR)", value: adrLabel(draft) },
-        { label: "Interim relief", value: INTERIM_RELIEF_SUMMARY },
-        { label: "Final relief", value: finalReliefSummary(draft) },
+        { label: "Other details", value: otherDetailsText(draft) },
+        { label: "Interim relief", value: interimReliefText(draft) },
+        { label: "Final relief", value: finalReliefText(draft) },
       ]),
     },
     witnesses: {
@@ -314,7 +363,7 @@ function buildPanels(draft: FilingDraft): Record<PanelKey, EditPanel> {
         witnesses.flatMap((w) => [
           { label: w.label, value: w.name },
           { label: "Will prove", value: w.prove },
-        ])
+        ]),
       ),
     },
     documents: {
@@ -352,6 +401,7 @@ function IncompleteSections({
 }: {
   sections: { key: string; title: string; href: string }[];
 }) {
+  const t = useTranslations();
   const count = sections.length;
   return (
     <Popover>
@@ -365,10 +415,10 @@ function IncompleteSections({
       <PopoverContent side="top" align="end" className="w-80 gap-2 p-2">
         <PopoverHeader className="px-2 pt-2">
           <PopoverTitle className="text-body-compact font-semibold">
-            Still to complete
+            {t("previewSection_stillToComplete")}
           </PopoverTitle>
           <PopoverDescription className="text-caption">
-            Open a section to finish it.
+            {t("previewSection_openASectionToFinishIt")}
           </PopoverDescription>
         </PopoverHeader>
         <ul className="flex flex-col">
@@ -395,6 +445,7 @@ function IncompleteSections({
 /* ───────────────────────────── Screen ──────────────────────────────── */
 
 export function PreviewSection() {
+  const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor, steps } = useFiling();
   const { prev, next } = neighbours("preview");
@@ -404,17 +455,31 @@ export function PreviewSection() {
   const [editKey, setEditKey] = React.useState<PanelKey | null>(null);
   /** Ticked in the question itself — remembered for this browser, not this draft. */
   const [dontAsk, setDontAsk] = React.useState(false);
+  /** The backend completeness check runs on "Continue to sign". */
+  const [validating, setValidating] = React.useState(false);
+  /** The missing items the backend reported; `null` while the dialog is closed. */
+  const [problems, setProblems] = React.useState<ValidationError[] | null>(null);
+  /** The check itself could not run (offline, session ended, draft expired). */
+  const [validateError, setValidateError] = React.useState<string | null>(null);
+  /** Complete, and now being frozen for signing with its signing copy prepared. */
+  const [preparing, setPreparing] = React.useState(false);
 
-  const complainant = complainantSummary(draft.complainants[0]);
+  const complainants = complainantSummaries(draft);
   const advocates = advocateSummaries(draft);
   const accused = accusedSummaries(draft);
   const cheques = chequeSummaries(draft);
-  const notice = noticeSummary(draft.notices[0]);
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
+  const debits = debitSummaries(draft);
+  const notices = noticeSummaries(draft);
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
   const documents = documentSummary(draft);
 
-  const panels = buildPanels(draft);
+  const panels = React.useMemo(() => buildPanels(draft), [draft]);
+  // A per-participant validate error names its case_participant_id; the saved ids say which
+  // step it belongs to (`participants.<uuid>` → complainant / accused / witness).
+  const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
   const panel = editKey ? panels[editKey] : null;
 
   /**
@@ -427,7 +492,7 @@ export function PreviewSection() {
    */
   const goTo = React.useCallback(
     (key: PanelKey) => router.push(hrefFor(panels[key].step)),
-    [router, hrefFor, panels]
+    [router, hrefFor, panels],
   );
 
   const review = (key: PanelKey) => {
@@ -453,7 +518,7 @@ export function PreviewSection() {
   // asks for one (`OTH-3`), so the way there says so. Advocates never take it.
   const { profile } = useProfile();
   const yourOathAhead = signatories(draft, profile).complainants.some(
-    (s) => s.you && s.oathTaken === false
+    (s) => s.you && s.oathTaken === false,
   );
   const incomplete = (Object.keys(panels) as PanelKey[]).filter((k) => !done(k));
 
@@ -462,29 +527,74 @@ export function PreviewSection() {
     if (typeof window !== "undefined") window.print();
   };
 
+  const signAhead = steps.includes("sign");
+  const continueHref = next ? hrefFor(next) : undefined;
+
+  /**
+   * "Continue to sign" asks the court's server whether the filing is complete before going
+   * on to sign. If it is, the filer continues; if not, the missing items are listed and they
+   * stay here — the backend is the authority on completeness (not the hints above). Bulk
+   * filing (no sign step here) and local-only drafts just continue.
+   */
+  const continueToSign = async () => {
+    const caseId = draft.caseId;
+    if (!signAhead || !caseId) {
+      if (continueHref) router.push(continueHref);
+      return;
+    }
+    setValidating(true);
+    setValidateError(null);
+    try {
+      const { isValid, errors } = await getCaseFilingRepository().validateCase(caseId);
+      if (!isValid) {
+        setProblems(errors);
+        return;
+      }
+      // Complete: freeze the case and prepare the copy everyone signs, before going on.
+      setPreparing(true);
+      await prepareCaseForSigning(caseId);
+      if (continueHref) router.push(continueHref);
+    } catch (err) {
+      setValidateError(caseFilingErrorMessage(err));
+    } finally {
+      setValidating(false);
+      setPreparing(false);
+    }
+  };
+
   return (
     <>
       <FilingMain>
         <FilingPageHeader
-          title="Preview"
+          title={t("previewSection_preview")}
           description={
             <>
-              Check everything you have filed. Use{" "}
-              <strong className="font-semibold text-foreground">Review</strong> on any
-              section to open it and change what it holds.
+              {t.rich("previewSection_checkEverythingYouHaveFiledUse", {
+                strong: (chunks) => (
+                  <strong className="font-semibold text-foreground">{chunks}</strong>
+                ),
+              })}
             </>
           }
         />
 
         <Tabs value={view} onValueChange={setView} className="gap-6">
           <div className="flex flex-col items-start justify-between gap-2 border-b border-hairline sm:flex-row sm:items-end">
-            <TabsList variant="line" aria-label="Preview format" className="order-2 sm:order-none">
-              <TabsTrigger value="synopsis" className="h-10 px-3">Complaint</TabsTrigger>
-              <TabsTrigger value="document" className="h-10 px-3">Complaint PDF</TabsTrigger>
+            <TabsList
+              variant="line"
+              aria-label={t("previewSection_previewFormat")}
+              className="order-2 sm:order-none"
+            >
+              <TabsTrigger value="synopsis" className="h-10 px-3">
+                {t("previewSection_complaint")}
+              </TabsTrigger>
+              <TabsTrigger value="document" className="h-10 px-3">
+                {t("previewSection_complaintPdf")}
+              </TabsTrigger>
             </TabsList>
             <Button type="button" variant="outline" onClick={printFile} className="sm:mb-2">
               <PrinterIcon data-icon="inline-start" aria-hidden />
-              Print or save as PDF
+              {t("previewSection_printOrSaveAsPdf")}
             </Button>
           </div>
 
@@ -492,19 +602,30 @@ export function PreviewSection() {
           <TabsContent value="synopsis" className="flex flex-col gap-6">
             {/* No status badge here: the card captions below say it per section, and the
                 footer says it once for the filing. */}
-            <FormCard title="Filing summary">
+            <FormCard title={t("previewSection_filingSummary")}>
               <KeyValues
                 rows={[
-                  { term: "Offence", value: CASE_TYPE.offence },
-                  { term: "Court", value: courtText(COURT.name) },
-                  { term: "Total cheque amount", value: totalChequeText(draft) },
-                  { term: "Amount claimed", value: amountClaimedText(draft) },
+                  {
+                    term: t("previewSection_offence"),
+                    value: pss ? t(PSS_CASE_TYPE.offence) : CASE_TYPE.offence,
+                  },
+                  { term: t("previewSection_court"), value: courtText(COURT.name) },
+                  pss
+                    ? {
+                        term: t("previewSection_totalTransferAmount"),
+                        value: totalTransferText(draft),
+                      }
+                    : {
+                        term: t("previewSection_totalChequeAmount"),
+                        value: totalChequeText(draft),
+                      },
+                  { term: t("previewSection_amountClaimed"), value: amountClaimedText(draft) },
                 ]}
               />
             </FormCard>
 
             <FormCard
-              title="Complainant"
+              title={t("previewSection_complainant")}
               action={
                 <CardActions
                   complete={done("complainant")}
@@ -513,24 +634,29 @@ export function PreviewSection() {
                 />
               }
             >
-              <KeyValues
-                rows={[
-                  { term: "Name", value: complainant.name },
-                  { term: "Type", value: complainant.type },
-                  ...(complainant.cinPan
-                    ? [{ term: "CIN or PAN", value: complainant.cinPan }]
-                    : []),
-                  { term: "Mobile", value: complainant.mobile },
-                  { term: "Email", value: complainant.email },
-                  { term: "Present address", value: complainant.presentAddress },
-                  { term: "Permanent address", value: complainant.permanentAddress },
-                  { term: "Power of attorney", value: complainant.poa },
-                ]}
-              />
+              {complainants.map((c) => (
+                <SubBlock
+                  key={c.key}
+                  title={c.label}
+                  rows={[
+                    { term: t("previewSection_name"), value: c.name },
+                    { term: t("previewSection_type"), value: c.type },
+                    ...(c.cinPan ? [{ term: t("previewSection_cinOrPan"), value: c.cinPan }] : []),
+                    { term: t("previewSection_mobile"), value: c.mobile },
+                    { term: t("previewSection_email"), value: c.email },
+                    { term: t("previewSection_presentAddress"), value: c.presentAddress },
+                    {
+                      term: t("previewSection_permanentAddress"),
+                      value: c.permanentAddress,
+                    },
+                    { term: t("previewSection_powerOfAttorney"), value: c.poa },
+                  ]}
+                />
+              ))}
             </FormCard>
 
             <FormCard
-              title="Advocates"
+              title={t("previewSection_advocates")}
               action={
                 <CardActions
                   complete={done("advocate")}
@@ -545,21 +671,21 @@ export function PreviewSection() {
                     key={a.key}
                     title={a.label}
                     rows={[
-                      { term: "Name", value: a.name },
-                      { term: "Bar registration", value: a.bar },
-                      { term: "Appearing for", value: a.appearingFor },
+                      { term: t("previewSection_name"), value: a.name },
+                      { term: t("previewSection_barRegistration"), value: a.bar },
+                      { term: t("previewSection_appearingFor"), value: a.appearingFor },
                     ]}
                   />
                 ))
               ) : (
                 <p className="text-body-compact text-muted-foreground">
-                  No advocate added. The complainant appears as a party in person.
+                  {t("previewSection_noAdvocateAddedTheComplainantAppears")}
                 </p>
               )}
             </FormCard>
 
             <FormCard
-              title="Accused"
+              title={t("previewSection_accused")}
               action={
                 <CardActions
                   complete={done("accused")}
@@ -573,40 +699,89 @@ export function PreviewSection() {
                   key={a.key}
                   title={a.label}
                   rows={[
-                    { term: "Name", value: a.name },
-                    { term: "Type", value: a.type },
-                    { term: "Address", value: a.addressWithPolice },
+                    { term: t("previewSection_name"), value: a.name },
+                    { term: t("previewSection_type"), value: a.type },
+                    { term: t("previewSection_address"), value: a.addressWithPolice },
                   ]}
                 />
               ))}
             </FormCard>
 
-            <FormCard
-              title="Cheque & return memo"
-              action={
-                <CardActions
-                  complete={done("cheque")}
-                  section="cheque and return memo"
-                  onEdit={() => review("cheque")}
-                />
-              }
-            >
-              {cheques.map((c) => (
+            {pss ? (
+              /* A PSS Act draft: the mandate once, then each failed debit (brief §8). */
+              <FormCard
+                title={t("previewSection_mandateFailedDebit")}
+                action={
+                  <CardActions
+                    complete={done("cheque")}
+                    section="mandate and failed debit"
+                    onEdit={() => review("cheque")}
+                  />
+                }
+              >
                 <SubBlock
-                  key={c.key}
-                  title={c.label}
+                  title={t("previewSection_mandate")}
                   rows={[
-                    { term: "Amount", value: c.amount },
-                    { term: "Cheque no. / date", value: c.numberAndDate },
-                    { term: "Drawer’s bank", value: c.drawerBank },
-                    { term: "Returned", value: c.returned },
+                    { term: t("previewSection_typeUmrn"), value: mandate.typeAndUmrn },
+                    { term: t("previewSection_dateOfMandate"), value: mandate.date },
+                    { term: t("previewSection_loanAgreementNumber"), value: mandate.loanNumber },
+                    { term: t("previewSection_accusedsBank"), value: mandate.accusedBank },
+                    { term: t("previewSection_mandateFiled"), value: mandate.filed },
+                    ...(mandate.notFiledReason
+                      ? [
+                          {
+                            term: t("previewSection_reasonNotFiled"),
+                            value: mandate.notFiledReason,
+                          },
+                        ]
+                      : []),
                   ]}
                 />
-              ))}
-            </FormCard>
+                {debits.map((d) => (
+                  <SubBlock
+                    key={d.key}
+                    title={d.label}
+                    rows={[
+                      { term: t("previewSection_amount"), value: d.amount },
+                      {
+                        term: t("previewSection_presentedDishonoured"),
+                        value: d.presentedAndDishonoured,
+                      },
+                      { term: t("previewSection_bankInformed"), value: d.informedDate },
+                      { term: t("previewSection_reason"), value: d.returnReason },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            ) : (
+              <FormCard
+                title={t("previewSection_chequeReturnMemo")}
+                action={
+                  <CardActions
+                    complete={done("cheque")}
+                    section="cheque and return memo"
+                    onEdit={() => review("cheque")}
+                  />
+                }
+              >
+                {cheques.map((c) => (
+                  <SubBlock
+                    key={c.key}
+                    title={c.label}
+                    rows={[
+                      { term: t("previewSection_amount"), value: c.amount },
+                      { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
+                      { term: t("previewSection_drawersBank"), value: c.drawerBank },
+                      { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
+                      { term: t("previewSection_returned"), value: c.returned },
+                    ]}
+                  />
+                ))}
+              </FormCard>
+            )}
 
             <FormCard
-              title="Demand notice & debt"
+              title={t("previewSection_demandNoticeDebt")}
               action={
                 <CardActions
                   complete={done("demand")}
@@ -615,19 +790,23 @@ export function PreviewSection() {
                 />
               }
             >
-              <KeyValues
-                rows={[
-                  { term: "Nature of debt", value: notice.nature },
-                  { term: "Notice dispatched", value: notice.dispatched },
-                  { term: "Delivered", value: notice.delivered },
-                  { term: "Reply received", value: notice.replied },
-                  { term: "Payment received", value: notice.payment },
-                ]}
-              />
+              {notices.map((n) => (
+                <SubBlock
+                  key={n.key}
+                  title={n.label}
+                  rows={[
+                    { term: t("previewSection_natureOfDebt"), value: n.nature },
+                    { term: t("previewSection_noticeDispatched"), value: n.dispatched },
+                    { term: t("previewSection_delivered"), value: n.delivered },
+                    { term: t("previewSection_replyReceived"), value: n.replied },
+                    { term: t("previewSection_paymentReceived"), value: n.payment },
+                  ]}
+                />
+              ))}
             </FormCard>
 
             <FormCard
-              title="Jurisdiction & limitation"
+              title={t("previewSection_jurisdictionLimitation")}
               action={
                 <CardActions
                   complete={done("jurisdiction")}
@@ -638,21 +817,29 @@ export function PreviewSection() {
             >
               <KeyValues
                 rows={[
-                  { term: "Cheque presented by", value: jurisdiction.presentedBy },
-                  { term: "Police station", value: jurisdiction.police },
-                  { term: "Cause of action", value: jurisdiction.causeDate },
-                  { term: "Complaint filing date", value: jurisdiction.filingDate },
+                  pss
+                    ? { term: t("previewSection_complainantsBank"), value: jurisdiction.bank }
+                    : {
+                        term: t("previewSection_chequePresentedBy"),
+                        value: jurisdiction.presentedBy,
+                      },
+                  { term: t("previewSection_policeStation"), value: jurisdiction.police },
+                  { term: t("previewSection_causeOfAction"), value: jurisdiction.causeDate },
                   {
-                    term: "Within limitation",
+                    term: t("previewSection_complaintFilingDate"),
+                    value: jurisdiction.filingDate,
+                  },
+                  {
+                    term: t("previewSection_withinLimitation"),
                     value: jurisdiction.inTime ? (
                       <Badge variant="success">
                         <CheckIcon aria-hidden />
-                        Yes, in time
+                        {t("previewSection_yesInTime")}
                       </Badge>
                     ) : (
                       <Badge variant="warning">
                         <TriangleAlertIcon aria-hidden />
-                        {jurisdiction.delayText}
+                        {translateText(t, jurisdiction.delayText)}
                       </Badge>
                     ),
                   },
@@ -661,7 +848,7 @@ export function PreviewSection() {
             </FormCard>
 
             <FormCard
-              title="ADR, other details & prayer"
+              title={t("previewSection_adrOtherDetailsPrayer")}
               action={
                 <CardActions
                   complete={done("adr")}
@@ -672,15 +859,16 @@ export function PreviewSection() {
             >
               <KeyValues
                 rows={[
-                  { term: "Open to settlement (ADR)", value: adrLabel(draft) },
-                  { term: "Interim relief", value: INTERIM_RELIEF_SUMMARY },
-                  { term: "Final relief", value: finalReliefSummary(draft) },
+                  { term: t("previewSection_openToSettlementAdr"), value: adrLabel(draft) },
+                  { term: t("previewSection_otherDetails"), value: otherDetailsText(draft) },
+                  { term: t("previewSection_interimRelief"), value: interimReliefText(draft) },
+                  { term: t("previewSection_finalRelief"), value: finalReliefText(draft) },
                 ]}
               />
             </FormCard>
 
             <FormCard
-              title="Witnesses"
+              title={t("previewSection_witnesses")}
               action={
                 <CardActions
                   complete={done("witnesses")}
@@ -695,14 +883,14 @@ export function PreviewSection() {
                   title={w.label}
                   rows={[
                     { term: w.term, value: w.name },
-                    { term: "Will prove", value: w.prove },
+                    { term: t("previewSection_willProve"), value: w.prove },
                   ]}
                 />
               ))}
             </FormCard>
 
             <FormCard
-              title="Documents"
+              title={t("previewSection_documents")}
               action={
                 <CardActions
                   complete={done("documents")}
@@ -734,7 +922,7 @@ export function PreviewSection() {
               ) : null}
               {!documents.lines.length && !documents.remaining ? (
                 <p className="py-3 text-body-compact text-muted-foreground">
-                  No documents added yet.
+                  {t("previewSection_noDocumentsAddedYet")}
                 </p>
               ) : null}
             </FormCard>
@@ -742,9 +930,24 @@ export function PreviewSection() {
 
           {/* ── Court document ── */}
           <TabsContent value="document">
-            <CourtDocument draft={draft} />
+            {/* The backend renders the PDF from the saved case; a draft that never reached
+                it (bulk filing signs elsewhere) keeps the sheet built in the browser. */}
+            {signAhead && draft.caseId ? (
+              <ComplaintPdf caseId={draft.caseId} onProblems={setProblems} />
+            ) : (
+              <CourtDocument draft={draft} />
+            )}
           </TabsContent>
         </Tabs>
+
+        {validateError ? (
+          <SectionNotice
+            variant="destructive"
+            title={t("previewSection_couldntCheckTheFilingWithThe")}
+          >
+            {validateError}
+          </SectionNotice>
+        ) : null}
       </FilingMain>
 
       {/* ── Review takes you to the section ── */}
@@ -754,13 +957,16 @@ export function PreviewSection() {
           if (!open) setEditKey(null);
         }}
       >
-        <ChromeDialogContent mobileSheet className="sm:max-w-md" onInteractOutside={(event) => event.preventDefault()}>
+        <ChromeDialogContent
+          mobileSheet
+          className="sm:max-w-md"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
-            <DialogTitle>Open the {panel?.title ?? ""} section?</DialogTitle>
-            <DialogDescription>
-              Changes are made in the section itself. You will come back here from its
-              Continue.
-            </DialogDescription>
+            <DialogTitle>
+              {t("previewSection_openTheValueSection", { value: panel?.title ?? "" })}
+            </DialogTitle>
+            <DialogDescription>{t("previewSection_changesAreMadeInTheSection")}</DialogDescription>
           </DialogHeader>
 
           <Field orientation="horizontal">
@@ -770,16 +976,74 @@ export function PreviewSection() {
               onCheckedChange={(checked) => setDontAsk(checked === true)}
             />
             <FieldLabel htmlFor="skip-review-prompt" className="font-normal">
-              Don&rsquo;t ask me again
+              {t("previewSection_dontAskMeAgain")}
             </FieldLabel>
           </Field>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setEditKey(null)}>
-              Stay here
+              {t("previewSection_stayHere")}
             </Button>
             <Button type="button" onClick={confirmReview}>
-              Open section
+              {t("previewSection_openSection")}
+            </Button>
+          </DialogFooter>
+        </ChromeDialogContent>
+      </Dialog>
+
+      {/* ── Continue to sign was blocked: what the court still needs ── */}
+      <Dialog
+        open={!!problems}
+        onOpenChange={(open) => {
+          if (!open) setProblems(null);
+        }}
+      >
+        <ChromeDialogContent pinned mobileSheet className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("previewSection_someDetailsAreStillNeeded")}</DialogTitle>
+            <DialogDescription>{t("previewSection_theCourtNeedsTheseBeforeYou")}</DialogDescription>
+          </DialogHeader>
+
+          {/* Scrolls on its own when the list is long, so the header and footer stay put. */}
+          <DialogBody>
+            <ul className="flex flex-col divide-y divide-hairline">
+              {problems?.map((p, i) => {
+                const step = stepForValidationField(p.field, p.message, participantStepById);
+                return (
+                  <li
+                    key={`${p.field}-${i}`}
+                    className="flex items-start justify-between gap-3 py-3"
+                  >
+                    <span className="flex min-w-0 items-start gap-2 text-body-compact">
+                      <TriangleAlertIcon
+                        className="mt-0.5 size-4 shrink-0 text-warning-ink"
+                        aria-hidden
+                      />
+                      {p.message}
+                    </span>
+                    {step ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => {
+                          setProblems(null);
+                          router.push(hrefFor(step));
+                        }}
+                      >
+                        {t("previewSection_goToTitle", { title: getStep(step).title })}
+                      </Button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </DialogBody>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setProblems(null)}>
+              {t("common_close")}
             </Button>
           </DialogFooter>
         </ChromeDialogContent>
@@ -787,21 +1051,26 @@ export function PreviewSection() {
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
-        continueHref={next ? hrefFor(next) : undefined}
+        onContinue={continueToSign}
+        continueDisabled={validating}
         continueLabel={
-          // A host that signs elsewhere (bulk filing signs the batch at once) is gone back to.
-          !steps.includes("sign")
-            ? "Back to all cases"
-            : yourOathAhead
-              ? "Continue to sign and oath"
-              : "Continue to sign"
+          preparing
+            ? t("previewSection_preparingTheDocument")
+            : validating
+              ? t("previewSection_checking")
+              : // A host that signs elsewhere (bulk filing signs the batch at once) is gone back to.
+                !steps.includes("sign")
+                ? t("previewSection_backToAllCases")
+                : yourOathAhead
+                  ? t("previewSection_continueToSignAndOath")
+                  : t("previewSection_continueToSign")
         }
         showSaveState={false}
         status={
           readyToSign ? (
             <span className="inline-flex items-center gap-2 text-body-compact text-success-ink">
               <CheckIcon className="size-4" aria-hidden />
-              Reviewed
+              {t("previewSection_reviewed")}
             </span>
           ) : (
             <IncompleteSections

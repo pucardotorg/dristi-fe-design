@@ -24,8 +24,16 @@ export const SCALE_SIZE = 300;
 
 export const SCALE_SCENARIOS: { id: ScaleScenario; label: string; detail: string }[] = [
   { id: "clean", label: "300 cases, a well-kept book", detail: "Nearly all go straight through" },
-  { id: "gaps", label: "300 cases with gaps", detail: "Missing dates, unknown values, rows left out" },
-  { id: "mixed", label: "300 cases, every edge", detail: "Two accused or cheques, own facts, late cases" },
+  {
+    id: "gaps",
+    label: "300 cases with gaps",
+    detail: "Missing dates, unknown values, rows left out",
+  },
+  {
+    id: "mixed",
+    label: "300 cases, every edge",
+    detail: "Two accused or cheques, own facts, late cases",
+  },
 ];
 
 /** One case, in the demo generator's own shape (`Demo` in the script). */
@@ -72,10 +80,88 @@ function rng(seed: number) {
   };
 }
 
-const FIRST = ["Harsh", "Snehal", "Pravin", "Mitali", "Rakesh", "Jayesh", "Kinjal", "Devang", "Imran", "Nirali", "Bhavesh", "Hetal", "Ketan", "Pooja", "Chirag", "Komal", "Vishal", "Rupal", "Tushar", "Ankita", "Manish", "Dhara", "Sagar", "Foram", "Yash", "Riddhi", "Alpesh", "Bhumi", "Jignesh", "Nisha", "Sunil", "Krupa", "Mehul", "Hiral", "Paresh", "Avni", "Dhaval", "Jinal", "Nilesh", "Payal"];
+const FIRST = [
+  "Harsh",
+  "Snehal",
+  "Pravin",
+  "Mitali",
+  "Rakesh",
+  "Jayesh",
+  "Kinjal",
+  "Devang",
+  "Imran",
+  "Nirali",
+  "Bhavesh",
+  "Hetal",
+  "Ketan",
+  "Pooja",
+  "Chirag",
+  "Komal",
+  "Vishal",
+  "Rupal",
+  "Tushar",
+  "Ankita",
+  "Manish",
+  "Dhara",
+  "Sagar",
+  "Foram",
+  "Yash",
+  "Riddhi",
+  "Alpesh",
+  "Bhumi",
+  "Jignesh",
+  "Nisha",
+  "Sunil",
+  "Krupa",
+  "Mehul",
+  "Hiral",
+  "Paresh",
+  "Avni",
+  "Dhaval",
+  "Jinal",
+  "Nilesh",
+  "Payal",
+];
 const MIDDLE = "ABCDEGHJKMNPRSV";
-const LAST = ["Bhavsar", "Mistry", "Solanki", "Shah", "Prajapati", "Rana", "Trivedi", "Joshi", "Shaikh", "Patel", "Desai", "Mehta", "Parmar", "Chauhan", "Thakkar", "Vora", "Pandya", "Raval", "Modi", "Dave", "Bhatt", "Gohil", "Makwana", "Soni", "Panchal"];
-const FIRMS = ["Sarthak Packaging Pvt Ltd", "Anand Fabricators", "Shree Ganesh Traders", "Om Sai Logistics", "Navkar Textiles", "Riddhi Siddhi Agro", "Jalaram Electricals", "Krishna Polymers", "Umiya Steel Works", "Ambica Interiors"];
+const LAST = [
+  "Bhavsar",
+  "Mistry",
+  "Solanki",
+  "Shah",
+  "Prajapati",
+  "Rana",
+  "Trivedi",
+  "Joshi",
+  "Shaikh",
+  "Patel",
+  "Desai",
+  "Mehta",
+  "Parmar",
+  "Chauhan",
+  "Thakkar",
+  "Vora",
+  "Pandya",
+  "Raval",
+  "Modi",
+  "Dave",
+  "Bhatt",
+  "Gohil",
+  "Makwana",
+  "Soni",
+  "Panchal",
+];
+const FIRMS = [
+  "Sarthak Packaging Pvt Ltd",
+  "Anand Fabricators",
+  "Shree Ganesh Traders",
+  "Om Sai Logistics",
+  "Navkar Textiles",
+  "Riddhi Siddhi Agro",
+  "Jalaram Electricals",
+  "Krishna Polymers",
+  "Umiya Steel Works",
+  "Ambica Interiors",
+];
 const PLACES: { area: string; pin: string; police: string; ifsc: string }[] = [
   { area: "Vastrapur", pin: "380015", police: "Vastrapur Police Station", ifsc: "SBIN0060421" },
   { area: "Naranpura", pin: "380013", police: "Naranpura Police Station", ifsc: "HDFC0000521" },
@@ -89,9 +175,35 @@ const PLACES: { area: string; pin: string; police: string; ifsc: string }[] = [
   { area: "Juhapura", pin: "380055", police: "Vejalpur Police Station", ifsc: "BARB0MANINA" },
   { area: "Odhav", pin: "382415", police: "Odhav Police Station", ifsc: "KKBK0002561" },
 ];
-const SOCIETIES = ["Sundaram Flats", "Gokul Row Houses", "Shreeji Society", "Orchid Greens", "Shiv Shakti Nagar", "Sahjanand Park", "Satyam Tenements", "Rajpath Bungalows", "Nilkanth Society", "Al-Burhan Park", "Shivalik Bungalows", "Parshwanath Nagar"];
-const REASONS = ["funds-insufficient", "funds-insufficient", "funds-insufficient", "exceeds-arrangement", "payment-stopped", "account-closed"];
-const ODD = ["INSUFF FUNDS", "A/C CLOSED", "Exceeds arrangement.", "PAYMENT STOPPED BY DRAWER", "Funds Insuff"];
+const SOCIETIES = [
+  "Sundaram Flats",
+  "Gokul Row Houses",
+  "Shreeji Society",
+  "Orchid Greens",
+  "Shiv Shakti Nagar",
+  "Sahjanand Park",
+  "Satyam Tenements",
+  "Rajpath Bungalows",
+  "Nilkanth Society",
+  "Al-Burhan Park",
+  "Shivalik Bungalows",
+  "Parshwanath Nagar",
+];
+const REASONS = [
+  "funds-insufficient",
+  "funds-insufficient",
+  "funds-insufficient",
+  "exceeds-arrangement",
+  "payment-stopped",
+  "account-closed",
+];
+const ODD = [
+  "INSUFF FUNDS",
+  "A/C CLOSED",
+  "Exceeds arrangement.",
+  "PAYMENT STOPPED BY DRAWER",
+  "Funds Insuff",
+];
 const STORY = [
   "The accused availed a personal loan from the complainant's C G Road branch and paid the early instalments regularly before defaulting. On follow-up, the accused admitted the dues in writing and issued the cheque in question towards part discharge.",
   "The accused, a salaried employee, took the loan to meet medical expenses in the family. After the default, the branch agreed a revised schedule with the accused, under which the cheque in question was issued and later returned unpaid.",
@@ -101,21 +213,35 @@ const STORY = [
 /** The 300 cases of one scenario. */
 export function scaleCases(scenario: ScaleScenario, n = SCALE_SIZE): ScaleCase[] {
   const r = rng(scenario === "clean" ? 138 : scenario === "gaps" ? 2026 : 300);
-  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
   const out: ScaleCase[] = [];
   for (let i = 0; i < n; i += 1) {
     const place = pick(PLACES);
     const firm = scenario !== "clean" && r() < 0.12;
-    const name = firm ? `${pick(FIRMS)}${r() < 0.5 ? "" : ` (${place.area})`}` : `${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`;
+    const name = firm
+      ? `${pick(FIRMS)}${r() < 0.5 ? "" : ` (${place.area})`}`
+      : `${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`;
     const product = firm ? "BL" : r() < 0.2 ? "TL" : "PL";
     const amount = Math.round((40_000 + r() * (firm ? 600_000 : 260_000)) / 50) * 50;
     const c: ScaleCase = {
       ref: `TCL-AHD-${product}-${String(3001 + i)}`,
       name,
       type: firm ? "institution" : "individual",
-      ...(firm ? { entity: r() < 0.5 ? "partnership" : "private-limited", person: [`${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`, r() < 0.5 ? "Partner" : "Managing Director", `98790${String(44000 + i).padStart(5, "0")}`] as [string, string, string] } : { age: String(24 + Math.floor(r() * 40)) }),
+      ...(firm
+        ? {
+            entity: r() < 0.5 ? "partnership" : "private-limited",
+            person: [
+              `${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`,
+              r() < 0.5 ? "Partner" : "Managing Director",
+              `98790${String(44000 + i).padStart(5, "0")}`,
+            ] as [string, string, string],
+          }
+        : { age: String(24 + Math.floor(r() * 40)) }),
       mobile: `98${String(70000000 + i * 37).padStart(8, "0")}`,
-      email: `${name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@mail.example`,
+      email: `${name
+        .toLowerCase()
+        .replace(/[^a-z]+/g, ".")
+        .replace(/^\.|\.$/g, "")}@mail.example`,
       address: `${1 + Math.floor(r() * 60)}, ${pick(SOCIETIES)}, ${place.area}`,
       city: "Ahmedabad",
       pin: place.pin,
@@ -142,11 +268,20 @@ export function scaleCases(scenario: ScaleScenario, n = SCALE_SIZE): ScaleCase[]
       if (r() < 0.15) c.oddReason = pick(ODD);
     }
     if (scenario === "mixed") {
-      if (i % 10 === 3) c.coAccused = { name: `${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`, age: String(25 + Math.floor(r() * 35)), mobile: `97${String(70000000 + i * 41).padStart(8, "0")}` };
-      if (i % 10 === 6) c.second = { cheque: String(Number(c.cheque) + 1), amount: Math.round(amount * 0.6 / 50) * 50 };
+      if (i % 10 === 3)
+        c.coAccused = {
+          name: `${pick(FIRST)} ${pick(MIDDLE.split(""))}. ${pick(LAST)}`,
+          age: String(25 + Math.floor(r() * 35)),
+          mobile: `97${String(70000000 + i * 41).padStart(8, "0")}`,
+        };
+      if (i % 10 === 6)
+        c.second = {
+          cheque: String(Number(c.cheque) + 1),
+          amount: Math.round((amount * 0.6) / 50) * 50,
+        };
       if (i % 4 === 1) c.story = pick(STORY);
       if (i % 20 === 9) c.served = 40 + Math.floor(r() * 30);
-      if (i % 25 === 5) c.paid = Math.round(amount * 0.2 / 50) * 50;
+      if (i % 25 === 5) c.paid = Math.round((amount * 0.2) / 50) * 50;
       if (i % 60 === 30) c.presentedLate = true;
     }
     out.push(c);
@@ -165,7 +300,13 @@ const iso = (daysAgo: number) => {
 
 function apiCase(c: ScaleCase): ApiCase {
   const miss = new Set(c.missing ?? []);
-  const t = { served: c.served, dispatched: c.served + 8, returned: c.served + 14, presented: c.served + 17, dated: c.served + (c.presentedLate ? 110 : 30) };
+  const t = {
+    served: c.served,
+    dispatched: c.served + 8,
+    returned: c.served + 14,
+    presented: c.served + 17,
+    dated: c.served + (c.presentedLate ? 110 : 30),
+  };
   const cheque = (number: string, amount: number) => ({
     number,
     date: miss.has("chequeDate") ? "" : iso(t.dated),
@@ -183,14 +324,35 @@ function apiCase(c: ScaleCase): ApiCase {
     ...(type === "institution" ? { institutionType: c.entity } : {}),
     mobile: mobile ?? c.mobile,
     email: c.email,
-    addresses: [{ line1: c.address, city: c.city, pin: c.pin, policeStation: miss.has("police") ? "" : c.police }],
-    ...(type === "institution" && c.person ? { personsResponsible: [{ name: c.person[0], designation: c.person[1], mobile: c.person[2] }] } : {}),
+    addresses: [
+      {
+        line1: c.address,
+        city: c.city,
+        pin: c.pin,
+        policeStation: miss.has("police") ? "" : c.police,
+      },
+    ],
+    ...(type === "institution" && c.person
+      ? {
+          personsResponsible: [
+            { name: c.person[0], designation: c.person[1], mobile: c.person[2] },
+          ],
+        }
+      : {}),
     withinJurisdiction: true,
   });
   return {
     reference: c.ref,
-    accused: [accused(c.name, c.type, c.age), ...(c.coAccused ? [accused(c.coAccused.name, "individual", c.coAccused.age, c.coAccused.mobile)] : [])],
-    cheques: [cheque(c.cheque, c.amount), ...(c.second ? [cheque(c.second.cheque, c.second.amount)] : [])],
+    accused: [
+      accused(c.name, c.type, c.age),
+      ...(c.coAccused
+        ? [accused(c.coAccused.name, "individual", c.coAccused.age, c.coAccused.mobile)]
+        : []),
+    ],
+    cheques: [
+      cheque(c.cheque, c.amount),
+      ...(c.second ? [cheque(c.second.cheque, c.second.amount)] : []),
+    ],
     notices: [
       {
         natureOfDebt: "loan",
@@ -202,7 +364,9 @@ function apiCase(c: ScaleCase): ApiCase {
         returnedOn: c.delivered ? "" : iso(t.served),
         nonDeliveryReason: c.delivered ? "" : "unclaimed",
         replied: !!c.replied,
-        payment: c.paid ? { status: "part" as const, amount: String(c.paid) } : { status: "none" as const },
+        payment: c.paid
+          ? { status: "part" as const, amount: String(c.paid) }
+          : { status: "none" as const },
       },
     ],
     jurisdiction: {
@@ -221,7 +385,11 @@ export function sandboxPush(scenario: ScaleScenario): ApiBatchRequest {
   const client = CLIENTS[0];
   const you = OFFICE_ADVOCATES.find((a) => a.you) ?? OFFICE_ADVOCATES[0];
   return {
-    source: { system: "Provakil", reference: `PV-SANDBOX-${scenario.toUpperCase()}-${SCALE_SIZE}`, sentBy: "Sandbox" },
+    source: {
+      system: "Provakil",
+      reference: `PV-SANDBOX-${scenario.toUpperCase()}-${SCALE_SIZE}`,
+      sentBy: "Sandbox",
+    },
     complainant: client.complainant,
     advocates: [{ barNumber: you.barNumber }],
     adr: "no",

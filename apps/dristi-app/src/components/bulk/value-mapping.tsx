@@ -17,7 +17,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SidePanelRegion } from "@/components/ui/side-panel";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { CasePreview } from "./case-preview";
 import {
@@ -34,7 +41,8 @@ import {
 
 /** The page's title and one line, for the page header above the tables. */
 export const VALUES_TITLE = "Match values";
-export const VALUES_INTRO = "Some words in your file aren’t on the court’s lists. Choose what each one means.";
+export const VALUES_INTRO =
+  "Some words in your file aren’t on the court’s lists. Choose what each one means.";
 
 type Props = {
   book: Workbookish;
@@ -129,7 +137,9 @@ export function valuesTally(props: Pick<Props, "book" | "map" | "counts" | "unkn
  * next one. A gap never blocks Continue: the field is left empty and a required one sends
  * its cases to Needs fixing (BLK-39a, BLK-34).
  */
-export function ValuesProgress(props: Pick<Props, "book" | "map" | "counts" | "unknown" | "values">) {
+export function ValuesProgress(
+  props: Pick<Props, "book" | "map" | "counts" | "unknown" | "values">,
+) {
   const { left, broken } = valuesTally(props);
   if (!left) return <span className="text-body-compact text-muted-foreground">All matched</span>;
   return (
@@ -156,7 +166,8 @@ export function ValuesProgress(props: Pick<Props, "book" | "map" | "counts" | "u
 }
 
 /** The file's columns behind a field, two at most and a count for the rest. */
-const capped = (cols: string[]) => (cols.length > 2 ? `${cols.slice(0, 2).join(", ")} +${cols.length - 2}` : cols.join(", "));
+const capped = (cols: string[]) =>
+  cols.length > 2 ? `${cols.slice(0, 2).join(", ")} +${cols.length - 2}` : cols.join(", ");
 
 /**
  * Match values (BLK-39): for each court field whose answers come from the court's fixed
@@ -175,7 +186,9 @@ export function ValueMapping(props: Props) {
   const preview = props.previewOpen ?? false;
   const [indexOpen, setIndexOpen] = useIndexOpen();
   // The rows behind one word, when the filer opened its case count.
-  const [only, setOnly] = React.useState<{ rows: number[]; field: string; word: string } | null>(null);
+  const [only, setOnly] = React.useState<{ rows: number[]; field: string; word: string } | null>(
+    null,
+  );
   const sections = React.useMemo(
     () => previewSections(props.book.cases.headers, props.counts),
     [props.book.cases.headers, props.counts],
@@ -186,7 +199,10 @@ export function ValueMapping(props: Props) {
   return (
     <>
       <SidePanelRegion open={preview} push="content">
-        <div style={pinned} className={cn("grid grid-cols-1 items-start gap-8", indexGrid(preview, indexOpen))}>
+        <div
+          style={pinned}
+          className={cn("grid grid-cols-1 items-start gap-8", indexGrid(preview, indexOpen))}
+        >
           {preview ? null : !indexOpen ? (
             <IndexRail onOpen={() => setIndexOpen(true)} />
           ) : (
@@ -251,12 +267,16 @@ function focusNextToChoose(field: string) {
   if (!panel) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const open = panel.querySelector<HTMLElement>("[data-to-choose] button");
-  (open?.closest("li") ?? panel).scrollIntoView({ block: open ? "center" : "start", behavior: still ? "auto" : "smooth" });
+  (open?.closest("li") ?? panel).scrollIntoView({
+    block: open ? "center" : "start",
+    behavior: still ? "auto" : "smooth",
+  });
   open?.focus({ preventScroll: true });
 }
 
 /** The file's word, the court's option: the left column matches Match columns' field column. */
-const ROW = "grid grid-cols-1 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-center sm:gap-x-4";
+const ROW =
+  "grid grid-cols-1 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-center sm:gap-x-4";
 
 function FieldTable({
   group,
@@ -272,7 +292,11 @@ function FieldTable({
   const titleId = React.useId();
   const options = LISTS[group.list];
   return (
-    <section id={sectionDomId(group.key)} aria-labelledby={titleId} className="scroll-mt-(--map-top)">
+    <section
+      id={sectionDomId(group.key)}
+      aria-labelledby={titleId}
+      className="scroll-mt-(--map-top)"
+    >
       <Card variant="raised" className="gap-0 px-6 py-0">
         {/* One heading, the court field being answered; where its words come from is a fact
             about the panel, so it sits at the right, quiet, under the file's sheet mark. */}
@@ -309,7 +333,12 @@ function FieldTable({
               {options.length <= 3 ? (
                 // Under a toggle, the plain answer stands centred under its own segment, on
                 // the same track as the toggles above: its position says which option it is.
-                <p className={cn("grid text-body-compact", options.length === 2 ? "w-60 grid-cols-2" : "w-80 grid-cols-3")}>
+                <p
+                  className={cn(
+                    "grid text-body-compact",
+                    options.length === 2 ? "w-60 grid-cols-2" : "w-80 grid-cols-3",
+                  )}
+                >
                   <span className="sr-only">Already the court&rsquo;s option: </span>
                   {options.map((o) => (
                     <span key={o.value} className="text-center">
@@ -334,7 +363,15 @@ function FieldTable({
 }
 
 /** The file's word as written, and its case count as the way to those cases. */
-function WordCell({ word, onShowCases, labelId }: { word: Word; onShowCases: () => void; labelId?: string }) {
+function WordCell({
+  word,
+  onShowCases,
+  labelId,
+}: {
+  word: Word;
+  onShowCases: () => void;
+  labelId?: string;
+}) {
   const n = word.rows.length;
   return (
     <div className="flex min-w-0 flex-col items-start">
@@ -389,7 +426,11 @@ function WordRow({
           {options.map((o) => (
             // Unanswered, both labels stay in the body colour so the toggle reads as a live
             // choice, not a disabled one; once answered, the DS mutes the option not taken.
-            <SegmentedControlItem key={o.value} value={o.value} className={cn("flex-1 basis-0", !value && "text-foreground")}>
+            <SegmentedControlItem
+              key={o.value}
+              value={o.value}
+              className={cn("flex-1 basis-0", !value && "text-foreground")}
+            >
               {o.label}
             </SegmentedControlItem>
           ))}
@@ -400,7 +441,11 @@ function WordRow({
         // An empty select shows a muted placeholder, never an answer-like "Not chosen"; once
         // something is chosen, "Clear" sits apart at the end of the list to take it back.
         <Select value={value} onValueChange={(v) => onPick(v === NONE ? "" : v)}>
-          <SelectTrigger id={id} aria-labelledby={`${id}-word`} className="w-full max-w-80 text-body-compact">
+          <SelectTrigger
+            id={id}
+            aria-labelledby={`${id}-word`}
+            className="w-full max-w-80 text-body-compact"
+          >
             <SelectValue placeholder="Choose" />
           </SelectTrigger>
           <SelectContent position="popper">

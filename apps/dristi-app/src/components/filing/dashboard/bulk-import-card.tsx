@@ -46,7 +46,12 @@ const BATCHES = `${FILINGS_HOME}/bulk`;
  * understood. Every batch, however it came, is one act away in the header, carrying how
  * many need action.
  */
-export function BulkImportCard({ needAction = 0 }: { batch?: BulkBatch | null; needAction?: number }) {
+export function BulkImportCard({
+  needAction = 0,
+}: {
+  batch?: BulkBatch | null;
+  needAction?: number;
+}) {
   const [api, setApi] = React.useState(false);
   const titleId = React.useId();
   return (
@@ -98,9 +103,18 @@ export function BulkImportCard({ needAction = 0 }: { batch?: BulkBatch | null; n
  * A batch from a client's system is not made here: their system sends it, and it arrives
  * as its own batch. What the filer can do is hand their client's IT team the address.
  */
-function ApiDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function ApiDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [copied, setCopied] = React.useState(false);
-  const endpoint = typeof window === "undefined" ? "/api/bulk/v1/batches" : `${window.location.origin}/api/bulk/v1/batches`;
+  const endpoint =
+    typeof window === "undefined"
+      ? "/api/bulk/v1/batches"
+      : `${window.location.origin}/api/bulk/v1/batches`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(endpoint);
@@ -121,8 +135,8 @@ function ApiDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open:
         <DialogHeader>
           <DialogTitle>Batches from a client&apos;s system</DialogTitle>
           <DialogDescription>
-            Their system sends the cases through the Bulk Filing API. Each send arrives as its own batch in All
-            batches, ready for you to check and file.
+            Their system sends the cases through the Bulk Filing API. Each send arrives as its own
+            batch in All batches, ready for you to check and file.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">

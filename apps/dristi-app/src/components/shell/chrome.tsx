@@ -60,9 +60,7 @@ export const navTriggerAttr = (role: NavTriggerRole) => ({ "data-nav-trigger": r
  */
 export function focusNavTrigger(role: NavTriggerRole, frames = 4) {
   requestAnimationFrame(() => {
-    const control = document.querySelector<HTMLElement>(
-      `[data-nav-trigger="${role}"]`,
-    );
+    const control = document.querySelector<HTMLElement>(`[data-nav-trigger="${role}"]`);
     control?.focus();
     if (document.activeElement !== control && frames > 1) {
       focusNavTrigger(role, frames - 1);

@@ -1,14 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { FileSearchIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useSourceFieldLabel } from "@/components/filing/form-field";
-import { useSourcesOff } from "@/components/filing/field-policy";
-
+import { toNationalMobile } from "@/lib/auth/mobile";
 import type { Option } from "@/lib/filing/options";
 import { cn } from "@/lib/utils";
-import { useFieldContext } from "@/components/ui/field";
 import {
   Combobox,
   ComboboxContent,
@@ -17,6 +12,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { useFieldContext } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -27,46 +23,10 @@ import {
 import {
   useFieldReadOnly,
   useFieldReadOnlyHint,
-  useInCorrection,
   useLockedDisabled,
 } from "@/components/filing/posture";
-import { useSourceDock } from "@/hooks/use-min-width";
-
-/**
- * From `xl` the source rail is a permanent column beside the form (`useSourceDock`), so a
- * machine-read field opens the rail on click, as it always has. Below `xl` — phones and
- * tablets, and any correction round where the rail gives up its column — the rail is a
- * slide-in sheet, so the field edits normally and an adjacent button opens the sheet
- * (owner, 2026-09-29). This keeps the desktop untouched and adds the button only where
- * the small screens needed a separate affordance.
- */
-export function useSourceDocked() {
-  const wide = useSourceDock();
-  const inCorrection = useInCorrection();
-  const off = useSourcesOff();
-  return wide && !inCorrection && !off;
-}
-
-/** Shared filing composition: editing and inspecting provenance are separate actions. */
-export function SourceField({ children, onViewSource, disabled }: {
-  children: React.ReactNode;
-  onViewSource?: () => void;
-  disabled?: boolean;
-}) {
-  const label = useSourceFieldLabel();
-  const off = useSourcesOff();
-  if (!onViewSource || off) return children;
-  return (
-    <div className="flex min-w-0 items-start gap-2">
-      <div className="min-w-0 flex-1">{children}</div>
-      <Button type="button" variant="outline" size="icon" disabled={disabled}
-        aria-label={`View source for ${label}`} title={`View source for ${label}`}
-        aria-haspopup="dialog" onClick={onViewSource}>
-        <FileSearchIcon aria-hidden />
-      </Button>
-    </div>
-  );
-}
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 /**
  * A flagged field's value, shown but not editable — for the controls that have no
@@ -98,47 +58,31 @@ export function ReadOnlyValue({
   );
 }
 
-/**
- * Text input that may carry a machine-read value. When `prefilled`, the DS amber fill
- * shows; an adjacent button opens its source (`onViewSource`). The field edits normally.
- */
+/** Text input for a filing field, aware of a locked or flagged (read-only) posture. */
 export function TextField({
   value,
   onChange,
-  prefilled = false,
-  onViewSource,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "prefilled"> & {
   value: string;
   onChange: (value: string) => void;
-  prefilled?: boolean;
-  onViewSource?: () => void;
 }) {
   const disabled = useLockedDisabled(props.disabled);
   /* Flagged by scrutiny: the value stays legible and focusable, and is corrected in the
      inset beneath the field rather than typed over here (brief §15.2). */
   const readOnly = useFieldReadOnly();
   const hint = useFieldReadOnlyHint();
-  const docked = useSourceDocked();
-  const amber = prefilled && !!value && !readOnly;
-  /* Docked (desktop): the field itself opens the rail, unchanged. Undocked: the field
-     edits and the adjacent SourceField button opens the sheet. */
-  const inlineOpen = amber && !!onViewSource && docked;
   return (
-    <SourceField onViewSource={amber && !docked ? onViewSource : undefined} disabled={disabled}>
     <Input
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-describedby={hint}
-      prefilled={amber}
-      onClick={inlineOpen ? onViewSource : undefined}
-      className={cn(inlineOpen && "cursor-pointer", className)}
+      className={className}
       {...props}
       readOnly={readOnly || props.readOnly}
       disabled={disabled}
     />
-    </SourceField>
   );
 }
 
@@ -147,37 +91,26 @@ export function PrefixInput({
   prefix,
   value,
   onChange,
-  prefilled = false,
-  onViewSource,
   className,
   ...props
 }: Omit<React.ComponentProps<"input">, "value" | "onChange" | "prefix"> & {
   prefix: React.ReactNode;
   value: string;
   onChange: (value: string) => void;
-  prefilled?: boolean;
-  onViewSource?: () => void;
 }) {
   const disabled = useLockedDisabled(props.disabled);
   const readOnly = useFieldReadOnly();
   const hint = useFieldReadOnlyHint();
-  const docked = useSourceDocked();
-  const amber = prefilled && !!value && !readOnly;
-  /* Docked (desktop): click the field to open the rail, unchanged. Undocked: edit here,
-     open the sheet from the adjacent button. */
-  const inlineOpen = amber && !!onViewSource && docked;
   return (
-    <SourceField onViewSource={amber && !docked ? onViewSource : undefined} disabled={disabled}>
     <InputGroup
       data-disabled={disabled || undefined}
       className={cn(
-        amber && "border-dashed border-warning-ink bg-prefilled",
         /* Locked: the same quiet sunken fill as every other locked control — the `!`
            outranks the group's own `has-disabled:bg-input/50` (the correction screen
            restores full opacity; see its centre pane). */
         disabled && "bg-surface-sunken!",
         readOnly && "bg-muted",
-        className
+        className,
       )}
     >
       <InputGroupAddon variant="field">
@@ -186,30 +119,42 @@ export function PrefixInput({
       <InputGroupInput
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onClick={inlineOpen ? onViewSource : undefined}
         aria-describedby={hint}
-        aria-description={amber ? "Machine filled, not yet verified" : undefined}
-        className={cn(inlineOpen && "cursor-pointer")}
         {...props}
         readOnly={readOnly || props.readOnly}
         disabled={disabled}
       />
     </InputGroup>
-    </SourceField>
   );
 }
 
 /**
- * Select over an `Option[]` with a placeholder row. `prefilled` applies the amber fill;
- * `onViewSource` opens the source panel from the adjacent source button.
+ * A +91 mobile: digits only, never more than ten. No `maxLength`, which would cut a pasted
+ * "+91 98765 43210" to its first ten characters before the country code is dropped.
  */
+export function MobileInput({
+  placeholder = "10-digit number",
+  onChange,
+  ...props
+}: Omit<React.ComponentProps<typeof PrefixInput>, "prefix">) {
+  return (
+    <PrefixInput
+      prefix="+91"
+      inputMode="numeric"
+      autoComplete="tel-national"
+      placeholder={placeholder}
+      onChange={(v) => onChange(toNationalMobile(v))}
+      {...props}
+    />
+  );
+}
+
+/** Select over an `Option[]` with a placeholder row. */
 export function OptionSelect({
   value,
   onValueChange,
   options,
   placeholder = "Select",
-  prefilled = false,
-  onViewSource,
   disabled,
   ariaLabel,
   className,
@@ -219,21 +164,18 @@ export function OptionSelect({
   onValueChange: (value: string) => void;
   options: Option[] | string[];
   placeholder?: string;
-  prefilled?: boolean;
-  onViewSource?: () => void;
   disabled?: boolean;
   ariaLabel?: string;
   className?: string;
   id?: string;
 }) {
-  const opts: Option[] = options.map((o) =>
-    typeof o === "string" ? { value: o, label: o } : o
-  );
+  const opts: Option[] = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   const isDisabled = useLockedDisabled(disabled);
   const readOnly = useFieldReadOnly();
-  const docked = useSourceDocked();
+  const t = useTranslations();
   // The id the field's label points at: an explicit one, else the surrounding Field's.
   const controlId = useFieldContext()?.controlId;
+  const selected = opts.find((o) => o.value === value) ?? null;
   /* A Select has no read-only state — a flagged one therefore shows its chosen option as
      a read-only value (brief §15.5, "rendered as text where the control type cannot be
      read-only"). Focusable and announced; simply not re-openable. */
@@ -248,13 +190,10 @@ export function OptionSelect({
       />
     );
   }
-  const inlineOpen = prefilled && !!value && !!onViewSource && docked;
-  const selected = opts.find((o) => o.value === value) ?? null;
   return (
-    <SourceField onViewSource={prefilled && !!value && !docked ? onViewSource : undefined} disabled={isDisabled}>
-    {/* Typeable (owner, 2026-11-11): a person who knows the answer types it and the list
-        narrows, instead of scrolling for it. Still a pick from the list, never free text:
-        what is typed resets to the chosen option when the field is left. */}
+    // Typeable (owner, 2026-11-11): a person who knows the answer types it and the list
+    // narrows, instead of scrolling for it. Still a pick from the list, never free text:
+    // what is typed resets to the chosen option when the field is left.
     <Combobox
       items={opts}
       value={selected}
@@ -276,15 +215,10 @@ export function OptionSelect({
         placeholder={placeholder}
         autoComplete="off"
         disabled={isDisabled}
-        onPointerDown={inlineOpen ? onViewSource : undefined}
-        className={cn(
-          "w-full",
-          prefilled && !!value && "border-dashed border-warning-ink bg-prefilled",
-          className
-        )}
+        className={cn("w-full", className)}
       />
       <ComboboxContent className="pointer-events-auto">
-        <ComboboxEmpty>No match</ComboboxEmpty>
+        <ComboboxEmpty>{t("inputs_noMatch")}</ComboboxEmpty>
         <ComboboxList>
           {(o: Option) => (
             <ComboboxItem key={o.value} value={o}>
@@ -294,7 +228,6 @@ export function OptionSelect({
         </ComboboxList>
       </ComboboxContent>
     </Combobox>
-    </SourceField>
   );
 }
 
@@ -311,8 +244,8 @@ export function ComboField({
   onChange,
   items,
   onSelect,
-  placeholder = "Search or type",
-  emptyLabel = "No match. What you typed is kept.",
+  placeholder = "inputs_searchOrType",
+  emptyLabel = "inputs_noMatchWhatYouTypedIs",
   renderItem,
   itemKey = (item) => String(item),
   itemLabel = (item) => String(item),
@@ -325,6 +258,7 @@ export function ComboField({
    * find rows by registration number too, or the reverse).
    */
   filter,
+  itemDisabled,
   disabled,
   ariaLabel,
   id,
@@ -340,10 +274,13 @@ export function ComboField({
   itemKey?: (item: unknown) => string;
   itemLabel?: (item: unknown) => string;
   filter?: null;
+  /** A row that is listed but cannot be picked (say, one already chosen elsewhere). */
+  itemDisabled?: (item: unknown) => boolean;
   disabled?: boolean;
   ariaLabel?: string;
   id?: string;
 }) {
+  const t = useTranslations();
   const locked = useLockedDisabled(disabled);
   const readOnly = useFieldReadOnly();
   if (readOnly) {
@@ -366,7 +303,7 @@ export function ComboField({
       <ComboboxInput
         id={id}
         aria-label={ariaLabel}
-        placeholder={placeholder}
+        placeholder={translateText(t, placeholder)}
         className="w-full"
         autoComplete="off"
       />
@@ -376,10 +313,10 @@ export function ComboField({
           advocate join dialog's combobox carries. No effect on the filing
           pages, which have no modal. */}
       <ComboboxContent className="pointer-events-auto">
-        <ComboboxEmpty>{emptyLabel}</ComboboxEmpty>
+        <ComboboxEmpty>{translateText(t, emptyLabel)}</ComboboxEmpty>
         <ComboboxList>
           {(item: unknown) => (
-            <ComboboxItem key={itemKey(item)} value={item}>
+            <ComboboxItem key={itemKey(item)} value={item} disabled={itemDisabled?.(item)}>
               {renderItem ? renderItem(item) : itemLabel(item)}
             </ComboboxItem>
           )}

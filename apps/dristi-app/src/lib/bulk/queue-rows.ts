@@ -19,7 +19,11 @@ const CASE_TYPE = "S138 of NIA";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function batchRows(batches: BatchSummary[]): Partial<Record<QueueTab, QueueRow[]>> {
-  const out: Partial<Record<QueueTab, QueueRow[]>> = { drafts: [], pendingSignature: [], pendingPayment: [] };
+  const out: Partial<Record<QueueTab, QueueRow[]>> = {
+    drafts: [],
+    pendingSignature: [],
+    pendingPayment: [],
+  };
   for (const b of batches) {
     if (b.clubbedInto) continue;
     const base = {
@@ -44,7 +48,11 @@ export function batchRows(batches: BatchSummary[]): Partial<Record<QueueTab, Que
               ? `${plural(b.total, "case")} from ${b.source.system}`
               : (b.source.reference ?? "Excel upload, no file read yet"),
         },
-        info: { lead: "Not created yet", sub: b.notCreated.where.replace(/^stopped/, "Stopped"), tone: "default" },
+        info: {
+          lead: "Not created yet",
+          sub: b.notCreated.where.replace(/^stopped/, "Stopped"),
+          tone: "default",
+        },
         action: { label: "Continue", href: b.notCreated.href },
       });
       continue;
@@ -53,15 +61,27 @@ export function batchRows(batches: BatchSummary[]): Partial<Record<QueueTab, Que
     const draft = s.fix + s.check + s.docs;
     if (draft) {
       // What needs the filer, beside how many are in draft: "8 of 12 cases in draft · 2 to fix".
-      const needs = [s.fix ? `${s.fix} to fix` : "", s.docs ? `${s.docs} missing ${s.docs === 1 ? "a document" : "documents"}` : ""].filter(Boolean);
+      const needs = [
+        s.fix ? `${s.fix} to fix` : "",
+        s.docs ? `${s.docs} missing ${s.docs === 1 ? "a document" : "documents"}` : "",
+      ].filter(Boolean);
       // As a draft's own date reads: past it is the most pressing thing on the tab.
       const today = new Date().toISOString().slice(0, 10);
       const soon = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
-      const tone = !b.fileBy ? "default" : b.fileBy < today ? "danger" : b.fileBy <= soon ? "warning" : "default";
+      const tone = !b.fileBy
+        ? "default"
+        : b.fileBy < today
+          ? "danger"
+          : b.fileBy <= soon
+            ? "warning"
+            : "default";
       out.drafts!.push({
         ...base,
         id: `batch:${b.id}:drafts`,
-        batch: { number: b.number, cases: [`${draft} of ${plural(b.total, "case")} in draft`, ...needs].join(" · ") },
+        batch: {
+          number: b.number,
+          cases: [`${draft} of ${plural(b.total, "case")} in draft`, ...needs].join(" · "),
+        },
         // File by: the earliest of its cases', as a draft's own date (drawn so; to settle).
         info: b.fileBy
           ? { lead: toDisplayDate(b.fileBy), sub: `Earliest of ${plural(draft, "case")}`, tone }
@@ -74,7 +94,10 @@ export function batchRows(batches: BatchSummary[]): Partial<Record<QueueTab, Que
       out.pendingSignature!.push({
         ...base,
         id: `batch:${b.id}:sign`,
-        batch: { number: b.number, cases: `${s.complete} of ${plural(b.total, "case")} ready to sign` },
+        batch: {
+          number: b.number,
+          cases: `${s.complete} of ${plural(b.total, "case")} ready to sign`,
+        },
         info: { lead: "Ready to sign", tone: "default" },
         action: { label: "Open batch", href: open("sign") },
       });

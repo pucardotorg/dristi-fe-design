@@ -5,14 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDownIcon, LogOutIcon, RotateCcwIcon, SearchIcon, SettingsIcon } from "lucide-react";
 
-import {
-  useCourtRole,
-  useCourtSession,
-} from "@/components/employee/use-court-role";
-import {
-  courtRoleLabel,
-  type CourtRole,
-} from "@/lib/employee/content";
+import { useCourtRole, useCourtSession } from "@/components/employee/use-court-role";
+import { courtRoleLabel, type CourtRole } from "@/lib/employee/content";
 import { setCourtRole } from "@/lib/employee/court-role";
 import { clearCourtSession } from "@/lib/employee/session";
 import { COURT_ACCOUNTS, courtAccounts } from "@/lib/employee/sign-in";
@@ -49,6 +43,7 @@ import { usePendingOrders } from "@/components/employee/use-pending-orders";
 import { pendingOrderCountFor } from "@/lib/employee/pending-orders";
 import { resetBulk } from "@/components/bulk/api";
 import { loadDemoSeed, resetSandboxData } from "@/lib/employee/sandbox-reset";
+import { IS_SANDBOX } from "@/lib/data/source";
 import { DEMO_SEED_OPTIONS, type DemoSeed } from "@/lib/employee/demo-seed";
 import { useDemoSeed } from "@/components/employee/use-demo-seed";
 import {
@@ -92,11 +87,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -104,11 +95,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -121,15 +108,12 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCourt, useCourtText } from "@/components/court/court-provider";
 import { COURT_IDS, courtProfile, isCourtId } from "@/lib/court/profiles";
 import { ConfirmMark, IrreversibleNote, notify } from "@/components/feedback";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 /**
  * The court-side navigation rail — the magistrate's own, not the advocate's.
@@ -164,8 +148,7 @@ const RAIL_MENU =
 /** What the row says out loud past its label. The count is a mark; the words go here. */
 function spokenNote(item: CourtNavItem): string {
   return railRowNote([
-    item.count !== undefined &&
-      (item.count === 0 ? "nothing waiting" : `${item.count} waiting`),
+    item.count !== undefined && (item.count === 0 ? "nothing waiting" : `${item.count} waiting`),
     item.external && "opens outside DRISTI",
     !item.href && "not available yet",
   ]);
@@ -208,10 +191,9 @@ function RowContents({ item }: { item: CourtNavItem }) {
            card's teal keep winning over it. */
         <Icon
           aria-hidden
-          className={[
-            "text-(--rail-muted)",
-            "group-data-[collapsible=icon]:text-current",
-          ].join(" ")}
+          className={["text-(--rail-muted)", "group-data-[collapsible=icon]:text-current"].join(
+            " ",
+          )}
         />
       ) : (
         <span aria-hidden className="size-5 shrink-0" />
@@ -307,12 +289,7 @@ function CourtNavRow({
     const isActive = active ?? isCourtNavActive(pathname, item.href);
     return (
       <SidebarMenuItem>
-        <SidebarMenuButton
-          asChild
-          isActive={isActive}
-          tooltip={item.label}
-          className={RAIL_ROW}
-        >
+        <SidebarMenuButton asChild isActive={isActive} tooltip={item.label} className={RAIL_ROW}>
           <Link href={item.href} aria-current={isActive ? "page" : undefined}>
             <RowContents item={item} />
           </Link>
@@ -326,21 +303,12 @@ function CourtNavRow({
             {item.children.map((child) =>
               child.href ? (
                 <SidebarMenuSubItem key={child.id}>
-                  <SidebarMenuSubButton
-                    asChild
-                    isActive={isCourtNavActive(pathname, child.href)}
-                  >
+                  <SidebarMenuSubButton asChild isActive={isCourtNavActive(pathname, child.href)}>
                     <Link
                       href={child.href}
-                      aria-current={
-                        isCourtNavActive(pathname, child.href)
-                          ? "page"
-                          : undefined
-                      }
+                      aria-current={isCourtNavActive(pathname, child.href) ? "page" : undefined}
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        {child.label}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate">{child.label}</span>
                       {child.count !== undefined && child.count > 0 ? (
                         <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
                           {child.count}
@@ -365,25 +333,19 @@ function CourtNavRow({
             <RowContents item={item} />
           </SidebarMenuButton>
         </TooltipTrigger>
-        <TooltipContent side="right">
-          {deadRowNote(item, collapsed)}
-        </TooltipContent>
+        <TooltipContent side="right">{deadRowNote(item, collapsed)}</TooltipContent>
       </Tooltip>
     </SidebarMenuItem>
   );
 }
 
 /** A group is current when the page open is one of its rows, or one of a row's children. */
-function isCourtNavGroupActive(
-  pathname: string,
-  group: CourtNavGroup,
-): boolean {
+function isCourtNavGroupActive(pathname: string, group: CourtNavGroup): boolean {
   return group.items.some(
     (item) =>
       (item.href !== undefined && isCourtNavActive(pathname, item.href)) ||
       (item.children?.some(
-        (child) =>
-          child.href !== undefined && isCourtNavActive(pathname, child.href),
+        (child) => child.href !== undefined && isCourtNavActive(pathname, child.href),
       ) ??
         false),
   );
@@ -425,8 +387,7 @@ function isCourtNavGroupActive(
  */
 function useCourtNavDisclosure(groups: CourtNavGroup[]) {
   const pathname = usePathname();
-  const currentId =
-    groups.find((group) => isCourtNavGroupActive(pathname, group))?.id ?? null;
+  const currentId = groups.find((group) => isCourtNavGroupActive(pathname, group))?.id ?? null;
   const [openId, setOpenId] = React.useState<string | null>(currentId);
   const [derivedFrom, setDerivedFrom] = React.useState(pathname);
 
@@ -479,6 +440,7 @@ function CourtNavGroupMark({
   /** The section's header while the strip is closed — see `useFoldFocusHandoff`. */
   ref: React.Ref<HTMLButtonElement>;
 }) {
+  const t = useTranslations();
   const Icon = group.icon;
   return (
     <SidebarMenuButton
@@ -497,7 +459,9 @@ function CourtNavGroupMark({
       {/* The glyph is decorative, so the button needs words of its own — and they say more
           than the tooltip beside it does. The tooltip names the section for someone who
           can see the strip; this names it and its consequence for someone who cannot. */}
-      <span className="sr-only">{group.label}, expands the navigation</span>
+      <span className="sr-only">
+        {t("employeeNav_labelExpandsTheNavigation", { label: group.label })}
+      </span>
     </SidebarMenuButton>
   );
 }
@@ -520,12 +484,13 @@ function CourtNavGroupMark({
  * in this rail relies on.
  */
 function CourtSearchRow() {
+  const t = useTranslations();
   const { open, shortcut } = useCourtSearch();
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         type="button"
-        tooltip="Search this court"
+        tooltip={t("employeeNav_searchThisCourt")}
         aria-keyshortcuts="Meta+K Control+K"
         className={RAIL_ROW}
         onClick={open}
@@ -546,7 +511,7 @@ function CourtSearchRow() {
             of zero visible width is still a flex child; this row was written fresh and did
             not inherit it. */}
         <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">
-          Search
+          {t("employeeNav_search")}
         </span>
         {/* The advocate rail's own treatment (`SearchShortcut`), on the owner's call that
             the two should match: plain muted caption pushed to the trailing edge, not a
@@ -647,9 +612,7 @@ function CourtNavOpenSection({ group }: { group: CourtNavGroup }) {
        the next edit; folded, the break's own margin is the whole separation. */
     <div className="flex flex-col gap-1 group-data-[collapsible=icon]:gap-0">
       <CourtNavBreak />
-      <SidebarGroupLabel className="sticky top-0 z-10 bg-sidebar">
-        {group.label}
-      </SidebarGroupLabel>
+      <SidebarGroupLabel className="sticky top-0 z-10 bg-sidebar">{group.label}</SidebarGroupLabel>
       <SidebarMenu className={RAIL_MENU}>
         {group.items.map((item) => (
           <CourtNavRow key={item.id} item={item} />
@@ -793,9 +756,7 @@ function CourtNavGroupSection({
             aria-current={isCurrent && !open ? true : undefined}
           >
             <Icon aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-left">
-              {group.label}
-            </span>
+            <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
             {/* One mark turned rather than two swapped: the toggle's width is constant
                 by construction, so the label's truncation point cannot move as the
                 section flips. Down closed, up open, as every other disclosure here. */}
@@ -866,13 +827,11 @@ function CourtNavGroupSection({
  * every other label in this rail makes when the strip takes over.
  */
 function CourtRailHeader() {
+  const t = useTranslations();
   const courtText = useCourtText();
   const { isMobile } = useSidebar();
   const { court } = useCourtSession();
-  const handoff = useFoldFocusHandoff(
-    useRailCollapsed(),
-    focusChromeFoldTrigger,
-  );
+  const handoff = useFoldFocusHandoff(useRailCollapsed(), focusChromeFoldTrigger);
   return (
     <div className={RAIL_BRAND_ROW}>
       <BrandGlyph className="h-6 shrink-0" onDark={CHARCOAL_PLATE.darkPlate} />
@@ -888,7 +847,7 @@ function CourtRailHeader() {
           {...handoff}
           /* Only ever on screen while the rail is open, so the label states the one thing
              it does. Its counterpart on the bar names the other direction. */
-          aria-label="Collapse court navigation"
+          aria-label={t("employeeNav_collapseCourtNavigation")}
           className={`${RAIL_ICON_BUTTON} group-data-[collapsible=icon]:hidden`}
         />
       )}
@@ -957,6 +916,7 @@ type MoreSetting = {
 };
 
 function CourtSettingsControl() {
+  const t = useTranslations();
   const seat = useCourtRole();
   const { court, setCourt } = useCourt();
   const [layout, setLayout] = useCourtNavLayout();
@@ -970,12 +930,12 @@ function CourtSettingsControl() {
   /* Everything but the seat and the court (owner, 2026-10-15: a pop-up "so we can keep
      adding items", with those two prominent and the rest small and folded away). A new
      setting is one more entry here. Internal demo controls; kept plain on purpose. */
-  const more: MoreSetting[] = [
+  const settings: MoreSetting[] = [
     /* Which demo day the hearings and orders open on (owner, 2026-10-15). Switching
        reloads them in this browser. */
     {
       id: "demo-seed",
-      label: "Demo data",
+      label: t("employeeNav_demoData"),
       value: demoSeed,
       options: DEMO_SEED_OPTIONS,
       onChange: (next) => {
@@ -983,20 +943,20 @@ function CourtSettingsControl() {
         loadDemoSeed(next as DemoSeed);
         notify.neutral(
           next === "empty"
-            ? "Empty day loaded: no hearing heard, no order drafted."
-            : "Orders in every state loaded.",
+            ? t("employeeNav_emptyDayLoadedNoHearingHeard")
+            : t("employeeNav_ordersInEveryStateLoaded"),
         );
       },
     },
     {
       id: "rail-layout",
-      label: "Rail layout",
+      label: t("employeeNav_railLayout"),
       value: layout,
       options: [
-        { id: "open", label: "All queues" },
-        { id: "grouped", label: "Grouped by type" },
-        { id: "actions", label: "Today’s actions" },
-        { id: "schedule", label: "Today’s schedule" },
+        { id: "open", label: t("employeeNav_allQueues") },
+        { id: "grouped", label: t("employeeNav_groupedByType") },
+        { id: "actions", label: t("employeeNav_todaysActions") },
+        { id: "schedule", label: t("employeeNav_todaysSchedule") },
       ],
       onChange: (next) => setLayout(next as CourtNavLayout),
     },
@@ -1006,26 +966,27 @@ function CourtSettingsControl() {
       ? [
           {
             id: "take-cognizance",
-            label: "Take cognizance",
+            label: t("employeeNav_takeCognizance"),
             value: cognizanceLayout,
             options: [
-              { id: "tabs", label: "Combined, with tabs" },
-              { id: "split", label: "Split into two rows" },
+              { id: "tabs", label: t("employeeNav_combinedWithTabs") },
+              { id: "split", label: t("employeeNav_splitIntoTwoRows") },
             ],
-            onChange: (next: string) =>
-              setCognizanceLayout(next as CognizanceLayout),
+            onChange: (next: string) => setCognizanceLayout(next as CognizanceLayout),
           },
         ]
       : []),
     /* Owner, 2026-10-15. */
     {
       id: "next-hearing-entry",
-      label: "Next hearing entered by",
+      label: t("employeeNav_nextHearingEnteredBy"),
       value: nextHearingEntry,
       options: NEXT_HEARING_ENTRY_OPTIONS,
       onChange: (next) => setNextHearingEntry(next as NextHearingEntry),
     },
   ];
+  // The demo day picker is sandbox-only (AGENTS.md, Data).
+  const more = settings.filter((setting) => IS_SANDBOX || setting.id !== "demo-seed");
 
   return (
     <>
@@ -1035,34 +996,31 @@ function CourtSettingsControl() {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Court settings"
+            aria-label={t("employeeNav_courtSettings")}
             onClick={() => setOpen(true)}
             className={`${RAIL_ICON_BUTTON} group-data-[collapsible=icon]:hidden`}
           >
             <SettingsIcon aria-hidden />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="top">Court settings</TooltipContent>
+        <TooltipContent side="top">{t("employeeNav_courtSettings")}</TooltipContent>
       </Tooltip>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-title-s font-semibold">
-              Court settings
+              {t("employeeNav_courtSettings")}
             </DialogTitle>
             <DialogDescription className="text-body-compact">
-              Changes apply at once, in this browser.
+              {t("employeeNav_changesApplyAtOnceInThis")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="settings-seat">Working as</Label>
-              <Select
-                value={seat}
-                onValueChange={(next) => setCourtRole(next as CourtRole)}
-              >
+              <Label htmlFor="settings-seat">{t("employeeNav_workingAs")}</Label>
+              <Select value={seat} onValueChange={(next) => setCourtRole(next as CourtRole)}>
                 <SelectTrigger id="settings-seat" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -1076,7 +1034,7 @@ function CourtSettingsControl() {
               </Select>
             </div>
             <div className="flex flex-col gap-2" data-court-raw="">
-              <Label htmlFor="settings-court">Court</Label>
+              <Label htmlFor="settings-court">{t("employeeNav_court")}</Label>
               <Select
                 value={court}
                 onValueChange={(next) => {
@@ -1105,7 +1063,7 @@ function CourtSettingsControl() {
                 size="sm"
                 className="group/more w-fit gap-1 px-2 text-muted-foreground"
               >
-                More settings
+                {t("employeeNav_moreSettings")}
                 <ChevronDownIcon
                   aria-hidden
                   className="transition-transform group-data-[state=open]/more:rotate-180"
@@ -1125,11 +1083,7 @@ function CourtSettingsControl() {
                     {setting.label}
                   </Label>
                   <Select value={setting.value} onValueChange={setting.onChange}>
-                    <SelectTrigger
-                      id={`settings-${setting.id}`}
-                      size="sm"
-                      className="w-full"
-                    >
+                    <SelectTrigger id={`settings-${setting.id}`} size="sm" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1150,7 +1104,7 @@ function CourtSettingsControl() {
                   htmlFor="settings-tabs-shown"
                   className="text-caption font-normal text-muted-foreground"
                 >
-                  Tabs to show
+                  {t("employeeNav_tabsToShow")}
                 </Label>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -1161,7 +1115,10 @@ function CourtSettingsControl() {
                       size="sm"
                       className="w-full justify-between font-normal"
                     >
-                      {shown.length} of {OPTIONAL_COURT_NAV_ROWS.length} shown
+                      {t("employeeNav_lengthOfLength2Shown", {
+                        length: String(shown.length),
+                        length2: String(OPTIONAL_COURT_NAV_ROWS.length),
+                      })}
                       <ChevronDownIcon aria-hidden className="text-muted-foreground" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -1173,29 +1130,30 @@ function CourtSettingsControl() {
                         onSelect={(event) => event.preventDefault()}
                         onCheckedChange={(checked) =>
                           setShown(
-                            checked
-                              ? [...shown, row.id]
-                              : shown.filter((id) => id !== row.id),
+                            checked ? [...shown, row.id] : shown.filter((id) => id !== row.id),
                           )
                         }
                       >
-                        {row.label}
+                        {translateText(t, row.label)}
                       </DropdownMenuCheckboxItem>
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
               {/* A demo control, last and apart: everything filed and drafted in this
-                  browser goes, so it asks first (owner, 2026-10-14). */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-fit px-2 text-destructive"
-                onClick={() => setConfirmReset(true)}
-              >
-                Reset sandbox data
-              </Button>
+                  browser goes, so it asks first (owner, 2026-10-14). Sandbox only: it also
+                  clears the server's bulk batches for everyone. */}
+              {IS_SANDBOX ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-fit px-2 text-destructive"
+                  onClick={() => setConfirmReset(true)}
+                >
+                  {t("employeeNav_resetSandboxData")}
+                </Button>
+              ) : null}
             </CollapsibleContent>
           </Collapsible>
         </DialogContent>
@@ -1205,27 +1163,25 @@ function CourtSettingsControl() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <ConfirmMark danger icon={RotateCcwIcon} />
-            <AlertDialogTitle>Reset sandbox data?</AlertDialogTitle>
+            <AlertDialogTitle>{t("employeeNav_resetSandboxDataQuestion")}</AlertDialogTitle>
             <AlertDialogDescription>
-              <span className="block">
-              The sample applications come back, and the hearings and orders go
-              back to the chosen demo data. Applications filed, orders typed and bulk
-              batches made in this browser are removed.
-              </span>
-              <IrreversibleNote>This cannot be undone.</IrreversibleNote>
+              <span className="block">{t("employeeNav_theSampleApplicationsComeBackAnd")}</span>
+              <IrreversibleNote>{t("employeeNav_thisCannotBeUndone")}</IrreversibleNote>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("common_cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
                 resetSandboxData();
                 void resetBulk();
-                notify.neutral("Sandbox data reset. The sample applications are back.", { icon: RotateCcwIcon });
+                notify.neutral(t("employeeNav_sandboxDataResetTheSampleApplications"), {
+                  icon: RotateCcwIcon,
+                });
               }}
             >
-              Reset
+              {t("employeeNav_reset")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1253,6 +1209,7 @@ function CourtSettingsControl() {
  * and its accessible name.
  */
 function CourtIdentityFooter() {
+  const t = useTranslations();
   const role = useCourtRole();
   const { court: state } = useCourt();
   const router = useRouter();
@@ -1264,10 +1221,7 @@ function CourtIdentityFooter() {
      control — the one thing that caused the change and is on screen either side of it,
      though not the same element either side: see `focusChromeFoldTrigger`. The name's
      trigger stays on screen folded, so it has no focus to lose. */
-  const handoff = useFoldFocusHandoff(
-    useRailCollapsed(),
-    focusChromeFoldTrigger,
-  );
+  const handoff = useFoldFocusHandoff(useRailCollapsed(), focusChromeFoldTrigger);
 
   // Back to the court sign-in, with nobody seated.
   function onSignOut() {
@@ -1285,7 +1239,7 @@ function CourtIdentityFooter() {
           <SidebarMenuButton
             className={`${RAIL_ROW} h-auto min-h-12 flex-1 py-2 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:flex-none`}
             tooltip={username}
-            aria-label={`${username} · Account menu`}
+            aria-label={t("employeeNav_usernameAccountMenu", { username })}
           >
             <span
               aria-hidden
@@ -1301,19 +1255,10 @@ function CourtIdentityFooter() {
             </span>
           </SidebarMenuButton>
         </PopoverTrigger>
-        <PopoverContent
-          side="top"
-          align="start"
-          collisionPadding={16}
-          className="w-56 p-2"
-        >
-          <Button
-            variant="ghost"
-            className="w-full justify-start"
-            onClick={onSignOut}
-          >
+        <PopoverContent side="top" align="start" collisionPadding={16} className="w-56 p-2">
+          <Button variant="ghost" className="w-full justify-start" onClick={onSignOut}>
             <LogOutIcon aria-hidden />
-            <span className="flex-1 text-left">Sign out</span>
+            <span className="flex-1 text-left">{t("employeeNav_signOut")}</span>
           </Button>
         </PopoverContent>
       </Popover>
@@ -1326,10 +1271,7 @@ function CourtIdentityFooter() {
  * Pending orders' live count, set on its row: the orders live in this browser, so the
  * rail's data cannot carry the number (`pendingOrderCountFor`).
  */
-function withPendingCount(
-  groups: CourtNavGroup[],
-  count: number | undefined,
-): CourtNavGroup[] {
+function withPendingCount(groups: CourtNavGroup[], count: number | undefined): CourtNavGroup[] {
   return groups.map((group) =>
     group.items.some((item) => item.id === "pending-orders")
       ? {
@@ -1346,10 +1288,7 @@ function withPendingCount(
  * Groups, less the optional rows Court settings has hidden (`nav-shown.ts`) — and less
  * any group left empty.
  */
-function withShownRows(
-  groups: CourtNavGroup[],
-  shown: readonly string[],
-): CourtNavGroup[] {
+function withShownRows(groups: CourtNavGroup[], shown: readonly string[]): CourtNavGroup[] {
   return groups
     .map((group) => ({
       ...group,
@@ -1359,32 +1298,29 @@ function withShownRows(
 }
 
 export function EmployeeNav() {
+  const t = useTranslations();
   const [cognizanceLayout] = useCognizanceLayout();
   const seat = useCourtRole();
   const { court } = useCourt();
   /* The split rows are the delay split's; a case-type deployment keeps its tabs. */
-  const pendingCount = pendingOrderCountFor(
-    seat,
-    usePendingOrders(),
-    useOrderSigning(),
-    court,
-  );
+  const pendingCount = pendingOrderCountFor(seat, usePendingOrders(), useOrderSigning(), court);
   const [shown] = useCourtNavShown();
-  const groups = withShownRows(withPendingCount(
-    courtNavGroupsForSeat(
-      courtNavGroupsForCourt(
-        courtNavGroupsFor(
-          courtProfile(court).cognizanceSplit === "delay"
-            ? cognizanceLayout
-            : "tabs",
+  const groups = withShownRows(
+    withPendingCount(
+      courtNavGroupsForSeat(
+        courtNavGroupsForCourt(
+          courtNavGroupsFor(
+            courtProfile(court).cognizanceSplit === "delay" ? cognizanceLayout : "tabs",
+          ),
+          court,
         ),
+        seat,
         court,
       ),
-      seat,
-      court,
+      pendingCount,
     ),
-    pendingCount,
-  ), shown);
+    shown,
+  );
   const trailing = courtNavItemsForSeat(COURT_NAV_TRAILING, seat).filter((item) =>
     courtNavRowShown(item.id, shown),
   );
@@ -1400,9 +1336,9 @@ export function EmployeeNav() {
     <TooltipProvider delayDuration={500}>
       <ChromeRail
         plate={CHARCOAL_PLATE}
-        navLabel="Court navigation"
-        sheetTitle="Court navigation"
-        sheetDescription="Hearings, actions, applications and signing for this court."
+        navLabel={t("employeeNav_courtNavigation")}
+        sheetTitle={t("employeeNav_courtNavigation")}
+        sheetDescription={t("employeeNav_hearingsActionsApplicationsAndSigningFor")}
         header={<CourtRailHeader />}
         footer={<CourtIdentityFooter />}
       >
@@ -1416,9 +1352,7 @@ export function EmployeeNav() {
             ))}
           </SidebarMenu>
           {layout === "open" ? (
-            groups.map((group) => (
-              <CourtNavOpenSection key={group.id} group={group} />
-            ))
+            groups.map((group) => <CourtNavOpenSection key={group.id} group={group} />)
           ) : layout === "grouped" ? (
             groups.map((group) => (
               <CourtNavGroupSection
@@ -1442,9 +1376,7 @@ export function EmployeeNav() {
               {courtNavRowsFor(layout, court, seat)
                 .filter((item) => courtNavRowShown(item.id, shown))
                 .map((item) =>
-                  item.id === "pending-orders"
-                    ? { ...item, count: pendingCount }
-                    : item,
+                  item.id === "pending-orders" ? { ...item, count: pendingCount } : item,
                 )
                 .map((item) => (
                   <CourtNavRow
@@ -1452,11 +1384,7 @@ export function EmployeeNav() {
                     item={item}
                     active={
                       isCourtNavCombinedRow(item)
-                        ? isCourtNavCombinedActive(
-                            pathname,
-                            layout,
-                            court,
-                          )
+                        ? isCourtNavCombinedActive(pathname, layout, court)
                         : undefined
                     }
                   />

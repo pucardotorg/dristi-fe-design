@@ -45,7 +45,12 @@ const ON_CAMERA = [
 ] as const;
 
 const time = (iso: string) =>
-  new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  new Date(iso).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 export function OathTab({ batch, setBatch, go }: BatchCtx) {
   const [busy, setBusy] = React.useState(false);
@@ -76,17 +81,27 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
   React.useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(() => {
-      bulkApi.get(batch.id).then((next) => {
-        // Taken on their phone while this page waited: said once, as it lands.
-        if (next.oath.takenAt) notify.success(`Oath taken by ${next.oath.by || next.representative?.name || "the representative"}`);
-        setBatch(next);
-      }, () => undefined);
+      bulkApi.get(batch.id).then(
+        (next) => {
+          // Taken on their phone while this page waited: said once, as it lands.
+          if (next.oath.takenAt)
+            notify.success(
+              `Oath taken by ${next.oath.by || next.representative?.name || "the representative"}`,
+            );
+          setBatch(next);
+        },
+        () => undefined,
+      );
     }, 5000);
     return () => window.clearInterval(timer);
   }, [waiting, batch.id, setBatch]);
 
   const who = oath.by || rep?.name || "The representative";
-  const initials = (rep?.name ?? "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("");
+  const initials = (rep?.name ?? "?")
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("");
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,7 +122,9 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
             {initials}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-body font-semibold">{rep?.name ?? "The complainant's representative"}</span>
+            <span className="text-body font-semibold">
+              {rep?.name ?? "The complainant's representative"}
+            </span>
             <span className="truncate text-body-compact text-muted-foreground">
               {[rep?.designation, batch.client].filter(Boolean).join(", ")}
             </span>
@@ -118,7 +135,12 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label="Sandbox: the oath" className="self-start text-muted-foreground">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Sandbox: the oath"
+                      className="self-start text-muted-foreground"
+                    >
                       <FlaskConicalIcon aria-hidden />
                     </Button>
                   </DropdownMenuTrigger>
@@ -134,7 +156,10 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
                   Open the link as {rep?.name?.split(" ")[0] ?? "them"}
                 </a>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled={busy || !!oath.takenAt} onSelect={() => void act("oath-taken")}>
+              <DropdownMenuItem
+                disabled={busy || !!oath.takenAt}
+                onSelect={() => void act("oath-taken")}
+              >
                 <CheckIcon aria-hidden />
                 Mark the oath as taken
               </DropdownMenuItem>
@@ -174,7 +199,8 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
             <p className="flex min-w-0 flex-1 flex-col gap-0.5 text-body-compact">
               <span className="font-medium text-foreground">Oath not sent</span>
               <span className="text-muted-foreground tabular-nums">
-                Once for all {cases} cases{rep?.mobile ? ` · SMS to •••••• ${rep.mobile.slice(-4)}` : ""}
+                Once for all {cases} cases
+                {rep?.mobile ? ` · SMS to •••••• ${rep.mobile.slice(-4)}` : ""}
               </span>
             </p>
           )}
@@ -204,7 +230,10 @@ export function OathTab({ batch, setBatch, go }: BatchCtx) {
             <span className="text-body-compact font-medium">On camera</span>
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
               {ON_CAMERA.map(({ icon: Icon, text }) => (
-                <li key={text} className="flex items-center gap-2 text-body-compact text-muted-foreground">
+                <li
+                  key={text}
+                  className="flex items-center gap-2 text-body-compact text-muted-foreground"
+                >
                   <Icon className="size-4 shrink-0" aria-hidden />
                   {text}
                 </li>

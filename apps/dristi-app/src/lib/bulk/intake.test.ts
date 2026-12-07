@@ -7,7 +7,13 @@ import { buildBatch } from "./intake";
 function oneCase(over: Partial<ApiCase> = {}): ApiCase {
   return {
     reference: "R-1",
-    accused: [{ type: "individual", name: "A One", addresses: [{ line1: "x", city: "Mumbai", pin: "400013" }] }],
+    accused: [
+      {
+        type: "individual",
+        name: "A One",
+        addresses: [{ line1: "x", city: "Mumbai", pin: "400013" }],
+      },
+    ],
     cheques: [
       {
         number: "123456",
@@ -47,14 +53,19 @@ function oneCase(over: Partial<ApiCase> = {}): ApiCase {
 
 const request = (c: ApiCase, adr?: ApiBatchRequest["adr"]): ApiBatchRequest => ({
   source: { system: "Test" },
-  complainant: { type: "institution", name: "Lender Ltd", address: { line1: "x", city: "Mumbai", pin: "400013" } },
+  complainant: {
+    type: "institution",
+    name: "Lender Ltd",
+    address: { line1: "x", city: "Mumbai", pin: "400013" },
+  },
   advocates: [],
   adr,
   cases: [c],
 });
 
 const draftOf = async (c: ApiCase, adr?: ApiBatchRequest["adr"]) =>
-  (await buildBatch(request(c, adr), { kind: "api", system: "Test" }, async () => null)).cases[0].draft;
+  (await buildBatch(request(c, adr), { kind: "api", system: "Test" }, async () => null)).cases[0]
+    .draft;
 
 test("bank names sent are kept when the register does not know the IFSC", async () => {
   const d = await draftOf(oneCase());
@@ -85,6 +96,16 @@ test("a reply is recorded only for a delivered notice, as the filing asks it", a
   assert.equal((await draftOf(oneCase())).notices[0].replied, "no");
 });
 
+test("an 'other' debt keeps its description (LDN-1a); any other nature drops it", async () => {
+  const notice = oneCase().notices[0];
+  const other = oneCase({
+    notices: [{ ...notice, natureOfDebt: "other", natureOfDebtOther: " Unpaid rent " }],
+  });
+  const loan = oneCase({ notices: [{ ...notice, natureOfDebtOther: "Unpaid rent" }] });
+  assert.equal((await draftOf(other)).notices[0].natureDebtOther, "Unpaid rent");
+  assert.equal((await draftOf(loan)).notices[0].natureDebtOther, "");
+});
+
 test("ADR takes the filing's three answers", async () => {
   assert.equal((await draftOf(oneCase(), "maybe")).adr.adr, "maybe");
 });
@@ -109,7 +130,10 @@ test("a row's own additional details win, unless the batch's text is for every c
   assert.equal(kept.adr.otherDetails, "<p>Their own words</p>");
   const replaced = (
     await buildBatch(
-      { ...request(own), detailsFormat: { id: "f1", html: "<p>[Accused Name] owes the debt.</p>", everyCase: true } },
+      {
+        ...request(own),
+        detailsFormat: { id: "f1", html: "<p>[Accused Name] owes the debt.</p>", everyCase: true },
+      },
       { kind: "api", system: "Test" },
       async () => null,
     )

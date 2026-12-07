@@ -68,7 +68,9 @@ export function CaseFinder({
   const term = q.trim().toLowerCase();
   const inGroup = cases.filter((c) => group === "all" || c.group === group);
   const matches = term
-    ? inGroup.filter((c) => [c.title, c.draftNumber, c.cheque ?? ""].some((v) => v.toLowerCase().includes(term)))
+    ? inGroup.filter((c) =>
+        [c.title, c.draftNumber, c.cheque ?? ""].some((v) => v.toLowerCase().includes(term)),
+      )
     : inGroup;
   // Every match, never a first page (owner, 2026-11-17: "I came here specifically to find
   // it"). The first rows draw with the popover and the rest a frame later, so opening on
@@ -106,12 +108,19 @@ export function CaseFinder({
         >
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="truncate font-medium">{current?.title ?? label}</span>
-            {current ? <span className="shrink-0 font-mono text-body-compact text-muted-foreground tabular-nums">{current.draftNumber}</span> : null}
+            {current ? (
+              <span className="shrink-0 font-mono text-body-compact text-muted-foreground tabular-nums">
+                {current.draftNumber}
+              </span>
+            ) : null}
           </span>
           <ChevronDownIcon className="shrink-0 text-muted-foreground" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(32rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+      <PopoverContent
+        align="start"
+        className="w-[min(32rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
+      >
         <Command shouldFilter={false} label={label} className="rounded-none bg-transparent p-0">
           {/* A quiet search line, not a filled box: the hairline under it is its edge. */}
           <label className="flex h-11 items-center gap-2 border-b border-hairline px-3 text-muted-foreground">
@@ -130,7 +139,10 @@ export function CaseFinder({
                 value={group}
                 onChange={setGroup}
                 total={cases.length}
-                filters={groups.map((g) => ({ ...g, count: cases.filter((c) => c.group === g.id).length }))}
+                filters={groups.map((g) => ({
+                  ...g,
+                  count: cases.filter((c) => c.group === g.id).length,
+                }))}
                 label="Show cases"
               />
             </div>
@@ -152,7 +164,9 @@ export function CaseFinder({
                 className="h-14 gap-3 rounded-md px-2.5 py-0 data-selected:bg-surface-sunken"
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-body-compact font-medium text-foreground">{c.title}</span>
+                  <span className="truncate text-body-compact font-medium text-foreground">
+                    {c.title}
+                  </span>
                   <span className="flex min-w-0 items-center gap-3 text-body-compact text-muted-foreground">
                     <span className="shrink-0 font-mono tabular-nums">{c.draftNumber}</span>
                     {c.status ? <span className="min-w-0 truncate">{c.status}</span> : null}

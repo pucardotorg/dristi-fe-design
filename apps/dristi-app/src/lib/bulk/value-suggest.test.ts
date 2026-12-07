@@ -9,7 +9,12 @@ test("a value's words: case, punctuation and filler gone, abbreviations spelled 
   assert.deepEqual(wordsOf("A/C CLOSED"), ["account", "closed"]);
   assert.deepEqual(wordsOf("INSUFF. FUNDS"), ["insufficient", "funds"]);
   assert.deepEqual(wordsOf("Regd. Post A/D"), ["registered", "post", "ad"]);
-  assert.deepEqual(wordsOf("Drawer's signature differs / incomplete"), ["drawer", "signature", "differs", "incomplete"]);
+  assert.deepEqual(wordsOf("Drawer's signature differs / incomplete"), [
+    "drawer",
+    "signature",
+    "differs",
+    "incomplete",
+  ]);
   assert.deepEqual(wordsOf("Payment stopped by drawer"), ["payment", "stopped", "drawer"]);
   assert.deepEqual(wordsOf("E-mail"), ["email"]);
 });
@@ -26,7 +31,10 @@ test("a recovery team's words become the court's option", () => {
   assert.equal(pick("returnReason", "A/C CLOSED"), "Account closed");
   assert.equal(pick("returnReason", "PAYMENT STOPPED"), "Payment stopped by drawer");
   assert.equal(pick("returnReason", "PAYMENT STOPPED BY DRAWER"), "Payment stopped by drawer");
-  assert.equal(pick("returnReason", "SIGNATURE MISMATCH"), "Drawer's signature differs / incomplete");
+  assert.equal(
+    pick("returnReason", "SIGNATURE MISMATCH"),
+    "Drawer's signature differs / incomplete",
+  );
   assert.equal(pick("modeOfService", "SPEED POST"), "Speed post");
   assert.equal(pick("modeOfService", "E-mail"), "Email");
   assert.equal(pick("accusedEntity", "PVT LTD"), "Private limited company");

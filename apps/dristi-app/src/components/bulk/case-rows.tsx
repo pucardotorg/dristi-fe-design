@@ -23,7 +23,14 @@ import {
   tableRowClass,
 } from "@/components/chrome/table-plate";
 import { Card } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 import { CaseSearch, Pager, PagerTop, pageOf } from "./case-list-tools";
 import { FilterPills } from "./filter-pills";
@@ -72,7 +79,10 @@ export function CaseRows({
   const term = q.trim().toLowerCase();
   const list = rows
     .filter((r) => show === "all" || inFilter(r, show))
-    .filter((r) => !term || [r.accused, r.reference, r.cheque].some((v) => v.toLowerCase().includes(term)));
+    .filter(
+      (r) =>
+        !term || [r.accused, r.reference, r.cheque].some((v) => v.toLowerCase().includes(term)),
+    );
   const { pages, at, shown } = pageOf(list, page);
 
   const who = (r: CaseRow) =>
@@ -127,11 +137,17 @@ export function CaseRows({
                     <TableRow key={r.key} className={tableRowClass({ hover: false })}>
                       <TableCell className={cn(TABLE_CELL, "min-w-64 whitespace-normal")}>
                         {who(r)}
-                        <span className="block text-body-compact text-muted-foreground tabular-nums">{chequeLine(r)}</span>
+                        <span className="block text-body-compact text-muted-foreground tabular-nums">
+                          {chequeLine(r)}
+                        </span>
                         {r.extra}
                       </TableCell>
-                      <TableCell className={cn(TABLE_CELL, "font-mono")}>{r.reference || "—"}</TableCell>
-                      <TableCell className={cn(TABLE_CELL, "w-full min-w-64 whitespace-normal")}>{r.status}</TableCell>
+                      <TableCell className={cn(TABLE_CELL, "font-mono")}>
+                        {r.reference || "—"}
+                      </TableCell>
+                      <TableCell className={cn(TABLE_CELL, "w-full min-w-64 whitespace-normal")}>
+                        {r.status}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

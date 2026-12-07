@@ -24,7 +24,9 @@ export const PAGE_SIZE = 25;
 /** Whether a case answers a search: by accused, title, draft number or cheque. */
 export function caseMatches(c: CaseView, term: string): boolean {
   const t = term.trim().toLowerCase();
-  return !t || [c.accused, c.title, c.draftNumber, c.cheque].some((v) => v.toLowerCase().includes(t));
+  return (
+    !t || [c.accused, c.title, c.draftNumber, c.cheque].some((v) => v.toLowerCase().includes(t))
+  );
 }
 
 /** One page of a list, and the page actually shown when the list got shorter. */
@@ -99,17 +101,32 @@ export function PagerTop({
     toListTop(ref.current);
   };
   return (
-    <div ref={ref} className="flex shrink-0 items-center gap-1 text-body-compact text-muted-foreground">
+    <div
+      ref={ref}
+      className="flex shrink-0 items-center gap-1 text-body-compact text-muted-foreground"
+    >
       <span className="px-1 tabular-nums">
         <span className="text-foreground">
           {at * size + 1}–{Math.min(total, (at + 1) * size)}
         </span>{" "}
         of {total}
       </span>
-      <Button variant="ghost" size="icon-sm" aria-label="Previous page" disabled={at === 0} onClick={() => go(at - 1)}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Previous page"
+        disabled={at === 0}
+        onClick={() => go(at - 1)}
+      >
         <ChevronLeftIcon aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label="Next page" disabled={at >= pages - 1} onClick={() => go(at + 1)}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Next page"
+        disabled={at >= pages - 1}
+        onClick={() => go(at + 1)}
+      >
         <ChevronRightIcon aria-hidden />
       </Button>
     </div>
@@ -191,7 +208,13 @@ export function Pager({
         ) : null}
       </span>
       <span className="flex items-center gap-1 tabular-nums">
-        <Button variant="ghost" size="icon-sm" aria-label="Previous page" disabled={at === 0} onClick={() => go(at - 1)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Previous page"
+          disabled={at === 0}
+          onClick={() => go(at - 1)}
+        >
           <ChevronLeftIcon aria-hidden />
         </Button>
         {pageNumbers(at, pages).map((p, i) =>
@@ -216,7 +239,13 @@ export function Pager({
             </Button>
           ),
         )}
-        <Button variant="ghost" size="icon-sm" aria-label="Next page" disabled={at >= pages - 1} onClick={() => go(at + 1)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Next page"
+          disabled={at >= pages - 1}
+          onClick={() => go(at + 1)}
+        >
           <ChevronRightIcon aria-hidden />
         </Button>
       </span>
@@ -242,7 +271,8 @@ export function FileBy({ c }: { c: Pick<CaseView, "fileBy" | "stage"> }) {
 
 /** Under a case row, only when its last day to file has passed: said once, in amber. */
 export function LimitPassed({ c }: { c: Pick<CaseView, "fileBy" | "stage"> }) {
-  if (!c.fileBy || c.stage === "filed" || c.fileBy >= new Date().toISOString().slice(0, 10)) return null;
+  if (!c.fileBy || c.stage === "filed" || c.fileBy >= new Date().toISOString().slice(0, 10))
+    return null;
   return (
     <span className="block text-body-compact text-warning-ink tabular-nums">
       File by {toLongDate(c.fileBy)} passed · needs condonation

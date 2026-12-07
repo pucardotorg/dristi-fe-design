@@ -1,15 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleDotIcon,
+  CircleXIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 import type { CaseView } from "./api";
 import { caseState, detailFlags, documentFlags, type CaseState } from "./batch-marks";
@@ -21,10 +22,20 @@ import { caseState, detailFlags, documentFlags, type CaseState } from "./batch-m
  */
 export const STATE: Record<
   CaseState,
-  { word: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>; ink: string; fill: string }
+  {
+    word: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+    ink: string;
+    fill: string;
+  }
 > = {
   fix: { word: "To fix", icon: CircleXIcon, ink: "text-destructive-ink", fill: "bg-destructive" },
-  docs: { word: "Missing documents", icon: CircleDashedIcon, ink: "text-destructive-ink", fill: "bg-destructive-muted" },
+  docs: {
+    word: "Missing documents",
+    icon: CircleDashedIcon,
+    ink: "text-destructive-ink",
+    fill: "bg-destructive-muted",
+  },
   check: { word: "To check", icon: TriangleAlertIcon, ink: "text-warning-ink", fill: "bg-warning" },
   complete: { word: "Ready to sign", icon: CircleDotIcon, ink: "text-info-ink", fill: "bg-info" },
   signed: { word: "Signed", icon: CircleCheckIcon, ink: "text-foreground", fill: "bg-primary" },
@@ -58,7 +69,9 @@ export function StatusWord({
       <span className="min-w-0">
         <span className={cn("font-medium", s.ink)}>{word ?? s.word}</span>
         {reason ? <span className="text-muted-foreground"> · {reason}</span> : null}
-        {more > 0 ? <span className="text-muted-foreground tabular-nums"> +{more} more</span> : null}
+        {more > 0 ? (
+          <span className="text-muted-foreground tabular-nums"> +{more} more</span>
+        ) : null}
       </span>
     </span>
   );
@@ -132,10 +145,7 @@ export function StageTip({
           <ul className="flex flex-col gap-0.5">
             {STATE_ORDER.filter((k) => counts[k]).map((k) => (
               <li key={k} className="flex items-center gap-2 tabular-nums">
-                <span
-                  aria-hidden
-                  className={cn("size-2 rounded-full", STATE[k].fill)}
-                />
+                <span aria-hidden className={cn("size-2 rounded-full", STATE[k].fill)} />
                 {STATE[k].word}: {counts[k]}
               </li>
             ))}
@@ -176,18 +186,10 @@ export function StageBar({
       </StageTip>
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
         {STATE_ORDER.filter((k) => counts[k]).map((k) => (
-          <li
-            key={k}
-            className="flex items-center gap-1.5 text-body-compact text-muted-foreground"
-          >
-            <span
-              aria-hidden
-              className={cn("size-2 shrink-0 rounded-full", STATE[k].fill)}
-            />
+          <li key={k} className="flex items-center gap-1.5 text-body-compact text-muted-foreground">
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STATE[k].fill)} />
             {STATE[k].word}
-            <span className="font-medium tabular-nums text-foreground">
-              {counts[k]}
-            </span>
+            <span className="font-medium tabular-nums text-foreground">{counts[k]}</span>
           </li>
         ))}
       </ul>

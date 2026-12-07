@@ -17,5 +17,12 @@ export async function POST(req: Request, ctx: Ctx) {
   const { batchId } = await ctx.params;
   const f = await req.formData();
   const file = f.get("file");
-  return respond(await recordOath(serverStore, batchId, file instanceof File ? file : null, String(f.get("by") ?? "")));
+  return respond(
+    await recordOath(
+      serverStore,
+      batchId,
+      file instanceof File ? file : null,
+      String(f.get("by") ?? ""),
+    ),
+  );
 }

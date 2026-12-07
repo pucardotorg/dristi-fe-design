@@ -9,6 +9,7 @@ import { NEW_FILING, NEW_PSS_FILING } from "@/lib/filing/steps";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
+import { useTranslations } from "next-intl";
 
 /**
  * The panel's anchor: a 48px tile with the act's icon, above its title (owner, 2026-11-11:
@@ -38,8 +39,8 @@ export function EntryHead({
           className={cn(
             "flex size-12 shrink-0 items-center justify-center rounded-xl",
             // One brand tint for every entry: colour here marks "a place to start", not which
-          // kind of filing it is (info blue beside brand blue meant nothing).
-          "bg-brand-muted text-brand-muted-foreground",
+            // kind of filing it is (info blue beside brand blue meant nothing).
+            "bg-brand-muted text-brand-muted-foreground",
           )}
         >
           <Icon className="size-6" />
@@ -92,7 +93,9 @@ export function EntryOption({
         aria-hidden
         className={cn(
           "flex size-10 shrink-0 items-center justify-center rounded-lg max-sm:hidden",
-          soon ? "bg-muted text-muted-foreground" : "bg-brand-muted text-brand-muted-foreground group-hover:bg-card",
+          soon
+            ? "bg-muted text-muted-foreground"
+            : "bg-brand-muted text-brand-muted-foreground group-hover:bg-card",
         )}
       >
         <Icon className="size-5" />
@@ -124,16 +127,17 @@ export function EntryOption({
   );
 }
 
-/** The case types a filing can start from: cheque bounce, and the PSS Act, whose row opens a placeholder until its flow is built. */
+/** The case types a filing can start from: a bounced cheque (S-138) or a failed electronic debit (S-25, PSS Act). */
 export function StartFilingCard() {
+  const t = useTranslations();
   const titleId = React.useId();
   return (
     <Card variant="raised" aria-labelledby={titleId} className="gap-6 p-6">
       <EntryHead
         icon={FilePlus2Icon}
-        title="New filing"
+        title={t("startFilingCard_newFiling")}
         titleId={titleId}
-        description="File one case, step by step: parties, documents, then the court fee."
+        description={t("startFilingCard_fileOneCaseStepByStep")}
       />
       {/* More case types are more cards; the panel keeps its shape. */}
       <ul aria-labelledby={titleId} className={OPTION_TRAY}>
@@ -142,7 +146,7 @@ export function StartFilingCard() {
             href={NEW_FILING}
             icon={BanknoteIcon}
             title={CASE_TYPE.title}
-            caption="Dishonoured cheques · about 40 minutes"
+            caption={t("startFilingCard_dishonouredChequesAbout40Minutes")}
           />
         </li>
         <li>
@@ -150,8 +154,7 @@ export function StartFilingCard() {
             href={NEW_PSS_FILING}
             icon={ArrowLeftRightIcon}
             title={PSS_CASE_TYPE.title}
-            caption="Dishonoured electronic fund transfers"
-            soon
+            caption={t("startFilingCard_dishonouredNachEcsOrUpi")}
           />
         </li>
       </ul>

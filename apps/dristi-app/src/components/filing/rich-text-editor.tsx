@@ -18,7 +18,11 @@ import { Button } from "@/components/ui/button";
 
 type Command = "bold" | "italic" | "insertOrderedList" | "insertUnorderedList" | "justifyLeft";
 
-const TOOLS: { cmd: Command; label: string; icon: React.ComponentType<{ className?: string }> }[][] = [
+const TOOLS: {
+  cmd: Command;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[][] = [
   [
     { cmd: "bold", label: "Bold", icon: BoldIcon },
     { cmd: "italic", label: "Italic", icon: ItalicIcon },
@@ -125,7 +129,9 @@ function blankBeside(range: Range, dir: "forward" | "backward"): HTMLElement | n
   while (next && next.nodeType === Node.TEXT_NODE && !next.textContent) {
     next = dir === "forward" ? next.nextSibling : next.previousSibling;
   }
-  return next instanceof HTMLElement && next.matches("mark[data-prompt]:not([data-active])") ? next : null;
+  return next instanceof HTMLElement && next.matches("mark[data-prompt]:not([data-active])")
+    ? next
+    : null;
 }
 
 /** The caret at a character offset in the box's text, beside (never inside) a locked piece. */
@@ -154,11 +160,13 @@ function clock(): number {
 
 /** Plain-bracket HTML to the marked display. Text nodes only, so tags are never touched. */
 function toDisplay(html: string, marks: BracketMarks): string {
-  return String(html ?? "").replace(/(^|>)([^<]*)/g, (_, open: string, text: string) =>
-    open +
-    text.replace(/\[([^\]\n]+)\]/g, (_w, name: string) =>
-      marks.isField(name) ? tokenHtml(name) : blankHtml(name),
-    ),
+  return String(html ?? "").replace(
+    /(^|>)([^<]*)/g,
+    (_, open: string, text: string) =>
+      open +
+      text.replace(/\[([^\]\n]+)\]/g, (_w, name: string) =>
+        marks.isField(name) ? tokenHtml(name) : blankHtml(name),
+      ),
   );
 }
 
@@ -351,7 +359,8 @@ export function RichTextEditor({
     const html = marks ? fromDisplay(raw) : raw;
     if (marks && html !== lastValue.current) {
       const now = clock();
-      if (now - lastPush.current > 800 || !past.current.length) past.current.push(lastValue.current);
+      if (now - lastPush.current > 800 || !past.current.length)
+        past.current.push(lastValue.current);
       lastPush.current = now;
       future.current = [];
     }
@@ -384,7 +393,12 @@ export function RichTextEditor({
     let start = 0;
     while (start < was.length && start < now.length && was[start] === now[start]) start++;
     let end = 0;
-    while (end < was.length - start && end < now.length - start && was[was.length - 1 - end] === now[now.length - 1 - end]) end++;
+    while (
+      end < was.length - start &&
+      end < now.length - start &&
+      was[was.length - 1 - end] === now[now.length - 1 - end]
+    )
+      end++;
     if (document.activeElement === box) caretAtText(box, now.length - end);
     onChange(target);
   };
@@ -415,7 +429,10 @@ export function RichTextEditor({
   /** A point in the box, relative to the editor's frame, for a floating card. */
   const spotOf = (rect: DOMRect): Spot => {
     const frame = wrap.current?.getBoundingClientRect();
-    return { top: rect.bottom - (frame?.top ?? 0) + 6, left: Math.max(8, rect.left - (frame?.left ?? 0)) };
+    return {
+      top: rect.bottom - (frame?.top ?? 0) + 6,
+      left: Math.max(8, rect.left - (frame?.left ?? 0)),
+    };
   };
 
   const clearActive = () => {
@@ -429,7 +446,6 @@ export function RichTextEditor({
     clearActive();
   };
 
-
   /* `[` shortcut: the text before the caret in its text node ends in "[query" → the list. */
   const fieldsFor = (query: string) => {
     const q = query.trim().toLowerCase();
@@ -441,7 +457,13 @@ export function RichTextEditor({
     const sel = document.getSelection();
     const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
     const node = range?.startContainer;
-    if (!range || !range.collapsed || !node || node.nodeType !== Node.TEXT_NODE || node.parentElement?.closest("[data-token],mark[data-prompt]:not([data-active])")) {
+    if (
+      !range ||
+      !range.collapsed ||
+      !node ||
+      node.nodeType !== Node.TEXT_NODE ||
+      node.parentElement?.closest("[data-token],mark[data-prompt]:not([data-active])")
+    ) {
       typed.current = null;
       setPicker(null);
       return;
@@ -453,8 +475,16 @@ export function RichTextEditor({
       setPicker(null);
       return;
     }
-    typed.current = { node: node as Text, start: range.startOffset - m[0].length, end: range.startOffset };
-    setPicker((p) => ({ ...spotOf(range.getBoundingClientRect()), query: m[1], index: p && p.query === m[1] ? p.index : 0 }));
+    typed.current = {
+      node: node as Text,
+      start: range.startOffset - m[0].length,
+      end: range.startOffset,
+    };
+    setPicker((p) => ({
+      ...spotOf(range.getBoundingClientRect()),
+      query: m[1],
+      index: p && p.query === m[1] ? p.index : 0,
+    }));
   };
 
   const chooseField = (name: string) => {
@@ -485,12 +515,15 @@ export function RichTextEditor({
     document.execCommand("insertText", false, `[${name}] `);
     emit();
     redecorate();
-    const token = [...box.querySelectorAll<HTMLElement>("[data-token]")].filter((el) => el.dataset.token === name)[before];
+    const token = [...box.querySelectorAll<HTMLElement>("[data-token]")].filter(
+      (el) => el.dataset.token === name,
+    )[before];
     if (!token) return;
     // After the space that follows the field, so typing carries on as a new word.
     const after = document.createRange();
     const next = token.nextSibling;
-    if (next && next.nodeType === Node.TEXT_NODE && /^[\s\u00a0]/.test(next.textContent ?? "")) after.setStart(next, 1);
+    if (next && next.nodeType === Node.TEXT_NODE && /^[\s\u00a0]/.test(next.textContent ?? ""))
+      after.setStart(next, 1);
     else after.setStartAfter(token);
     after.collapse(true);
     sel?.removeAllRanges();
@@ -526,13 +559,17 @@ export function RichTextEditor({
       ref={wrap}
       className={cn(
         "relative flex flex-col rounded-xl border border-input bg-card transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-        className
+        className,
       )}
     >
       {/* The formatting strip sits on the writing surface itself, grouped with quiet
           dividers, so the box reads as one considered surface rather than a grey band over
           a field. Buttons stay 36px, `after:-inset-1` grows each hit area to 44px. */}
-      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap items-center gap-1 border-b border-hairline px-3 py-2">
+      <div
+        role="toolbar"
+        aria-label="Text formatting"
+        className="flex flex-wrap items-center gap-1 border-b border-hairline px-3 py-2"
+      >
         {toolbarStart ? (
           <>
             {toolbarStart}
@@ -589,7 +626,9 @@ export function RichTextEditor({
           </>
         ) : null}
         {toolbarEnd ? (
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{toolbarEnd}</div>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {toolbarEnd}
+          </div>
         ) : null}
       </div>
       <div className="relative">
@@ -640,7 +679,9 @@ export function RichTextEditor({
           onMouseDown={(e) => {
             // A blank, clicked, is entered as a field: the caret never lands in its prompt.
             if (!marks || e.button !== 0) return;
-            const blank = (e.target as HTMLElement).closest<HTMLElement>("mark[data-prompt]:not([data-active])");
+            const blank = (e.target as HTMLElement).closest<HTMLElement>(
+              "mark[data-prompt]:not([data-active])",
+            );
             if (!blank) return;
             e.preventDefault();
             ref.current?.focus({ preventScroll: true });
@@ -651,7 +692,10 @@ export function RichTextEditor({
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const step = e.key === "ArrowDown" ? 1 : -1;
-                setPicker({ ...picker, index: (picker.index + step + matches.length) % matches.length });
+                setPicker({
+                  ...picker,
+                  index: (picker.index + step + matches.length) % matches.length,
+                });
                 return;
               }
               if (e.key === "Enter" || e.key === "Tab") {
@@ -689,24 +733,38 @@ export function RichTextEditor({
                 e.preventDefault();
                 return;
               }
-              if (plain && ((e.key === "ArrowLeft" && before) || (e.key === "ArrowRight" && after))) {
+              if (
+                plain &&
+                ((e.key === "ArrowLeft" && before) || (e.key === "ArrowRight" && after))
+              ) {
                 e.preventDefault();
                 stepOut(field, e.key === "ArrowLeft" ? "before" : "after");
                 return;
               }
               // Select all takes the field's text first, then, pressed again, everything.
-              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && !empty && stripZw(sel?.toString() ?? "") !== written(field)) {
+              if (
+                (e.metaKey || e.ctrlKey) &&
+                e.key.toLowerCase() === "a" &&
+                !empty &&
+                stripZw(sel?.toString() ?? "") !== written(field)
+              ) {
                 e.preventDefault();
                 const all = document.createRange();
                 all.selectNodeContents(field);
                 const head = field.firstChild;
-                if (head?.nodeType === Node.TEXT_NODE && head.textContent?.startsWith(ZW)) all.setStart(head, 1);
+                if (head?.nodeType === Node.TEXT_NODE && head.textContent?.startsWith(ZW))
+                  all.setStart(head, 1);
                 caretTo(all);
                 return;
               }
             }
             // An arrow beside a blank goes into it, as Tab goes into a field.
-            if (marks && range?.collapsed && plain && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+            if (
+              marks &&
+              range?.collapsed &&
+              plain &&
+              (e.key === "ArrowRight" || e.key === "ArrowLeft")
+            ) {
               const blank = blankBeside(range, e.key === "ArrowRight" ? "forward" : "backward");
               if (blank && ref.current?.contains(blank)) {
                 e.preventDefault();
@@ -735,13 +793,16 @@ export function RichTextEditor({
             if (token) {
               token.setAttribute("data-active", "");
               activeMark.current = token;
-              setCard({ ...spotOf(token.getBoundingClientRect()), name: token.dataset.token ?? "" });
+              setCard({
+                ...spotOf(token.getBoundingClientRect()),
+                name: token.dataset.token ?? "",
+              });
             }
           }}
           className={cn(
             "prose-p:my-2 px-4 py-3 text-body-compact leading-relaxed text-foreground outline-none [&_li]:ml-4 [&_ol]:list-decimal [&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:list-disc",
             minHeightClassName,
-            contentClassName
+            contentClassName,
           )}
         />
       </div>
@@ -750,7 +811,9 @@ export function RichTextEditor({
       {marks?.fields?.length ? (
         <div className="flex items-center gap-2 border-t border-hairline px-4 py-2 text-body-compact text-muted-foreground">
           Type
-          <kbd className="rounded-md border border-border bg-surface-sunken px-1.5 font-mono text-body-compact text-foreground">[</kbd>
+          <kbd className="rounded-md border border-border bg-surface-sunken px-1.5 font-mono text-body-compact text-foreground">
+            [
+          </kbd>
           to insert a variable.
         </div>
       ) : null}
@@ -783,7 +846,9 @@ export function RichTextEditor({
               </button>
             ))
           ) : (
-            <p className="px-2.5 py-2 text-body-compact text-muted-foreground">No variable matches “{picker.query}”</p>
+            <p className="px-2.5 py-2 text-body-compact text-muted-foreground">
+              No variable matches “{picker.query}”
+            </p>
           )}
         </div>
       ) : null}
@@ -801,10 +866,14 @@ export function RichTextEditor({
             <BracketsIcon aria-hidden className="size-4 shrink-0 text-brand-muted-foreground" />
             <span className="text-body-compact font-semibold">{card.name}</span>
           </div>
-          <p className="text-body-compact text-muted-foreground">Filled in from each case&apos;s details.</p>
+          <p className="text-body-compact text-muted-foreground">
+            Filled in from each case&apos;s details.
+          </p>
           {marks?.sample?.(card.name) ? (
             <p className="rounded-md bg-surface-sunken px-2.5 py-2 text-body-compact">
-              <span className="text-muted-foreground">{marks.sampleLabel ? `In ${marks.sampleLabel}'s case: ` : "In a case: "}</span>
+              <span className="text-muted-foreground">
+                {marks.sampleLabel ? `In ${marks.sampleLabel}'s case: ` : "In a case: "}
+              </span>
               {marks.sample(card.name)}
             </p>
           ) : null}
@@ -820,7 +889,6 @@ export function RichTextEditor({
           </Button>
         </div>
       ) : null}
-
     </div>
   );
 }

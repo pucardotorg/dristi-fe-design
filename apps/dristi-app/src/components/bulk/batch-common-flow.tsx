@@ -17,7 +17,13 @@ import { BulkSetupFlow } from "./setup-flow";
  * and locked, under the batch's steps. Coming back to a step shows the step, never a
  * summary of it (owner, 2026-11-11).
  */
-export function BatchCommonFlow({ batchId, children }: { batchId: string; children: React.ReactNode }) {
+export function BatchCommonFlow({
+  batchId,
+  children,
+}: {
+  batchId: string;
+  children: React.ReactNode;
+}) {
   const ready = useGujarat();
   const { profile } = useCourt();
   const ai = aiModeFrom(useSearchParams().get("ai"), profile.aiMode);

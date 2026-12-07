@@ -16,6 +16,7 @@ import {
   FILING_STEPS,
   stepFromPathname,
   stepGroups,
+  stepTitle,
   type FilingStep,
 } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
@@ -34,11 +35,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
-import {
-  UploadedCountBadge,
-  UploadedDocsDrawer,
-} from "@/components/filing/uploaded-docs-drawer";
+import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
+import { useTranslations } from "next-intl";
 
 /**
  * A row in the rail. `Button` is the DS control that already meets the 40px metric, so
@@ -61,7 +60,6 @@ const ROW_PLACEHOLDER = "text-muted-foreground";
 
 /** Where each listed-but-screenless step is really carried out. */
 const PLACEHOLDER_NOTE: Record<string, string> = {
-  affidavit: "composed for you on the preview screen",
   "pay-fees": "paid on the sign screen, after signing",
 };
 
@@ -84,10 +82,11 @@ function useShownGroups() {
  * the count is what is left to do there.
  */
 function IssueMark({ count }: { count: number }) {
+  const t = useTranslations();
   return (
     <Badge variant="warning" className="ml-auto shrink-0 tabular-nums">
       {count}
-      <span className="sr-only"> to fix</span>
+      <span className="sr-only"> {t("sectionsRail_toFix")}</span>
     </Badge>
   );
 }
@@ -101,16 +100,17 @@ function IssueMark({ count }: { count: number }) {
  * is never the only cue.
  */
 export function SectionMark({ state }: { state: SectionState }) {
+  const t = useTranslations();
   if (state === "untouched") return null;
   return state === "done" ? (
     <>
       <CheckIcon aria-hidden className="ml-auto text-success-ink" />
-      <span className="sr-only">, complete</span>
+      <span className="sr-only">{t("sectionsRail_complete")}</span>
     </>
   ) : (
     <>
       <CircleDashedIcon aria-hidden className="ml-auto text-muted-foreground" />
-      <span className="sr-only">, in progress</span>
+      <span className="sr-only">{t("sectionsRail_inProgress")}</span>
     </>
   );
 }
@@ -124,6 +124,7 @@ function StepRow({
   active: boolean;
   onNavigate: () => void;
 }) {
+  const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
   const blocked = useLeaveBlocked();
@@ -146,7 +147,8 @@ function StepRow({
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right">
-            {courtText(step.title)}: {PLACEHOLDER_NOTE[step.id] ?? "not a screen of its own"}
+            {courtText(step.title)}:{" "}
+            {PLACEHOLDER_NOTE[step.id] ?? t("sectionsRail_notAScreenOfItsOwn")}
           </TooltipContent>
         </Tooltip>
       </li>
@@ -171,8 +173,12 @@ function StepRow({
         aria-current={active ? "page" : undefined}
       >
         <Icon aria-hidden className={active ? undefined : "text-muted-foreground"} />
-        <span className="min-w-0 truncate">{courtText(step.title)}</span>
-        {issues ? <IssueMark count={issues} /> : <SectionMark state={sectionState(draft, step.id)} />}
+        <span className="min-w-0 truncate">{courtText(stepTitle(step.id, draft.caseType))}</span>
+        {issues ? (
+          <IssueMark count={issues} />
+        ) : (
+          <SectionMark state={sectionState(draft, step.id)} />
+        )}
       </Link>
     </Button>
   );
@@ -182,14 +188,20 @@ function StepRow({
 
 /** A host's own step (`FieldPolicy.hostSteps`), in the same row as a section. */
 function HostStepRow({ step, onNavigate }: { step: HostStep; onNavigate: () => void }) {
+  const t = useTranslations();
   const Icon = step.icon;
   if (step.disabled) {
     return (
       <li>
-        <Button type="button" variant="ghost" aria-disabled="true" className={cn(ROW, ROW_PLACEHOLDER)}>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-disabled="true"
+          className={cn(ROW, ROW_PLACEHOLDER)}
+        >
           <Icon aria-hidden />
           <span className="min-w-0 truncate">{step.title}</span>
-          <span className="sr-only">, not reached yet</span>
+          <span className="sr-only">{t("sectionsRail_notReachedYet")}</span>
         </Button>
       </li>
     );
@@ -208,16 +220,13 @@ function HostStepRow({ step, onNavigate }: { step: HostStep; onNavigate: () => v
 }
 
 function DocsRow({ onOpen }: { onOpen: () => void }) {
+  const t = useTranslations();
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={onOpen}
-      aria-haspopup="dialog"
-      className={ROW}
-    >
+    <Button type="button" variant="ghost" onClick={onOpen} aria-haspopup="dialog" className={ROW}>
       <FilesIcon aria-hidden className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-left">View uploaded documents</span>
+      <span className="min-w-0 flex-1 truncate text-left">
+        {t("sectionsRail_viewUploadedDocuments")}
+      </span>
       <UploadedCountBadge />
     </Button>
   );
@@ -225,13 +234,8 @@ function DocsRow({ onOpen }: { onOpen: () => void }) {
 
 /* ───────────────────────────── Rail body ───────────────────────────── */
 
-function StepList({
-  onNavigate,
-  onOpenDocs,
-}: {
-  onNavigate: () => void;
-  onOpenDocs: () => void;
-}) {
+function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDocs: () => void }) {
+  const t = useTranslations();
   const courtText = useCourtText();
   const active = useActiveStep();
   const policy = useFieldPolicy();
@@ -252,7 +256,7 @@ function StepList({
     .filter((g) => g.steps.length);
 
   return (
-    <nav aria-label="Filing sections" className="flex flex-col gap-4 px-2">
+    <nav aria-label={t("sectionsRail_filingSections")} className="flex flex-col gap-4 px-2">
       {(policy?.focusRail ?? policy?.focus) ? null : (
         <ul className="flex w-full flex-col gap-1">
           <li>
@@ -268,12 +272,7 @@ function StepList({
           </h2>
           <ul className="flex flex-col gap-1">
             {g.steps.map((s) => (
-              <StepRow
-                key={s.id}
-                step={s}
-                active={active?.id === s.id}
-                onNavigate={onNavigate}
-              />
+              <StepRow key={s.id} step={s} active={active?.id === s.id} onNavigate={onNavigate} />
             ))}
           </ul>
         </div>
@@ -294,6 +293,7 @@ function StepList({
 }
 
 function ProgressBlock() {
+  const t = useTranslations();
   const { draft, steps } = useFiling();
   const progress = draftProgress(draft);
   // Progress runs to signing and paying; a host that does those elsewhere (bulk filing)
@@ -303,10 +303,10 @@ function ProgressBlock() {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between text-caption">
-        <span className="font-medium text-foreground">Progress</span>
+        <span className="font-medium text-foreground">{t("sectionsRail_progress")}</span>
         <span className="tabular-nums text-muted-foreground">{progress}%</span>
       </div>
-      <Progress value={progress} aria-label="Filing progress" className="h-1.5" />
+      <Progress value={progress} aria-label={t("sectionsRail_filingProgress")} className="h-1.5" />
     </div>
   );
 }
@@ -327,6 +327,7 @@ function ProgressBlock() {
  * is no width for it, so it becomes a sheet opened from the "Sections" button.
  */
 export function SectionsRail() {
+  const t = useTranslations();
   const { sectionsSheetOpen, setSectionsSheetOpen } = useFilingChrome();
   const [docsOpen, setDocsOpen] = React.useState(false);
   const closeSheet = () => setSectionsSheetOpen(false);
@@ -334,12 +335,14 @@ export function SectionsRail() {
   return (
     <>
       <aside
-        aria-label="Sections"
+        aria-label={t("sectionsRail_sections")}
         style={{ top: TOP_BAR_HEIGHT, height: `calc(100svh - ${TOP_BAR_HEIGHT})` }}
         className="sticky hidden w-72 shrink-0 flex-col self-start overflow-y-auto border-r border-hairline bg-sidebar lg:pointer-fine:flex lg:landscape:flex"
       >
         <div className="flex flex-col gap-3 px-4 py-4">
-          <span className="text-body font-medium text-foreground">Sections</span>
+          <span className="text-body font-medium text-foreground">
+            {t("sectionsRail_sections")}
+          </span>
           <ProgressBlock />
         </div>
 
@@ -351,9 +354,11 @@ export function SectionsRail() {
       <Sheet open={sectionsSheetOpen} onOpenChange={setSectionsSheetOpen}>
         <SheetContent side="left" className="w-full overflow-y-auto">
           <SheetHeader>
-            <SheetTitle className="text-title-s font-semibold">Sections</SheetTitle>
+            <SheetTitle className="text-title-s font-semibold">
+              {t("sectionsRail_sections")}
+            </SheetTitle>
             <SheetDescription className="text-body-compact">
-              Every part of this filing, in the order the court form takes them.
+              {t("sectionsRail_everyPartOfThisFilingIn")}
             </SheetDescription>
           </SheetHeader>
           <div className="px-4">
@@ -386,6 +391,7 @@ export function SectionsRail() {
  * glyph and the chevron), the same pair the case file's Browse bar uses.
  */
 export function SectionsTrigger() {
+  const t = useTranslations();
   const { sectionsSheetOpen, setSectionsSheetOpen } = useFilingChrome();
   const active = useActiveStep();
   const hostSteps = useFieldPolicy()?.hostSteps?.steps ?? [];
@@ -466,15 +472,18 @@ export function SectionsTrigger() {
           onBlur={() => setFocused(false)}
           className={cn(
             "pointer-events-auto justify-start gap-0 overflow-hidden bg-card shadow-raised transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none sm:w-auto",
-            shrink ? "w-12" : "w-full"
+            shrink ? "w-12" : "w-full",
           )}
         >
           <PanelLeftOpenIcon aria-hidden />
           <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap pl-2">
-            Sections
+            {t("sectionsRail_sections")}
             {position ? (
               <span className="ml-auto pl-3 text-caption font-normal tabular-nums text-muted-foreground">
-                Step {position} of {walked.length}
+                {t("sectionsRail_stepPositionOfLength", {
+                  position: String(position),
+                  length: String(walked.length),
+                })}
               </span>
             ) : null}
             <ChevronRightIcon aria-hidden className="text-muted-foreground" />

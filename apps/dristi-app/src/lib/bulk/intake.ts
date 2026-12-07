@@ -114,7 +114,9 @@ async function complainantFrom(src: ApiComplainant): Promise<Complainant> {
   } else {
     comp.name = trim(src.name);
     comp.age = (src.age ?? "").replace(/\D/g, "");
-    comp.gender = (["male", "female", "other"].includes(src.gender ?? "") ? src.gender : "") as Complainant["gender"];
+    comp.gender = (
+      ["male", "female", "other"].includes(src.gender ?? "") ? src.gender : ""
+    ) as Complainant["gender"];
     comp.mobile = normalisePhone(src.phone);
     comp.email = trim(src.email).toLowerCase();
     comp.res = await address(src.address);
@@ -126,13 +128,22 @@ async function complainantFrom(src: ApiComplainant): Promise<Complainant> {
 }
 
 /** Fetches one document the sender listed and stores it, with any text read from it; `null` when it cannot. */
-export type FetchDocument = (doc: ApiDocument) => Promise<(StoredFileRef & { text?: string | null }) | null>;
+export type FetchDocument = (
+  doc: ApiDocument,
+) => Promise<(StoredFileRef & { text?: string | null }) | null>;
 
 async function buildDraft(
   req: ApiBatchRequest,
   c: ApiCase,
-  fetchDocument: FetchDocument
-): Promise<{ draft: FilingDraft; unknownBar: string[]; fetchFailed: string[]; unknownService: number[]; unstated: string[]; docText: Record<string, string | null> }> {
+  fetchDocument: FetchDocument,
+): Promise<{
+  draft: FilingDraft;
+  unknownBar: string[];
+  fetchFailed: string[];
+  unknownService: number[];
+  unstated: string[];
+  docText: Record<string, string | null>;
+}> {
   const draft = createBlankDraft(newId("d"), null);
   const now = new Date().toISOString();
 
@@ -159,7 +170,10 @@ async function buildDraft(
   draft.accused = await Promise.all(
     c.accused.map(async (a): Promise<Accused> => {
       const addresses: AddressBlock[] = await Promise.all(
-        a.addresses.map(async (ad) => ({ addr: await address(ad), police: trim(ad.policeStation) }))
+        a.addresses.map(async (ad) => ({
+          addr: await address(ad),
+          police: trim(ad.policeStation),
+        })),
       );
       // As sent; otherwise read from the addresses' districts.
       const inside =
@@ -176,8 +190,10 @@ async function buildDraft(
             ? await Promise.all((a.personsResponsible ?? []).map(representative))
             : [],
         jurisdiction: inside ? "yes" : "no",
+        // Bulk keeps this declaration on the batch case (`noContactDeclared`).
+        contactUnknownDeclaredAt: null,
       };
-    })
+    }),
   );
 
   /* Cheques (CHQ), with one intake group of document slots each. */
@@ -196,14 +212,13 @@ async function buildDraft(
         // otherwise the names sent, which the filer would have typed.
         bankName: bank?.bank ?? trim(q.bankName),
         bankBranch: bank?.branch ?? trim(q.bankBranch),
+        accountNumber: trim(q.accountNumber),
         presentDate: trim(q.presentedOn),
         returnDate: trim(q.returnedOn),
         returnReason: trim(q.returnReason),
-        prefilled: {},
-        edited: {},
         ifscFetched: !!bank,
       };
-    })
+    }),
   );
   draft.intake.cheques = draft.cheques.map((_, i) => intakeChequeGroup(i + 1));
 
@@ -217,6 +232,8 @@ async function buildDraft(
     return {
       id: uid("dn"),
       natureDebt: trim(n.natureOfDebt),
+      // LDN-1a: kept only for an "other" debt, as the filing sends it only then.
+      natureDebtOther: trim(n.natureOfDebt) === "other" ? trim(n.natureOfDebtOther) : "",
       dispatchDate: trim(n.dispatchedOn),
       modeService: trim(n.mode),
       tracking: trim(n.trackingNumber),
@@ -228,8 +245,6 @@ async function buildDraft(
       nonDeliveryReason: delivered === "no" ? trim(n.nonDeliveryReason) : "",
       paymentStatus: n.payment.status,
       partAmount: n.payment.status === "part" ? rupees(n.payment.amount) : "",
-      prefilled: {},
-      edited: {},
     };
   });
 
@@ -276,7 +291,7 @@ async function buildDraft(
         prove: trim(w.prove),
         contacts: [{ mobile: normalisePhone(w.mobile), email: trim(w.email).toLowerCase() }],
         addresses: [{ addr: await address(w.address), police: trim(w.address?.policeStation) }],
-      }))
+      })),
     );
   }
 
@@ -289,7 +304,7 @@ async function buildDraft(
     [...draft.intake.cheques, ...draft.intake.notices, ...draft.intake.parties]
       .flatMap((g) => g.slots)
       .concat(draft.intake.supporting)
-      .map((s) => [s.key, s])
+      .map((s) => [s.key, s]),
   );
   for (const doc of c.documents ?? []) {
     const slot = slots.get(slotKeyFor(doc.code, doc.index ?? 1));
@@ -304,11 +319,17 @@ async function buildDraft(
   draft.documents = buildDocumentGroups(draft);
 
   // Every section was filled from the request, so each counts as opened.
-  draft.visited = [...PROGRESS_STEPS.filter((s) => s !== "sign"), "witnesses", "affidavit", "preview"];
+  draft.visited = [
+    ...PROGRESS_STEPS.filter((s) => s !== "sign"),
+    "witnesses",
+    "affidavit",
+    "preview",
+  ];
   draft.lastStep = "preview";
   /* PRY-1 from the batch's format, for a case that brought no additional details. Written
      last, so every value the format names is already on the draft. */
-  if (req.detailsFormat && !written && takesBatchText(req.detailsFormat, c)) writeFacts(draft, req.detailsFormat);
+  if (req.detailsFormat && !written && takesBatchText(req.detailsFormat, c))
+    writeFacts(draft, req.detailsFormat);
 
   draft.createdAt = now;
   draft.updatedAt = now;
@@ -321,7 +342,9 @@ export function takesBatchText(
   format: NonNullable<ApiBatchRequest["detailsFormat"]>,
   c: { reference: string; otherDetails?: string },
 ): boolean {
-  return !!format.everyCase || !trim(c.otherDetails) || !!format.batchFor?.includes(trim(c.reference));
+  return (
+    !!format.everyCase || !trim(c.otherDetails) || !!format.batchFor?.includes(trim(c.reference))
+  );
 }
 
 /**
@@ -329,7 +352,10 @@ export function takesBatchText(
  * again once the batch's own complainants and advocates are on the case (`applyParties`):
  * written before, every complainant field stayed a blank (owner, 2026-11-10).
  */
-export function writeFacts(draft: FilingDraft, format: NonNullable<ApiBatchRequest["detailsFormat"]>): void {
+export function writeFacts(
+  draft: FilingDraft,
+  format: NonNullable<ApiBatchRequest["detailsFormat"]>,
+): void {
   const court = format.court;
   // A field with no value or several in this case stays unfilled, and the case is marked
   // Needs fixing until the filer writes it (BLK-10h).
@@ -365,8 +391,12 @@ export function validateRequest(req: unknown): string[] {
   if (!r.source?.system) errors.push("source.system is required.");
   if (!r.complainant?.name) errors.push("complainant.name is required.");
   if (!Array.isArray(r.advocates)) errors.push("advocates must be a list.");
-  if (!Array.isArray(r.cases) || r.cases.length === 0) errors.push("cases must be a non-empty list.");
-  if (r.detailsFormat && (typeof r.detailsFormat.html !== "string" || typeof r.detailsFormat.id !== "string")) {
+  if (!Array.isArray(r.cases) || r.cases.length === 0)
+    errors.push("cases must be a non-empty list.");
+  if (
+    r.detailsFormat &&
+    (typeof r.detailsFormat.html !== "string" || typeof r.detailsFormat.id !== "string")
+  ) {
     errors.push("detailsFormat needs an id and html.");
   }
   const refs = new Set<string>();
@@ -386,7 +416,7 @@ export function validateRequest(req: unknown): string[] {
 export async function buildBatch(
   req: ApiBatchRequest,
   source: BatchSource,
-  fetchDocument: FetchDocument
+  fetchDocument: FetchDocument,
 ): Promise<Omit<Batch, "number">> {
   const now = new Date().toISOString();
   const cases: BatchCase[] = [];

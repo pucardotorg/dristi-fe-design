@@ -13,31 +13,58 @@ import * as React from "react";
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 
-import { toLongDate } from "@/lib/filing/format";
+import { jurisdictionCopy } from "@/lib/filing/content";
+import { jurisdictionDetails } from "@/lib/filing/details";
+import { toDisplayDate, toLongDate } from "@/lib/filing/format";
 import { useCourt } from "@/components/court/court-provider";
 import { policeStationsFor } from "@/lib/filing/options";
-import { limitationView, noticeServiceDate } from "@/lib/filing/selectors";
+import { futureServedNotice, limitationView, noticeServiceDate } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useContinue } from "@/lib/filing/use-continue";
+import { useDetailsSection } from "@/lib/filing/use-details-section";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { DateField } from "@/components/filing/date-field";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, FormSubhead, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { IfscField } from "@/components/filing/ifsc-field";
-import { ComboField, TextField } from "@/components/filing/inputs";
+import { ComboField, ReadOnlyValue, TextField } from "@/components/filing/inputs";
 import { SectionNotice } from "@/components/filing/notices";
 import { RemoveButton } from "@/components/filing/repeat-lists";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useTranslations } from "next-intl";
+
+/**
+ * The words that name the instrument in the other-complaints card. A PSS Act complaint is
+ * about a dishonoured electronic funds transfer, not a cheque (brief §6, JUR-6b).
+ */
+const S138_COPY = {
+  otherTitle: "jurisdictionSection_otherChequeDishonourComplaintsBetweenThe",
+  otherQuestion: "jurisdictionSection_isThereAnyOtherChequeDishonour",
+  otherAria: "jurisdictionSection_anyOtherChequeDishonourComplaintPending",
+} as const;
+
+const PSS_COPY = {
+  otherTitle: "jurisdictionSection_otherElectronicFundsTransferDishonour",
+  otherQuestion: "jurisdictionSection_isThereAnyOtherElectronicFunds",
+  otherAria: "jurisdictionSection_anyOtherElectronicFundsTransfer",
+} as const satisfies Record<keyof typeof S138_COPY, string>;
 
 export function JurisdictionSection() {
+  const t = useTranslations();
   const stations = policeStationsFor(useCourt().court);
   const { draft, update, hrefFor } = useFiling();
   const j = draft.jurisdiction;
+  const pss = draft.caseType === "pss25";
+  const copy = pss ? PSS_COPY : S138_COPY;
   const { prev, next } = neighbours("jurisdiction");
+  const { save, error, autosaveProps } = useDetailsSection(
+    "jurisdiction_limitation",
+    jurisdictionDetails,
+  );
 
   const set = <K extends keyof typeof j>(key: K, value: (typeof j)[K]) =>
     update((d) => {
@@ -52,6 +79,8 @@ export function JurisdictionSection() {
     });
 
   const limitation = limitationView(draft);
+  /** A notice "served" after today: the card points at it instead of counting from it. */
+  const futureServed = futureServedNotice(draft);
   /** Clears a typed cause date, so it follows the demand notice again. */
   const noticeDateButton = (
     <button
@@ -59,7 +88,7 @@ export function JurisdictionSection() {
       onClick={() => set("causeDate", "")}
       className="font-medium text-foreground underline underline-offset-2"
     >
-      Use that date
+      {t("jurisdictionSection_useThatDate")}
     </button>
   );
   const { elapsed: delay, withinLimit, overBy } = limitation;
@@ -67,130 +96,162 @@ export function JurisdictionSection() {
   const [verdictOnOpen] = React.useState(delay === null ? null : withinLimit);
   const verdictStill = delay !== null && verdictOnOpen === withinLimit;
   // Shown in the derivation line, so the date it counts from is checkable.
-  const serviceDate = draft.notices
-    .map(noticeServiceDate)
-    .filter(Boolean)
-    .sort()[0] ?? "";
+  const serviceDate = draft.notices.map(noticeServiceDate).filter(Boolean).sort()[0] ?? "";
+
+  // A late filing needs a condonation reason, but the backend now accepts the section
+  // without it and `validate` flags it before signing — so Continue no longer stops here.
+  // The warning above and the hint under the field keep the missing reason visible.
+  const needsReason = delay !== null && !withinLimit && !j.condonationReason.trim();
+
+  /* Save whatever is filled to the case, then move on. A save failure keeps the filer here
+     so the data loss is visible. */
+  const continueHref = next ? hrefFor(next) : undefined;
+  const { continuing, onContinue } = useContinue(save, continueHref);
+
+  /** The complainant's branch: on a PSS Act draft always, on a Section 138 one when deposited there. */
+  const payeeBank = (
+    <>
+      <IfscField
+        value={j.ifsc}
+        onChange={editIfsc}
+        onFetched={(hit) =>
+          update((d) => {
+            d.jurisdiction.ifsc = hit.ifsc;
+            d.jurisdiction.payeeBankName = hit.bank;
+            d.jurisdiction.payeeBankBranch = hit.branch;
+            d.jurisdiction.payeeFetched = true;
+          })
+        }
+        fetched={j.payeeFetched}
+        label={pss ? t("jurisdictionSection_ifscCodeOfThePayees") : undefined}
+        tip={
+          pss
+            ? t("jurisdictionSection_the11CharacterCodeOfTheCrediting")
+            : t("jurisdictionSection_the11CharacterCodeOfThe")
+        }
+        placeholder={t("jurisdictionSection_eGHdfc0000512")}
+      />
+      {/* Typed, not read-only: a code the registry doesn't know still has to be filed. */}
+      <FormRow>
+        <FormField label={t("jurisdictionSection_bankName")} name="payeeBankName" required>
+          <TextField
+            value={j.payeeBankName}
+            onChange={(v) => set("payeeBankName", v)}
+            placeholder={t("jurisdictionSection_complainantsBank")}
+          />
+        </FormField>
+        <FormField label={t("jurisdictionSection_bankBranch")} name="payeeBankBranch" required>
+          <TextField
+            value={j.payeeBankBranch}
+            onChange={(v) => set("payeeBankBranch", v)}
+            placeholder={t("jurisdictionSection_branchName")}
+          />
+        </FormField>
+      </FormRow>
+      <HalfWidth>
+        <FormField
+          label={t("jurisdictionSection_policeStationOfBankBranch")}
+          name="payeePolice"
+          required
+        >
+          <ComboField
+            value={j.payeePolice}
+            onChange={(v: string) => set("payeePolice", v)}
+            items={stations}
+            placeholder={t("jurisdictionSection_searchStations")}
+            emptyLabel={t("jurisdictionSection_noStationByThatName")}
+            ariaLabel={t("jurisdictionSection_policeStationOfBankBranch")}
+          />
+        </FormField>
+      </HalfWidth>
+    </>
+  );
 
   return (
     <>
-      <FilingMain>
+      <FilingMain {...autosaveProps}>
         <FilingPageHeader
-          title="Jurisdiction & limitation"
-          description="Establish which court can hear the case, and confirm the complaint is within time."
+          title={t("jurisdictionSection_jurisdictionLimitation")}
+          description={t("jurisdictionSection_establishWhichCourtCanHearThe")}
         />
 
-        {/* Cheque presentation */}
-        <FormCard
-          title="Cheque presentation"
-          description="Where the cheque was presented decides which court has jurisdiction."
-        >
-          <FormField
-            asGroup
-            name="deposited"
-            label="Did the payee (complainant) deposit the cheque in their bank account?"
-            tip="If the payee deposited it, jurisdiction follows the payee's collecting bank branch."
+        {pss ? (
+          /* The complainant's branch always decides; nothing to ask about deposit. */
+          <FormCard
+            title={t("jurisdictionSection_complainantsBank")}
+            description={t("jurisdictionSection_theComplainantsBranchWhereTheTransfer")}
           >
-            <YesNoSegmented
-              value={j.deposited}
-              onValueChange={(v) => set("deposited", v)}
-              ariaLabel="Did the payee deposit the cheque in their bank account?"
-            />
-          </FormField>
-
-          <SectionNotice variant="info">
-            Jurisdiction follows the branch where the cheque was presented and the
-            complainant holds the account.
-          </SectionNotice>
-
-          {j.deposited === "yes" ? (
-            <>
-              <FormSubhead>Payee (complainant) bank details</FormSubhead>
-              <IfscField
-                value={j.ifsc}
-                onChange={editIfsc}
-                onFetched={(hit) =>
-                  update((d) => {
-                    d.jurisdiction.ifsc = hit.ifsc;
-                    d.jurisdiction.payeeBankName = hit.bank;
-                    d.jurisdiction.payeeBankBranch = hit.branch;
-                    d.jurisdiction.payeeFetched = true;
-                  })
-                }
-                fetched={j.payeeFetched}
-                tip="The 11-character code of the complainant's collecting branch. Fetch to auto-fill the bank name and branch."
-                placeholder="e.g. HDFC0000512"
+            {payeeBank}
+          </FormCard>
+        ) : (
+          /* Cheque presentation */
+          <FormCard
+            title={t("jurisdictionSection_chequePresentation")}
+            description={t("jurisdictionSection_whereTheChequeWasPresentedDecides")}
+          >
+            <FormField
+              asGroup
+              name="deposited"
+              label={t("jurisdictionSection_didThePayeeComplainantDepositThe")}
+              tip={t("jurisdictionSection_ifThePayeeDepositedItJurisdiction")}
+            >
+              <YesNoSegmented
+                value={j.deposited}
+                onValueChange={(v) => set("deposited", v)}
+                ariaLabel={t("jurisdictionSection_didThePayeeDepositTheCheque")}
               />
-              {/* Typed, not read-only: a code the registry doesn't know still has to be filed. */}
-              <FormRow>
-                <FormField label="Bank name" name="payeeBankName" required>
-                  <TextField
-                    value={j.payeeBankName}
-                    onChange={(v) => set("payeeBankName", v)}
-                    placeholder="Complainant's bank"
-                  />
-                </FormField>
-                <FormField label="Bank branch" name="payeeBankBranch" required>
-                  <TextField
-                    value={j.payeeBankBranch}
-                    onChange={(v) => set("payeeBankBranch", v)}
-                    placeholder="Branch name"
-                  />
-                </FormField>
-              </FormRow>
+            </FormField>
+
+            <SectionNotice variant="info">
+              {t("jurisdictionSection_jurisdictionFollowsTheBranchWhereThe")}
+            </SectionNotice>
+
+            {j.deposited === "yes" ? (
+              <>
+                <FormSubhead>{t("jurisdictionSection_payeeComplainantBankDetails")}</FormSubhead>
+                {payeeBank}
+              </>
+            ) : (
               <HalfWidth>
-                <FormField label="Police station of bank branch" name="payeePolice" required>
+                <FormField
+                  label={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
+                  name="drawerPolice"
+                  required
+                >
                   <ComboField
-                    value={j.payeePolice}
-                    onChange={(v: string) => set("payeePolice", v)}
+                    value={j.drawerPolice}
+                    onChange={(v: string) => set("drawerPolice", v)}
                     items={stations}
-                    placeholder="Search stations"
-                    emptyLabel="No station by that name."
-                    ariaLabel="Police station of bank branch"
+                    placeholder={t("jurisdictionSection_searchStations")}
+                    emptyLabel={t("jurisdictionSection_noStationByThatName")}
+                    ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
                   />
                 </FormField>
               </HalfWidth>
-            </>
-          ) : (
-            <HalfWidth>
-              <FormField label="Police station of drawer (accused) bank branch" name="drawerPolice" required>
-                <ComboField
-                  value={j.drawerPolice}
-                  onChange={(v: string) => set("drawerPolice", v)}
-                  items={stations}
-                  placeholder="Search stations"
-                  emptyLabel="No station by that name."
-                  ariaLabel="Police station of drawer (accused) bank branch"
-                />
-              </FormField>
-            </HalfWidth>
-          )}
-        </FormCard>
+            )}
+          </FormCard>
+        )}
 
         {/* Other complaints between the same parties */}
-        <FormCard title="Other cheque dishonour complaints between the same parties">
-          <FormField
-            asGroup
-            name="otherPending"
-            label="Is there any other cheque dishonour complaint under Section 138 of the Negotiable Instruments Act, 1881 pending between the same parties?"
-          >
+        <FormCard title={t(copy.otherTitle)}>
+          <FormField asGroup name="otherPending" label={t(copy.otherQuestion)}>
             <YesNoSegmented
               value={j.otherPending}
               onValueChange={(v) => set("otherPending", v)}
-              ariaLabel="Any other cheque dishonour complaint pending between the same parties?"
+              ariaLabel={t(copy.otherAria)}
             />
           </FormField>
 
           {j.otherPending === "yes" ? (
             <>
               <SectionNotice variant="neutral">
-                List each one: the court and the case number.
+                {t("jurisdictionSection_listEachOneTheCourtAnd")}
               </SectionNotice>
               <div className="flex flex-col gap-4">
                 {j.otherCases.map((oc, i) => (
                   <div key={i} className="flex items-end gap-3">
                     <FormRow className="flex-1">
-                      <FormField label="Court" required>
+                      <FormField label={t("jurisdictionSection_court")} required>
                         <TextField
                           value={oc.court}
                           onChange={(v) =>
@@ -198,10 +259,10 @@ export function JurisdictionSection() {
                               d.jurisdiction.otherCases[i].court = v;
                             })
                           }
-                          placeholder="e.g. JMFC-II"
+                          placeholder={t("jurisdictionSection_eGJmfcIi")}
                         />
                       </FormField>
-                      <FormField label="Case number" required>
+                      <FormField label={t("jurisdictionSection_caseNumber")} required>
                         <TextField
                           value={oc.caseNumber}
                           onChange={(v) =>
@@ -209,13 +270,13 @@ export function JurisdictionSection() {
                               d.jurisdiction.otherCases[i].caseNumber = v;
                             })
                           }
-                          placeholder="e.g. CC/482/2025"
+                          placeholder={t("jurisdictionSection_eGCc4822025")}
                         />
                       </FormField>
                     </FormRow>
                     {j.otherCases.length > 1 ? (
                       <RemoveButton
-                        label={`Remove case ${i + 1}`}
+                        label={t("jurisdictionSection_removeCaseValue", { value: String(i + 1) })}
                         onClick={() =>
                           update((d) => {
                             d.jurisdiction.otherCases.splice(i, 1);
@@ -237,7 +298,7 @@ export function JurisdictionSection() {
                 }
               >
                 <PlusIcon data-icon="inline-start" aria-hidden />
-                Add more
+                {t("jurisdictionSection_addMore")}
               </Button>
             </>
           ) : null}
@@ -245,19 +306,19 @@ export function JurisdictionSection() {
 
         {/* Limitation period */}
         <FormCard
-          title="Limitation period"
-          description="The complaint must be filed within one month of the cause of action arising."
+          title={t("jurisdictionSection_limitationPeriod")}
+          description={t("jurisdictionSection_theComplaintMustBeFiledWithin")}
         >
           {/*
             Neither of these is really a question. The cause of action is fifteen days
             after the demand notice was served, and the filing date is today — both follow
             from what the form already knows, so they are filled in and the working is
-            shown. They stay editable because the derivation cannot cover every case, and
-            an edit sticks: once typed, the date is the filer's and stops following.
+            shown. They are not the filer's to change, so they read as values, with no
+            picker: what is calculated stays.
           */}
           <FormRow>
             <FormField
-              label="Date of cause of action"
+              label={t("jurisdictionSection_dateOfCauseOfAction")}
               name="causeDate"
               required
               error={
@@ -269,49 +330,72 @@ export function JurisdictionSection() {
               }
               help={
                 limitation.causeDerived ? (
-                  `15 days after the demand notice was served on ${toLongDate(serviceDate)}.`
+                  t("jurisdictionSection_15DaysAfterTheDemandNotice", {
+                    toLongDate: toLongDate(serviceDate),
+                  })
                 ) : limitation.derivedCause &&
                   limitation.derivedCause !== limitation.causeDate &&
                   !limitation.causeIssue ? (
                   // A typed date stops following the notice; say what the notice gives,
                   // and let the filer go back to it in one step.
                   <>
-                    The demand notice gives {toLongDate(limitation.derivedCause)}.{" "}
+                    {t("jurisdictionSection_theDemandNoticeGivesToLong", {
+                      toLongDate: toLongDate(limitation.derivedCause),
+                    })}
                     {noticeDateButton}
                   </>
                 ) : undefined
               }
             >
-              <DateField
-                value={limitation.causeDate}
-                onChange={(v) => set("causeDate", v)}
+              <ReadOnlyValue
+                value={toDisplayDate(limitation.causeDate)}
+                ariaLabel={t("jurisdictionSection_dateOfCauseOfAction")}
               />
             </FormField>
             <FormField
-              label="Date of complaint filing"
+              label={t("jurisdictionSection_dateOfComplaintFiling")}
               name="filingDate"
               error={limitation.filingIssue}
-              help={j.filingDate ? undefined : "Today."}
+              help={j.filingDate ? undefined : t("jurisdictionSection_today")}
             >
-              <DateField
-                value={limitation.filingDate}
-                onChange={(v) => set("filingDate", v)}
+              <ReadOnlyValue
+                value={toDisplayDate(limitation.filingDate)}
+                ariaLabel={t("jurisdictionSection_dateOfComplaintFiling")}
               />
             </FormField>
           </FormRow>
 
+          {/* A service date after today is the demand notice's mistake, so say where to fix it. */}
+          {futureServed ? (
+            <SectionNotice variant="warning">
+              {t.rich("jurisdictionSection_demandNoticeValueIsRecordedAs", {
+                value: String(futureServed.index + 1),
+                date: toLongDate(futureServed.served),
+                link: (chunks) => (
+                  <Link
+                    href={hrefFor("demand-notice")}
+                    className="font-medium text-current underline underline-offset-2"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </SectionNotice>
+          ) : null}
+
           {/* Nothing to derive from yet — said once, where the empty field is. */}
-          {limitation.causeDate ? null : (
+          {limitation.causeDate || futureServed ? null : (
             <SectionNotice variant="neutral">
-              The cause of action is worked out from the demand notice. Record when it was
-              delivered, or returned unserved, under{" "}
-              <Link
-                href={hrefFor("demand-notice")}
-                className="font-medium text-current underline underline-offset-2"
-              >
-                Demand notice &amp; debt
-              </Link>
-              .
+              {t.rich("jurisdictionSection_theCauseOfActionIsWorked", {
+                link: (chunks) => (
+                  <Link
+                    href={hrefFor("demand-notice")}
+                    className="font-medium text-current underline underline-offset-2"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
             </SectionNotice>
           )}
           {/*
@@ -322,8 +406,8 @@ export function JurisdictionSection() {
           */}
           {delay === null ? null : withinLimit ? (
             <SectionNotice variant="success" announce="polite" still={verdictStill}>
-              Within the limitation period: filed {delay} day{delay === 1 ? "" : "s"}{" "}
-              after the cause of action arose.
+              Within the limitation period: filed {delay} day{delay === 1 ? "" : "s"} after the
+              cause of action arose.
             </SectionNotice>
           ) : (
             <SectionNotice
@@ -332,28 +416,45 @@ export function JurisdictionSection() {
               still={verdictStill}
               title={`${overBy} day${overBy === 1 ? "" : "s"} beyond the one-month limit`}
             >
-              The court can still take this on file, but it must be asked to condone the
-              delay.
+              {t("jurisdictionSection_theCourtCanStillTakeThis")}
             </SectionNotice>
           )}
 
           {/* Only asked for when there is a delay to condone. */}
           {withinLimit || delay === null ? null : (
-            <FormField label="Reason for condonation of delay" name="condonationReason" required>
+            <FormField
+              label={t("jurisdictionSection_reasonForCondonationOfDelay")}
+              name="condonationReason"
+              required
+              help={needsReason ? jurisdictionCopy.condonationMissing : undefined}
+            >
               <Textarea
                 value={j.condonationReason}
                 onChange={(e) => set("condonationReason", e.target.value)}
-                placeholder="e.g. The complainant was hospitalised between 12 June and 30 July, and the papers could not be settled in that time."
+                placeholder={t("jurisdictionSection_eGTheComplainantWasHospitalised")}
                 rows={4}
               />
             </FormField>
           )}
         </FormCard>
+
+        {error ? (
+          <SectionNotice
+            variant="destructive"
+            title={t("jurisdictionSection_couldntSaveToTheCourtsServer")}
+          >
+            {error}
+          </SectionNotice>
+        ) : null}
       </FilingMain>
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
-        continueHref={next ? hrefFor(next) : undefined}
+        onContinue={continueHref ? onContinue : undefined}
+        continueDisabled={continuing}
+        continueLabel={
+          continuing ? t("jurisdictionSection_saving") : t("jurisdictionSection_continue")
+        }
       />
     </>
   );

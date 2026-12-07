@@ -29,7 +29,14 @@ export type UploadFormat = "template" | "own";
  */
 export const FORMAT_STEPS: Record<UploadFormat, readonly string[]> = {
   template: ["Choose a format", "Excel file", "Facts of the case", "Check"],
-  own: ["Choose a format", "Excel file", "Match columns", "Match values", "Facts of the case", "Check"],
+  own: [
+    "Choose a format",
+    "Excel file",
+    "Match columns",
+    "Match values",
+    "Facts of the case",
+    "Check",
+  ],
 };
 
 /** How long a path is, at a glance: a mark per step and the count. */
@@ -130,7 +137,10 @@ export function FormatChoice({
         </span>
         <span className="mt-auto inline-flex items-center gap-1 text-body-compact font-medium text-primary">
           Use the template
-          <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          <ArrowRightIcon
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+            aria-hidden
+          />
         </span>
       </button>
 
@@ -162,7 +172,10 @@ export function FormatChoice({
         </span>
         <span className="mt-auto inline-flex items-center gap-1 text-body-compact font-medium text-foreground">
           Use my own file
-          <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          <ArrowRightIcon
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+            aria-hidden
+          />
         </span>
       </button>
     </div>

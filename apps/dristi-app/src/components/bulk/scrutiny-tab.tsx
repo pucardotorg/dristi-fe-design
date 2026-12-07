@@ -25,7 +25,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   TABLE_CELL,
   TABLE_HEAD,
@@ -55,8 +62,7 @@ const ON_ROW =
   "group-hover/row:bg-card hover:bg-card hover:shadow-raised aria-expanded:bg-card aria-expanded:shadow-raised";
 
 type Kind = "hold" | "check";
-const kindOf = (f: Flag): Kind =>
-  f.level === "hold" ? "hold" : "check";
+const kindOf = (f: Flag): Kind => (f.level === "hold" ? "hold" : "check");
 
 /** Glyph, tint and name per kind. Colour is never alone: the glyph and the words differ too. */
 const KIND: Record<
@@ -95,10 +101,7 @@ export function FlagLine({ flag, where = true }: { flag: Flag; where?: boolean }
   return (
     <div className="flex items-start gap-2 text-body-compact">
       <span
-        className={cn(
-          "flex size-6 shrink-0 items-center justify-center rounded-full",
-          k.disc,
-        )}
+        className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", k.disc)}
         title={k.name}
       >
         <k.Icon className="size-3.5" aria-hidden />
@@ -109,7 +112,10 @@ export function FlagLine({ flag, where = true }: { flag: Flag; where?: boolean }
         {where ? (
           <>
             {" "}
-            <Badge variant="outline" className="ml-1 align-middle text-body-compact font-normal text-muted-foreground">
+            <Badge
+              variant="outline"
+              className="ml-1 align-middle text-body-compact font-normal text-muted-foreground"
+            >
               {flag.where}
             </Badge>
           </>
@@ -140,7 +146,8 @@ function ToFix({ c }: { c: CaseView }) {
   const f = detailFlags(c);
   const n = rank === 0 ? f.filter((x) => x.level === "hold").length : f.length;
   // "Field", not "error" (developer language); "warning" is the PRD's own word (BLK-12).
-  const what = rank === 0 ? (n === 1 ? "1 field" : `${n} fields`) : n === 1 ? "1 warning" : `${n} warnings`;
+  const what =
+    rank === 0 ? (n === 1 ? "1 field" : `${n} fields`) : n === 1 ? "1 warning" : `${n} warnings`;
   return <StatusWord state={rank === 0 ? "fix" : "check"} reason={what} />;
 }
 
@@ -155,7 +162,9 @@ export function FlagSummary({ flags: f, done = "Details done" }: { flags: Flag[]
   if (!first) return <StatusWord state="complete" word={done} />;
   const hold = first.level === "hold";
   const n = hold ? holds.length : f.length;
-  return <StatusWord state={hold ? "fix" : "check"} reason={shortReason(first.message)} more={n - 1} />;
+  return (
+    <StatusWord state={hold ? "fix" : "check"} reason={shortReason(first.message)} more={n - 1} />
+  );
 }
 
 /**
@@ -186,13 +195,20 @@ function SharedFix({
         <span className="text-body-compact font-medium tabular-nums">
           {cases.length} cases have no {label.toLowerCase()}
         </span>
-        <span className="text-body-compact text-muted-foreground">Choose once for all of them.</span>
+        <span className="text-body-compact text-muted-foreground">
+          Choose once for all of them.
+        </span>
       </div>
       <div className="w-full sm:w-72">
         <Label htmlFor={id} className="sr-only">
           {label} for all {cases.length}
         </Label>
-        <NativeSelect id={id} value={value} onChange={(e) => setValue(e.target.value)} className="w-full">
+        <NativeSelect
+          id={id}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="w-full"
+        >
           <NativeSelectOption value="">Choose</NativeSelectOption>
           {options.map((o) => (
             <NativeSelectOption key={o.value} value={o.value}>
@@ -201,7 +217,11 @@ function SharedFix({
           ))}
         </NativeSelect>
       </div>
-      <Button variant="outline" disabled={busy || !value} onClick={() => onApply(cases[0].id, path, value)}>
+      <Button
+        variant="outline"
+        disabled={busy || !value}
+        onClick={() => onApply(cases[0].id, path, value)}
+      >
         Use for all {cases.length}
       </Button>
     </div>
@@ -233,16 +253,23 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(0);
   // As many rows as the window holds under the pinned headings, keeping the first in view.
-  const fit = useFitRows(list.dock, { onFit: (from, to) => setPage((p) => Math.floor((p * from) / to)) });
+  const fit = useFitRows(list.dock, {
+    onFit: (from, to) => setPage((p) => Math.floor((p * from) / to)),
+  });
   const { ask: askRemove, dialog: removeDialog } = useRemoveCase(batch, setBatch);
 
   const term = search.trim().toLowerCase();
   const inShow = { fix: fixing, check: checking, all: open }[show];
-  const listed = [...inShow].sort((a, b) => rankOf(a) - rankOf(b)).filter((c) => caseMatches(c, term));
+  const listed = [...inShow]
+    .sort((a, b) => rankOf(a) - rankOf(b))
+    .filter((c) => caseMatches(c, term));
   const { pages, at, shown } = pageOf(listed, page, fit.size);
 
   // Shared gaps the batch can fix once: a batch-wide value fix on more than one case.
-  const shared = new Map<string, { label: string; options: { value: string; label: string }[]; cases: CaseView[] }>();
+  const shared = new Map<
+    string,
+    { label: string; options: { value: string; label: string }[]; cases: CaseView[] }
+  >();
   for (const c of open)
     for (const f of c.flags) {
       if (!f.batchWide || f.fix?.kind !== "select") continue;
@@ -291,7 +318,9 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
             path={path}
             cases={g.cases}
             busy={busy}
-            onApply={(caseId, p, value) => void act({ action: "fix", caseId, path: p, value, everyCase: true })}
+            onApply={(caseId, p, value) =>
+              void act({ action: "fix", caseId, path: p, value, everyCase: true })
+            }
           />
         ))}
 
@@ -333,14 +362,30 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
                 setPage(0);
               }}
             />
-            <PagerTop total={listed.length} at={at} pages={pages} onPage={setPage} size={fit.size} />
+            <PagerTop
+              total={listed.length}
+              at={at}
+              pages={pages}
+              onPage={setPage}
+              size={fit.size}
+            />
           </div>
         </div>
         {shown.length === 0 ? (
           <p className="flex flex-wrap items-center gap-x-2 p-4 text-body-compact text-muted-foreground">
-            {term ? `No case matches “${search.trim()}”.` : show === "fix" ? "Nothing left to fix." : show === "check" ? "Nothing left to check." : "No case here."}
+            {term
+              ? `No case matches “${search.trim()}”.`
+              : show === "fix"
+                ? "Nothing left to fix."
+                : show === "check"
+                  ? "Nothing left to check."
+                  : "No case here."}
             {!term && show !== "all" ? (
-              <Button variant="link" className="h-auto p-0 text-body-compact" onClick={() => setShow("all")}>
+              <Button
+                variant="link"
+                className="h-auto p-0 text-body-compact"
+                onClick={() => setShow("all")}
+              >
                 Show all {open.length}
               </Button>
             ) : null}
@@ -366,7 +411,10 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
                     return (
                       <TableRow
                         key={c.id}
-                        className={cn(tableRowClass({ open: c.id === last }), "group/row cursor-pointer")}
+                        className={cn(
+                          tableRowClass({ open: c.id === last }),
+                          "group/row cursor-pointer",
+                        )}
                         aria-current={c.id === last ? "true" : undefined}
                         // The whole row opens the case; the name stays the keyboard's link.
                         onClick={() => router.push(href)}
@@ -391,9 +439,17 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
                           <ToFix c={c} />
                         </TableCell>
                         <TableCell className={TABLE_CELL}>
-                          <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                          <span
+                            className="flex items-center justify-end gap-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             {rankOf(c) < 2 ? (
-                              <Button asChild variant="ghost" size="sm" className={cn("text-body-compact", ON_ROW)}>
+                              <Button
+                                asChild
+                                variant="ghost"
+                                size="sm"
+                                className={cn("text-body-compact", ON_ROW)}
+                              >
                                 <Link href={href}>{rankOf(c) === 0 ? "Fix" : "Check"}</Link>
                               </Button>
                             ) : null}
@@ -429,12 +485,21 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
               {shown.map((c) => {
                 const href = caseFlowHref(batch.id, c, undefined, ai);
                 return (
-                  <li key={c.id} className="flex flex-col gap-2 px-2 py-3" aria-current={c.id === last ? "true" : undefined}>
-                    <Link href={href} className="flex min-w-0 flex-col gap-1 rounded-lg focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none">
+                  <li
+                    key={c.id}
+                    className="flex flex-col gap-2 px-2 py-3"
+                    aria-current={c.id === last ? "true" : undefined}
+                  >
+                    <Link
+                      href={href}
+                      className="flex min-w-0 flex-col gap-1 rounded-lg focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
+                    >
                       <span className="text-body-compact font-medium">{c.accused || c.title}</span>
                       <span className="text-body-compact text-muted-foreground">
                         <span className="font-mono">{c.draftNumber}</span>
-                        {c.amount ? <span className="tabular-nums"> · {money(c.amount)}</span> : null}
+                        {c.amount ? (
+                          <span className="tabular-nums"> · {money(c.amount)}</span>
+                        ) : null}
                       </span>
                       <span className="text-body-compact">
                         <ToFix c={c} />
@@ -451,7 +516,12 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
                       {!closed ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label={`More for ${c.title}`} disabled={busy}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`More for ${c.title}`}
+                              disabled={busy}
+                            >
                               <EllipsisVerticalIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
@@ -492,7 +562,8 @@ export function ScrutinyTab({ batch, setBatch, go }: BatchCtx) {
           extra={
             firstToFix && open.length > fixing.length ? (
               <Button variant="outline" size="lg" onClick={() => go("documents")}>
-                Continue with {open.length - fixing.length} {open.length - fixing.length === 1 ? "case" : "cases"}
+                Continue with {open.length - fixing.length}{" "}
+                {open.length - fixing.length === 1 ? "case" : "cases"}
                 <ArrowRightIcon data-icon="inline-end" aria-hidden />
               </Button>
             ) : null

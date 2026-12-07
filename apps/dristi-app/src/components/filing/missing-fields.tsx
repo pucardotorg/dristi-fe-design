@@ -79,7 +79,10 @@ function Provider({ children }: { children: React.ReactNode }) {
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
-  const value = React.useMemo(() => ({ revealed, count, report, reveal }), [revealed, count, report, reveal]);
+  const value = React.useMemo(
+    () => ({ revealed, count, report, reveal }),
+    [revealed, count, report, reveal],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

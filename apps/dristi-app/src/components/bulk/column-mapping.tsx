@@ -192,7 +192,11 @@ function ColumnPicker({
           value: "every",
           label: "Or the same for every case",
           items: list
-            ? LISTS[list].map((o): PickOption => ({ value: `every:${o.label}`, name: o.label, kind: "every" }))
+            ? LISTS[list].map((o): PickOption => ({
+                value: `every:${o.label}`,
+                name: o.label,
+                kind: "every",
+              }))
             : [],
         },
       ].filter((g) => g.items.length),
@@ -200,7 +204,10 @@ function ColumnPicker({
   );
   const options = React.useMemo(() => groups.flatMap((g) => g.items), [groups]);
   // Nothing chosen yet: the field waits with a placeholder, not a decision (v8).
-  const selected = value === "" ? null : (options.find((o) => o.value === value) ?? options.find((o) => o.kind === "none") ?? null);
+  const selected =
+    value === ""
+      ? null
+      : (options.find((o) => o.value === value) ?? options.find((o) => o.kind === "none") ?? null);
   return (
     <Combobox
       items={groups}
@@ -210,14 +217,19 @@ function ColumnPicker({
       }}
       itemToStringLabel={(o) => {
         const opt = o as PickOption;
-        return opt.kind === "every" ? `Every case: ${opt.name}` : opt.kind === "none" ? SKIP : opt.name;
+        return opt.kind === "every"
+          ? `Every case: ${opt.name}`
+          : opt.kind === "none"
+            ? SKIP
+            : opt.name;
       }}
       isItemEqualToValue={(a, b) => (a as PickOption).value === (b as PickOption).value}
       // Opening shows the whole list; typing narrows it by name or by value.
       filter={(o, q) => {
         const opt = o as PickOption;
         const query = q.trim().toLowerCase();
-        if (!query || query === SKIP.toLowerCase() || query === selected?.name.toLowerCase()) return true;
+        if (!query || query === SKIP.toLowerCase() || query === selected?.name.toLowerCase())
+          return true;
         return `${opt.name} ${opt.sample ?? ""}`.toLowerCase().includes(query);
       }}
     >
@@ -264,7 +276,9 @@ function ColumnPicker({
               className="not-first:mt-1 not-first:border-t not-first:border-hairline not-first:pt-1"
             >
               {group.label ? (
-                <ComboboxLabel className="text-body-compact font-medium">{group.label}</ComboboxLabel>
+                <ComboboxLabel className="text-body-compact font-medium">
+                  {group.label}
+                </ComboboxLabel>
               ) : null}
               <ComboboxCollection>
                 {(o: PickOption) => (
@@ -282,7 +296,9 @@ function ColumnPicker({
                       // each holds on the right: name (foreground), first value (muted).
                       <span className="grid w-full min-w-0 grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-baseline gap-4">
                         <span className="truncate">{o.name}</span>
-                        <span className="truncate text-muted-foreground tabular-nums">{o.sample}</span>
+                        <span className="truncate text-muted-foreground tabular-nums">
+                          {o.sample}
+                        </span>
                       </span>
                     ) : (
                       <span className="min-w-0 truncate">{o.name}</span>
@@ -315,7 +331,8 @@ type RowState = "todo" | "ok" | "warn" | "later";
  * first cheque's number and amount. They can never be left to fill in each case later.
  */
 const ESSENTIAL = ["accusedName", "chequeNumber", "chequeAmount"];
-export const isEssential = (c: Column, i: Instance) => ESSENTIAL.includes(c.key) && i.every((n) => n === 1);
+export const isEssential = (c: Column, i: Instance) =>
+  ESSENTIAL.includes(c.key) && i.every((n) => n === 1);
 
 /**
  * Whether a column's values can stand in a field. A column whose values plainly do not fit
@@ -332,12 +349,23 @@ function columnFits(c: Column, header: string, values: string[]): { ok: boolean;
   return { ok: words, fit };
 }
 
-function stateOf(slot: Slot, props: Props): { src: ColumnSource; state: RowState; fit: ColumnFit | null } {
+function stateOf(
+  slot: Slot,
+  props: Props,
+): { src: ColumnSource; state: RowState; fit: ColumnFit | null } {
   const src = sourceFor(slot.c, slot.i, props.map, props.headers);
   if (src === null)
-    return { src, state: props.later.has(slot.key) && !isEssential(slot.c, slot.i) ? "later" : "todo", fit: null };
+    return {
+      src,
+      state: props.later.has(slot.key) && !isEssential(slot.c, slot.i) ? "later" : "todo",
+      fit: null,
+    };
   if (typeof src !== "number") return { src, state: "ok", fit: null };
-  const { ok, fit } = columnFits(slot.c, props.headers[src] ?? "", props.rows.map((r) => r[src] ?? ""));
+  const { ok, fit } = columnFits(
+    slot.c,
+    props.headers[src] ?? "",
+    props.rows.map((r) => r[src] ?? ""),
+  );
   return { src, state: ok ? "ok" : "warn", fit };
 }
 
@@ -362,7 +390,9 @@ export function flash(ids: string[]) {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       for (const id of ids) {
-        for (const el of document.querySelectorAll<HTMLElement>(`[data-field="${CSS.escape(id)}"]`)) {
+        for (const el of document.querySelectorAll<HTMLElement>(
+          `[data-field="${CSS.escape(id)}"]`,
+        )) {
           el.setAttribute("data-flash", "");
           window.setTimeout(() => el.removeAttribute("data-flash"), still ? 1200 : 700);
         }
@@ -425,7 +455,8 @@ function FieldRow({
   const used = React.useContext(UsedContext);
   const [pending, setPending] = React.useState<{ value: string; others: Use[] } | null>(null);
   const commit = (v: string, clear: Use[]) => {
-    const next: ColumnSource = v === NONE ? null : v.startsWith("every:") ? { every: v.slice(6) } : Number(v);
+    const next: ColumnSource =
+      v === NONE ? null : v.startsWith("every:") ? { every: v.slice(6) } : Number(v);
     props.onChange({
       ...props.map,
       ...Object.fromEntries(clear.map((o) => [o.key, null])),
@@ -437,7 +468,14 @@ function FieldRow({
     props.onLater(later);
   };
   const verdict = React.useMemo(
-    () => (typeof src === "number" ? judgeColumn(column, props.headers[src] ?? "", props.rows.map((r) => r[src] ?? "")) : null),
+    () =>
+      typeof src === "number"
+        ? judgeColumn(
+            column,
+            props.headers[src] ?? "",
+            props.rows.map((r) => r[src] ?? ""),
+          )
+        : null,
     [column, src, props.headers, props.rows],
   );
   return (
@@ -461,7 +499,9 @@ function FieldRow({
         tone={state === "todo" || state === "warn" ? "open" : state === "later" ? "later" : "set"}
         onPick={(v) => {
           // A column already matched elsewhere moves here only once the filer agrees.
-          const others = /^\d+$/.test(v) ? (used[Number(v)] ?? []).filter((u) => u.key !== selfKey) : [];
+          const others = /^\d+$/.test(v)
+            ? (used[Number(v)] ?? []).filter((u) => u.key !== selfKey)
+            : [];
           if (others.length) setPending({ value: v, others });
           else commit(v, []);
         }}
@@ -541,7 +581,8 @@ export function focusNextToMatch(within?: string) {
   const row = root?.querySelector<HTMLElement>("[data-to-match]");
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!row) {
-    if (root instanceof HTMLElement) root.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    if (root instanceof HTMLElement)
+      root.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
     return;
   }
   row.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
@@ -610,15 +651,26 @@ function SectionPanel({
     .join(" · ");
 
   return (
-    <section id={sectionDomId(section.id)} aria-labelledby={titleId} className="scroll-mt-(--map-top)">
+    <section
+      id={sectionDomId(section.id)}
+      aria-labelledby={titleId}
+      className="scroll-mt-(--map-top)"
+    >
       <Card variant="raised" className="gap-0 px-6 py-0">
-        <div className={cn("flex min-h-14 items-center justify-between gap-4", shown.length && "border-b border-hairline pt-1")}>
+        <div
+          className={cn(
+            "flex min-h-14 items-center justify-between gap-4",
+            shown.length && "border-b border-hairline pt-1",
+          )}
+        >
           <h2 id={titleId} className="text-body font-semibold">
             {section.title}
           </h2>
           <div className="flex items-center gap-2">
             {todo ? (
-              <span className="text-body-compact text-muted-foreground tabular-nums">{todo} to match</span>
+              <span className="text-body-compact text-muted-foreground tabular-nums">
+                {todo} to match
+              </span>
             ) : null}
             {!shown.length && !onlyOptional ? (
               // Folded whole: the summary sits on the title's line, so the panel is one row.
@@ -633,7 +685,11 @@ function SectionPanel({
               </Button>
             ) : null}
             {onRemove ? (
-              <Button variant="ghost" className="-mr-3 h-10 px-3 text-body-compact font-normal" onClick={onRemove}>
+              <Button
+                variant="ghost"
+                className="-mr-3 h-10 px-3 text-body-compact font-normal"
+                onClick={onRemove}
+              >
                 Remove
               </Button>
             ) : null}
@@ -661,7 +717,10 @@ function SectionPanel({
               onClick={() => setShowAll((v) => !v)}
             >
               {showAll ? "Hide" : foldLabel}
-              <ChevronDownIcon aria-hidden className={cn("transition-transform duration-200", showAll && "rotate-180")} />
+              <ChevronDownIcon
+                aria-hidden
+                className={cn("transition-transform duration-200", showAll && "rotate-180")}
+              />
             </Button>
           </div>
         ) : shown.length ? (
@@ -707,7 +766,9 @@ export function useActiveSection(ids: string[]) {
   const key = ids.join("|");
   React.useEffect(() => {
     const list = key.split("|").filter(Boolean);
-    const els = list.map((id) => document.getElementById(sectionDomId(id))).filter((e): e is HTMLElement => !!e);
+    const els = list
+      .map((id) => document.getElementById(sectionDomId(id)))
+      .filter((e): e is HTMLElement => !!e);
     if (!els.length) return;
     // A section chosen in the index stays current while the page scrolls to it, even when
     // the page ends before that section can reach the reading line.
@@ -845,7 +906,13 @@ export function useIndexOpen(): [boolean, (open: boolean) => void] {
 export function IndexRail({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="hidden lg:sticky lg:top-(--map-top) lg:block">
-      <Button variant="outline" size="icon" aria-label="Show sections" title="Show sections" onClick={onOpen}>
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label="Show sections"
+        title="Show sections"
+        onClick={onOpen}
+      >
         <PanelLeftOpenIcon aria-hidden />
       </Button>
     </div>
@@ -854,7 +921,11 @@ export function IndexRail({ onOpen }: { onOpen: () => void }) {
 
 /** The index's grid column: the card's width, the rail's, or none while the case preview is open. */
 export const indexGrid = (preview: boolean, open: boolean) =>
-  preview ? "" : open ? "lg:grid-cols-[16rem_minmax(0,1fr)]" : "lg:grid-cols-[2.5rem_minmax(0,1fr)]";
+  preview
+    ? ""
+    : open
+      ? "lg:grid-cols-[16rem_minmax(0,1fr)]"
+      : "lg:grid-cols-[2.5rem_minmax(0,1fr)]";
 
 /**
  * The index's list: each section with what it still needs as a plain number, or a muted
@@ -895,8 +966,15 @@ export function IndexList({
                 <span className="min-w-0">{s.title}</span>
                 {s.warn ? (
                   <span className="flex shrink-0 items-center gap-2">
-                    <TriangleAlertIcon aria-label="A column to check" className="size-4 text-warning-ink" />
-                    {s.left ? <span className="font-normal text-muted-foreground tabular-nums">{s.left}</span> : null}
+                    <TriangleAlertIcon
+                      aria-label="A column to check"
+                      className="size-4 text-warning-ink"
+                    />
+                    {s.left ? (
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        {s.left}
+                      </span>
+                    ) : null}
                   </span>
                 ) : s.left ? (
                   <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
@@ -934,24 +1012,30 @@ function MapIndex({
   return (
     <aside aria-label="Sections" className="hidden lg:sticky lg:top-(--map-top) lg:block">
       <IndexCard fileName={fileName} rows={rows} onCollapse={onCollapse}>
-      <IndexList
-        label="to match"
-        active={active}
-        onPick={(id) => focusNextToMatch(id)}
-        items={sections.map((s) => ({
-          id: s.id,
-          title: s.title,
-          left: s.slots.filter((x) => x.required && ["todo", "warn"].includes(stateOf(x, props).state)).length,
-          warn: s.slots.some((x) => {
-            const src = sourceFor(x.c, x.i, props.map, props.headers);
-            if (typeof src !== "number") return false;
-            return (
-              stateOf(x, props).state === "warn" ||
-              judgeColumn(x.c, props.headers[src] ?? "", props.rows.map((r) => r[src] ?? "")).kind === "bad"
-            );
-          }),
-        }))}
-      />
+        <IndexList
+          label="to match"
+          active={active}
+          onPick={(id) => focusNextToMatch(id)}
+          items={sections.map((s) => ({
+            id: s.id,
+            title: s.title,
+            left: s.slots.filter(
+              (x) => x.required && ["todo", "warn"].includes(stateOf(x, props).state),
+            ).length,
+            warn: s.slots.some((x) => {
+              const src = sourceFor(x.c, x.i, props.map, props.headers);
+              if (typeof src !== "number") return false;
+              return (
+                stateOf(x, props).state === "warn" ||
+                judgeColumn(
+                  x.c,
+                  props.headers[src] ?? "",
+                  props.rows.map((r) => r[src] ?? ""),
+                ).kind === "bad"
+              );
+            }),
+          }))}
+        />
       </IndexCard>
     </aside>
   );
@@ -962,9 +1046,19 @@ function MapIndex({
  * and a column that holds a field left to fill in each case shows itself here. They are
  * ignored on import (BLK-30); this only lists them.
  */
-function UnusedColumns({ headers, used, firsts }: { headers: string[]; used: Record<number, Use[]>; firsts: string[] }) {
+function UnusedColumns({
+  headers,
+  used,
+  firsts,
+}: {
+  headers: string[];
+  used: Record<number, Use[]>;
+  firsts: string[];
+}) {
   const [open, setOpen] = React.useState(false);
-  const unused = headers.map((h, k) => ({ h: h.trim(), k })).filter((x) => x.h && !used[x.k]?.length);
+  const unused = headers
+    .map((h, k) => ({ h: h.trim(), k }))
+    .filter((x) => x.h && !used[x.k]?.length);
   if (!unused.length) return null;
   return (
     <div className="flex flex-col gap-1 px-2">
@@ -975,14 +1069,21 @@ function UnusedColumns({ headers, used, firsts }: { headers: string[]; used: Rec
         onClick={() => setOpen((v) => !v)}
       >
         {unused.length} of your {unused.length === 1 ? "column is" : "columns are"} not used
-        <ChevronDownIcon aria-hidden className={cn("transition-transform duration-200", open && "rotate-180")} />
+        <ChevronDownIcon
+          aria-hidden
+          className={cn("transition-transform duration-200", open && "rotate-180")}
+        />
       </Button>
       {open ? (
         <ul className="grid grid-cols-1 gap-x-6 gap-y-1 pb-2 text-body-compact sm:grid-cols-2">
           {unused.map(({ h, k }) => (
             <li key={k} className="flex min-w-0 items-baseline gap-2">
               <span className="shrink-0 font-medium">{h}</span>
-              {firsts[k] ? <span className="min-w-0 truncate text-muted-foreground tabular-nums">{firsts[k]}</span> : null}
+              {firsts[k] ? (
+                <span className="min-w-0 truncate text-muted-foreground tabular-nums">
+                  {firsts[k]}
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -992,7 +1093,13 @@ function UnusedColumns({ headers, used, firsts }: { headers: string[]; used: Rec
 }
 
 /** "Add a section": one more of a repeating section, for a file that holds more than its columns say (BLK-38c). */
-function AddSections({ instances, props }: { instances: Record<GroupId, Instance[]>; props: Props }) {
+function AddSections({
+  instances,
+  props,
+}: {
+  instances: Record<GroupId, Instance[]>;
+  props: Props;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-1 gap-y-2 px-2">
       <span className="pr-2 text-body-compact text-muted-foreground">Add</span>
@@ -1022,14 +1129,21 @@ function AddSections({ instances, props }: { instances: Record<GroupId, Instance
  * accused a case has; a section can be removed, or another added, where that is wrong.
  */
 export function ColumnMapping(props: Props) {
-  const instances = React.useMemo(() => instancesIn(props.headers, props.counts), [props.headers, props.counts]);
-  const slots = React.useMemo(() => mappingSlots(props.headers, props.counts, true), [props.headers, props.counts]);
+  const instances = React.useMemo(
+    () => instancesIn(props.headers, props.counts),
+    [props.headers, props.counts],
+  );
+  const slots = React.useMemo(
+    () => mappingSlots(props.headers, props.counts, true),
+    [props.headers, props.counts],
+  );
   // What each sheet column already feeds, so moving one can ask first.
   const used = React.useMemo(() => {
     const out: Record<number, Use[]> = {};
     for (const x of slots) {
       const src = sourceFor(x.c, x.i, props.map, props.headers);
-      if (typeof src === "number") (out[src] ??= []).push({ label: x.label, key: x.key, section: x.section });
+      if (typeof src === "number")
+        (out[src] ??= []).push({ label: x.label, key: x.key, section: x.section });
     }
     return out;
   }, [slots, props.map, props.headers]);
@@ -1151,7 +1265,10 @@ function mappingSlots(headers: string[], counts: InstanceCounts, optional: boole
         if (!part.always && instances[part.id].length === 0) continue;
         const list = part === g ? [t] : instances[part.id].filter((i) => i[0] === t[0]);
         for (const i of list) {
-          const nested = part !== g && list.length > 1 ? `${part.label.replace(/^Accused /, "")} ${i[1]} · ` : "";
+          const nested =
+            part !== g && list.length > 1
+              ? `${part.label.replace(/^Accused /, "")} ${i[1]} · `
+              : "";
           for (const c of COLUMNS.filter((x) => x.group === part.id)) {
             const required = MUST_MAP.includes(c.key) && part.always;
             if (!required && !optional) continue;
@@ -1177,7 +1294,10 @@ function mappingSlots(headers: string[], counts: InstanceCounts, optional: boole
 
 type Tally = { total: number; matched: number; later: number; left: number };
 
-function tallyOf(slots: Slot[], s: { headers: string[]; map: ColumnMap; later: Set<string>; rows: string[][] }): Tally {
+function tallyOf(
+  slots: Slot[],
+  s: { headers: string[]; map: ColumnMap; later: Set<string>; rows: string[][] },
+): Tally {
   let matched = 0;
   let later = 0;
   for (const x of slots) {
@@ -1187,7 +1307,15 @@ function tallyOf(slots: Slot[], s: { headers: string[]; map: ColumnMap; later: S
       continue;
     }
     // A column whose values do not fit is still to match: its values would be discarded.
-    if (typeof src === "number" && !columnFits(x.c, s.headers[src] ?? "", s.rows.map((r) => r[src] ?? "")).ok) continue;
+    if (
+      typeof src === "number" &&
+      !columnFits(
+        x.c,
+        s.headers[src] ?? "",
+        s.rows.map((r) => r[src] ?? ""),
+      ).ok
+    )
+      continue;
     matched += 1;
   }
   return { total: slots.length, matched, later, left: slots.length - matched - later };
@@ -1219,7 +1347,8 @@ export function leaveRestForLater(
 ): { map: ColumnMap; later: Set<string> } {
   // The essential fields (BLK-35a) are never left for later: they stay to match.
   const open = mappingSlots(headers, counts, false).filter(
-    (x) => sourceFor(x.c, x.i, map, headers) === null && !later.has(x.key) && !isEssential(x.c, x.i),
+    (x) =>
+      sourceFor(x.c, x.i, map, headers) === null && !later.has(x.key) && !isEssential(x.c, x.i),
   );
   return {
     map: { ...map, ...Object.fromEntries(open.map((x) => [x.key, null])) },

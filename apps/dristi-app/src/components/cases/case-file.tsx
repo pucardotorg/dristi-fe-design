@@ -15,17 +15,8 @@ import { DocumentPreviewActions } from "@/components/cases/document-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,26 +40,13 @@ import {
   type CaseFileNode,
   type CaseFileView,
 } from "@/lib/cases/case-file";
-import {
-  caseFileDigitalPane,
-  caseFileRegisterDocumentId,
-} from "@/lib/cases/case-file-digital";
-import {
-  caseFileBaseId,
-  caseFileTree,
-  isMarkableCaseFileDoc,
-} from "@/lib/cases/case-file-format";
+import { caseFileDigitalPane, caseFileRegisterDocumentId } from "@/lib/cases/case-file-digital";
+import { caseFileBaseId, caseFileTree, isMarkableCaseFileDoc } from "@/lib/cases/case-file-format";
 import { useSessionValue } from "@/lib/cases/demo-session";
 import { useCourt } from "@/components/court/court-provider";
 import { documentsFile } from "@/lib/cases/documents";
-import {
-  evidenceMarksKey,
-  parseEvidenceMarks,
-} from "@/lib/cases/evidence-marks";
-import {
-  MarkEvidenceDialog,
-  useCanMarkEvidence,
-} from "@/components/cases/mark-evidence-dialog";
+import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
+import { MarkEvidenceDialog, useCanMarkEvidence } from "@/components/cases/mark-evidence-dialog";
 import { type ComplaintPane } from "@/lib/cases/complaint";
 import { type CaseRecord } from "@/lib/cases/types";
 import { cn } from "@/lib/utils";
@@ -87,10 +65,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 
 import { DOCUMENT_GROUND } from "./document-ground";
 import { COLLAPSE_MOTION, glideToTop } from "./motion";
@@ -158,11 +133,10 @@ export function CaseFile({
     () => caseFileTree(court, (id) => evidenceTarget(id).number ?? undefined),
     // evidenceTarget reads register and marks, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [court, register, marks]
+    [court, register, marks],
   );
   const docFound = findNode(tree, docId);
-  const shownId =
-    docFound && !isCaseFileFolder(docFound) ? docId : (firstLeaf(tree)?.id ?? docId);
+  const shownId = docFound && !isCaseFileFolder(docFound) ? docId : (firstLeaf(tree)?.id ?? docId);
   const selected = findNode(tree, shownId);
   const pane = caseFileDigitalPane(record, caseFileBaseId(shownId));
   const isLeaf = Boolean(selected && !isCaseFileFolder(selected));
@@ -174,7 +148,7 @@ export function CaseFile({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [openIds, setOpenIds] = useState(
     // The open document shows what is linked to it, as it does when its row is clicked.
-    () => new Set([...ancestorIds(tree, shownId), shownId])
+    () => new Set([...ancestorIds(tree, shownId), shownId]),
   );
 
   function selectDoc(id: string) {
@@ -232,14 +206,9 @@ export function CaseFile({
             <ChevronRightIcon aria-hidden className="text-muted-foreground" />
           </Button>
         </SheetTrigger>
-        <SheetContent
-          side="left"
-          className="w-full overflow-y-auto p-0 sm:max-w-sm"
-        >
+        <SheetContent side="left" className="w-full overflow-y-auto p-0 sm:max-w-sm">
           <SheetHeader>
-            <SheetTitle className="text-title-s font-semibold">
-              Case file
-            </SheetTitle>
+            <SheetTitle className="text-title-s font-semibold">Case file</SheetTitle>
             <SheetDescription>Choose a document to open.</SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-6">
@@ -278,9 +247,7 @@ export function CaseFile({
           <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <h2 className="min-w-0 text-body font-semibold">
-                {selected && !isCaseFileFolder(selected)
-                  ? selected.label
-                  : "Case file"}
+                {selected && !isCaseFileFolder(selected) ? selected.label : "Case file"}
               </h2>
               {view === "digital" && pane?.badges && pane.badges.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
@@ -297,10 +264,7 @@ export function CaseFile({
                 <DocumentViewSwitch
                   view={view}
                   onViewChange={(next) => {
-                    router.replace(
-                      caseFileDocHref(record.id, shownId, next),
-                      { scroll: false }
-                    );
+                    router.replace(caseFileDocHref(record.id, shownId, next), { scroll: false });
                   }}
                 />
                 {/*
@@ -323,12 +287,7 @@ export function CaseFile({
               </div>
             ) : null}
           </div>
-          <DocumentPane
-            caseId={record.id}
-            node={selected}
-            pane={pane}
-            view={view}
-          />
+          <DocumentPane caseId={record.id} node={selected} pane={pane} view={view} />
         </div>
       </Card>
       <MarkEvidenceDialog
@@ -336,10 +295,7 @@ export function CaseFile({
         document={marking}
         /* Every number given in the case, from any tab: a submitted document
            marked from Documents is not in the case file's own list. */
-        taken={[
-          ...register.map((document) => document.evidenceNumber),
-          ...Object.values(marks),
-        ]}
+        taken={[...register.map((document) => document.evidenceNumber), ...Object.values(marks)]}
         onOpenChange={(open) => {
           if (!open) setMarking(null);
         }}
@@ -393,7 +349,7 @@ export function CaseFileIndex({
                   className={cn(
                     rowClass,
                     "font-medium",
-                    depthPad[Math.min(depth, depthPad.length - 1)]
+                    depthPad[Math.min(depth, depthPad.length - 1)],
                   )}
                   onClick={(event) => {
                     if (openIds.has(node.id)) return;
@@ -430,7 +386,7 @@ export function CaseFileIndex({
                   <p
                     className={cn(
                       "py-1.5 text-body-compact text-muted-foreground",
-                      depthPad[Math.min(depth + 1, depthPad.length - 1)]
+                      depthPad[Math.min(depth + 1, depthPad.length - 1)],
                     )}
                   >
                     None in this file yet
@@ -470,8 +426,7 @@ export function CaseFileIndex({
                           rowClass,
                           depthPad[Math.min(depth, depthPad.length - 1)],
                           "pr-12",
-                          selectedId === node.id &&
-                            "bg-accent font-medium hover:bg-accent"
+                          selectedId === node.id && "bg-accent font-medium hover:bg-accent",
                         )}
                       >
                         <IndexLabel number={node.number} label={node.label} />
@@ -566,8 +521,7 @@ const depthPad = ["px-2", "pr-2 pl-6", "pr-2 pl-8", "pr-2 pl-12"] as const;
 
 function scrollNodeIntoIndex(node: HTMLElement) {
   const viewport = node.closest("[data-slot=scroll-area-viewport]");
-  const scroller =
-    viewport instanceof HTMLElement ? viewport : node.closest("nav");
+  const scroller = viewport instanceof HTMLElement ? viewport : node.closest("nav");
   if (!(scroller instanceof HTMLElement)) return;
   glideToTop(scroller, node);
 }
@@ -575,9 +529,7 @@ function scrollNodeIntoIndex(node: HTMLElement) {
 function IndexLabel({ number, label }: { number: string; label: string }) {
   return (
     <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 text-left">
-      <span className="tabular-nums text-muted-foreground">
-        {fileNumberLabel(number)}
-      </span>
+      <span className="tabular-nums text-muted-foreground">{fileNumberLabel(number)}</span>
       <span className="min-w-0 whitespace-normal">{label}</span>
     </span>
   );
@@ -643,7 +595,7 @@ function DocumentPane({
         className={cn(
           "col-start-1 row-start-1 min-h-0 min-w-0 overflow-hidden rounded-xl",
           DOCUMENT_GROUND,
-          view === "pdf" ? "visible" : "invisible"
+          view === "pdf" ? "visible" : "invisible",
         )}
         aria-hidden={view === "pdf" ? undefined : true}
       >
@@ -657,12 +609,9 @@ function DocumentPane({
           ) : (
             <Empty className="min-h-0 flex-1 border border-dashed border-border bg-background">
               <EmptyHeader>
-                <EmptyTitle className="text-body font-semibold">
-                  No digital record
-                </EmptyTitle>
+                <EmptyTitle className="text-body font-semibold">No digital record</EmptyTitle>
                 <EmptyDescription>
-                  No digital record is filed for this paper. Open PDF to read
-                  the document.
+                  No digital record is filed for this paper. Open PDF to read the document.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -698,14 +647,12 @@ function CaseFilePdf({ title }: { src: string; title: string }) {
                 />
               ) : (
                 <div key={index} className="h-3" />
-              )
+              ),
             )}
           </div>
           {/* High on the page, so it shows without scrolling the pane. */}
           <p className="absolute inset-x-0 top-[18%] flex justify-center px-6 text-center text-body font-medium text-foreground">
-            <span className="rounded-lg bg-card px-4 py-2">
-              {title} will appear here.
-            </span>
+            <span className="rounded-lg bg-card px-4 py-2">{title} will appear here.</span>
           </p>
         </div>
       </div>
@@ -715,23 +662,16 @@ function CaseFilePdf({ title }: { src: string; title: string }) {
 
 /** Line widths for the placeholder page; 0 is a paragraph break. */
 const PLACEHOLDER_LINES = [
-  40, 100, 96, 100, 92, 64, 0, 100, 94, 100, 88, 100, 72, 0, 100, 97, 100, 90,
-  55, 0, 100, 93, 100, 60,
+  40, 100, 96, 100, 92, 64, 0, 100, 94, 100, 88, 100, 72, 0, 100, 97, 100, 90, 55, 0, 100, 93, 100,
+  60,
 ];
 
 function NoDocumentSelected() {
   return (
-    <Empty
-      id="case-file-document"
-      className="min-h-0 flex-1 border border-dashed border-border"
-    >
+    <Empty id="case-file-document" className="min-h-0 flex-1 border border-dashed border-border">
       <EmptyHeader>
-        <EmptyTitle className="text-body font-semibold">
-          No document selected
-        </EmptyTitle>
-        <EmptyDescription>
-          Choose an item from the case file to open it here.
-        </EmptyDescription>
+        <EmptyTitle className="text-body font-semibold">No document selected</EmptyTitle>
+        <EmptyDescription>Choose an item from the case file to open it here.</EmptyDescription>
       </EmptyHeader>
     </Empty>
   );

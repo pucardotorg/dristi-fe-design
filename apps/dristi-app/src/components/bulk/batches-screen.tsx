@@ -16,11 +16,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CircleCheckIcon, DownloadIcon, EllipsisIcon, Layers2Icon, Trash2Icon, UploadIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  Layers2Icon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
 
 import { buildTemplate, TEMPLATE_FILE } from "@/lib/bulk/excel";
 import { cn } from "@/lib/utils";
-import { TABLE_CELL, TABLE_HEAD, TABLE_HEAD_ROW, tableBodyClass, tableRowClass } from "@/components/chrome/table-plate";
+import {
+  TABLE_CELL,
+  TABLE_HEAD,
+  TABLE_HEAD_ROW,
+  tableBodyClass,
+  tableRowClass,
+} from "@/components/chrome/table-plate";
 import { PAGE_GROUND, PAGE_GUTTER, PAGE_SUBTITLE, PAGE_TITLE } from "@/components/shell/page-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +44,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
@@ -44,7 +64,14 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { pageWindow } from "@/lib/filing/queue";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 import { aiModeFrom } from "@/lib/bulk/ai-review";
 import { useCourt } from "@/components/court/court-provider";
@@ -101,12 +128,47 @@ const VIEWS: { id: View; label: string }[] = [
  * is not a stage of its own: a warning never holds a case, so those cases count where
  * they actually wait (documents or signing), as the stepper counts them.
  */
-type Stage = { id: BulkStepId; state: "fix" | "docs" | "complete" | "signed"; tab: string; words: string; short: string; head: string };
+type Stage = {
+  id: BulkStepId;
+  state: "fix" | "docs" | "complete" | "signed";
+  tab: string;
+  words: string;
+  short: string;
+  head: string;
+};
 const STAGES: Stage[] = [
-  { id: "details", state: "fix", tab: "scrutiny", words: "to fix", short: "to fix", head: "To fix" },
-  { id: "documents", state: "docs", tab: "documents", words: "missing documents", short: "missing docs", head: "Documents" },
-  { id: "sign", state: "complete", tab: "sign", words: "ready to sign", short: "to sign", head: "To sign" },
-  { id: "pay", state: "signed", tab: "pay", words: "signed, to pay for", short: "to pay", head: "To pay" },
+  {
+    id: "details",
+    state: "fix",
+    tab: "scrutiny",
+    words: "to fix",
+    short: "to fix",
+    head: "To fix",
+  },
+  {
+    id: "documents",
+    state: "docs",
+    tab: "documents",
+    words: "missing documents",
+    short: "missing docs",
+    head: "Documents",
+  },
+  {
+    id: "sign",
+    state: "complete",
+    tab: "sign",
+    words: "ready to sign",
+    short: "to sign",
+    head: "To sign",
+  },
+  {
+    id: "pay",
+    state: "signed",
+    tab: "pay",
+    words: "signed, to pay for",
+    short: "to pay",
+    head: "To pay",
+  },
 ];
 
 /** The filer's one next act on a batch, first match wins; `null` when nothing is theirs. */
@@ -119,7 +181,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function shortDate(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
 }
 
 /** A name shortened in the middle, keeping its start and its distinguishing end. */
@@ -129,17 +196,22 @@ function middle(name: string, max = 28): string {
   return `${name.slice(0, max - 1 - tail)}…${name.slice(-tail)}`;
 }
 
-const isPartly = (b: BatchSummary) => !b.notCreated && !b.clubbedInto && b.states.filed > 0 && b.states.filed < b.total;
+const isPartly = (b: BatchSummary) =>
+  !b.notCreated && !b.clubbedInto && b.states.filed > 0 && b.states.filed < b.total;
 
 const isDone = (b: BatchSummary) => !!b.clubbedInto || (b.total > 0 && b.counts.filed === b.total);
 
 /** Where it came from, in one muted line: "Excel · tata-…nov.xlsx · 12 Nov". */
 function originLine(b: BatchSummary): { text: string; title?: string } {
   const when = shortDate(b.createdAt);
-  if (b.source.kind === "clubbed") return { text: `Clubbed from ${b.clubbedFrom.join(", ")} · ${when}` };
+  if (b.source.kind === "clubbed")
+    return { text: `Clubbed from ${b.clubbedFrom.join(", ")} · ${when}` };
   // How it came in has its own column; this line is the file or reference and the day.
   const ref = b.source.reference;
-  return { text: [ref ? middle(ref, 26) : "", when].filter(Boolean).join(" · "), title: ref ?? undefined };
+  return {
+    text: [ref ? middle(ref, 26) : "", when].filter(Boolean).join(" · "),
+    title: ref ?? undefined,
+  };
 }
 
 /** How the batch came in, for its own column: "Excel" or "Provakil API". */
@@ -189,7 +261,8 @@ export function BatchesScreen() {
     router.replace(q ? `?${q}` : "?", { scroll: false });
   }, [deleted, router]);
 
-  const open = (b: BatchSummary, tab?: string) => b.notCreated?.href ?? `/filings/bulk/${b.id}${tab ? `?tab=${tab}` : ""}`;
+  const open = (b: BatchSummary, tab?: string) =>
+    b.notCreated?.href ?? `/filings/bulk/${b.id}${tab ? `?tab=${tab}` : ""}`;
 
   const actOf = (b: BatchSummary): Act | null => {
     if (b.notCreated) return { verb: "Continue", href: b.notCreated.href };
@@ -204,11 +277,20 @@ export function BatchesScreen() {
   };
 
   const viewOf = (b: BatchSummary): View =>
-    b.notCreated ? "notCreated" : isDone(b) ? "done" : awaiting.has(b.id) ? "waiting" : actOf(b) ? "needs" : "waiting";
+    b.notCreated
+      ? "notCreated"
+      : isDone(b)
+        ? "done"
+        : awaiting.has(b.id)
+          ? "waiting"
+          : actOf(b)
+            ? "needs"
+            : "waiting";
 
   const all = batches ?? [];
   const raw = params.get("view");
-  const view: View | "all" = raw === "all" || VIEWS.some((v) => v.id === raw) ? (raw as View | "all") : "needs";
+  const view: View | "all" =
+    raw === "all" || VIEWS.some((v) => v.id === raw) ? (raw as View | "all") : "needs";
   const setView = (v: string) => {
     const next = new URLSearchParams(params.toString());
     if (v === "needs") next.delete("view");
@@ -221,14 +303,18 @@ export function BatchesScreen() {
   const byUpdated = (a: BatchSummary, b: BatchSummary) => b.updatedAt.localeCompare(a.updatedAt);
   // Soonest File by first (none last), then the most recently worked on.
   const byFileBy = (a: BatchSummary, b: BatchSummary) =>
-    (a.fileBy ?? "9999") === (b.fileBy ?? "9999") ? byUpdated(a, b) : (a.fileBy ?? "9999").localeCompare(b.fileBy ?? "9999");
+    (a.fileBy ?? "9999") === (b.fileBy ?? "9999")
+      ? byUpdated(a, b)
+      : (a.fileBy ?? "9999").localeCompare(b.fileBy ?? "9999");
   const inView = (b: BatchSummary, v: View) => (v === "partly" ? isPartly(b) : viewOf(b) === v);
   // Search, order and pages, kept in the address like every other list (owner, 2026-11-17).
   const q = params.get("q") ?? "";
   const term = q.trim().toLowerCase();
   const sortId = SORTS.some((x) => x.id === params.get("sort"))
     ? (params.get("sort") as SortId)
-    : view === "needs" || view === "partly" ? "deadline" : "recent";
+    : view === "needs" || view === "partly"
+      ? "deadline"
+      : "recent";
   // A size the filer picked is kept in the address; otherwise the window decides (`useFitRows`).
   const asked = Number(params.get("size"));
   const size = Number.isInteger(asked) && asked >= 5 && asked <= 100 ? asked : fit.fit;
@@ -255,10 +341,15 @@ export function BatchesScreen() {
   };
   const matches = (b: BatchSummary) =>
     !term ||
-    [b.number, b.client, b.source.reference ?? "", b.source.kind === "api" ? b.source.system : "Excel"].some((v) =>
-      v.toLowerCase().includes(term),
-    );
-  const listed = all.filter((b) => (view === "all" || inView(b, view)) && matches(b)).sort(sorter[sortId]);
+    [
+      b.number,
+      b.client,
+      b.source.reference ?? "",
+      b.source.kind === "api" ? b.source.system : "Excel",
+    ].some((v) => v.toLowerCase().includes(term));
+  const listed = all
+    .filter((b) => (view === "all" || inView(b, view)) && matches(b))
+    .sort(sorter[sortId]);
   const pageCount = Math.max(1, Math.ceil(listed.length / size));
   const page = Math.min(Math.max(1, Number(params.get("page")) || 1), pageCount);
   const start = (page - 1) * size;
@@ -289,19 +380,27 @@ export function BatchesScreen() {
       ? "Upload an Excel of cases to start a batch."
       : needs.length
         ? `${plural(needs.length, "batch", "batches")} ${needs.length === 1 ? "needs" : "need"} you${
-            soonest ? `. The earliest must be filed by ${shortDate(soonest)}${soonest < today() ? ", which has passed" : ""}.` : "."
+            soonest
+              ? `. The earliest must be filed by ${shortDate(soonest)}${soonest < today() ? ", which has passed" : ""}.`
+              : "."
           }`
         : "Nothing needs you right now.";
 
   /* ── Cells ── */
 
   const fileByCell = (b: BatchSummary) => {
-    if (!b.fileBy || b.notCreated || isDone(b)) return <span className="text-muted-foreground/40">–</span>;
+    if (!b.fileBy || b.notCreated || isDone(b))
+      return <span className="text-muted-foreground/40">–</span>;
     // Past: the date stays readable and only the word carries the red, so a long list of
     // late batches doesn't turn into a wall of red.
     const past = b.fileBy < today();
     return (
-      <span className={cn("inline-flex items-center gap-2 tabular-nums", past ? "text-destructive-ink" : "text-foreground")}>
+      <span
+        className={cn(
+          "inline-flex items-center gap-2 tabular-nums",
+          past ? "text-destructive-ink" : "text-foreground",
+        )}
+      >
         {shortDate(b.fileBy)}
         {past ? <span className="sr-only">, passed</span> : null}
       </span>
@@ -314,12 +413,20 @@ export function BatchesScreen() {
       <span onClick={(e) => e.stopPropagation()}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={`More for ${b.number}`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground"
+              aria-label={`More for ${b.number}`}
+            >
               <EllipsisIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem variant="destructive" onSelect={() => window.setTimeout(() => setDeleting(b), 0)}>
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => window.setTimeout(() => setDeleting(b), 0)}
+            >
               <Trash2Icon aria-hidden />
               Delete upload
             </DropdownMenuItem>
@@ -366,13 +473,25 @@ export function BatchesScreen() {
       <Link
         href={open(b, "filed")}
         onClick={(e) => e.stopPropagation()}
-        aria-label={done ? `All ${b.total} filed in ${b.number}` : `${n} of ${b.total} filed in ${b.number}, ${b.total - n} left`}
+        aria-label={
+          done
+            ? `All ${b.total} filed in ${b.number}`
+            : `${n} of ${b.total} filed in ${b.number}, ${b.total - n} left`
+        }
         className="inline-flex items-center gap-2.5 rounded-md pr-2 outline-none hover:bg-surface-sunken focus-visible:ring-3 focus-visible:ring-focus-ring"
       >
-        {done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-success-ink" /> : <FiledRing filed={n} total={b.total} />}
+        {done ? (
+          <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-success-ink" />
+        ) : (
+          <FiledRing filed={n} total={b.total} />
+        )}
         <span className="flex flex-col leading-5">
-          <span className="font-medium text-foreground tabular-nums">{done ? `All ${b.total}` : `${n} of ${b.total}`}</span>
-          {done ? null : <span className="text-muted-foreground tabular-nums">{b.total - n} left</span>}
+          <span className="font-medium text-foreground tabular-nums">
+            {done ? `All ${b.total}` : `${n} of ${b.total}`}
+          </span>
+          {done ? null : (
+            <span className="text-muted-foreground tabular-nums">{b.total - n} left</span>
+          )}
         </span>
       </Link>
     );
@@ -385,10 +504,16 @@ export function BatchesScreen() {
 
   const emptyFor: Record<View | "all", { title: string; line: string }> = {
     needs: { title: "Nothing needs you", line: "Every batch is waiting on someone else or done." },
-    partly: { title: "No batch is partly filed", line: "A batch shows here once some of its cases are filed." },
+    partly: {
+      title: "No batch is partly filed",
+      line: "A batch shows here once some of its cases are filed.",
+    },
     waiting: { title: "Nothing waiting on others", line: "No signing round is out." },
     notCreated: { title: "No unfinished uploads", line: "Every upload has been created." },
-    done: { title: "No batches done yet", line: "A batch moves here once all its cases are filed." },
+    done: {
+      title: "No batches done yet",
+      line: "A batch moves here once all its cases are filed.",
+    },
     all: { title: "No batches yet", line: "" },
   };
 
@@ -436,7 +561,9 @@ export function BatchesScreen() {
                 <Layers2Icon aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No batches yet</EmptyTitle>
-              <EmptyDescription>Upload an Excel of cases. Cases your client&apos;s system sends arrive here too.</EmptyDescription>
+              <EmptyDescription>
+                Upload an Excel of cases. Cases your client&apos;s system sends arrive here too.
+              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" onClick={() => void downloadTemplate()}>
@@ -459,38 +586,44 @@ export function BatchesScreen() {
                 label="Show batches"
               />
               <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:ml-auto sm:w-auto sm:flex-nowrap">
-              <CaseSearch
-                id="batches-search"
-                label="Search batches"
-                className="flex-1 sm:flex-none"
-                value={q}
-                onChange={(v) => setParams({ q: v, page: null })}
-                placeholder="Batch, complainant or file"
-              />
-              <NativeSelect
-                value={sortId}
-                onChange={(e) => setParams({ sort: e.target.value, page: null })}
-                aria-label="Order the batches"
-                className="w-full sm:w-auto"
-              >
-                {SORTS.map((x) => (
-                  <NativeSelectOption key={x.id} value={x.id}>
-                    {x.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                <CaseSearch
+                  id="batches-search"
+                  label="Search batches"
+                  className="flex-1 sm:flex-none"
+                  value={q}
+                  onChange={(v) => setParams({ q: v, page: null })}
+                  placeholder="Batch, complainant or file"
+                />
+                <NativeSelect
+                  value={sortId}
+                  onChange={(e) => setParams({ sort: e.target.value, page: null })}
+                  aria-label="Order the batches"
+                  className="w-full sm:w-auto"
+                >
+                  {SORTS.map((x) => (
+                    <NativeSelectOption key={x.id} value={x.id}>
+                      {x.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
               </div>
             </div>
-
 
             {shown.length === 0 ? (
               <Empty className="border-0 py-12">
                 <EmptyHeader>
-                  <EmptyTitle>{term ? `No batch matches “${q.trim()}”` : emptyFor[view].title}</EmptyTitle>
-                  {!term && emptyFor[view].line ? <EmptyDescription>{emptyFor[view].line}</EmptyDescription> : null}
+                  <EmptyTitle>
+                    {term ? `No batch matches “${q.trim()}”` : emptyFor[view].title}
+                  </EmptyTitle>
+                  {!term && emptyFor[view].line ? (
+                    <EmptyDescription>{emptyFor[view].line}</EmptyDescription>
+                  ) : null}
                 </EmptyHeader>
                 <EmptyContent>
-                  <Button variant="outline" onClick={() => (term ? setParams({ q: null, page: null }) : setView("all"))}>
+                  <Button
+                    variant="outline"
+                    onClick={() => (term ? setParams({ q: null, page: null }) : setView("all"))}
+                  >
                     {term ? "Clear search" : "Show all batches"}
                   </Button>
                 </EmptyContent>
@@ -498,7 +631,11 @@ export function BatchesScreen() {
             ) : (
               <>
                 {/* Phones: one item per batch, its stages as one line of links. */}
-                <ul data-list-rows className="flex flex-col divide-y divide-hairline md:hidden" aria-label="Batches">
+                <ul
+                  data-list-rows
+                  className="flex flex-col divide-y divide-hairline md:hidden"
+                  aria-label="Batches"
+                >
                   {shown.map((b) => (
                     <li key={b.id} className="flex flex-col gap-1 px-4 py-3 text-body-compact">
                       <span className="flex min-h-10 items-center gap-2">
@@ -519,16 +656,22 @@ export function BatchesScreen() {
                         {b.fileBy && !b.notCreated && !isDone(b) ? (
                           <>
                             File by {shortDate(b.fileBy)}
-                            {b.fileBy < today() ? <span className="font-medium text-destructive-ink"> · Past</span> : null}
+                            {b.fileBy < today() ? (
+                              <span className="font-medium text-destructive-ink"> · Past</span>
+                            ) : null}
                           </>
                         ) : (
                           `${sourceOf(b)} · ${originLine(b).text}`
                         )}
                       </span>
                       {b.notCreated ? (
-                        <span className="text-muted-foreground">{sentence(b.notCreated.where)}</span>
+                        <span className="text-muted-foreground">
+                          {sentence(b.notCreated.where)}
+                        </span>
                       ) : b.clubbedInto ? (
-                        <span className="text-muted-foreground">Clubbed into {b.clubbedIntoNumber}</span>
+                        <span className="text-muted-foreground">
+                          Clubbed into {b.clubbedIntoNumber}
+                        </span>
                       ) : (
                         <span className="flex flex-wrap items-center gap-x-1 tabular-nums">
                           {STAGES.filter((st) => b.states[st.state]).map((st) => (
@@ -536,14 +679,25 @@ export function BatchesScreen() {
                               <Link
                                 href={open(b, st.tab)}
                                 aria-label={`${b.states[st.state]} ${st.words} in ${b.number}`}
-                                className={cn("font-medium hover:underline", st.state === "fix" ? "text-destructive-ink" : "text-foreground")}
+                                className={cn(
+                                  "font-medium hover:underline",
+                                  st.state === "fix" ? "text-destructive-ink" : "text-foreground",
+                                )}
                               >
                                 {b.states[st.state]} {st.short}
                               </Link>
-                              <span aria-hidden className="text-muted-foreground">·</span>
+                              <span aria-hidden className="text-muted-foreground">
+                                ·
+                              </span>
                             </React.Fragment>
                           ))}
-                          <span className={b.states.filed ? "font-medium text-success-ink" : "text-muted-foreground"}>
+                          <span
+                            className={
+                              b.states.filed
+                                ? "font-medium text-success-ink"
+                                : "text-muted-foreground"
+                            }
+                          >
                             {b.states.filed} of {b.total} filed
                           </span>
                         </span>
@@ -553,7 +707,10 @@ export function BatchesScreen() {
                 </ul>
 
                 <ListBox list={list} className="hidden md:block">
-                  <Table className="table-fixed border-separate border-spacing-0" aria-label="Batches">
+                  <Table
+                    className="table-fixed border-separate border-spacing-0"
+                    aria-label="Batches"
+                  >
                     <colgroup>
                       <col className="w-[24%]" />
                       {showClient ? <col className="w-40" /> : null}
@@ -568,11 +725,19 @@ export function BatchesScreen() {
                     <TableHeader {...dockHead(list.dock)}>
                       <TableRow className={TABLE_HEAD_ROW}>
                         <TableHead className={TABLE_HEAD}>Batch</TableHead>
-                        {showClient ? <TableHead className={TABLE_HEAD}>Complainant</TableHead> : null}
+                        {showClient ? (
+                          <TableHead className={TABLE_HEAD}>Complainant</TableHead>
+                        ) : null}
                         <TableHead className={TABLE_HEAD}>Source</TableHead>
-                        <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>File by</TableHead>
+                        <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>
+                          File by
+                        </TableHead>
                         {STAGES.map((st) => (
-                          <TableHead key={st.id} className={cn(TABLE_HEAD, "px-2 text-center leading-5")} title={bulkStepTitle(st.id)}>
+                          <TableHead
+                            key={st.id}
+                            className={cn(TABLE_HEAD, "px-2 text-center leading-5")}
+                            title={bulkStepTitle(st.id)}
+                          >
                             {st.head}
                           </TableHead>
                         ))}
@@ -593,12 +758,19 @@ export function BatchesScreen() {
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">
                               Not created · {sentence(b.notCreated.where)}
                             </span>
-                            <Button asChild variant="outline" size="sm" onClick={(e) => e.stopPropagation()}>
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <Link href={b.notCreated.href}>Continue</Link>
                             </Button>
                           </span>
                         ) : b.clubbedInto ? (
-                          <span className="text-muted-foreground">Clubbed into {b.clubbedIntoNumber}</span>
+                          <span className="text-muted-foreground">
+                            Clubbed into {b.clubbedIntoNumber}
+                          </span>
                         ) : null;
                         return (
                           <TableRow
@@ -617,15 +789,26 @@ export function BatchesScreen() {
                                 </Link>
                                 {b.openedAt === null ? <Badge variant="outline">New</Badge> : null}
                               </span>
-                              <span className="block truncate text-muted-foreground tabular-nums" title={origin.title}>
+                              <span
+                                className="block truncate text-muted-foreground tabular-nums"
+                                title={origin.title}
+                              >
                                 {origin.text}
                               </span>
                             </TableCell>
                             {showClient ? (
-                              <TableCell className={cn(TABLE_CELL, "truncate")}>{b.client || "—"}</TableCell>
+                              <TableCell className={cn(TABLE_CELL, "truncate")}>
+                                {b.client || "—"}
+                              </TableCell>
                             ) : null}
-                            <TableCell className={cn(TABLE_CELL, "whitespace-nowrap text-foreground")}>{sourceOf(b)}</TableCell>
-                            <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>{fileByCell(b)}</TableCell>
+                            <TableCell
+                              className={cn(TABLE_CELL, "whitespace-nowrap text-foreground")}
+                            >
+                              {sourceOf(b)}
+                            </TableCell>
+                            <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>
+                              {fileByCell(b)}
+                            </TableCell>
                             {across ? (
                               <TableCell className={TABLE_CELL} colSpan={STAGES.length + 1}>
                                 {across}
@@ -633,14 +816,21 @@ export function BatchesScreen() {
                             ) : (
                               <>
                                 {STAGES.map((st) => (
-                                  <TableCell key={st.id} className={cn(TABLE_CELL, "px-2 text-center")}>
+                                  <TableCell
+                                    key={st.id}
+                                    className={cn(TABLE_CELL, "px-2 text-center")}
+                                  >
                                     {stageCount(b, st)}
                                   </TableCell>
                                 ))}
                                 <TableCell className={TABLE_CELL}>{filedCell(b)}</TableCell>
                               </>
                             )}
-                            {anyMenu ? <TableCell className={cn(TABLE_CELL, "px-2")}>{menuCell(b)}</TableCell> : null}
+                            {anyMenu ? (
+                              <TableCell className={cn(TABLE_CELL, "px-2")}>
+                                {menuCell(b)}
+                              </TableCell>
+                            ) : null}
                           </TableRow>
                         );
                       })}
@@ -652,7 +842,10 @@ export function BatchesScreen() {
           </>
         )}
         {listed.length > sizes[0] ? (
-          <div data-list-pager className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline px-4 pt-4 pb-2">
+          <div
+            data-list-pager
+            className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline px-4 pt-4 pb-2"
+          >
             <div className="flex items-center gap-3">
               <p className="text-body-compact text-muted-foreground tabular-nums">
                 Showing {start + 1}–{Math.min(start + size, listed.length)} of {listed.length}
@@ -679,7 +872,10 @@ export function BatchesScreen() {
                 <PaginationContent>
                   {page > 1 ? (
                     <PaginationItem>
-                      <PaginationPrevious href="#" onClick={(e) => (e.preventDefault(), turn(e.currentTarget, page - 1))} />
+                      <PaginationPrevious
+                        href="#"
+                        onClick={(e) => (e.preventDefault(), turn(e.currentTarget, page - 1))}
+                      />
                     </PaginationItem>
                   ) : null}
                   {pageWindow(page, pageCount).map((entry, i) => (
@@ -700,7 +896,10 @@ export function BatchesScreen() {
                   ))}
                   {page < pageCount ? (
                     <PaginationItem>
-                      <PaginationNext href="#" onClick={(e) => (e.preventDefault(), turn(e.currentTarget, page + 1))} />
+                      <PaginationNext
+                        href="#"
+                        onClick={(e) => (e.preventDefault(), turn(e.currentTarget, page + 1))}
+                      />
                     </PaginationItem>
                   ) : null}
                 </PaginationContent>

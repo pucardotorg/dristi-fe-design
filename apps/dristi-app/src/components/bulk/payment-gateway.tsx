@@ -10,11 +10,7 @@ import {
   PAYMENT_PROCESSING_TITLE,
 } from "@/components/payment/payment-steps";
 import { Button } from "@/components/ui/button";
-import {
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 
 /** The court the bulk demo files in: every batch is Gujarat's (`FEES = GUJARAT_FEES`). */
@@ -122,11 +118,7 @@ export function PayCourtFees({
 
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
         {court.length ? (
-          <FeeWell
-            title="Court fees"
-            total={court.reduce((n, p) => n + p.sum, 0)}
-            lines={court}
-          />
+          <FeeWell title="Court fees" total={court.reduce((n, p) => n + p.sum, 0)} lines={court} />
         ) : null}
         {process ? <FeeWell title="Process fees" total={process.sum} /> : null}
         {delivery ? (
@@ -154,12 +146,8 @@ export function PayProcessing() {
   return (
     <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
       <Spinner className="size-8 text-primary" />
-      <DialogTitle className="text-title-s font-semibold">
-        {PAYMENT_PROCESSING_TITLE}
-      </DialogTitle>
-      <DialogDescription className="text-body-compact">
-        {PAYMENT_PROCESSING_BODY}
-      </DialogDescription>
+      <DialogTitle className="text-title-s font-semibold">{PAYMENT_PROCESSING_TITLE}</DialogTitle>
+      <DialogDescription className="text-body-compact">{PAYMENT_PROCESSING_BODY}</DialogDescription>
     </div>
   );
 }

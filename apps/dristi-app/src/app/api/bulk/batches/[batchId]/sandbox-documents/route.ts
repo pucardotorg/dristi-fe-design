@@ -9,5 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request, ctx: { params: Promise<{ batchId: string }> }) {
   const { batchId } = await ctx.params;
   const { scenario } = (await req.json()) as { scenario: SandboxDocs };
-  return respond(await sandboxDocuments(serverStore, batchId, scenario, new URL(req.url).searchParams.get("ai")));
+  return respond(
+    await sandboxDocuments(serverStore, batchId, scenario, new URL(req.url).searchParams.get("ai")),
+  );
 }

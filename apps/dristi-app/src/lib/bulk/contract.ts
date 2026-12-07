@@ -116,6 +116,8 @@ export type ApiCheque = {
 export type ApiNotice = {
   /** `LDN-1`, a `NATURE_OF_DEBT` value. */
   natureOfDebt: string;
+  /** `LDN-1a`: what the liability is, when `natureOfDebt` is "other". */
+  natureOfDebtOther?: string;
   /** `LDN-2`. */
   dispatchedOn: string;
   /** `LDN-3`, a `MODE_OF_SERVICE` value. */
@@ -228,7 +230,13 @@ export type ApiBatchRequest = {
    * that bring their own text too, replacing it; `batchFor` gives it to just those rows,
    * by reference (the filer's choices on Facts of the case, case by case).
    */
-  detailsFormat?: { id: string; html: string; court?: CourtId; everyCase?: boolean; batchFor?: string[] };
+  detailsFormat?: {
+    id: string;
+    html: string;
+    court?: CourtId;
+    everyCase?: boolean;
+    batchFor?: string[];
+  };
   /**
    * Facts of the case written for one case on Facts of the case, by reference: kept as
    * written (plain formatting only), in place of its own text or the batch's.

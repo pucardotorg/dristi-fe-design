@@ -21,13 +21,8 @@ import { StatusLine } from "@/components/feedback";
  * that needs changing goes back to Case details.
  */
 export function ReviewTab({ batch, go }: BatchCtx) {
-  const open = batch.cases.filter(
-    (c) => c.stage === "held" || c.stage === "ready",
-  );
-  const [drafts, setDrafts] = React.useState<Record<
-    string,
-    FilingDraft
-  > | null>(null);
+  const open = batch.cases.filter((c) => c.stage === "held" || c.stage === "ready");
+  const [drafts, setDrafts] = React.useState<Record<string, FilingDraft> | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
@@ -36,8 +31,7 @@ export function ReviewTab({ batch, go }: BatchCtx) {
     bulkFetch(`/api/bulk/batches/${batch.id}/drafts`, { cache: "no-store" })
       .then(async (r) => {
         const json = await r.json();
-        if (!r.ok)
-          throw new Error(json.error ?? "The cases could not be loaded.");
+        if (!r.ok) throw new Error(json.error ?? "The cases could not be loaded.");
         if (live) setDrafts(json.drafts);
       })
       .catch((e) => live && setError((e as Error).message));
@@ -49,7 +43,9 @@ export function ReviewTab({ batch, go }: BatchCtx) {
 
   if (!open.length)
     return (
-      <StatusLine tone="neutral" still>Nothing to review.</StatusLine>
+      <StatusLine tone="neutral" still>
+        Nothing to review.
+      </StatusLine>
     );
 
   const c = open.find((x) => x.id === selectedId) ?? open[0];
@@ -64,24 +60,18 @@ export function ReviewTab({ batch, go }: BatchCtx) {
   return (
     <div className="flex flex-col gap-4">
       {error ? (
-        <StatusLine tone="error" still>{error}</StatusLine>
+        <StatusLine tone="error" still>
+          {error}
+        </StatusLine>
       ) : null}
       <div className="lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <CaseList
-          cases={open}
-          selectedId={c.id}
-          onSelect={setSelectedId}
-        />
+        <CaseList cases={open} selectedId={c.id} onSelect={setSelectedId} />
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body-compact text-muted-foreground tabular-nums">
               {at + 1} of {open.length}
             </span>
-            <Button
-              variant="ghost"
-              className="ml-auto"
-              onClick={() => go("scrutiny", c.id)}
-            >
+            <Button variant="ghost" className="ml-auto" onClick={() => go("scrutiny", c.id)}>
               Open the case
             </Button>
           </div>
@@ -94,30 +84,26 @@ export function ReviewTab({ batch, go }: BatchCtx) {
       </div>
       <BatchFooter>
         <FilingFooter
-        showSaveState={false}
-        onBack={at > 0 ? () => move(at - 1) : undefined}
-        backLabel="Previous case"
-        // Two ways on from any case: the next case, or signing the cases already complete
-        // (only those; the rest stay). With none complete, Sign says why instead.
-        stackExtra
-        extra={
-          at < open.length - 1 ? (
-            <Button variant="outline" size="lg" onClick={() => move(at + 1)}>
-              Next case
-            </Button>
-          ) : null
-        }
-        continueLabel={
-          ready
-            ? `Sign ${ready} case${ready === 1 ? "" : "s"}`
-            : "Sign"
-        }
-        continueBlocked={!ready}
-        continueHint="No case is ready to sign yet"
-        onContinue={() => {
-          if (ready) go("sign");
-        }}
-      />
+          showSaveState={false}
+          onBack={at > 0 ? () => move(at - 1) : undefined}
+          backLabel="Previous case"
+          // Two ways on from any case: the next case, or signing the cases already complete
+          // (only those; the rest stay). With none complete, Sign says why instead.
+          stackExtra
+          extra={
+            at < open.length - 1 ? (
+              <Button variant="outline" size="lg" onClick={() => move(at + 1)}>
+                Next case
+              </Button>
+            ) : null
+          }
+          continueLabel={ready ? `Sign ${ready} case${ready === 1 ? "" : "s"}` : "Sign"}
+          continueBlocked={!ready}
+          continueHint="No case is ready to sign yet"
+          onContinue={() => {
+            if (ready) go("sign");
+          }}
+        />
       </BatchFooter>
     </div>
   );

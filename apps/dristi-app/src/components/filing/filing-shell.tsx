@@ -91,12 +91,19 @@ export function FilingMain({
   width = "default",
   sourceOpen = false,
   className,
+  onBlur,
 }: {
   children: React.ReactNode;
   width?: "default" | "wide" | "narrow";
   /** The source rail has taken a column, so the form has less width to spend on gutters. */
   sourceOpen?: boolean;
   className?: string;
+  /**
+   * The step's autosave trigger (`onBlurAutosave`). React's `onBlur` is a bubbling focusout,
+   * so this one handler fires as the filer leaves any field in the column. Address blocks
+   * stop their own internal moves from reaching it (`AddressFields`).
+   */
+  onBlur?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   /*
    * In a correction round this column is the middle of three panes and the frame around
@@ -122,12 +129,15 @@ export function FilingMain({
 
   if (inCorrection) {
     return (
-      <div className={cn("flex w-full min-w-0 flex-col gap-6", className)}>{body}</div>
+      <div className={cn("flex w-full min-w-0 flex-col gap-6", className)} onBlur={onBlur}>
+        {body}
+      </div>
     );
   }
 
   return (
     <div
+      onBlur={onBlur}
       // Lets a host strip above the column match its gutter (bulk filing's case strip).
       data-source-open={sourceOpen || undefined}
       className={cn(
@@ -137,7 +147,7 @@ export function FilingMain({
            field is exactly as wide as it was. */
         "flex-1 bg-muted px-6 pb-8 pt-6 max-sm:[&_[data-slot=card]]:[--card-spacing:--spacing(4)] dark:bg-background",
         sourceOpen ? "lg:px-6" : "lg:px-12",
-        className
+        className,
       )}
     >
       <div
@@ -148,7 +158,7 @@ export function FilingMain({
           // title starts on the same line as the steps above it.
           centered && width !== "narrow" ? "max-w-5xl" : width === "default" && "max-w-4xl",
           !centered && width === "wide" && "max-w-5xl",
-          width === "narrow" && "mx-auto max-w-2xl"
+          width === "narrow" && "mx-auto max-w-2xl",
         )}
       >
         {body}

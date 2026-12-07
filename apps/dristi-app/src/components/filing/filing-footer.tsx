@@ -6,12 +6,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { MissingFieldsButton, useMissingFields } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
@@ -87,7 +82,8 @@ export function FilingFooter({
   const inCorrection = useInCorrection();
   // What is still empty on the screen, as the way to it, where the step says nothing else.
   const missingFields = useMissingFields();
-  if (leading === undefined && missingFields && missingFields.count > 0) leading = <MissingFieldsButton />;
+  if (leading === undefined && missingFields && missingFields.count > 0)
+    leading = <MissingFieldsButton />;
   // A host can send the primary action somewhere else (`FieldPolicy.next`).
   const policy = useFieldPolicy();
   const hostNext = policy?.next ?? null;
@@ -106,21 +102,19 @@ export function FilingFooter({
     continueHref = undefined;
     onContinue = undefined;
   }
-  const back = policy?.noBack
-    ? null
-    : backHref !== undefined ? (
-      <Button asChild variant="outline" size="lg">
-        <Link href={backHref}>
-          <ArrowLeftIcon data-icon="inline-start" aria-hidden />
-          {backLabel}
-        </Link>
-      </Button>
-    ) : onBack ? (
-      <Button type="button" variant="outline" size="lg" onClick={onBack}>
+  const back = policy?.noBack ? null : backHref !== undefined ? (
+    <Button asChild variant="outline" size="lg">
+      <Link href={backHref}>
         <ArrowLeftIcon data-icon="inline-start" aria-hidden />
         {backLabel}
-      </Button>
-    ) : null;
+      </Link>
+    </Button>
+  ) : onBack ? (
+    <Button type="button" variant="outline" size="lg" onClick={onBack}>
+      <ArrowLeftIcon data-icon="inline-start" aria-hidden />
+      {backLabel}
+    </Button>
+  ) : null;
 
   const blockedPrimary = (
     <Button
@@ -137,35 +131,35 @@ export function FilingFooter({
   );
 
   const primary = noContinue ? null : continueBlocked && continueHint ? (
-      /* Radix opens it on focus as well as hover, and describes the button with it while
+    /* Radix opens it on focus as well as hover, and describes the button with it while
          it is open, so a keyboard reader hears the reason on the way past. */
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>{blockedPrimary}</TooltipTrigger>
-          <TooltipContent side="top">{continueHint}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    ) : continueHref !== undefined && !continueDisabled ? (
-      <Button asChild size="lg" variant={continueVariant}>
-        <Link href={continueHref}>
-          {continueLabel}
-          <ArrowRightIcon data-icon="inline-end" aria-hidden />
-        </Link>
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        size="lg"
-        variant={continueVariant}
-        onClick={onContinue}
-        disabled={continueDisabled}
-        aria-disabled={continueDisabled || continueBlocked || undefined}
-        className={cn(continueBlocked && "opacity-50")}
-      >
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>{blockedPrimary}</TooltipTrigger>
+        <TooltipContent side="top">{continueHint}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : continueHref !== undefined && !continueDisabled ? (
+    <Button asChild size="lg" variant={continueVariant}>
+      <Link href={continueHref}>
         {continueLabel}
         <ArrowRightIcon data-icon="inline-end" aria-hidden />
-      </Button>
-    );
+      </Link>
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      size="lg"
+      variant={continueVariant}
+      onClick={onContinue}
+      disabled={continueDisabled}
+      aria-disabled={continueDisabled || continueBlocked || undefined}
+      className={cn(continueBlocked && "opacity-50")}
+    >
+      {continueLabel}
+      <ArrowRightIcon data-icon="inline-end" aria-hidden />
+    </Button>
+  );
 
   if (inCorrection) return null;
 
@@ -175,7 +169,7 @@ export function FilingFooter({
     <footer
       className={cn(
         "sticky bottom-0 z-30 border-t border-hairline bg-card px-6 pt-3 pb-[calc(--spacing(3)+env(safe-area-inset-bottom))] sm:pb-3",
-        className
+        className,
       )}
     >
       {/* Phone: the actions stack, as every dialog footer in the product does below

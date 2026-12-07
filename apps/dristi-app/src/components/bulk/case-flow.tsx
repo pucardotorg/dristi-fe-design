@@ -46,7 +46,11 @@ import { getStep, stepFromPathname } from "@/lib/filing/steps";
 import { FilingProvider, useFiling } from "@/lib/filing/store";
 import type { StepId } from "@/lib/filing/types";
 import { useCourt, useCourtText } from "@/components/court/court-provider";
-import { BatchBreadcrumbLabel, DraftBreadcrumbLabel, TOP_BAR_HEIGHT } from "@/components/filing/chrome";
+import {
+  BatchBreadcrumbLabel,
+  DraftBreadcrumbLabel,
+  TOP_BAR_HEIGHT,
+} from "@/components/filing/chrome";
 import { FieldPolicyProvider, type FieldPolicy } from "@/components/filing/field-policy";
 import { FilingShell } from "@/components/filing/filing-shell";
 import { Button } from "@/components/ui/button";
@@ -85,11 +89,11 @@ function batchHref(batchId: string, tab: string, ai: string | null, caseId?: str
   return `/filings/bulk/${encodeURIComponent(batchId)}?${q}`;
 }
 
-
 const editable = (c: CaseView) => c.stage === "held" || c.stage === "ready";
 
 /** A link to a case, saying which way the filer moved, so it can slide in from that side. */
-const withFrom = (href: string, from: "next" | "prev") => `${href}${href.includes("?") ? "&" : "?"}from=${from}`;
+const withFrom = (href: string, from: "next" | "prev") =>
+  `${href}${href.includes("?") ? "&" : "?"}from=${from}`;
 
 /* "Show full filing" outlives a case: the filer chooses how they read, once. */
 const FOCUS_KEY = "bulk-case-focus";
@@ -139,8 +143,7 @@ function closedBecause(batch: BatchView | null, c: CaseView | null): string | nu
   if (batch?.clubbedInto)
     return `Clubbed into ${batch.clubbedIntoNumber ?? "another batch"}. Change its cases there.`;
   if (c?.stage === "filed") return "This case is filed, so it cannot be changed.";
-  if (c?.stage === "signed")
-    return "This case is signed. Changing it would void the signatures.";
+  if (c?.stage === "signed") return "This case is signed. Changing it would void the signatures.";
   return null;
 }
 
@@ -249,8 +252,13 @@ export function BulkCaseFlow({
       };
     }
     const cases = batch.cases;
-    const toFix = nextToFix(cases, cases.findIndex((x) => x.id === c.id));
-    const left = cases.filter((x) => x.id !== c.id && (caseState(x) === "fix" || caseState(x) === "check")).length;
+    const toFix = nextToFix(
+      cases,
+      cases.findIndex((x) => x.id === c.id),
+    );
+    const left = cases.filter(
+      (x) => x.id !== c.id && (caseState(x) === "fix" || caseState(x) === "check"),
+    ).length;
     const status = flags.length ? undefined : (
       <span className="inline-flex items-center gap-2 text-body-compact text-success-ink">
         <CheckIcon className="size-4" aria-hidden />
@@ -273,12 +281,13 @@ export function BulkCaseFlow({
 
   const policy = React.useMemo<FieldPolicy>(() => {
     const flags = c ? detailFlags(c) : [];
-    const here = flags
-      .map((f) => ({ f, at: flagPlace(f) }))
-      .filter(({ at }) => at.step === step);
+    const here = flags.map((f) => ({ f, at: flagPlace(f) })).filter(({ at }) => at.step === step);
     // Everything flagged in this case this visit, so what the filer puts right stays on
     // screen as fixed rather than vanishing under their hand.
-    const seen = (seenRef.current[caseId] ??= { fields: new Set<string>(), steps: new Set<string>() });
+    const seen = (seenRef.current[caseId] ??= {
+      fields: new Set<string>(),
+      steps: new Set<string>(),
+    });
     for (const f of flags) {
       const at = flagPlace(f);
       seen.steps.add(f.section);
@@ -357,7 +366,9 @@ export function BulkCaseFlow({
               <EmptyMedia variant="icon">
                 <FileQuestionIcon aria-hidden />
               </EmptyMedia>
-              <EmptyTitle className="text-body font-semibold">This case isn&apos;t in the batch</EmptyTitle>
+              <EmptyTitle className="text-body font-semibold">
+                This case isn&apos;t in the batch
+              </EmptyTitle>
               <EmptyDescription className="text-body">
                 It may have been clubbed into another batch, or the link is out of date.
               </EmptyDescription>
@@ -403,7 +414,8 @@ export function BulkCaseFlow({
               from === "next" && "[&>*:first-child]:slide-in-from-right-8",
               from === "prev" && "[&>*:first-child]:slide-in-from-left-8",
               // Focus: cards and groups with nothing open go with their fields.
-              policy.focus && "[&_[data-slot=card]:not(:has([data-flagged]))]:hidden [&_section:not(:has([data-flagged]))]:hidden",
+              policy.focus &&
+                "[&_[data-slot=card]:not(:has([data-flagged]))]:hidden [&_section:not(:has([data-flagged]))]:hidden",
             )}
           >
             {children}
@@ -451,7 +463,9 @@ function CaseBar({
   const router = useRouter();
   const { update } = useFiling();
   const [kept] = React.useState(() => readQueue(batchId));
-  const live = batch ? batch.cases.filter((x) => caseState(x) === "fix" || caseState(x) === "check").map((x) => x.id) : [];
+  const live = batch
+    ? batch.cases.filter((x) => caseState(x) === "fix" || caseState(x) === "check").map((x) => x.id)
+    : [];
   const ids = new Set([...kept, ...live]);
   const idsKey = [...ids].join(",");
   React.useEffect(() => {
@@ -464,7 +478,10 @@ function CaseBar({
     <div
       // The page's warm ground, so the case picker on it reads as the lifted control it is
       // (owner, 2026-11-17: "if the bar is beige, the dropdown will look more prominent").
-      className={cn("sticky z-20 flex min-h-16 items-center border-b border-hairline bg-muted py-3 dark:bg-background", gutter)}
+      className={cn(
+        "sticky z-20 flex min-h-16 items-center border-b border-hairline bg-muted py-3 dark:bg-background",
+        gutter,
+      )}
       style={{ top: TOP_BAR_HEIGHT }}
     >
       {body}
@@ -497,7 +514,11 @@ function CaseBar({
     return caseFlowHref(
       batchId,
       x,
-      open.length ? firstFlaggedStep(open) : step && BULK_CASE_STEPS.includes(step) ? step : undefined,
+      open.length
+        ? firstFlaggedStep(open)
+        : step && BULK_CASE_STEPS.includes(step)
+          ? step
+          : undefined,
       aiParam,
     );
   };
@@ -542,7 +563,11 @@ function CaseBar({
         />
         {/* The moment a case is finished, said where the eye already is. */}
         {done && inQueue ? (
-          <span key="done" role="status" className="fb-rise inline-flex shrink-0 items-center gap-1.5 text-body-compact font-medium text-success-ink">
+          <span
+            key="done"
+            role="status"
+            className="fb-rise inline-flex shrink-0 items-center gap-1.5 text-body-compact font-medium text-success-ink"
+          >
             <CheckIcon className="size-4" aria-hidden />
             Details done
           </span>
@@ -554,7 +579,12 @@ function CaseBar({
         ) : null}
       </div>
       {demo && editable(c) ? (
-        <Button variant="ghost" size="sm" className="max-sm:hidden" onClick={() => update(demoFill)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-sm:hidden"
+          onClick={() => update(demoFill)}
+        >
           <WandSparklesIcon data-icon="inline-start" aria-hidden />
           Demo values
         </Button>
@@ -562,7 +592,10 @@ function CaseBar({
       {/* A reading mode, not an action, so a switch (as on scrutiny's corrections). */}
       <div className="flex items-center gap-2 max-sm:hidden">
         <Switch id="bulk-full-filing" checked={!focus} onCheckedChange={(on) => onFocus(!on)} />
-        <Label htmlFor="bulk-full-filing" className="text-body-compact font-normal text-muted-foreground">
+        <Label
+          htmlFor="bulk-full-filing"
+          className="text-body-compact font-normal text-muted-foreground"
+        >
           Show full filing
         </Label>
       </div>
@@ -606,13 +639,18 @@ function CaseBar({
 type ValueFix = Extract<FlagFix, { kind: "text" | "date" | "select" }>;
 
 const valueFixOf = (f: Flag): ValueFix | null =>
-  f.fix && (f.fix.kind === "text" || f.fix.kind === "date" || f.fix.kind === "select") ? f.fix : null;
+  f.fix && (f.fix.kind === "text" || f.fix.kind === "date" || f.fix.kind === "select")
+    ? f.fix
+    : null;
 
 /** The value at a draft path such as `advocates.0.barNumber`. */
 function valueAt(draft: unknown, path: string): string {
   const v = path
     .split(".")
-    .reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), draft);
+    .reduce<unknown>(
+      (o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined),
+      draft,
+    );
   return typeof v === "string" ? v.trim() : "";
 }
 
@@ -725,11 +763,18 @@ function FixList({
           <StatusLine
             tone={f.level === "hold" ? "error" : "warning"}
             still={i > 0}
-            className={go ? "cursor-pointer transition-colors group-hover/flag:bg-accent" : undefined}
+            className={
+              go ? "cursor-pointer transition-colors group-hover/flag:bg-accent" : undefined
+            }
             action={
               <span className="flex items-center gap-1">
                 <FlagAction f={f} caseId={c.id} busy={busy} act={act} />
-                {go ? <GoToButton onClick={go} label={`Go to ${f.fix && "label" in f.fix ? f.fix.label : f.where}`} /> : null}
+                {go ? (
+                  <GoToButton
+                    onClick={go}
+                    label={`Go to ${f.fix && "label" in f.fix ? f.fix.label : f.where}`}
+                  />
+                ) : null}
               </span>
             }
           >
@@ -767,7 +812,16 @@ function FixList({
               variant="secondary"
               disabled={busy}
               onClick={() =>
-                void act({ action: "fix", caseId: c.id, path: o.fix.path, value: o.value, everyCase: true }, true)
+                void act(
+                  {
+                    action: "fix",
+                    caseId: c.id,
+                    path: o.fix.path,
+                    value: o.value,
+                    everyCase: true,
+                  },
+                  true,
+                )
               }
             >
               {o.n === 1 ? "Apply to this case" : `Apply to all ${o.n}`}
@@ -823,7 +877,10 @@ function FlagAction({
     if (!(await act({ action: "skip", caseId, flagId: f.id }))) return;
     notify.neutral(f.rule === "dcm-poor" ? "Scan kept" : "Check skipped", {
       icon: SkipForwardIcon,
-      action: { label: "Undo", onClick: () => void act({ action: "unskip", caseId, flagId: f.id }) },
+      action: {
+        label: "Undo",
+        onClick: () => void act({ action: "unskip", caseId, flagId: f.id }),
+      },
     });
   };
   if (fix?.kind === "declare-no-contact")

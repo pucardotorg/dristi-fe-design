@@ -41,7 +41,21 @@ const SPELLED: Record<string, string> = {
 };
 
 /** Words that carry no meaning of their own here. "No" is not one: it is an answer. */
-const FILLER = new Set(["a", "an", "the", "by", "of", "to", "and", "or", "in", "for", "on", "at", "with"]);
+const FILLER = new Set([
+  "a",
+  "an",
+  "the",
+  "by",
+  "of",
+  "to",
+  "and",
+  "or",
+  "in",
+  "for",
+  "on",
+  "at",
+  "with",
+]);
 
 /** The words of a value, compared: lower case, punctuation gone, abbreviations spelled out. */
 export function wordsOf(s: string): string[] {

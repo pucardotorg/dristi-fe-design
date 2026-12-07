@@ -76,17 +76,25 @@ export function StepMeta({
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-compact tabular-nums">
         {links.length ? (
-          <nav aria-label={lead ?? "Other cases"} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <nav
+            aria-label={lead ?? "Other cases"}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2"
+          >
             {lead ? <span className="text-muted-foreground">{lead}</span> : null}
             {links.map((x) => (
               <button
                 key={x.label}
                 type="button"
                 onClick={x.onGo}
-                className={cn(QUIET, "group -mx-1 inline-flex items-center gap-1 px-1 text-muted-foreground hover:text-foreground")}
+                className={cn(
+                  QUIET,
+                  "group -mx-1 inline-flex items-center gap-1 px-1 text-muted-foreground hover:text-foreground",
+                )}
               >
                 <span className="font-medium text-foreground">{x.count}</span>
-                <span className="underline decoration-hairline underline-offset-4 group-hover:decoration-current">{x.label}</span>
+                <span className="underline decoration-hairline underline-offset-4 group-hover:decoration-current">
+                  {x.label}
+                </span>
                 <ChevronRightIcon
                   aria-hidden
                   className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
@@ -102,13 +110,20 @@ export function StepMeta({
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen((o) => !o)}
-            className={cn(QUIET, "-mx-1 inline-flex items-center gap-1.5 px-1 text-muted-foreground hover:text-foreground")}
+            className={cn(
+              QUIET,
+              "-mx-1 inline-flex items-center gap-1.5 px-1 text-muted-foreground hover:text-foreground",
+            )}
           >
             <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warning-ink" />
             <span>
-              <span className="font-medium text-foreground">{n}</span> {n === 1 ? "warning" : "warnings"} skipped
+              <span className="font-medium text-foreground">{n}</span>{" "}
+              {n === 1 ? "warning" : "warnings"} skipped
             </span>
-            <ChevronDownIcon aria-hidden className={cn("size-4 transition-transform duration-200", open && "rotate-180")} />
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-4 transition-transform duration-200", open && "rotate-180")}
+            />
           </button>
         ) : null}
       </div>
@@ -130,8 +145,13 @@ export function StepMeta({
               <span className="truncate font-medium text-foreground" title={c.title}>
                 {c.accused || c.title}
               </span>
-              <span className="order-3 col-span-2 font-mono text-muted-foreground sm:order-none sm:col-span-1">{c.draftNumber}</span>
-              <span className="order-4 col-span-2 flex min-w-0 items-baseline gap-2 sm:order-none sm:col-span-1" title={f.message}>
+              <span className="order-3 col-span-2 font-mono text-muted-foreground sm:order-none sm:col-span-1">
+                {c.draftNumber}
+              </span>
+              <span
+                className="order-4 col-span-2 flex min-w-0 items-baseline gap-2 sm:order-none sm:col-span-1"
+                title={f.message}
+              >
                 <span className="shrink-0 text-foreground">{shortOf(f)}</span>
                 {f.where ? <span className="truncate text-muted-foreground">{f.where}</span> : null}
               </span>

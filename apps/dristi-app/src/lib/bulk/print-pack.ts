@@ -49,13 +49,20 @@ async function complaintPdf(c: PrintCase, signers: string[]): Promise<Uint8Array
     line(s, 11, font, MUTED);
     y -= 18;
   }
-  page.drawText(safe(`Scan the signed copy as ${c.draftNumber}_signed.pdf`), { x: 64, y: 48, size: 9, font, color: MUTED });
+  page.drawText(safe(`Scan the signed copy as ${c.draftNumber}_signed.pdf`), {
+    x: 64,
+    y: 48,
+    size: 9,
+    font,
+    color: MUTED,
+  });
   return pdf.save();
 }
 
 /** One zip of every complaint to print, with the name to save it under. */
 export async function buildPrintPack(cases: PrintCase[], signers: string[]): Promise<Blob> {
   const zip = new JSZip();
-  for (const c of cases) zip.file(`${safe(c.draftNumber)}_signed.pdf`, await complaintPdf(c, signers));
+  for (const c of cases)
+    zip.file(`${safe(c.draftNumber)}_signed.pdf`, await complaintPdf(c, signers));
   return zip.generateAsync({ type: "blob" });
 }

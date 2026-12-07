@@ -62,7 +62,9 @@ export function CasesTab({ batch, go }: BatchCtx) {
           }
         />
       ) : (
-        <p className="text-body-compact text-muted-foreground">Every case in this batch is filed.</p>
+        <p className="text-body-compact text-muted-foreground">
+          Every case in this batch is filed.
+        </p>
       )}
       <ConfirmDialog
         open={asking}
@@ -71,9 +73,11 @@ export function CasesTab({ batch, go }: BatchCtx) {
         title="Replace this batch's draft cases?"
         description={
           <>
-            Every draft case, its documents and the changes made on Fix & check are discarded, and a case is made for
-            each row of the new file. Signed cases not yet filed are replaced too.
-            {filed ? ` The ${filed} filed ${filed === 1 ? "case stays" : "cases stay"} as ${filed === 1 ? "it is" : "they are"}.` : ""}
+            Every draft case, its documents and the changes made on Fix & check are discarded, and a
+            case is made for each row of the new file. Signed cases not yet filed are replaced too.
+            {filed
+              ? ` The ${filed} filed ${filed === 1 ? "case stays" : "cases stay"} as ${filed === 1 ? "it is" : "they are"}.`
+              : ""}
           </>
         }
         confirmLabel="Choose a file"
@@ -81,7 +85,11 @@ export function CasesTab({ batch, go }: BatchCtx) {
         onConfirm={() => router.push(`/filings/bulk/upload?again=${encodeURIComponent(batch.id)}`)}
       />
       <BatchFooter>
-        <FilingFooter showSaveState={false} onBack={() => go("common")} onContinue={() => go("scrutiny")} />
+        <FilingFooter
+          showSaveState={false}
+          onBack={() => go("common")}
+          onContinue={() => go("scrutiny")}
+        />
       </BatchFooter>
     </div>
   );

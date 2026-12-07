@@ -2,7 +2,7 @@
 /**
  * Resolve the local pucar-design-system root for sync/check scripts.
  *
- * Canonical location (auto-cloned by npm install): vendor/pucar-design-system
+ * Canonical location (cloned by `npm run setup:ds`): vendor/pucar-design-system
  * Optional override: PUCAR_DS_ROOT
  * Legacy fallback: sibling ../pucar-design-system
  *
@@ -21,23 +21,16 @@ export const EXPECTED_DS_REMOTE = "pucardotorg/dristi-design-system";
 
 const MARKER_FILE = ".pucar-ds-id";
 
-/** In-repo install path — populated automatically by `npm install` / ensure-ds. */
+/** In-repo install path — populated by `npm run setup:ds` (ensure-ds). */
 export const VENDOR_DS_PATH = resolve(REPO_ROOT, "vendor/pucar-design-system");
 
 /** Legacy sibling path (still accepted if already present and authoritative). */
 export const SIBLING_DS_PATH = resolve(REPO_ROOT, "../pucar-design-system");
 
-const CANDIDATES = [
-  process.env.PUCAR_DS_ROOT,
-  VENDOR_DS_PATH,
-  SIBLING_DS_PATH,
-].filter(Boolean);
+const CANDIDATES = [process.env.PUCAR_DS_ROOT, VENDOR_DS_PATH, SIBLING_DS_PATH].filter(Boolean);
 
 export function looksLikeDsTree(root) {
-  return (
-    existsSync(join(root, "AGENTS.md")) &&
-    existsSync(join(root, "src/components/ui"))
-  );
+  return existsSync(join(root, "AGENTS.md")) && existsSync(join(root, "src/components/ui"));
 }
 
 /**
@@ -56,13 +49,11 @@ export function isAuthoritativeDs(root) {
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
     if (url.includes(EXPECTED_DS_REMOTE)) return true;
-    console.error(
-      `Rejected DS at ${root}: origin is "${url}" — expected ${EXPECTED_DS_REMOTE}`
-    );
+    console.error(`Rejected DS at ${root}: origin is "${url}" — expected ${EXPECTED_DS_REMOTE}`);
     return false;
   } catch {
     console.error(
-      `Rejected DS at ${root}: no matching git origin and no ${MARKER_FILE} for ${EXPECTED_DS_REMOTE}`
+      `Rejected DS at ${root}: no matching git origin and no ${MARKER_FILE} for ${EXPECTED_DS_REMOTE}`,
     );
     return false;
   }
@@ -95,7 +86,7 @@ export function readDsLock() {
   }
   if (!String(lock.remote ?? "").includes(EXPECTED_DS_REMOTE)) {
     console.error(
-      `ds.lock.json points at "${lock.remote}" — expected ${EXPECTED_DS_REMOTE}. Refusing it.`
+      `ds.lock.json points at "${lock.remote}" — expected ${EXPECTED_DS_REMOTE}. Refusing it.`,
     );
     return null;
   }
@@ -111,8 +102,7 @@ export function isLocalDsOverride(root) {
 export function dsResolveHint() {
   return [
     `Could not resolve authoritative pucar-design-system (${EXPECTED_DS_REMOTE}).`,
-    "From this repo root run:  npm install   (fetches DS into vendor/pucar-design-system)",
-    "Or:  npm run setup:ds",
+    "From this repo root run:  npm run setup:ds   (fetches DS into vendor/pucar-design-system)",
     `Expected path: ${VENDOR_DS_PATH}`,
   ].join("\n");
 }

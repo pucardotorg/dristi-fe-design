@@ -103,56 +103,185 @@ const DOCUMENTS: Doc[] = [
 
   /* Upload-slot names in e-filing's order (efiling.md §14, DSB-23); one file
      per slot, so no number. */
-  { id: "dishonoured-cheque", name: "Cheque", href: PDF.initialFilings, page: 4, category: "original-filing" },
-  { id: "cheque-return-memo", name: "Cheque return memo", href: PDF.initialFilings, page: 5, category: "original-filing" },
-  { id: "legal-demand-notice", name: "Legal Demand Notice", href: PDF.initialFilings, page: 2, category: "original-filing" },
-  { id: "proof-of-dispatch", name: "Proof of dispatch of demand notice", href: PDF.initialFilings, page: 3, category: "original-filing" },
+  {
+    id: "dishonoured-cheque",
+    name: "Cheque",
+    href: PDF.initialFilings,
+    page: 4,
+    category: "original-filing",
+  },
+  {
+    id: "cheque-return-memo",
+    name: "Cheque return memo",
+    href: PDF.initialFilings,
+    page: 5,
+    category: "original-filing",
+  },
+  {
+    id: "legal-demand-notice",
+    name: "Legal Demand Notice",
+    href: PDF.initialFilings,
+    page: 2,
+    category: "original-filing",
+  },
+  {
+    id: "proof-of-dispatch",
+    name: "Proof of dispatch of demand notice",
+    href: PDF.initialFilings,
+    page: 3,
+    category: "original-filing",
+  },
 
   /* Named for the litigant, not the advocate. */
-  { id: "vakalatnama-1", name: "Vakalatnama - Sunil Varghese", href: PDF.vakalats, page: 3, category: "vakalatnamas" },
-  { id: "vakalatnama-2", name: "Vakalatnama - Anand Traders", href: PDF.vakalats, page: 4, category: "vakalatnamas" },
+  {
+    id: "vakalatnama-1",
+    name: "Vakalatnama - Sunil Varghese",
+    href: PDF.vakalats,
+    page: 3,
+    category: "vakalatnamas",
+  },
+  {
+    id: "vakalatnama-2",
+    name: "Vakalatnama - Anand Traders",
+    href: PDF.vakalats,
+    page: 4,
+    category: "vakalatnamas",
+  },
 
   /* Only affidavits submitted directly. The section 223 and 225 BNSS
      affidavits were made in e-filing, so they are part of the complaint
      (§1, row 5), not documents of their own. */
-  { id: "pw1-chief-affidavit-145", name: "PW-1 chief affidavit under section 145 of the Negotiable Instruments Act", href: PDF.affidavits, page: 4, category: "affidavits" },
-  { id: "affidavit-pw2", name: "Chief affidavit of PW-2", href: "/case-file/13-affidavit-pw2.pdf", category: "affidavits" },
+  {
+    id: "pw1-chief-affidavit-145",
+    name: "PW-1 chief affidavit under section 145 of the Negotiable Instruments Act",
+    href: PDF.affidavits,
+    page: 4,
+    category: "affidavits",
+  },
+  {
+    id: "affidavit-pw2",
+    name: "Chief affidavit of PW-2",
+    href: "/case-file/13-affidavit-pw2.pdf",
+    category: "affidavits",
+  },
 
   /* In the order filed, by the dates on the applications. */
   /* The pack gives this pending application no number. */
-  { id: "application-production-return-memo", name: "Production of documents", href: "/case-file/17-application-production-return-memo.pdf", category: "applications" },
-  { id: "application-withdrawal", name: "Application for withdrawal - CMP/241/2025", href: "/case-file/16-application-withdrawal.pdf", category: "applications" },
-  { id: "application-additional-witnesses", name: "Application for adding witnesses - CMP/236/2025", href: "/case-file/15-application-additional-witnesses.pdf", category: "applications" },
-  { id: "application-bail", name: "Bail - CMP/287/2025", href: "/case-file/22-application-documents.pdf", page: 2, category: "applications" },
+  {
+    id: "application-production-return-memo",
+    name: "Production of documents",
+    href: "/case-file/17-application-production-return-memo.pdf",
+    category: "applications",
+  },
+  {
+    id: "application-withdrawal",
+    name: "Application for withdrawal - CMP/241/2025",
+    href: "/case-file/16-application-withdrawal.pdf",
+    category: "applications",
+  },
+  {
+    id: "application-additional-witnesses",
+    name: "Application for adding witnesses - CMP/236/2025",
+    href: "/case-file/15-application-additional-witnesses.pdf",
+    category: "applications",
+  },
+  {
+    id: "application-bail",
+    name: "Bail - CMP/287/2025",
+    href: "/case-file/22-application-documents.pdf",
+    page: 2,
+    category: "applications",
+  },
   /* Bail's fixed attachments, named by their field (application-lifecycle.md); one surety, so no number. */
-  { id: "bail-surety-id", name: "Document attached: Surety ID proof", href: "/case-file/22-application-documents.pdf", page: 3, category: "applications", parent: "application-bail" },
-  { id: "bail-solvency", name: "Document attached: Proof of solvency", href: "/case-file/22-application-documents.pdf", page: 4, category: "applications", parent: "application-bail" },
-  { id: "application-advancement", name: "Advance (prepone) - CMP/214/2025", href: "/case-file/14-application-advancement.pdf", category: "applications" },
+  {
+    id: "bail-surety-id",
+    name: "Document attached: Surety ID proof",
+    href: "/case-file/22-application-documents.pdf",
+    page: 3,
+    category: "applications",
+    parent: "application-bail",
+  },
+  {
+    id: "bail-solvency",
+    name: "Document attached: Proof of solvency",
+    href: "/case-file/22-application-documents.pdf",
+    page: 4,
+    category: "applications",
+    parent: "application-bail",
+  },
+  {
+    id: "application-advancement",
+    name: "Advance (prepone) - CMP/214/2025",
+    href: "/case-file/14-application-advancement.pdf",
+    category: "applications",
+  },
   /* A supporting document, named by the filer. */
-  { id: "advancement-bank-letter", name: "Document attached: Letter from the bank on PW-2's transfer", href: "/case-file/22-application-documents.pdf", page: 5, category: "applications", parent: "application-advancement" },
-  { id: "objection-advancement", name: "Objection - CMP/214/2025", href: "/case-file/22-application-documents.pdf", page: 6, category: "applications", objectsTo: "application-advancement" },
+  {
+    id: "advancement-bank-letter",
+    name: "Document attached: Letter from the bank on PW-2's transfer",
+    href: "/case-file/22-application-documents.pdf",
+    page: 5,
+    category: "applications",
+    parent: "application-advancement",
+  },
+  {
+    id: "objection-advancement",
+    name: "Objection - CMP/214/2025",
+    href: "/case-file/22-application-documents.pdf",
+    page: 6,
+    category: "applications",
+    objectsTo: "application-advancement",
+  },
 
   ...[
     /* Sample links, each to documents the order deals with. */
-    { id: "order-cognizance", title: "Order taking cognizance", date: "3 July 2025", links: ["complaint"] },
-    { id: "order-issuing-summons", title: "Order issuing summons", date: "7 July 2025", links: ["process-summons", "summons-payment-receipt"] },
+    {
+      id: "order-cognizance",
+      title: "Order taking cognizance",
+      date: "3 July 2025",
+      links: ["complaint"],
+    },
+    {
+      id: "order-issuing-summons",
+      title: "Order issuing summons",
+      date: "7 July 2025",
+      links: ["process-summons", "summons-payment-receipt"],
+    },
     {
       id: "order-appearance-plea-bail",
       title: "Order on appearance, plea and bail",
       date: "12 August 2025",
-      links: ["application-withdrawal", "application-additional-witnesses", "application-bail", "plea", "bail-bond", "vakalatnama-2"],
+      links: [
+        "application-withdrawal",
+        "application-additional-witnesses",
+        "application-bail",
+        "plea",
+        "bail-bond",
+        "vakalatnama-2",
+      ],
     },
     {
       id: "order-day-evidence-complainant",
       title: "Order of the day, complainant evidence",
       date: "15 September 2025",
-      links: ["pw1-chief-affidavit-145", "application-advancement", "witness-deposition-pw1", "process-summons-pw2-rpad", "process-summons-pw2-hand"],
+      links: [
+        "pw1-chief-affidavit-145",
+        "application-advancement",
+        "witness-deposition-pw1",
+        "process-summons-pw2-rpad",
+        "process-summons-pw2-hand",
+      ],
     },
     {
       id: "order-closing-complainant-evidence",
       title: "Order closing complainant evidence",
       date: "3 November 2025",
-      links: ["affidavit-pw2", "witness-deposition-pw2", "process-summons-pw2-hand", "exhibit-index-p1-p6"],
+      links: [
+        "affidavit-pw2",
+        "witness-deposition-pw2",
+        "process-summons-pw2-hand",
+        "exhibit-index-p1-p6",
+      ],
     },
     {
       id: "order-day-351-examination",
@@ -166,19 +295,29 @@ const DOCUMENTS: Doc[] = [
       date: "2 February 2026",
       links: ["witness-deposition-dw1", "exhibit-index-d1-d3"],
     },
-    { id: "order-reserving-judgment", title: "Order reserving judgment", date: "6 April 2026", links: [] },
-  ].map(
-    (order, index): Doc => ({
-      id: order.id,
-      name: `Order: ${order.title} - ${order.date}`,
-      href: PDF.orders,
-      page: index + 2,
-      docket: false,
-      category: "orders",
-      links: order.links,
-    }),
-  ),
-  { id: "judgment", name: "Order: Judgment and sentence order - 5 May 2026", href: PDF.orders, page: 10, docket: false, category: "judgment" },
+    {
+      id: "order-reserving-judgment",
+      title: "Order reserving judgment",
+      date: "6 April 2026",
+      links: [],
+    },
+  ].map((order, index): Doc => ({
+    id: order.id,
+    name: `Order: ${order.title} - ${order.date}`,
+    href: PDF.orders,
+    page: index + 2,
+    docket: false,
+    category: "orders",
+    links: order.links,
+  })),
+  {
+    id: "judgment",
+    name: "Order: Judgment and sentence order - 5 May 2026",
+    href: PDF.orders,
+    page: 10,
+    docket: false,
+    category: "judgment",
+  },
 
   /* Gujarat: the Roznama of each order, and a Roznama-type order for each
      hearing that had no other order. Neither is linked to documents. */
@@ -195,25 +334,59 @@ const DOCUMENTS: Doc[] = [
     "16 March 2026",
     "6 April 2026",
     "5 May 2026",
-  ].map(
-    (date, index): Doc => ({
-      id: `roznama-${index + 1}`,
-      name: `Roznama - ${date}`,
-      href: "/case-file/20-roznamas.pdf",
-      page: index + 2,
-      docket: false,
-      category: "roznamas",
-    }),
-  ),
+  ].map((date, index): Doc => ({
+    id: `roznama-${index + 1}`,
+    name: `Roznama - ${date}`,
+    href: "/case-file/20-roznamas.pdf",
+    page: index + 2,
+    docket: false,
+    category: "roznamas",
+  })),
 
   /* Plea, the depositions and the examination of the accused, in the order recorded. */
-  { id: "plea", name: "Plea record", href: PDF.examinationAccused, page: 2, category: "recorded-statements" },
-  { id: "witness-deposition-pw1", name: "Deposition of PW-1", href: PDF.evidenceComplainant, page: 2, category: "recorded-statements" },
-  { id: "witness-deposition-pw2", name: "Deposition of PW-2", href: PDF.evidenceComplainant, page: 3, category: "recorded-statements" },
-  { id: "questionnaire-351-bnss", name: "Questionnaire under section 351 BNSS", href: PDF.examinationAccused, page: 3, category: "recorded-statements" },
-  { id: "witness-deposition-dw1", name: "Deposition of DW-1", href: PDF.evidenceAccused, page: 3, category: "recorded-statements" },
+  {
+    id: "plea",
+    name: "Plea record",
+    href: PDF.examinationAccused,
+    page: 2,
+    category: "recorded-statements",
+  },
+  {
+    id: "witness-deposition-pw1",
+    name: "Deposition of PW-1",
+    href: PDF.evidenceComplainant,
+    page: 2,
+    category: "recorded-statements",
+  },
+  {
+    id: "witness-deposition-pw2",
+    name: "Deposition of PW-2",
+    href: PDF.evidenceComplainant,
+    page: 3,
+    category: "recorded-statements",
+  },
+  {
+    id: "questionnaire-351-bnss",
+    name: "Questionnaire under section 351 BNSS",
+    href: PDF.examinationAccused,
+    page: 3,
+    category: "recorded-statements",
+  },
+  {
+    id: "witness-deposition-dw1",
+    name: "Deposition of DW-1",
+    href: PDF.evidenceAccused,
+    page: 3,
+    category: "recorded-statements",
+  },
 
-  { id: "bail-bond", name: "Bail bond - Anand Traders", href: "/case-file/21-bail-bonds.pdf", page: 2, category: "bail-bonds" },
+  {
+    id: "bail-bond",
+    name: "Bail bond - Anand Traders",
+    href: "/case-file/21-bail-bonds.pdf",
+    page: 2,
+    category: "bail-bonds",
+  },
   /* No PRD sets this title yet (case-file.md Q-10); the surety bond's own title stands in. */
   {
     id: "bail-bond-surety",
@@ -226,46 +399,148 @@ const DOCUMENTS: Doc[] = [
 
   /* Each process is one channel (process.md §3): the witness summons to PW-2 went by RPAD
      and By hand on one order. Execution reports sit under their process. */
-  { id: "process-summons", name: "Summons via RPAD - 7 July 2025", href: "/case-file/23-processes.pdf", page: 2, category: "processes" },
-  { id: "report-summons", name: "Execution report - 21 July 2025", href: "/case-file/23-processes.pdf", page: 3, category: "processes", reportOn: "process-summons" },
-  { id: "process-summons-pw2-rpad", name: "Summons via RPAD - 15 September 2025", href: "/case-file/23-processes.pdf", page: 4, category: "processes" },
-  { id: "report-summons-pw2-rpad", name: "Execution report - 1 October 2025", href: "/case-file/23-processes.pdf", page: 5, category: "processes", reportOn: "process-summons-pw2-rpad" },
-  { id: "process-summons-pw2-hand", name: "Summons via By hand - 15 September 2025", href: "/case-file/23-processes.pdf", page: 6, category: "processes" },
-  { id: "report-summons-pw2-hand", name: "Execution report - 30 September 2025", href: "/case-file/23-processes.pdf", page: 7, category: "processes", reportOn: "process-summons-pw2-hand" },
+  {
+    id: "process-summons",
+    name: "Summons via RPAD - 7 July 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 2,
+    category: "processes",
+  },
+  {
+    id: "report-summons",
+    name: "Execution report - 21 July 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 3,
+    category: "processes",
+    reportOn: "process-summons",
+  },
+  {
+    id: "process-summons-pw2-rpad",
+    name: "Summons via RPAD - 15 September 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 4,
+    category: "processes",
+  },
+  {
+    id: "report-summons-pw2-rpad",
+    name: "Execution report - 1 October 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 5,
+    category: "processes",
+    reportOn: "process-summons-pw2-rpad",
+  },
+  {
+    id: "process-summons-pw2-hand",
+    name: "Summons via By hand - 15 September 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 6,
+    category: "processes",
+  },
+  {
+    id: "report-summons-pw2-hand",
+    name: "Execution report - 30 September 2025",
+    href: "/case-file/23-processes.pdf",
+    page: 7,
+    category: "processes",
+    reportOn: "process-summons-pw2-hand",
+  },
 
   ...[
     { id: "case-filing-payment", receipt: "RCPT-DUMMY-2025-0001", date: "12 June 2025" },
     { id: "summons-payment-receipt", receipt: "RCPT-DUMMY-2025-0002", date: "4 July 2025" },
     { id: "witness-process-fee", receipt: "RCPT-DUMMY-2025-0003", date: "20 October 2025" },
     { id: "partial-compensation-deposit", receipt: "RCPT-DUMMY-2026-0004", date: "10 May 2026" },
-  ].map(
-    (item, index): Doc => ({
-      id: item.id,
-      name: `${item.receipt} - ${item.date}`,
-      href: PDF.paymentReceipts,
-      page: index + 2,
-      category: "payment-receipts",
-    }),
-  ),
+  ].map((item, index): Doc => ({
+    id: item.id,
+    name: `${item.receipt} - ${item.date}`,
+    href: PDF.paymentReceipts,
+    page: index + 2,
+    category: "payment-receipts",
+  })),
 
   /* The two exhibit indexes came in with applications that are not in this
      pack, so they sit here rather than under an application. */
-  { id: "exhibit-index-p1-p6", name: "Complainant exhibit index P1–P6", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
-  { id: "signed-statement-accused", name: "Signed statement of accused", href: PDF.examinationAccused, page: 4, category: "other-documents" },
-  { id: "exhibit-index-d1-d3", name: "Defence exhibit index D1–D3", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
-  { id: "memo-cheque-calculation", name: "Memo of calculation of cheque amount and interest", href: "/case-file/10-memo-cheque-calculation.pdf", category: "other-documents" },
+  {
+    id: "exhibit-index-p1-p6",
+    name: "Complainant exhibit index P1–P6",
+    href: PDF.evidenceComplainant,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "signed-statement-accused",
+    name: "Signed statement of accused",
+    href: PDF.examinationAccused,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "exhibit-index-d1-d3",
+    name: "Defence exhibit index D1–D3",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "memo-cheque-calculation",
+    name: "Memo of calculation of cheque amount and interest",
+    href: "/case-file/10-memo-cheque-calculation.pdf",
+    category: "other-documents",
+  },
 
   /* The exhibits the pack's two exhibit indexes list (P5, P6, D1–D3) that
      are not documents above. Each points at the index page that lists it. */
-  { id: "invoice-delivery-acknowledgement", name: "Invoice and delivery acknowledgement", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
-  { id: "bank-statement-extract", name: "Bank statement extract", href: PDF.evidenceComplainant, page: 4, category: "other-documents" },
-  { id: "cash-receipt", name: "Cash receipt - 20 April 2025", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
-  { id: "internal-ledger-extract", name: "Internal ledger extract", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
-  { id: "email-printout-reconciliation", name: "Email printout on account reconciliation", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  {
+    id: "invoice-delivery-acknowledgement",
+    name: "Invoice and delivery acknowledgement",
+    href: PDF.evidenceComplainant,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "bank-statement-extract",
+    name: "Bank statement extract",
+    href: PDF.evidenceComplainant,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "cash-receipt",
+    name: "Cash receipt - 20 April 2025",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "internal-ledger-extract",
+    name: "Internal ledger extract",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "email-printout-reconciliation",
+    name: "Email printout on account reconciliation",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
   /* Not in the pack: added so Kerala's court exhibit and material object
      sequences have something in them. */
-  { id: "bank-record-called-by-court", name: "Account record called for by the court from the drawee bank", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
-  { id: "cheque-book-accused", name: "Cheque book of the accused", href: PDF.evidenceAccused, page: 4, category: "other-documents" },
+  {
+    id: "bank-record-called-by-court",
+    name: "Account record called for by the court from the drawee bank",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
+  {
+    id: "cheque-book-accused",
+    name: "Cheque book of the accused",
+    href: PDF.evidenceAccused,
+    page: 4,
+    category: "other-documents",
+  },
 ];
 
 type Section = { category: CategoryId };
@@ -430,7 +705,13 @@ function numbered(
   copyOf?: string,
 ): CaseFileNode[] {
   return docs.map((doc, index) =>
-    docNode(doc, copyOf ? `${doc.id}${COPY}${copyOf}` : doc.id, `${number}.${index + 1}`, section, exhibitFor),
+    docNode(
+      doc,
+      copyOf ? `${doc.id}${COPY}${copyOf}` : doc.id,
+      `${number}.${index + 1}`,
+      section,
+      exhibitFor,
+    ),
   );
 }
 
@@ -456,21 +737,41 @@ export type ExhibitFor = (docId: string) => string | undefined;
  */
 const SAMPLE_EXHIBITS: Record<CourtId, Record<string, string>> = {
   kerala: {
-    "dishonoured-cheque": "Ext.P1", "cheque-return-memo": "Ext.P2", "legal-demand-notice": "Ext.P3",
-    "proof-of-dispatch": "Ext.P4", "invoice-delivery-acknowledgement": "Ext.P5", "bank-statement-extract": "Ext.P6",
-    "cash-receipt": "Ext.D1", "internal-ledger-extract": "Ext.D2", "email-printout-reconciliation": "Ext.D3",
-    "bank-record-called-by-court": "Ext.C1", "cheque-book-accused": "M.O.1",
+    "dishonoured-cheque": "Ext.P1",
+    "cheque-return-memo": "Ext.P2",
+    "legal-demand-notice": "Ext.P3",
+    "proof-of-dispatch": "Ext.P4",
+    "invoice-delivery-acknowledgement": "Ext.P5",
+    "bank-statement-extract": "Ext.P6",
+    "cash-receipt": "Ext.D1",
+    "internal-ledger-extract": "Ext.D2",
+    "email-printout-reconciliation": "Ext.D3",
+    "bank-record-called-by-court": "Ext.C1",
+    "cheque-book-accused": "M.O.1",
   },
   gujarat: {
-    "dishonoured-cheque": "E1", "cheque-return-memo": "E2", "legal-demand-notice": "E3",
-    "proof-of-dispatch": "E4", "invoice-delivery-acknowledgement": "E5", "bank-statement-extract": "E6",
-    "cash-receipt": "E7", "internal-ledger-extract": "E8", "email-printout-reconciliation": "E9",
-    "bank-record-called-by-court": "E10", "cheque-book-accused": "E11",
+    "dishonoured-cheque": "E1",
+    "cheque-return-memo": "E2",
+    "legal-demand-notice": "E3",
+    "proof-of-dispatch": "E4",
+    "invoice-delivery-acknowledgement": "E5",
+    "bank-statement-extract": "E6",
+    "cash-receipt": "E7",
+    "internal-ledger-extract": "E8",
+    "email-printout-reconciliation": "E9",
+    "bank-record-called-by-court": "E10",
+    "cheque-book-accused": "E11",
   },
   "punjab-haryana": {
-    "dishonoured-cheque": "CW1/1", "cheque-return-memo": "CW1/2", "legal-demand-notice": "CW1/3",
-    "proof-of-dispatch": "CW1/4", "invoice-delivery-acknowledgement": "CW1/5", "bank-statement-extract": "CW2/1",
-    "cash-receipt": "DW1/1", "internal-ledger-extract": "DW1/2", "email-printout-reconciliation": "DW1/3",
+    "dishonoured-cheque": "CW1/1",
+    "cheque-return-memo": "CW1/2",
+    "legal-demand-notice": "CW1/3",
+    "proof-of-dispatch": "CW1/4",
+    "invoice-delivery-acknowledgement": "CW1/5",
+    "bank-statement-extract": "CW2/1",
+    "cash-receipt": "DW1/1",
+    "internal-ledger-extract": "DW1/2",
+    "email-printout-reconciliation": "DW1/3",
   },
 };
 
@@ -482,13 +783,20 @@ function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
     const { group, n } = sequenceOf(exhibit);
     next[group] = Math.max(next[group] ?? 0, n);
   }
-  const marked = DOCUMENTS.filter((doc) => !sample[doc.id]).flatMap((doc) => {
-    const match = /^([PD])(\d+)$/.exec(stored(doc.id) ?? "");
-    return match ? [{ id: doc.id, side: match[1], n: Number(match[2]) }] : [];
-  }).sort((a, b) => (a.side === b.side ? a.n - b.n : a.side === "P" ? -1 : 1));
+  const marked = DOCUMENTS.filter((doc) => !sample[doc.id])
+    .flatMap((doc) => {
+      const match = /^([PD])(\d+)$/.exec(stored(doc.id) ?? "");
+      return match ? [{ id: doc.id, side: match[1], n: Number(match[2]) }] : [];
+    })
+    .sort((a, b) => (a.side === b.side ? a.n - b.n : a.side === "P" ? -1 : 1));
   const shown = new Map<string, string>(Object.entries(sample));
   for (const { id, side } of marked) {
-    const group = court === "kerala" ? `Ext.${side}` : court === "gujarat" ? "E" : `${side === "P" ? "CW" : "DW"}1`;
+    const group =
+      court === "kerala"
+        ? `Ext.${side}`
+        : court === "gujarat"
+          ? "E"
+          : `${side === "P" ? "CW" : "DW"}1`;
     const n = (next[group] = (next[group] ?? 0) + 1);
     shown.set(id, court === "punjab-haryana" ? `${group}/${n}` : `${group}${n}`);
   }
@@ -498,7 +806,8 @@ function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
 /** The sequence an exhibit number belongs to, the witness for a witness-based one, and its running number. */
 function sequenceOf(exhibit: string): { sequence: string; group: string; n: number } {
   const witness = /^(CW|DW)(\d+)\/(\d+)$/.exec(exhibit);
-  if (witness) return { sequence: witness[1], group: `${witness[1]}${witness[2]}`, n: Number(witness[3]) };
+  if (witness)
+    return { sequence: witness[1], group: `${witness[1]}${witness[2]}`, n: Number(witness[3]) };
   const plain = /^(Ext\.[PDC]|M\.O\.|E)(\d+)$/.exec(exhibit);
   if (plain) return { sequence: plain[1], group: plain[1], n: Number(plain[2]) };
   return { sequence: "", group: exhibit, n: 0 };
@@ -558,8 +867,16 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
 
     if (category === "orders") {
       const parts = [
-        { id: "linked", label: "Orders linked to other documents", docs: docs.filter((doc) => doc.links?.length) },
-        { id: "independent", label: "Independent orders", docs: docs.filter((doc) => !doc.links?.length) },
+        {
+          id: "linked",
+          label: "Orders linked to other documents",
+          docs: docs.filter((doc) => doc.links?.length),
+        },
+        {
+          id: "independent",
+          label: "Independent orders",
+          docs: docs.filter((doc) => !doc.links?.length),
+        },
       ];
       return folder(
         category,
@@ -567,7 +884,12 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
         label,
         parts.map((part, partIndex) => {
           const sub = `${number}.${partIndex + 1}`;
-          return folder(`${category}-${part.id}`, sub, part.label, numbered(part.docs, sub, category, exhibitFor));
+          return folder(
+            `${category}-${part.id}`,
+            sub,
+            part.label,
+            numbered(part.docs, sub, category, exhibitFor),
+          );
         }),
       );
     }

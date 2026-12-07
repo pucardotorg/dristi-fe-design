@@ -11,7 +11,15 @@
 import { cn } from "@/lib/utils";
 
 /** One complaint as drawn: a title bar, the parties, then the body's lines. */
-function Sheet({ className, front = false, parts }: { className?: string; front?: boolean; parts?: Parts }) {
+function Sheet({
+  className,
+  front = false,
+  parts,
+}: {
+  className?: string;
+  front?: boolean;
+  parts?: Parts;
+}) {
   return (
     <span
       aria-hidden
@@ -46,7 +54,9 @@ type Parts = { total: number; ready: number; check: number; fix: number };
 
 function Segment({ n, of, className }: { n: number; of: number; className: string }) {
   if (!n || !of) return null;
-  return <span className={cn("h-full rounded-full", className)} style={{ flexGrow: n, flexBasis: 0 }} />;
+  return (
+    <span className={cn("h-full rounded-full", className)} style={{ flexGrow: n, flexBasis: 0 }} />
+  );
 }
 
 export function CheckArt(parts: Parts) {

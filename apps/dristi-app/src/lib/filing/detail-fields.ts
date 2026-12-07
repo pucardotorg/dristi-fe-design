@@ -18,7 +18,6 @@ import {
   COURT,
   ENTITY_TYPES,
   MODE_OF_SERVICE,
-  NATURE_OF_DEBT,
   NON_DELIVERY_REASONS,
   RETURN_REASONS,
   type Option,
@@ -27,6 +26,7 @@ import {
   advocateName,
   causeOfActionDate,
   complaintFilingDate,
+  natureOfDebtText,
   totalChequeAmount,
 } from "./selectors";
 import type { FilingDraft, StepId } from "./types";
@@ -58,12 +58,24 @@ const counted = (values: string[]) => {
  * One value per row, said as a sentence: "123456 and 123457". Blanks drop out, and a
  * value two cheques share is said once — "dated 20 August 2026", not twice over.
  */
-const each = <T,>(rows: T[], read: (row: T) => string) =>
-  counted([...new Set(rows.map(read).map((v) => v.trim()).filter(Boolean))]);
+const each = <T>(rows: T[], read: (row: T) => string) =>
+  counted([
+    ...new Set(
+      rows
+        .map(read)
+        .map((v) => v.trim())
+        .filter(Boolean),
+    ),
+  ]);
 
 /** As `each`, but every row counts: two cheques of ₹50,000 are two amounts. */
-const every = <T,>(rows: T[], read: (row: T) => string) =>
-  counted(rows.map(read).map((v) => v.trim()).filter(Boolean));
+const every = <T>(rows: T[], read: (row: T) => string) =>
+  counted(
+    rows
+      .map(read)
+      .map((v) => v.trim())
+      .filter(Boolean),
+  );
 
 /**
  * How many values a field has in this filing: 0 when it holds none, 2 for two accused's
@@ -81,11 +93,15 @@ export function valueCount(field: DetailField, draft: FilingDraft): number {
   }
 }
 
-const comma = (...parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(", ");
+const comma = (...parts: string[]) =>
+  parts
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join(", ");
 
 export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
   {
-    label: "Complainant",
+    label: "detailFields_complainant",
     fields: [
       {
         name: "Complainant Name",
@@ -113,7 +129,7 @@ export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
     ],
   },
   {
-    label: "Advocate",
+    label: "detailFields_advocate",
     fields: [
       {
         name: "Advocate Name",
@@ -128,7 +144,7 @@ export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
     ],
   },
   {
-    label: "Accused",
+    label: "detailFields_accused",
     fields: [
       { name: "Accused Name", step: "accused", resolve: (d) => each(d.accused, (a) => a.name) },
       {
@@ -144,15 +160,23 @@ export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
     ],
   },
   {
-    label: "Cheque",
+    label: "detailFields_cheque",
     fields: [
-      { name: "Cheque Number", step: "cheque", resolve: (d) => each(d.cheques, (c) => c.chequeNumber) },
+      {
+        name: "Cheque Number",
+        step: "cheque",
+        resolve: (d) => each(d.cheques, (c) => c.chequeNumber),
+      },
       {
         name: "Cheque Date",
         step: "cheque",
         resolve: (d) => each(d.cheques, (c) => toLongDate(c.dateOnCheque)),
       },
-      { name: "Cheque Amount", step: "cheque", resolve: (d) => every(d.cheques, (c) => rupees(c.amount)) },
+      {
+        name: "Cheque Amount",
+        step: "cheque",
+        resolve: (d) => every(d.cheques, (c) => rupees(c.amount)),
+      },
       {
         name: "Total Cheque Amount",
         step: "cheque",
@@ -185,12 +209,12 @@ export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
     ],
   },
   {
-    label: "Demand notice",
+    label: "detailFields_demandNotice",
     fields: [
       {
         name: "Nature of Debt",
         step: "demand-notice",
-        resolve: (d) => each(d.notices, (n) => label(NATURE_OF_DEBT, n.natureDebt)),
+        resolve: (d) => each(d.notices, (n) => natureOfDebtText(n)),
       },
       {
         name: "Notice Dispatch Date",
@@ -223,7 +247,7 @@ export const DETAIL_FIELD_GROUPS: DetailFieldGroup[] = [
     ],
   },
   {
-    label: "Jurisdiction & limitation",
+    label: "detailFields_jurisdictionLimitation",
     fields: [
       {
         name: "Complainant Bank",
@@ -271,59 +295,205 @@ export const MORE_FIELD_GROUPS: DetailFieldGroup[] = [
   {
     label: "Complainant",
     fields: [
-      { name: "Complainant Type of Institution", step: "complainant", resolve: (d) => each(d.complainants.filter((c) => c.type === "institution"), (c) => label(ENTITY_TYPES, c.entType)) },
-      { name: "Complainant CIN or PAN", step: "complainant", resolve: (d) => each(d.complainants.filter((c) => c.type === "institution"), (c) => c.entCinPan) },
-      { name: "Complainant Mobile", step: "complainant", resolve: (d) => each(d.complainants, (c) => (c.type === "institution" ? c.entPhone : c.mobile)) },
-      { name: "Complainant Email", step: "complainant", resolve: (d) => each(d.complainants, (c) => (c.type === "institution" ? c.entEmail : c.email)) },
-      { name: "Representative Name", step: "complainant", resolve: (d) => each(d.complainants.filter((c) => c.type === "institution"), (c) => c.rep.name) },
-      { name: "Representative Designation", step: "complainant", resolve: (d) => each(d.complainants.filter((c) => c.type === "institution"), (c) => c.rep.designation) },
+      {
+        name: "Complainant Type of Institution",
+        step: "complainant",
+        resolve: (d) =>
+          each(
+            d.complainants.filter((c) => c.type === "institution"),
+            (c) => label(ENTITY_TYPES, c.entType),
+          ),
+      },
+      {
+        name: "Complainant CIN or PAN",
+        step: "complainant",
+        resolve: (d) =>
+          each(
+            d.complainants.filter((c) => c.type === "institution"),
+            (c) => c.entCinPan,
+          ),
+      },
+      {
+        name: "Complainant Mobile",
+        step: "complainant",
+        resolve: (d) =>
+          each(d.complainants, (c) => (c.type === "institution" ? c.entPhone : c.mobile)),
+      },
+      {
+        name: "Complainant Email",
+        step: "complainant",
+        resolve: (d) =>
+          each(d.complainants, (c) => (c.type === "institution" ? c.entEmail : c.email)),
+      },
+      {
+        name: "Representative Name",
+        step: "complainant",
+        resolve: (d) =>
+          each(
+            d.complainants.filter((c) => c.type === "institution"),
+            (c) => c.rep.name,
+          ),
+      },
+      {
+        name: "Representative Designation",
+        step: "complainant",
+        resolve: (d) =>
+          each(
+            d.complainants.filter((c) => c.type === "institution"),
+            (c) => c.rep.designation,
+          ),
+      },
     ],
   },
   {
     label: "Accused",
     fields: [
-      { name: "Accused Type of Institution", step: "accused", resolve: (d) => each(d.accused.filter((a) => a.type === "institution"), (a) => label(ACCUSED_ENTITY_TYPES, a.entType)) },
-      { name: "Accused Mobile", step: "accused", resolve: (d) => each(d.accused, (a) => a.contacts[0]?.mobile ?? "") },
-      { name: "Accused Email", step: "accused", resolve: (d) => each(d.accused, (a) => a.contacts[0]?.email ?? "") },
-      { name: "Person Responsible Name", step: "accused", resolve: (d) => each(d.accused.flatMap((a) => a.reps), (r) => r.name) },
-      { name: "Person Responsible Designation", step: "accused", resolve: (d) => each(d.accused.flatMap((a) => a.reps), (r) => r.designation) },
-      { name: "Accused Resides Within Jurisdiction", step: "accused", resolve: (d) => each(d.accused, (a) => yesNo(a.jurisdiction)) },
+      {
+        name: "Accused Type of Institution",
+        step: "accused",
+        resolve: (d) =>
+          each(
+            d.accused.filter((a) => a.type === "institution"),
+            (a) => label(ACCUSED_ENTITY_TYPES, a.entType),
+          ),
+      },
+      {
+        name: "Accused Mobile",
+        step: "accused",
+        resolve: (d) => each(d.accused, (a) => a.contacts[0]?.mobile ?? ""),
+      },
+      {
+        name: "Accused Email",
+        step: "accused",
+        resolve: (d) => each(d.accused, (a) => a.contacts[0]?.email ?? ""),
+      },
+      {
+        name: "Person Responsible Name",
+        step: "accused",
+        resolve: (d) =>
+          each(
+            d.accused.flatMap((a) => a.reps),
+            (r) => r.name,
+          ),
+      },
+      {
+        name: "Person Responsible Designation",
+        step: "accused",
+        resolve: (d) =>
+          each(
+            d.accused.flatMap((a) => a.reps),
+            (r) => r.designation,
+          ),
+      },
+      {
+        name: "Accused Resides Within Jurisdiction",
+        step: "accused",
+        resolve: (d) => each(d.accused, (a) => yesNo(a.jurisdiction)),
+      },
     ],
   },
   {
     label: "Cheque",
     fields: [
       { name: "Drawer Bank IFSC", step: "cheque", resolve: (d) => each(d.cheques, (c) => c.ifsc) },
-      { name: "Drawer Bank Branch", step: "cheque", resolve: (d) => each(d.cheques, (c) => c.bankBranch) },
-      { name: "Number of Cheques", step: "cheque", resolve: (d) => (d.cheques.length ? String(d.cheques.length) : "") },
+      {
+        name: "Drawer Bank Branch",
+        step: "cheque",
+        resolve: (d) => each(d.cheques, (c) => c.bankBranch),
+      },
+      {
+        name: "Number of Cheques",
+        step: "cheque",
+        resolve: (d) => (d.cheques.length ? String(d.cheques.length) : ""),
+      },
     ],
   },
   {
     label: "Demand notice",
     fields: [
-      { name: "Notice Tracking Number", step: "demand-notice", resolve: (d) => each(d.notices, (n) => n.tracking) },
-      { name: "Notice Delivered", step: "demand-notice", resolve: (d) => each(d.notices, (n) => yesNo(n.delivered)) },
-      { name: "Notice Returned On", step: "demand-notice", resolve: (d) => each(d.notices.filter((n) => n.delivered === "no"), (n) => toLongDate(n.returnDate)) },
-      { name: "Reason for Non-delivery", step: "demand-notice", resolve: (d) => each(d.notices.filter((n) => n.delivered === "no"), (n) => label(NON_DELIVERY_REASONS, n.nonDeliveryReason)) },
-      { name: "Accused Replied", step: "demand-notice", resolve: (d) => each(d.notices, (n) => yesNo(n.replied)) },
+      {
+        name: "Notice Tracking Number",
+        step: "demand-notice",
+        resolve: (d) => each(d.notices, (n) => n.tracking),
+      },
+      {
+        name: "Notice Delivered",
+        step: "demand-notice",
+        resolve: (d) => each(d.notices, (n) => yesNo(n.delivered)),
+      },
+      {
+        name: "Notice Returned On",
+        step: "demand-notice",
+        resolve: (d) =>
+          each(
+            d.notices.filter((n) => n.delivered === "no"),
+            (n) => toLongDate(n.returnDate),
+          ),
+      },
+      {
+        name: "Reason for Non-delivery",
+        step: "demand-notice",
+        resolve: (d) =>
+          each(
+            d.notices.filter((n) => n.delivered === "no"),
+            (n) => label(NON_DELIVERY_REASONS, n.nonDeliveryReason),
+          ),
+      },
+      {
+        name: "Accused Replied",
+        step: "demand-notice",
+        resolve: (d) => each(d.notices, (n) => yesNo(n.replied)),
+      },
     ],
   },
   {
     label: "Jurisdiction & limitation",
     fields: [
-      { name: "Deposited in Complainant's Account", step: "jurisdiction", resolve: (d) => yesNo(d.jurisdiction.deposited) },
-      { name: "Complainant Bank IFSC", step: "jurisdiction", resolve: (d) => (d.jurisdiction.deposited === "yes" ? d.jurisdiction.ifsc.trim() : "") },
-      { name: "Drawer Bank Police Station", step: "jurisdiction", resolve: (d) => d.jurisdiction.drawerPolice.trim() },
-      { name: "Other Case Pending", step: "jurisdiction", resolve: (d) => yesNo(d.jurisdiction.otherPending) },
-      { name: "Reason for Delay", step: "jurisdiction", resolve: (d) => d.jurisdiction.condonationReason.trim() },
+      {
+        name: "Deposited in Complainant's Account",
+        step: "jurisdiction",
+        resolve: (d) => yesNo(d.jurisdiction.deposited),
+      },
+      {
+        name: "Complainant Bank IFSC",
+        step: "jurisdiction",
+        resolve: (d) => (d.jurisdiction.deposited === "yes" ? d.jurisdiction.ifsc.trim() : ""),
+      },
+      {
+        name: "Drawer Bank Police Station",
+        step: "jurisdiction",
+        resolve: (d) => d.jurisdiction.drawerPolice.trim(),
+      },
+      {
+        name: "Other Case Pending",
+        step: "jurisdiction",
+        resolve: (d) => yesNo(d.jurisdiction.otherPending),
+      },
+      {
+        name: "Reason for Delay",
+        step: "jurisdiction",
+        resolve: (d) => d.jurisdiction.condonationReason.trim(),
+      },
     ],
   },
   {
     label: "Witnesses",
     fields: [
-      { name: "Witness Name", step: "witnesses", resolve: (d) => each(d.witnesses, (w) => w.fullName) },
-      { name: "Witness Designation", step: "witnesses", resolve: (d) => each(d.witnesses, (w) => w.designation) },
-      { name: "Number of Witnesses", step: "witnesses", resolve: (d) => (d.witnesses.length ? String(d.witnesses.length) : "") },
+      {
+        name: "Witness Name",
+        step: "witnesses",
+        resolve: (d) => each(d.witnesses, (w) => w.fullName),
+      },
+      {
+        name: "Witness Designation",
+        step: "witnesses",
+        resolve: (d) => each(d.witnesses, (w) => w.designation),
+      },
+      {
+        name: "Number of Witnesses",
+        step: "witnesses",
+        resolve: (d) => (d.witnesses.length ? String(d.witnesses.length) : ""),
+      },
     ],
   },
 ];
@@ -332,18 +502,21 @@ export const MORE_FIELD_GROUPS: DetailFieldGroup[] = [
  * Every field a bulk template can use, one group per e-filing section (BLK-10c): the
  * standard fields first in each, then the rest.
  */
-export const TEMPLATE_FIELD_GROUPS: DetailFieldGroup[] = [...DETAIL_FIELD_GROUPS, ...MORE_FIELD_GROUPS].reduce<DetailFieldGroup[]>(
-  (out, g) => {
-    const at = out.find((x) => x.label === g.label);
-    if (at) at.fields = [...at.fields, ...g.fields];
-    else out.push({ label: g.label, fields: [...g.fields] });
-    return out;
-  },
-  [],
-);
+export const TEMPLATE_FIELD_GROUPS: DetailFieldGroup[] = [
+  ...DETAIL_FIELD_GROUPS,
+  ...MORE_FIELD_GROUPS,
+].reduce<DetailFieldGroup[]>((out, g) => {
+  const at = out.find((x) => x.label === g.label);
+  if (at) at.fields = [...at.fields, ...g.fields];
+  else out.push({ label: g.label, fields: [...g.fields] });
+  return out;
+}, []);
 
 const BY_NAME = new Map(
-  [...DETAIL_FIELDS, ...MORE_FIELD_GROUPS.flatMap((g) => g.fields)].map((f) => [f.name.toLowerCase(), f]),
+  [...DETAIL_FIELDS, ...MORE_FIELD_GROUPS.flatMap((g) => g.fields)].map((f) => [
+    f.name.toLowerCase(),
+    f,
+  ]),
 );
 
 /** The field a bracket names, ignoring case; undefined for a blank to write over. */
@@ -385,14 +558,16 @@ export function generateDetails(
    */
   { single = false }: { single?: boolean } = {},
 ): string {
-  return String(html ?? "").replace(/(^|>)([^<]*)/g, (_, open: string, text: string) =>
-    open +
-    text.replace(/\[([^\]\n]+)\]/g, (whole, name: string) => {
-      const field = detailField(name);
-      if (!field || (single && valueCount(field, draft) !== 1)) return whole;
-      const value = voice(field.resolve(draft));
-      return value ? escapeHtml(value) : whole;
-    }),
+  return String(html ?? "").replace(
+    /(^|>)([^<]*)/g,
+    (_, open: string, text: string) =>
+      open +
+      text.replace(/\[([^\]\n]+)\]/g, (whole, name: string) => {
+        const field = detailField(name);
+        if (!field || (single && valueCount(field, draft) !== 1)) return whole;
+        const value = voice(field.resolve(draft));
+        return value ? escapeHtml(value) : whole;
+      }),
   );
 }
 
@@ -401,7 +576,10 @@ export function generateDetails(
  * the ones bulk filing left unfilled (BLK-10h). A bracket that names no field is a part for
  * the filer to write, not listed here.
  */
-export function unfilledFields(html: string, draft: FilingDraft): { name: string; values: number }[] {
+export function unfilledFields(
+  html: string,
+  draft: FilingDraft,
+): { name: string; values: number }[] {
   return bracketsIn(html).flatMap((name) => {
     const field = detailField(name);
     return field ? [{ name: field.name, values: valueCount(field, draft) }] : [];

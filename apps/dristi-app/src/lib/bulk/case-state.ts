@@ -16,7 +16,8 @@ export const aboutDetails = (f: CaseFlag) =>
 export const detailFlags = (c: Pick<CaseView, "flags">) => c.flags.filter(aboutDetails);
 
 /** A case's flags about its files: missing ones, and scans too blurry to read. */
-export const documentFlags = (c: Pick<CaseView, "flags">) => c.flags.filter((f) => !aboutDetails(f));
+export const documentFlags = (c: Pick<CaseView, "flags">) =>
+  c.flags.filter((f) => !aboutDetails(f));
 
 /**
  * Where one case stands, first match wins:
@@ -66,4 +67,3 @@ export function caseState(c: StateFacts): CaseState {
   // A held case with nothing listed against it still can't be signed: treat it as one to fix.
   return c.stage === "ready" ? "complete" : "fix";
 }
-

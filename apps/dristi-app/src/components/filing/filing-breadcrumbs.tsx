@@ -2,13 +2,15 @@
 
 import { usePathname } from "next/navigation";
 
-import { CASE_TYPE } from "@/lib/filing/options";
-import { getStep, stepFromPathname } from "@/lib/filing/steps";
+import { CASE_TYPE, caseFilingLabel } from "@/lib/filing/options";
+import { UNTITLED_FILING } from "@/lib/filing/selectors";
+import { stepFromPathname, stepTitle } from "@/lib/filing/steps";
 import { Breadcrumbs, type Crumb } from "@/components/shell/chrome";
 import { useFilingChrome } from "@/components/filing/chrome";
 import { useCourtText } from "@/components/court/court-provider";
 
-const CASE_FILING_LABEL = `Case filing under ${CASE_TYPE.short}`;
+/** Bulk filing is Section 138 only; a single draft publishes its own case type's label. */
+const CASE_FILING_LABEL = caseFilingLabel(CASE_TYPE.code);
 
 /**
  * The filings area's trail, published to the app's one breadcrumb.
@@ -27,9 +29,12 @@ const CASE_FILING_LABEL = `Case filing under ${CASE_TYPE.short}`;
 export function FilingBreadcrumbs() {
   const courtText = useCourtText();
   const pathname = usePathname();
-  const { draftLabel, batchCrumb } = useFilingChrome();
+  const { draftLabel, draftCaseType, batchCrumb } = useFilingChrome();
 
-  const parts = pathname.replace(/^\/filings\/?/, "").split("/").filter(Boolean);
+  const parts = pathname
+    .replace(/^\/filings\/?/, "")
+    .split("/")
+    .filter(Boolean);
   const first = parts[0];
   const stepId = stepFromPathname(pathname);
 
@@ -66,10 +71,9 @@ export function FilingBreadcrumbs() {
     crumbs.push({ label: "Additional details formats" });
   } else if (stepId) {
     crumbs.push({
-      label:
-        draftLabel && draftLabel !== "Untitled filing" ? draftLabel : CASE_FILING_LABEL,
+      label: draftLabel && draftLabel !== UNTITLED_FILING ? draftLabel : CASE_FILING_LABEL,
     });
-    crumbs.push({ label: courtText(getStep(stepId).title) });
+    crumbs.push({ label: courtText(stepTitle(stepId, draftCaseType ?? "s138")) });
   } else if (first) {
     crumbs.push({ label: CASE_FILING_LABEL });
   }

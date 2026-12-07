@@ -3,11 +3,15 @@ import { describe, it } from "node:test";
 
 import {
   blankCheque,
+  blankComplainant,
   buildDocumentGroups,
+  caseRecordGroup,
   createBlankDraft,
+  intakePartyGroup,
   migrateDraft,
   removeCaseRecord,
   syncIntakeCounts,
+  UPLOAD_INTERRUPTED,
 } from "./blank";
 import { FINAL_RELIEF_TEMPLATE } from "./options";
 import { draftProgress, sectionComplete, sectionState } from "./selectors";
@@ -18,6 +22,16 @@ import type { FilingDraft } from "./types";
  * lineage renamed `adr` to `settlement` and deleted the old block, so a draft can come
  * back missing a field every selector here reads. These check that reading one is boring.
  */
+describe("migrateDraft — witnesses", () => {
+  it("gives a draft saved with no witnesses its blank row back", () => {
+    const draft = createBlankDraft("draft-no-witnesses");
+    draft.witnesses = [];
+    const [w, ...rest] = migrateDraft(draft).witnesses;
+    assert.equal(rest.length, 0);
+    assert.equal(w.fullName, "");
+  });
+});
+
 describe("migrateDraft — drafts written by another branch", () => {
   /** A draft as `feature/settlement-options` leaves it: no `adr`, version 4. */
   function settlementShaped(): FilingDraft {
@@ -47,6 +61,12 @@ describe("migrateDraft — drafts written by another branch", () => {
     assert.equal(draft.adr.adr, "no");
   });
 
+  it("gives an older draft's accused no no-contact declaration", () => {
+    const draft = createBlankDraft("draft-old-accused");
+    delete (draft.accused[0] as { contactUnknownDeclaredAt?: unknown }).contactUnknownDeclaredAt;
+    assert.equal(migrateDraft(draft).accused[0].contactUnknownDeclaredAt, null);
+  });
+
   it("leaves the settlement block alone, so the offer ladder survives a trip back", () => {
     const draft = migrateDraft(settlementShaped()) as FilingDraft & {
       settlement?: { offers?: unknown[] };
@@ -72,8 +92,18 @@ describe("migrateDraft — drafts written by another branch", () => {
 
   it("survives a draft missing whole blocks", () => {
     const gutted = createBlankDraft("draft-gutted");
-    for (const key of ["intake", "complainants", "accused", "cheques", "notices",
-      "jurisdiction", "witnesses", "documents", "sign", "dismissed"]) {
+    for (const key of [
+      "intake",
+      "complainants",
+      "accused",
+      "cheques",
+      "notices",
+      "jurisdiction",
+      "witnesses",
+      "documents",
+      "sign",
+      "dismissed",
+    ]) {
       delete (gutted as unknown as Record<string, unknown>)[key];
     }
     const draft = migrateDraft(gutted);
@@ -142,6 +172,63 @@ describe("migrateDraft — the two-level signing model", () => {
   });
 });
 
+describe("createBlankDraft — who is filing", () => {
+  const account = {
+    name: "Asha Menon",
+    mobile: "9876543210",
+    email: "asha@example.com",
+    barNumber: "",
+  };
+
+  it("starts a litigant's filing with them as the first complainant", () => {
+    const draft = createBlankDraft("d-litigant", { ...account, role: "LITIGANT" });
+    const [c] = draft.complainants;
+    assert.equal(c.name, "Asha Menon");
+    assert.equal(c.mobile, "9876543210");
+    assert.equal(c.email, "asha@example.com");
+    assert.equal(draft.advocates[0].name, "");
+  });
+
+  it("leaves the complainant blank for an advocate, and fills in the advocate card", () => {
+    const draft = createBlankDraft("d-advocate", {
+      ...account,
+      role: "ADVOCATE",
+      barNumber: "K/0421/2004",
+    });
+    assert.equal(draft.complainants[0].name, "");
+    assert.equal(draft.complainants[0].mobile, "");
+    assert.equal(draft.advocates[0].name, "Asha Menon");
+    assert.equal(draft.advocates[0].barNumber, "K/0421/2004");
+  });
+
+  it("prefills nothing when the account could not be read", () => {
+    const draft = createBlankDraft("d-unknown", { ...account, role: null });
+    assert.equal(draft.complainants[0].name, "");
+    assert.equal(draft.advocates[0].name, "");
+  });
+});
+
+describe("sectionComplete — advocate", () => {
+  it("counts an advocate only once the search has found them", () => {
+    const draft = createBlankDraft("d-adv");
+    draft.advocates[0] = { ...draft.advocates[0], name: "Anitha R", barNumber: "K/0421/2004" };
+    assert.equal(sectionComplete(draft, "advocate"), false);
+    draft.advocates[0].advocateId = "adv-1";
+    assert.equal(sectionComplete(draft, "advocate"), true);
+  });
+});
+
+describe("sectionComplete — affidavit", () => {
+  it("is complete by default (always composed), and shows done once the step is opened", () => {
+    const draft = createBlankDraft("draft-affidavit");
+    assert.equal(sectionComplete(draft, "affidavit"), true);
+    // Not done until seen — the tick is held back until the step is opened.
+    assert.equal(sectionState(draft, "affidavit"), "untouched");
+    draft.visited = ["affidavit"];
+    assert.equal(sectionState(draft, "affidavit"), "done");
+  });
+});
+
 describe("draftProgress — only what the person has done", () => {
   it("starts a blank draft at 0%, though the prayer and witnesses are complete by default", () => {
     const draft = createBlankDraft("draft-blank-progress");
@@ -174,7 +261,13 @@ describe("draftProgress — only what the person has done", () => {
  * older draft's notice uploads move to notice groups without losing a file.
  */
 describe("migrateDraft — notice documents counted apart from cheques", () => {
-  const file = (id: string) => ({ id, name: `${id}.pdf`, size: 1, type: "application/pdf", ext: "PDF" });
+  const file = (id: string) => ({
+    id,
+    name: `${id}.pdf`,
+    size: 1,
+    type: "application/pdf",
+    ext: "PDF",
+  });
 
   /** Two cheques, each group holding the six old slots, the second keyed after a re-add. */
   function perChequeShaped(): FilingDraft {
@@ -194,7 +287,13 @@ describe("migrateDraft — notice documents counted apart from cheques", () => {
     draft.intake.cheques[0].slots[2].file = file("notice-1");
     draft.intake.cheques[1].slots[4].file = file("ad-2");
     draft.documents = [
-      { id: "case", title: "Case details", docs: [{ id: "d1", name: "Demand notice 1", required: true, intakeKey: "c1dn", file: null }] },
+      {
+        id: "case",
+        title: "Case details",
+        docs: [
+          { id: "d1", name: "Demand notice 1", required: true, intakeKey: "c1dn", file: null },
+        ],
+      },
     ] as FilingDraft["documents"];
     delete (draft.intake as { notices?: unknown }).notices;
     return draft;
@@ -207,7 +306,7 @@ describe("migrateDraft — notice documents counted apart from cheques", () => {
       [
         ["c1f", "c1m"],
         ["c2f-2", "c2m-2"],
-      ]
+      ],
     );
   });
 
@@ -218,7 +317,7 @@ describe("migrateDraft — notice documents counted apart from cheques", () => {
       [
         ["n1dn", "n1dp", "n1ad", "n1rp"],
         ["n2dn-2", "n2dp-2", "n2ad-2", "n2rp-2"],
-      ]
+      ],
     );
     assert.equal(draft.intake.notices[0].slots[0].file?.id, "notice-1");
     assert.equal(draft.intake.notices[1].slots[2].file?.id, "ad-2");
@@ -270,13 +369,190 @@ describe("syncIntakeCounts — form and documents stay in step", () => {
     syncIntakeCounts(draft);
     removeCaseRecord(draft, "cheque", 0);
     assert.equal(draft.cheques.length, 2);
-    assert.deepEqual(draft.intake.cheques.map((g) => g.n), [1, 2]);
+    assert.deepEqual(
+      draft.intake.cheques.map((g) => g.n),
+      [1, 2],
+    );
+  });
+
+  it("names the upload group a removal takes, so its files can be discarded first", () => {
+    const draft = createBlankDraft("draft-group");
+    draft.cheques.push(blankCheque());
+    syncIntakeCounts(draft);
+    assert.equal(caseRecordGroup(draft, "cheque", 1), draft.intake.cheques[1]);
   });
 
   it("keeps the last cheque", () => {
     const draft = createBlankDraft("draft-last");
+    assert.equal(caseRecordGroup(draft, "cheque", 0), undefined);
     removeCaseRecord(draft, "cheque", 0);
     assert.equal(draft.cheques.length, 1);
     assert.equal(draft.intake.cheques.length, 1);
+  });
+
+  it("still shows the remaining cheque's file after the first cheque is removed", () => {
+    const draft = createBlankDraft("draft-renumber");
+    draft.cheques.push(blankCheque());
+    syncIntakeCounts(draft);
+    const file = { id: "f2", name: "c2.pdf", size: 1, type: "application/pdf", ext: "PDF" };
+    draft.intake.cheques[1].slots[0].file = file;
+    removeCaseRecord(draft, "cheque", 0);
+    // The group that was cheque 2 keeps its `c2f` key but is cheque 1 now.
+    const row = buildDocumentGroups(draft)[0].docs.find((d) => d.name === "Cheque");
+    assert.equal(row?.file?.id, "f2");
+  });
+});
+
+describe("syncIntakeCounts — every party is a complainant", () => {
+  it("gives a complainant added on the form a party card", () => {
+    const draft = createBlankDraft("draft-form-complainant");
+    draft.complainants.push(blankComplainant());
+    syncIntakeCounts(draft);
+    assert.equal(draft.intake.parties.length, 2);
+  });
+
+  it("gives a party added on the upload step a complainant", () => {
+    const draft = createBlankDraft("draft-upload-party");
+    draft.intake.parties.push(intakePartyGroup(2));
+    syncIntakeCounts(draft);
+    assert.equal(draft.complainants.length, 2);
+  });
+
+  it("removes a complainant with their card, and from the advocates acting for them", () => {
+    const draft = createBlankDraft("draft-remove-complainant");
+    draft.complainants.push(blankComplainant(), blankComplainant());
+    syncIntakeCounts(draft);
+    const [, second, third] = draft.complainants;
+    draft.advocates[0].forComplainants = [0, 2];
+    removeCaseRecord(draft, "party", 0);
+    assert.deepEqual(
+      draft.complainants.map((c) => c.id),
+      [second.id, third.id],
+    );
+    assert.deepEqual(
+      draft.intake.parties.map((g) => g.n),
+      [1, 2],
+    );
+    assert.deepEqual(draft.advocates[0].forComplainants, [1]);
+  });
+
+  it("lists a complainant's documents from their own card after a removal", () => {
+    const draft = createBlankDraft("draft-complainant-docs");
+    draft.complainants.push(blankComplainant());
+    syncIntakeCounts(draft);
+    const file = { id: "id2", name: "pan.pdf", size: 1, type: "application/pdf", ext: "PDF" };
+    draft.intake.parties[1].slots[0].file = file;
+    removeCaseRecord(draft, "party", 0);
+    const group = buildDocumentGroups(draft).find((g) => g.id === "complainant-1");
+    assert.equal(group?.docs[0].file?.id, "id2");
+  });
+});
+
+describe("migrateDraft — an upload cut short by a reload", () => {
+  const FILE = { id: "f1", name: "scan.pdf", size: 10, type: "application/pdf", ext: "PDF" };
+
+  it("offers the file again instead of leaving it saving forever", () => {
+    const draft = createBlankDraft("draft-interrupted");
+    const slot = draft.intake.cheques[0].slots[0];
+    slot.file = FILE;
+    slot.syncing = true;
+    draft.documents = buildDocumentGroups(draft);
+    draft.documents[0].docs.push({
+      id: "custom",
+      name: "Ledger",
+      required: false,
+      file: FILE,
+      quality: null,
+      digital: false,
+      custom: true,
+      syncing: true,
+    });
+
+    const migrated = migrateDraft(draft);
+    const custom = migrated.documents[0].docs.find((d) => d.id === "custom");
+    for (const record of [migrated.intake.cheques[0].slots[0], custom]) {
+      assert.equal(record?.syncing, false);
+      assert.equal(record?.syncError, UPLOAD_INTERRUPTED);
+    }
+  });
+
+  it("leaves a file already saved to the case alone", () => {
+    const draft = createBlankDraft("draft-saved");
+    const slot = draft.intake.cheques[0].slots[0];
+    slot.file = FILE;
+    slot.caseDocumentId = "doc-1";
+    slot.syncing = true;
+
+    const migrated = migrateDraft(draft).intake.cheques[0].slots[0];
+    assert.equal(migrated.syncing, false);
+    assert.equal(migrated.syncError, undefined);
+  });
+});
+
+describe("the PoA holder's identity proof (DCM-10)", () => {
+  const FILE = { id: "f-hid", name: "aadhaar.jpg", size: 1, type: "image/jpeg", ext: "JPG" };
+
+  function rowNames(draft: FilingDraft): string[] {
+    return (draft.documents.find((g) => g.id === "complainant-1")?.docs ?? []).map((d) => d.name);
+  }
+
+  function holderRow(draft: FilingDraft) {
+    return draft.documents
+      .flatMap((g) => g.docs)
+      .find((d) => d.name === "Identity proof: PoA holder");
+  }
+
+  it("gives every party upload group a slot for it, after the power of attorney", () => {
+    assert.deepEqual(
+      intakePartyGroup(2).slots.map((s) => s.docType),
+      ["id-proof", "poa", "poa-holder-id-proof", "vakalatnama"],
+    );
+    assert.equal(intakePartyGroup(2).slots[2].required, false);
+  });
+
+  it("is listed, and required, only when the complainant acts through a PoA holder", () => {
+    const draft = createBlankDraft("draft-poa-id");
+    draft.complainants[0].poa = "no";
+    draft.documents = buildDocumentGroups(draft);
+    assert.equal(holderRow(draft), undefined);
+
+    draft.complainants[0].poa = "yes";
+    draft.documents = buildDocumentGroups(draft);
+    assert.deepEqual(rowNames(draft), [
+      "Identity proof: complainant",
+      "Power of attorney",
+      "Identity proof: PoA holder",
+      "Vakalatnama",
+    ]);
+    assert.equal(holderRow(draft)?.required, true);
+    assert.equal(holderRow(draft)?.intakeKey, "p1phid");
+  });
+
+  it("keeps an uploaded file's row, no longer required, after the answer turns to no", () => {
+    const draft = createBlankDraft("draft-poa-id-kept");
+    const slot = draft.intake.parties[0].slots.find((s) => s.docType === "poa-holder-id-proof");
+    assert.ok(slot);
+    slot.file = FILE;
+    draft.complainants[0].poa = "no";
+    draft.documents = buildDocumentGroups(draft);
+    assert.equal(holderRow(draft)?.required, false);
+    assert.deepEqual(holderRow(draft)?.file, FILE);
+  });
+
+  it("is added to an older draft's party groups, once, and listed when needed", () => {
+    const draft = createBlankDraft("draft-poa-id-old");
+    draft.intake.parties[0].slots = draft.intake.parties[0].slots.filter(
+      (s) => s.docType !== "poa-holder-id-proof",
+    );
+    draft.complainants[0].poa = "yes";
+    draft.documents = buildDocumentGroups(draft);
+    assert.equal(holderRow(draft), undefined);
+
+    const migrated = migrateDraft(migrateDraft(draft));
+    assert.deepEqual(
+      migrated.intake.parties[0].slots.map((s) => s.key),
+      ["p1id", "p1poa", "p1phid", "p1vak"],
+    );
+    assert.ok(holderRow(migrated));
   });
 });

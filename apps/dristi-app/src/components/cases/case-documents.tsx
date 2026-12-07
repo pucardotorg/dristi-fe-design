@@ -1,21 +1,14 @@
 "use client";
 
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import {
-  ChevronDownIcon,
-  FileSearchIcon,
-  FileTextIcon,
-} from "lucide-react";
+import { ChevronDownIcon, FileSearchIcon, FileTextIcon } from "lucide-react";
 
 import { DocumentRecordDialog } from "@/components/cases/document-record-dialog";
 import { DownloadFilingButton } from "@/components/cases/download-filing-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-  RegisterFilter,
-  RegisterSearch,
-} from "@/components/cases/register-controls";
+import { RegisterFilter, RegisterSearch } from "@/components/cases/register-controls";
 import {
   TABLE_CELL,
   TABLE_HEAD,
@@ -23,10 +16,7 @@ import {
   tableBodyClass,
   tableRowClass,
 } from "@/components/chrome/table-plate";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Empty,
   EmptyDescription,
@@ -62,12 +52,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DOCUMENTS_PAGE_SIZE,
   DOCUMENTS_PAGE_SIZES,
@@ -121,14 +106,8 @@ import {
 } from "@/components/cases/case-applications";
 import { SignReviewDialog } from "@/components/cases/sign-review-dialog";
 import { SubmitDocumentsDialog } from "@/components/cases/submit-documents-form";
-import {
-  MarkEvidenceDialog,
-  useCanMarkEvidence,
-} from "@/components/cases/mark-evidence-dialog";
-import {
-  evidenceMarksKey,
-  parseEvidenceMarks,
-} from "@/lib/cases/evidence-marks";
+import { MarkEvidenceDialog, useCanMarkEvidence } from "@/components/cases/mark-evidence-dialog";
+import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
 import {
   findDocumentSubmission,
   parseSavedDocumentSubmissions,
@@ -138,7 +117,7 @@ import {
 import { useSessionValue } from "@/lib/cases/demo-session";
 import { useOptionalCaseBail } from "@/components/cases/case-bail-flow";
 import { useCaseReader } from "@/components/cases/case-reader";
-import { BOND_ID, BOND_LITIGANT, BOND_SUBMITTED_ON } from "@/lib/filing/content";
+import { BOND_ID, BOND_LITIGANT, BOND_SUBMITTED_ON } from "@/lib/bail/content";
 import { localFileSrc } from "@/components/cases/pdf-viewer";
 import {
   groupActions,
@@ -146,6 +125,7 @@ import {
   type ApplicationRecord,
 } from "@/lib/cases/application-record";
 import { StatusLine } from "@/components/feedback";
+import { useTranslations } from "next-intl";
 
 type SubmitterOption = {
   value: string;
@@ -155,8 +135,7 @@ type SubmitterOption = {
 
 const headClass = TABLE_HEAD;
 const cellClass = TABLE_CELL;
-const filterBarClass =
-  "flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end";
+const filterBarClass = "flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end";
 const filterFieldClass = "min-w-0 w-full md:w-72";
 
 /**
@@ -180,7 +159,7 @@ export function CaseDocuments({ record }: { record: CaseRecord }) {
   const savedRaw = useSessionValue(savedDocumentSubmissionsKey(record.id));
   const fromCourt = useMemo(
     () => documentsFromCourt(parseSavedDocumentSubmissions(savedRaw)),
-    [savedRaw]
+    [savedRaw],
   );
 
   if (!file) return <DocumentsError />;
@@ -228,13 +207,11 @@ function bondDocument(record: CaseRecord, people: DocumentPerson[]): CaseDocumen
 }
 
 export function DocumentsLoading() {
+  const t = useTranslations();
   return (
-    <DocumentsPanel
-      busy
-      switcher={<Skeleton className="h-10 w-64 rounded-lg" />}
-    >
+    <DocumentsPanel busy switcher={<Skeleton className="h-10 w-64 rounded-lg" />}>
       <span className="sr-only" role="status">
-        Loading documents
+        {t("casesCaseDocuments_loadingDocuments")}
       </span>
       <div className={filterBarClass}>
         <Skeleton className={cn("h-10 w-full", filterFieldClass)} />
@@ -251,10 +228,11 @@ export function DocumentsLoading() {
 }
 
 function DocumentsError() {
+  const t = useTranslations();
   return (
     <DocumentsPanel>
-      <StatusLine tone="error" still title="Documents could not be loaded">
-        Refresh the page to try again.
+      <StatusLine tone="error" still title={t("casesCaseDocuments_documentsCouldNotBeLoaded")}>
+        {t("casesCaseDocuments_refreshThePageToTryAgain")}
       </StatusLine>
     </DocumentsPanel>
   );
@@ -277,13 +255,12 @@ function DocumentsReady({
   /** What a member of the court submitted (DSB-04). */
   fromCourt: { documents: CaseDocument[]; people: DocumentPerson[] };
 }) {
+  const t = useTranslations();
   const [kind, setKind] = useState<DocumentKind>("documents");
   const [typeIds, setTypeIds] = useState<string[]>([]);
   const [submitterIds, setSubmitterIds] = useState<string[]>([]);
   const [filingQuery, setFilingQuery] = useState("");
-  const [pageSize, setPageSize] = useState<DocumentsPageSize>(
-    DOCUMENTS_PAGE_SIZE
-  );
+  const [pageSize, setPageSize] = useState<DocumentsPageSize>(DOCUMENTS_PAGE_SIZE);
   const [page, setPage] = useState(1);
   const cards = useMediaQuery(REGISTER_CARDS_QUERY);
   const [visible, setVisible] = useState(SHOW_MORE_STEP);
@@ -294,10 +271,8 @@ function DocumentsReady({
   const [replaced, setReplaced] = useState<Record<string, { label: string; src: string }>>({});
   const filings = useMemo(
     () =>
-      filed.map((item) =>
-        replaced[item.id] ? { ...item, documents: [replaced[item.id]] } : item
-      ),
-    [filed, replaced]
+      filed.map((item) => (replaced[item.id] ? { ...item, documents: [replaced[item.id]] } : item)),
+    [filed, replaced],
   );
   function replaceFile(item: ApplicationRecord, picked: File) {
     setReplaced((all) => ({
@@ -323,9 +298,7 @@ function DocumentsReady({
     ])
       .filter((document) => !documentNotSubmitted(document))
       .map((document) =>
-        marks[document.id]
-          ? { ...document, evidenceNumber: marks[document.id] }
-          : document
+        marks[document.id] ? { ...document, evidenceNumber: marks[document.id] } : document,
       );
   }, [filings, applications, fromCourt.documents, file.documents, marksRaw]);
   /* Marking is the court's, for a seat with the Evidence marker role
@@ -338,11 +311,11 @@ function DocumentsReady({
   const court = useCaseReader() === "court";
   const bondRow = useMemo(
     () => (bail && !court ? bondDocument(record, file.people) : null),
-    [bail, court, record, file.people]
+    [bail, court, record, file.people],
   );
   const listed = useMemo(
     () => (bondRow ? [bondRow, ...documents] : documents),
-    [bondRow, documents]
+    [bondRow, documents],
   );
   const canMark = useCanMarkEvidence();
   const [marking, setMarking] = useState<CaseDocument | null>(null);
@@ -352,10 +325,7 @@ function DocumentsReady({
       ...documentPeopleFromFilings([...filings, ...applications]),
       ...fromCourt.people,
       ...file.people,
-    ].map((person) => [
-      person.id,
-      person,
-    ])
+    ].map((person) => [person.id, person]),
   );
   const [filingOpen, setFilingOpen] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<ApplicationRecord[]>([]);
@@ -372,11 +342,8 @@ function DocumentsReady({
   ];
   /* The review reads the batch as it is now, replaced files and all. */
   const reviewingNow = useMemo(
-    () =>
-      reviewing.map(
-        (item) => filings.find((entry) => entry.id === item.id) ?? item
-      ),
-    [reviewing, filings]
+    () => reviewing.map((item) => filings.find((entry) => entry.id === item.id) ?? item),
+    [reviewing, filings],
   );
   const openFiling = filings.find((item) => item.id === filingOpen) ?? null;
 
@@ -408,9 +375,7 @@ function DocumentsReady({
     }
   }
 
-  const kindDocuments = listed.filter(
-    (document) => documentKind(document.type) === kind
-  );
+  const kindDocuments = listed.filter((document) => documentKind(document.type) === kind);
   const submitterOptions = uniqueSubmitters(kindDocuments, peopleById);
 
   const typeOptions = DOCUMENT_FILTER_TYPES.map((item) => ({
@@ -424,8 +389,7 @@ function DocumentsReady({
     documents: listed.filter(
       (document) =>
         (typeIds.length === 0 || typeIds.includes(document.type)) &&
-        (submitterIds.length === 0 ||
-          submitterIds.includes(document.submittedById))
+        (submitterIds.length === 0 || submitterIds.includes(document.submittedById)),
     ),
     kind,
     typeId: null,
@@ -437,8 +401,7 @@ function DocumentsReady({
     page: cards ? 1 : page,
   });
 
-  const filtered =
-    typeIds.length > 0 || submitterIds.length > 0 || filingQuery.trim() !== "";
+  const filtered = typeIds.length > 0 || submitterIds.length > 0 || filingQuery.trim() !== "";
   const showTypeFilter = kind === "documents";
 
   function resetPage() {
@@ -482,7 +445,7 @@ function DocumentsReady({
      does not already cover. */
   const search = (
     <RegisterSearch
-      label="Search by title or ID"
+      label={t("casesCaseDocuments_searchByTitleOrId")}
       value={filingQuery}
       onChange={(next) => {
         setFilingQuery(next);
@@ -507,25 +470,17 @@ function DocumentsReady({
     <>
       <DocumentsPanel switcher={switcher}>
         {kind === "documents" && actions.length > 0 ? (
-          <NeedsAction
-            caseId={record.id}
-            entries={actions}
-            onAct={act}
-            onOpen={setFilingOpen}
-          />
+          <NeedsAction caseId={record.id} entries={actions} onAct={act} onOpen={setFilingOpen} />
         ) : null}
         {/* As on Applications: the controls sit on the table they narrow, a
             step clear of Needs attention, the search at the row's far end
             (owner, Oct 8). */}
         <div
-          className={cn(
-            REGISTER_FILTER_ROW,
-            kind === "documents" && actions.length > 0 && "mt-4"
-          )}
+          className={cn(REGISTER_FILTER_ROW, kind === "documents" && actions.length > 0 && "mt-4")}
         >
           {showTypeFilter ? (
             <RegisterFilter
-              label="Type"
+              label={t("casesCaseDocuments_type")}
               values={typeIds}
               onChange={(next) => {
                 setTypeIds(next);
@@ -535,7 +490,7 @@ function DocumentsReady({
             />
           ) : null}
           <RegisterFilter
-            label="Submitted by"
+            label={t("casesCaseDocuments_submittedBy")}
             values={submitterIds}
             onChange={(next) => {
               setSubmitterIds(next);
@@ -544,13 +499,8 @@ function DocumentsReady({
             options={submitterOptions}
           />
           {filtered ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-            >
-              Clear filters
+            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+              {t("casesCaseDocuments_clearFilters")}
             </Button>
           ) : null}
           <div className={REGISTER_ROW_SEARCH}>{search}</div>
@@ -603,7 +553,7 @@ function DocumentsReady({
                 className={cn("w-full", REGISTER_CARDS_ONLY)}
                 onClick={() => setVisible((count) => count + SHOW_MORE_STEP)}
               >
-                Show more
+                {t("casesCaseDocuments_showMore")}
                 <ChevronDownIcon data-icon="inline-end" aria-hidden />
               </Button>
             ) : null}
@@ -612,13 +562,16 @@ function DocumentsReady({
               className={cn(
                 "flex-col gap-3 md:flex-row md:items-center md:justify-between",
                 REGISTER_TABLE_ONLY,
-                "md:pointer-fine:flex md:landscape:flex"
+                "md:pointer-fine:flex md:landscape:flex",
               )}
             >
               <div className="flex flex-wrap items-center gap-4">
                 {selection.pageCount > 1 ? (
                   <p className="text-body-compact text-muted-foreground">
-                    Showing {selection.from}–{selection.to}
+                    {t("casesCaseDocuments_showingFromTo", {
+                      from: String(selection.from),
+                      to: String(selection.to),
+                    })}
                   </p>
                 ) : null}
                 <DocumentsPageSizeSelect
@@ -634,15 +587,10 @@ function DocumentsReady({
                   <PaginationContent>
                     {selection.page > 1 ? (
                       <PaginationItem>
-                        <PaginationPrevious
-                          {...pageLink(selection.page - 1)}
-                        />
+                        <PaginationPrevious {...pageLink(selection.page - 1)} />
                       </PaginationItem>
                     ) : null}
-                    {documentPageWindow(
-                      selection.page,
-                      selection.pageCount
-                    ).map((entry, index) => (
+                    {documentPageWindow(selection.page, selection.pageCount).map((entry, index) => (
                       <PaginationItem key={`${entry}-${index}`}>
                         {entry === "gap" ? (
                           <PaginationEllipsis />
@@ -650,7 +598,9 @@ function DocumentsReady({
                           <PaginationLink
                             {...pageLink(entry)}
                             isActive={entry === selection.page}
-                            aria-label={`Go to page ${entry}`}
+                            aria-label={t("casesCaseDocuments_goToPageEntry", {
+                              entry: String(entry),
+                            })}
                           >
                             {entry}
                           </PaginationLink>
@@ -723,7 +673,7 @@ function DocumentsReady({
           caseId={record.id}
           caseLine={
             <>
-              <Identifier value={record.caseNumber} label="case number" />
+              <Identifier value={record.caseNumber} label={t("casesCaseDocuments_caseNumber")} />
               <span aria-hidden> · </span>
               {partiesLabel(record)}
             </>
@@ -748,11 +698,7 @@ function DocumentsReady({
   );
 }
 
-function matchingCountLabel(
-  kind: DocumentKind,
-  total: number,
-  filtered: boolean
-): string {
+function matchingCountLabel(kind: DocumentKind, total: number, filtered: boolean): string {
   const noun =
     kind === "bail-bonds"
       ? total === 1
@@ -762,9 +708,7 @@ function matchingCountLabel(
         ? "document"
         : "documents";
   if (!filtered) return `${total} ${noun}`;
-  return total === 1
-    ? `1 ${noun} matches the filters`
-    : `${total} ${noun} match the filters`;
+  return total === 1 ? `1 ${noun} matches the filters` : `${total} ${noun} match the filters`;
 }
 
 function emptyTitle(kind: DocumentKind, filtered: boolean): string {
@@ -773,9 +717,7 @@ function emptyTitle(kind: DocumentKind, filtered: boolean): string {
       ? "No bail bonds matching filters"
       : "No documents matching filters";
   }
-  return kind === "bail-bonds"
-    ? "No bail bonds recorded"
-    : "No documents recorded";
+  return kind === "bail-bonds" ? "No bail bonds recorded" : "No documents recorded";
 }
 
 function emptyDescription(kind: DocumentKind, filtered: boolean): string {
@@ -791,7 +733,7 @@ function emptyDescription(kind: DocumentKind, filtered: boolean): string {
 
 function uniqueSubmitters(
   documents: CaseDocument[],
-  peopleById: Map<string, DocumentPerson>
+  peopleById: Map<string, DocumentPerson>,
 ): SubmitterOption[] {
   const seen = new Set<string>();
   const options: SubmitterOption[] = [];
@@ -824,12 +766,13 @@ function DocumentsPanel({
   search?: ReactNode;
   busy?: boolean;
 }) {
+  const t = useTranslations();
   return (
     <section className="min-w-0" aria-busy={busy || undefined}>
       <Card variant="raised" className="gap-4 hover:bg-card">
         <CardHeader>
           <div className="flex flex-col gap-3">
-            <h2 className="text-body font-semibold">Documents</h2>
+            <h2 className="text-body font-semibold">{t("casesCaseDocuments_documents")}</h2>
             {search ? (
               <div className="flex flex-col gap-3 md:pointer-fine:flex-row md:pointer-fine:items-center md:pointer-fine:justify-between md:landscape:flex-row md:landscape:items-center md:landscape:justify-between">
                 {switcher}
@@ -857,6 +800,7 @@ function KindTabs({
   bailBondsCount: number;
   onKindChange: (kind: DocumentKind) => void;
 }) {
+  const t = useTranslations();
   return (
     <SegmentedControl
       type="single"
@@ -866,30 +810,38 @@ function KindTabs({
       onValueChange={(next) => {
         if (isDocumentKind(next)) onKindChange(next);
       }}
-      aria-label="Document group"
+      aria-label={t("casesCaseDocuments_documentGroup")}
     >
       {/* The count is part of the label, in plain muted text, rather than a
           badge inside a control. */}
       <SegmentedControlItem
         value="documents"
-        aria-label={`Documents, ${documentsCount}`}
+        aria-label={t("casesCaseDocuments_documentsDocumentsCount", {
+          documentsCount: String(documentsCount),
+        })}
       >
         <span className="flex items-center gap-1.5">
-          Documents
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {documentsCount}
-          </span>
+          {t.rich("casesCaseDocuments_documentsDocumentsCount2", {
+            documentsCount: String(documentsCount),
+            span: (chunks) => (
+              <span className="font-normal tabular-nums text-muted-foreground">{chunks}</span>
+            ),
+          })}
         </span>
       </SegmentedControlItem>
       <SegmentedControlItem
         value="bail-bonds"
-        aria-label={`Bail bonds, ${bailBondsCount}`}
+        aria-label={t("casesCaseDocuments_bailBondsBailBondsCount", {
+          bailBondsCount: String(bailBondsCount),
+        })}
       >
         <span className="flex items-center gap-1.5">
-          Bail bonds
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {bailBondsCount}
-          </span>
+          {t.rich("casesCaseDocuments_bailBondsBailBondsCount2", {
+            bailBondsCount: String(bailBondsCount),
+            span: (chunks) => (
+              <span className="font-normal tabular-nums text-muted-foreground">{chunks}</span>
+            ),
+          })}
         </span>
       </SegmentedControlItem>
     </SegmentedControl>
@@ -903,13 +855,14 @@ function DocumentsPageSizeSelect({
   value: DocumentsPageSize;
   onChange: (pageSize: DocumentsPageSize) => void;
 }) {
+  const t = useTranslations();
   return (
     <div className="flex items-center gap-2">
       <Label
         htmlFor="documents-page-size"
         className="text-body-compact font-normal text-muted-foreground"
       >
-        Per page
+        {t("casesCaseDocuments_perPage")}
       </Label>
       <Select
         value={String(value)}
@@ -947,21 +900,28 @@ function DocumentsTable({
   /** Set for an evidence marker: marks a document not yet marked. */
   onMark?: (document: CaseDocument) => void;
 }) {
+  const t = useTranslations();
   return (
     <Table>
       <TableCaption className="sr-only">{caption}</TableCaption>
       <TableHeader>
         <TableRow className={TABLE_HEAD_ROW}>
-          <TableHead className={cn(headClass, "min-w-56")}>Document</TableHead>
+          <TableHead className={cn(headClass, "min-w-56")}>
+            {t("casesCaseDocuments_document")}
+          </TableHead>
           <TableHead className={cn(headClass, "min-w-40")}>
-            Document type
+            {t("casesCaseDocuments_documentType")}
           </TableHead>
-          <TableHead className={cn(headClass, "w-40")}>Submitted by</TableHead>
-          <TableHead className={cn(headClass, "w-36")}>Submitted on</TableHead>
+          <TableHead className={cn(headClass, "w-40")}>
+            {t("casesCaseDocuments_submittedBy")}
+          </TableHead>
           <TableHead className={cn(headClass, "w-36")}>
-            Evidence number
+            {t("casesCaseDocuments_submittedOn")}
           </TableHead>
-          <TableHead className={cn(headClass, "w-32")}>Actions</TableHead>
+          <TableHead className={cn(headClass, "w-36")}>
+            {t("casesCaseDocuments_evidenceNumber")}
+          </TableHead>
+          <TableHead className={cn(headClass, "w-32")}>{t("casesCaseDocuments_actions")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={tableBodyClass()}>
@@ -998,8 +958,8 @@ function DocumentsTable({
                   Download). */}
               <div className="flex items-center gap-1">
                 <DownloadFilingButton
-                  label={`Download filing: ${document.title}`}
-                  tooltip="Download filing"
+                  label={t("casesCaseDocuments_downloadFilingTitle", { title: document.title })}
+                  tooltip={t("casesCaseDocuments_downloadFiling")}
                   href={documentSrc(document)}
                 />
                 {onMark && !document.evidenceNumber ? (
@@ -1007,13 +967,15 @@ function DocumentsTable({
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-label={`Mark as evidence: ${document.title}`}
+                    aria-label={t("casesCaseDocuments_markAsEvidenceTitle", {
+                      title: document.title,
+                    })}
                     onClick={(event) => {
                       event.stopPropagation();
                       onMark(document);
                     }}
                   >
-                    Mark
+                    {t("casesCaseDocuments_mark")}
                   </Button>
                 ) : null}
               </div>
@@ -1028,8 +990,9 @@ function DocumentsTable({
 /** The filing date, or, for a memo or affidavit the filer has yet to sign
  *  or pay for, that it has not gone in. */
 function SubmittedOn({ document }: { document: CaseDocument }) {
+  const t = useTranslations();
   return documentNotSubmitted(document) ? (
-    <span className="text-muted-foreground">Not submitted</span>
+    <span className="text-muted-foreground">{t("casesCaseDocuments_notSubmitted")}</span>
   ) : (
     <>{formatCaseDate(document.submittedOn)}</>
   );
@@ -1080,6 +1043,7 @@ function DocumentsItemList({
   onOpenRecord: (document: CaseDocument) => void;
   onMark?: (document: CaseDocument) => void;
 }) {
+  const t = useTranslations();
   const tray = useOneOpen<string>();
   return (
     <ul className="flex flex-col gap-3">
@@ -1093,12 +1057,14 @@ function DocumentsItemList({
               <>
                 {onMark && !document.evidenceNumber ? (
                   <Button type="button" variant="outline" onClick={() => onMark(document)}>
-                    Mark as evidence
+                    {t("casesCaseDocuments_markAsEvidence")}
                   </Button>
                 ) : null}
                 {/* The bond's row opens its status, not a document record. */}
                 <Button type="button" onClick={() => onOpenRecord(document)}>
-                  {document.id === BOND_ROW_ID ? "View bond status" : "View document"}
+                  {document.id === BOND_ROW_ID
+                    ? t("casesCaseDocuments_viewBondStatus")
+                    : t("casesCaseDocuments_viewDocument")}
                 </Button>
               </>
             }
@@ -1127,7 +1093,7 @@ function DocumentsItemList({
               {/* The Evidence number column, as the card's last fact. */}
               {evidenceNumberShown(document) ? (
                 <p className="mt-1.5 flex items-center gap-1.5 text-caption text-muted-foreground">
-                  Evidence number
+                  {t("casesCaseDocuments_evidenceNumber")}
                   <EvidenceNumber document={document} copyable={false} />
                 </p>
               ) : null}
@@ -1151,15 +1117,18 @@ function EvidenceNumber({
   document: CaseDocument;
   copyable?: boolean;
 }) {
+  const t = useTranslations();
   if (document.evidenceNumber) {
     return (
       <Badge
         variant="secondary"
-        aria-label={`Marked as evidence, ${document.evidenceNumber}`}
+        aria-label={t("casesCaseDocuments_markedAsEvidenceEvidenceNumber", {
+          evidenceNumber: document.evidenceNumber,
+        })}
       >
         <Identifier
           value={document.evidenceNumber}
-          label="evidence number"
+          label={t("casesCaseDocuments_evidenceNumberLabel")}
           copyable={false}
         />
       </Badge>
@@ -1171,7 +1140,7 @@ function EvidenceNumber({
   return (
     <Identifier
       value={document.provisionalId}
-      label="document ID"
+      label={t("casesCaseDocuments_documentId")}
       copyable={copyable}
     />
   );
@@ -1193,9 +1162,7 @@ function DocumentsEmpty({
           <Icon aria-hidden />
         </EmptyMedia>
         <EmptyTitle className="text-body font-semibold">{title}</EmptyTitle>
-        {description ? (
-          <EmptyDescription>{description}</EmptyDescription>
-        ) : null}
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
     </Empty>
   );

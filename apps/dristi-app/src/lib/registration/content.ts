@@ -1,37 +1,44 @@
 import type { Copy } from "@/lib/onboarding/content";
 
-const t = (en: string, ml: string): Copy => ({ en, ml });
+const t = (en: string): Copy => ({ en });
 
 export const registrationUi = {
-  backToSignIn: t("Back to sign in", "സൈൻ ഇൻ പേജിലേക്ക് മടങ്ങുക"),
+  backToSignIn: t("registration_backToSignIn"),
   /** Phone header: the arrow says "back", this names the destination. */
-  backToSignInShort: t("Sign in", "സൈൻ ഇൻ"),
-  back: t("Back", "പുറകോട്ട്"),
-  continue: t("Continue", "തുടരുക"),
-  stepOf: t("Step {current} of {total}", "ഘട്ടം {current} / {total}"),
+  backToSignInShort: t("registration_signIn"),
+  back: t("common_back"),
+  continue: t("registration_continue"),
+  stepOf: t("registration_stepCurrentOfTotal"),
+  /* Backend failures any step can meet (integration, Oct 15). */
+  unavailable: t("registration_couldntReachTheServerCheckYour"),
+  /** The verified number's session ended before the last step was sent. */
+  sessionExpired: t("registration_yourVerificationHasExpiredVerifyYour"),
 } as const;
 
 export const journeySteps = {
-  role: { title: t("Role", "പങ്ക്"), description: t("How you use the portal", "പോർട്ടൽ എങ്ങനെ ഉപയോഗിക്കുന്നു") },
-  name: { title: t("Name", "പേര്"), description: t("Your name", "നിങ്ങളുടെ പേര്") },
-  contact: { title: t("Contact", "ബന്ധപ്പെടുക"), description: t("Mobile and email", "മൊബൈലും ഇമെയിലും") },
-  password: { title: t("Password", "പാസ്‌വേഡ്"), description: t("Secure your account", "അക്കൗണ്ട് സുരക്ഷിതമാക്കുക") },
-  verification: { title: t("Verification", "പരിശോധന"), description: t("Your registration details", "നിങ്ങളുടെ രജിസ്ട്രേഷൻ വിവരങ്ങൾ") },
-  terms: { title: t("Terms", "നിബന്ധനകൾ"), description: t("Read and accept", "വായിച്ച് അംഗീകരിക്കുക") },
+  role: { title: t("registration_role"), description: t("registration_howYouUseThePortal") },
+  name: { title: t("registration_name"), description: t("registration_yourName") },
+  contact: { title: t("registration_contact"), description: t("registration_mobileAndEmail") },
+  password: { title: t("registration_password"), description: t("registration_secureYourAccount") },
+  verification: {
+    title: t("registration_verification"),
+    description: t("registration_yourRegistrationDetails"),
+  },
+  terms: { title: t("registration_terms"), description: t("registration_readAndAccept") },
 } as const;
 
 export const roleStep = {
-  title: t("How will you use this account?", "ഈ അക്കൗണ്ട് എങ്ങനെ ഉപയോഗിക്കും?"),
-  body: t("Choose the option that best describes you.", "നിങ്ങളെ ഏറ്റവും നന്നായി വിവരിക്കുന്ന ഓപ്ഷൻ തിരഞ്ഞെടുക്കുക."),
-  litigant: t("Litigant", "കക്ഷി"),
-  litigantHint: t("A case is about you, or you want to file a case.", "ഒരു കേസ് നിങ്ങളെക്കുറിച്ചാണ്, അല്ലെങ്കിൽ നിങ്ങൾക്ക് കേസ് ഫയൽ ചെയ്യണം."),
-  advocate: t("Advocate", "അഭിഭാഷകൻ"),
-  advocateHint: t("You are enrolled with a State Bar Council.", "നിങ്ങൾ ഒരു സംസ്ഥാന ബാർ കൗൺസിലിൽ എൻറോൾ ചെയ്തിട്ടുണ്ട്."),
-  advocateClerk: t("Advocate clerk", "അഭിഭാഷക ക്ലർക്ക്"),
-  advocateClerkHint: t("You assist an advocate with cases and paperwork.", "കേസുകളിലും രേഖകളിലും നിങ്ങൾ ഒരു അഭിഭാഷകനെ സഹായിക്കുന്നു."),
-  poa: t("Power of attorney holder", "പവർ ഓഫ് അറ്റോർണി ഉടമ"),
-  poaHint: t("You are authorised to act for a litigant.", "ഒരു കക്ഷിക്ക് വേണ്ടി പ്രവർത്തിക്കാൻ നിങ്ങൾക്ക് അധികാരമുണ്ട്."),
-  required: t("Choose how you will use this account.", "ഈ അക്കൗണ്ട് എങ്ങനെ ഉപയോഗിക്കുമെന്ന് തിരഞ്ഞെടുക്കുക."),
+  title: t("registration_howWillYouUseThisAccount"),
+  body: t("registration_chooseTheOptionThatBestDescribes"),
+  litigant: t("registration_litigant"),
+  litigantHint: t("registration_aCaseIsAboutYouOr"),
+  advocate: t("registration_advocate"),
+  advocateHint: t("registration_youAreEnrolledWithAState"),
+  advocateClerk: t("registration_advocateClerk"),
+  advocateClerkHint: t("registration_youAssistAnAdvocateWithCases"),
+  poa: t("registration_powerOfAttorneyHolder"),
+  poaHint: t("registration_youAreAuthorisedToActFor"),
+  required: t("registration_chooseHowYouWillUseThis"),
 } as const;
 
 /**
@@ -44,83 +51,84 @@ export const roleStep = {
  * field asks for, in one line, exactly as it is printed.
  */
 export const nameStep = {
-  title: t("Your name", "നിങ്ങളുടെ പേര്"),
-  body: t("Enter your name exactly as it appears on your government ID.", "നിങ്ങളുടെ സർക്കാർ തിരിച്ചറിയൽ രേഖയിൽ ഉള്ളതു പോലെ തന്നെ പേര് നൽകുക."),
-  fullName: t("Full name", "പൂർണ്ണ നാമം"),
-  fullNamePlaceholder: t("As printed on your ID", "തിരിച്ചറിയൽ രേഖയിൽ ഉള്ളതു പോലെ"),
-  fullNameHint: t("The court matches this against the ID you provide.", "നിങ്ങൾ നൽകുന്ന തിരിച്ചറിയൽ രേഖയുമായി കോടതി ഇത് ഒത്തുനോക്കും."),
-  error: t("Enter your name as it appears on your ID.", "തിരിച്ചറിയൽ രേഖയിൽ ഉള്ളതു പോലെ പേര് നൽകുക."),
+  title: t("registration_yourName"),
+  body: t("registration_enterYourNameExactlyAsIt"),
+  fullName: t("registration_fullName"),
+  fullNamePlaceholder: t("registration_asPrintedOnYourId"),
+  fullNameHint: t("registration_theCourtMatchesThisAgainstThe"),
+  error: t("registration_enterYourNameAsItAppears"),
 } as const;
 
 export const contactStep = {
-  title: t("Your contact details", "നിങ്ങളുടെ ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ"),
-  body: t("Use your mobile number to register. Email is optional.", "രജിസ്റ്റർ ചെയ്യാൻ നിങ്ങളുടെ മൊബൈൽ നമ്പർ ഉപയോഗിക്കുക. ഇമെയിൽ നിർബന്ധമല്ല."),
-  mobile: t("Mobile number", "മൊബൈൽ നമ്പർ"),
-  mobilePlaceholder: t("10-digit mobile number", "10 അക്ക മൊബൈൽ നമ്പർ"),
-  mobileError: t("Enter the 10 digits of your mobile number.", "മൊബൈൽ നമ്പറിന്റെ 10 അക്കങ്ങൾ നൽകുക."),
-  mobileHint: t("We use this number for sign-in and court updates.", "സൈൻ ഇൻ ചെയ്യാനും കോടതി അറിയിപ്പുകൾക്കും ഈ നമ്പർ ഉപയോഗിക്കും."),
-  email: t("Email address (optional)", "ഇമെയിൽ വിലാസം (നിർബന്ധമല്ല)"),
-  emailPlaceholder: t("name@example.com", "name@example.com"),
-  emailError: t("Enter a valid email address.", "ശരിയായ ഇമെയിൽ വിലാസം നൽകുക."),
-  sendOtp: t("Send one-time code", "ഒറ്റത്തവണ കോഡ് അയയ്ക്കുക"),
-  otpSent: t("We sent a 6-digit code to +91 {number}.", "+91 {number} എന്ന നമ്പറിലേക്ക് 6 അക്ക കോഡ് അയച്ചു."),
-  otpLabel: t("6-digit code", "6 അക്ക കോഡ്"),
-  otpError: t("Enter all 6 digits.", "6 അക്കങ്ങളും നൽകുക."),
-  otpVerify: t("Verify", "പരിശോധിക്കുക"),
-  otpShow: t("Show the code", "കോഡ് കാണിക്കുക"),
-  otpHide: t("Hide the code", "കോഡ് മറയ്ക്കുക"),
-  otpResend: t("Send the code again", "കോഡ് വീണ്ടും അയയ്ക്കുക"),
+  title: t("registration_yourContactDetails"),
+  body: t("registration_useYourMobileNumberToRegister"),
+  mobile: t("registration_mobileNumber"),
+  mobilePlaceholder: t("registration_10DigitMobileNumber"),
+  mobileError: t("registration_enterThe10DigitsOfYour"),
+  mobileHint: t("registration_weUseThisNumberForSign"),
+  email: t("registration_emailAddressOptional"),
+  emailPlaceholder: t("registration_nameExampleCom"),
+  emailError: t("registration_enterAValidEmailAddress"),
+  sendOtp: t("registration_sendOneTimeCode"),
+  otpSent: t("registration_weSentA6DigitCode"),
+  otpLabel: t("registration_6DigitCode"),
+  otpError: t("registration_enterAll6Digits"),
+  otpVerify: t("registration_verify"),
+  otpShow: t("registration_showTheCode"),
+  otpHide: t("registration_hideTheCode"),
+  otpResend: t("registration_sendTheCodeAgain"),
   /* Short on purpose: it sits in the slot the resend link takes over when the timer
      ends, so the two must be about one width — a sentence there wrapped under the
      reveal and then jumped to the right (owner, Sept 9). */
-  otpResendIn: t("Send again in {seconds}s", "{seconds}സെ. കഴിഞ്ഞ് വീണ്ടും അയയ്ക്കാം"),
-  verified: t("Mobile number verified", "മൊബൈൽ നമ്പർ പരിശോധിച്ചു"),
-  changeNumber: t("Change number", "നമ്പർ മാറ്റുക"),
-  verifyFirst: t("Verify your mobile number to continue.", "തുടരാൻ നിങ്ങളുടെ മൊബൈൽ നമ്പർ പരിശോധിക്കുക."),
+  otpResendIn: t("registration_sendAgainInSecondsS"),
+  verified: t("registration_mobileNumberVerified"),
+  changeNumber: t("registration_changeNumber"),
+  verifyFirst: t("registration_verifyYourMobileNumberToContinue"),
+  /* From the backend (integration, Oct 15). */
+  mobileInvalid: t("registration_enterAValidIndianMobileNumber"),
+  otpWrong: t("registration_thatCodeDidntWorkCheckThe"),
+  alreadyRegistered: t("registration_thisNumberAlreadyHasAnAccount"),
 } as const;
 
 /**
  * Creating the password the account signs in with.
  *
  * Sign-in offers a password as well as a one-time code, so registration has to produce
- * one — the flow used to reach the end without ever asking. The policy (REG-40 to 44,
- * `lib/registration/password-policy.ts`) is stated once under the field at rest; while
+ * one — the flow used to reach the end without ever asking. The policy (the backend's,
+ * mirrored in `lib/registration/password-policy.ts`) is stated once under the field at rest; while
  * the person types, that line becomes the one rule they are currently failing, or the
  * confirmation that the password works. One sentence at a time, never a checklist.
  */
 export const passwordStep = {
-  title: t("Create a password", "ഒരു പാസ്‌വേഡ് ഉണ്ടാക്കുക"),
-  /* Optional (owner, Oct 8). Sign-in already offers a one-time code, so a skipped
-     password costs nothing; Profile → Password sets one later. */
-  body: t(
-    "Optional. Without a password, you sign in with a one-time code sent to your mobile. You can set one later from your profile.",
-    "ഇത് നിർബന്ധമല്ല. പാസ്‌വേഡ് ഇല്ലെങ്കിൽ, നിങ്ങളുടെ മൊബൈലിലേക്ക് അയയ്ക്കുന്ന ഒറ്റത്തവണ കോഡ് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യാം. പിന്നീട് പ്രൊഫൈലിൽ നിന്ന് പാസ്‌വേഡ് സജ്ജമാക്കാം.",
-  ),
-  skip: t("Skip for now", "ഇപ്പോൾ ഒഴിവാക്കുക"),
-  password: t("Password", "പാസ്‌വേഡ്"),
-  passwordPlaceholder: t("Enter a password", "ഒരു പാസ്‌വേഡ് നൽകുക"),
-  confirm: t("Confirm password", "പാസ്‌വേഡ് ആവർത്തിക്കുക"),
-  confirmPlaceholder: t("Enter it again", "വീണ്ടും നൽകുക"),
-  show: t("Show password", "പാസ്‌വേഡ് കാണിക്കുക"),
-  hide: t("Hide password", "പാസ്‌വേഡ് മറയ്ക്കുക"),
+  title: t("registration_createAPassword"),
+  /* Required again (owner, Oct 15): the backend needs a password to finish registration.
+     It was optional from Oct 8. */
+  body: t("registration_youWillSignInWithThis"),
+  password: t("registration_password"),
+  passwordPlaceholder: t("registration_enterAPassword"),
+  confirm: t("registration_confirmPassword"),
+  confirmPlaceholder: t("registration_enterItAgain"),
+  show: t("registration_showPassword"),
+  hide: t("registration_hidePassword"),
+  /* Integration, Oct 23: the rules now match the backend's (password-policy.ts), so a
+     password the backend would refuse is refused here. */
   /** At rest, before anything is typed. The whole policy in two short sentences. */
-  rules: t(
-    "At least 8 characters. Not your name, mobile number or email, and nothing too common.",
-    "കുറഞ്ഞത് 8 പ്രതീകങ്ങൾ. നിങ്ങളുടെ പേരോ മൊബൈൽ നമ്പറോ ഇമെയിലോ ആകരുത്; സാധാരണമായവയും പാടില്ല.",
-  ),
+  rules: t("registration_atLeast8CharactersNotOnly"),
   /** Live, while typing — the first rule the password is failing. */
   problem: {
-    length: t("Use at least 8 characters.", "കുറഞ്ഞത് 8 പ്രതീകങ്ങൾ ഉപയോഗിക്കുക."),
-    mobile: t("Your mobile number cannot be the password.", "നിങ്ങളുടെ മൊബൈൽ നമ്പർ പാസ്‌വേഡാക്കാൻ കഴിയില്ല."),
-    name: t("Your name cannot be the password.", "നിങ്ങളുടെ പേര് പാസ്‌വേഡാക്കാൻ കഴിയില്ല."),
-    email: t("Your email cannot be the password.", "നിങ്ങളുടെ ഇമെയിൽ പാസ്‌വേഡാക്കാൻ കഴിയില്ല."),
-    common: t("Too easy to guess. Pick something less common.", "ഊഹിക്കാൻ എളുപ്പമാണ്. അത്ര സാധാരണമല്ലാത്തത് തിരഞ്ഞെടുക്കുക."),
+    length: t("registration_useAtLeast8Characters"),
+    tooLong: t("registration_use128CharactersOrFewer"),
+    mobile: t("registration_tooSimilarToYourMobileNumber"),
+    name: t("registration_tooSimilarToYourName"),
+    email: t("registration_tooSimilarToYourEmail"),
+    numeric: t("registration_addALetterOrSymbolNumbers"),
+    common: t("registration_tooEasyToGuessPickSomething"),
   },
   /** Live, once every rule passes. */
-  ok: t("This password works.", "ഈ പാസ്‌വേഡ് ഉപയോഗിക്കാം."),
+  ok: t("registration_thisPasswordWorks"),
   /** Read out beside the tick in the confirm box; sighted people see the tick. */
-  confirmMatch: t("Passwords match", "പാസ്‌വേഡുകൾ ഒരുപോലെയാണ്"),
-  confirmError: t("Both passwords must match.", "രണ്ട് പാസ്‌വേഡുകളും ഒരുപോലെ ആയിരിക്കണം."),
+  confirmMatch: t("registration_passwordsMatch"),
+  confirmError: t("registration_bothPasswordsMustMatch"),
 } as const;
 
 /**
@@ -129,32 +137,38 @@ export const passwordStep = {
  */
 export const verificationSteps = {
   advocate: {
-    title: t("Advocate verification", "അഭിഭാഷക പരിശോധന"),
-    body: t("To ensure the authenticity of your profile, share these details for the court to verify.", "നിങ്ങളുടെ പ്രൊഫൈലിന്റെ ആധികാരികത ഉറപ്പാക്കാൻ, കോടതിക്ക് പരിശോധിക്കാനായി ഈ വിവരങ്ങൾ നൽകുക."),
-    numberLabel: t("Bar registration number", "ബാർ രജിസ്ട്രേഷൻ നമ്പർ"),
-    numberError: t("Enter your Bar registration number.", "നിങ്ങളുടെ ബാർ രജിസ്ട്രേഷൻ നമ്പർ നൽകുക."),
-    uploadLabel: t("Bar Council ID", "ബാർ കൗൺസിൽ ID"),
-    uploadHint: t("Ensure the registration number is clearly visible.", "രജിസ്ട്രേഷൻ നമ്പർ വ്യക്തമായി കാണാമെന്ന് ഉറപ്പാക്കുക."),
-    uploadError: t("Upload your Bar Council ID.", "നിങ്ങളുടെ ബാർ കൗൺസിൽ ID അപ്‌ലോഡ് ചെയ്യുക."),
+    title: t("registration_advocateVerification"),
+    body: t("registration_toEnsureTheAuthenticityOfYour"),
+    numberLabel: t("registration_barRegistrationNumber"),
+    numberPlaceholder: t("registration_forExampleK12342020"),
+    numberError: t("registration_enterYourBarRegistrationNumber"),
+    uploadLabel: t("registration_barCouncilId"),
+    uploadHint: t("registration_ensureTheRegistrationNumberIsClearly"),
+    uploadError: t("registration_uploadYourBarCouncilId"),
   },
   advocateClerk: {
-    title: t("Advocate clerk verification", "അഭിഭാഷക ക്ലർക്ക് പരിശോധന"),
-    body: t("To ensure the authenticity of your profile, share these details for the court to verify.", "നിങ്ങളുടെ പ്രൊഫൈലിന്റെ ആധികാരികത ഉറപ്പാക്കാൻ, കോടതിക്ക് പരിശോധിക്കാനായി ഈ വിവരങ്ങൾ നൽകുക."),
-    numberLabel: t("Clerk registration number", "ക്ലർക്ക് രജിസ്ട്രേഷൻ നമ്പർ"),
-    numberPlaceholder: t("Your clerk registration number", "നിങ്ങളുടെ ക്ലർക്ക് രജിസ്ട്രേഷൻ നമ്പർ"),
-    numberError: t("Enter your clerk registration number.", "നിങ്ങളുടെ ക്ലർക്ക് രജിസ്ട്രേഷൻ നമ്പർ നൽകുക."),
-    uploadLabel: t("Clerk ID", "ക്ലർക്ക് ID"),
-    uploadHint: t("Ensure the registration number is clearly visible.", "രജിസ്ട്രേഷൻ നമ്പർ വ്യക്തമായി കാണാമെന്ന് ഉറപ്പാക്കുക."),
-    uploadError: t("Upload your clerk ID.", "നിങ്ങളുടെ ക്ലർക്ക് ID അപ്‌ലോഡ് ചെയ്യുക."),
+    title: t("registration_advocateClerkVerification"),
+    body: t("registration_toEnsureTheAuthenticityOfYour"),
+    numberLabel: t("registration_clerkRegistrationNumber"),
+    numberPlaceholder: t("registration_yourClerkRegistrationNumber"),
+    numberError: t("registration_enterYourClerkRegistrationNumber"),
+    uploadLabel: t("registration_clerkId"),
+    uploadHint: t("registration_ensureTheRegistrationNumberIsClearly"),
+    uploadError: t("registration_uploadYourClerkId"),
   },
 } as const;
 
 export const verificationUi = {
-  fileHelp: t("JPG, JPEG, PNG or PDF · up to 10 MB", "JPG, JPEG, PNG അല്ലെങ്കിൽ PDF · പരമാവധി 10 MB"),
-  noFile: t("No file chosen yet", "ഫയൽ ഇതുവരെ തിരഞ്ഞെടുത്തിട്ടില്ല"),
-  chooseFile: t("Choose file", "ഫയൽ തിരഞ്ഞെടുക്കുക"),
-  changeFile: t("Change file", "ഫയൽ മാറ്റുക"),
-  removeFile: t("Remove", "നീക്കം ചെയ്യുക"),
+  fileHelp: t("registration_jpgJpegPngOrPdfUp"),
+  noFile: t("registration_noFileChosenYet"),
+  chooseFile: t("registration_chooseFile"),
+  changeFile: t("registration_changeFile"),
+  removeFile: t("registration_remove"),
+  /* Integration, Oct 19. A picked file
+     the backend would refuse, said before anything is sent. */
+  fileRejected: t("registration_chooseAJpgJpegPngOr"),
+  /** The server refused the upload as too large (413). */
+  fileTooLargeForServer: t("registration_thisFileIsTooLargeTo"),
 } as const;
 
 /**
@@ -166,77 +180,71 @@ export const verificationUi = {
 export const rejectionUi = {
   /** The first step's headline — the rejection is page structure, not an
       alarm box (owner, Sept 3). */
-  notApprovedTitle: t(
-    "Your registration was not approved",
-    "നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകരിച്ചില്ല",
-  ),
-  notApprovedBody: t(
-    "Correct your details and resubmit for approval.",
-    "നിങ്ങളുടെ വിവരങ്ങൾ തിരുത്തി അംഗീകാരത്തിനായി വീണ്ടും സമർപ്പിക്കുക.",
-  ),
+  notApprovedTitle: t("registration_yourRegistrationWasNotApproved"),
+  notApprovedBody: t("registration_correctYourDetailsAndResubmitFor"),
   /** `{id}` is the application number the rejection belongs to. */
-  messageMeta: t(
-    "Application {id} · message from the verifying officer",
-    "അപേക്ഷ {id} · പരിശോധിക്കുന്ന ഉദ്യോഗസ്ഥന്റെ സന്ദേശം",
-  ),
+  messageMeta: t("registration_applicationIdMessageFromTheVerifying"),
   /** A long message clamps to three lines; these toggle the rest. */
-  readMore: t("Read more", "കൂടുതൽ വായിക്കുക"),
-  showLess: t("Show less", "ചുരുക്കുക"),
+  readMore: t("registration_readMore"),
+  showLess: t("registration_showLess"),
   /** sr-only suffix on a stepper step that needs correcting. */
-  stepFlagged: t("has details to correct", "തിരുത്തേണ്ട വിവരങ്ങളുണ്ട്"),
-  mobileVerified: t(
-    "Verified. This is the number you sign in with.",
-    "പരിശോധിച്ചു. ഇതാണ് നിങ്ങൾ സൈൻ ഇൻ ചെയ്യുന്ന നമ്പർ.",
-  ),
-  resubmit: t("Resubmit for approval", "അംഗീകാരത്തിനായി വീണ്ടും സമർപ്പിക്കുക"),
-  resubmittedTitle: t(
-    "Your registration is awaiting approval",
-    "നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകാരം കാത്തിരിക്കുന്നു",
-  ),
-  resubmittedBody: t(
-    "Your corrected registration (ID: {id}) is in progress. You will get an SMS when it is done.",
-    "തിരുത്തിയ രജിസ്ട്രേഷൻ (ID: {id}) നടന്നുകൊണ്ടിരിക്കുന്നു. പൂർത്തിയാകുമ്പോൾ SMS ലഭിക്കും.",
-  ),
+  stepFlagged: t("registration_hasDetailsToCorrect"),
+  mobileVerified: t("registration_verifiedThisIsTheNumberYou"),
+  resubmit: t("registration_resubmitForApproval"),
+  resubmittedTitle: t("registration_yourRegistrationIsAwaitingApproval"),
+  resubmittedBody: t("registration_yourCorrectedRegistrationIdIdIs"),
+  /* Integration, Oct 19.
+     The application number is shown only when the backend sends a readable one
+     (owner, Oct 19); until then these versions stand in for the {id} ones. */
+  resubmittedBodyNoNumber: t("registration_yourCorrectedRegistrationIsInProgress"),
+  messageMetaNoNumber: t("registration_messageFromTheVerifyingOfficer"),
+  /** Under the upload on the correction step: what was sent before. `{file}` is its name. */
+  lastUploaded: t("registration_youSentFileLastTime"),
+  /** The correction can no longer be sent: the session ended, or it is not rejected now. */
+  signInAgain: t("registration_thisCorrectionCantBeSentRight"),
 } as const;
 
 export const termsStep = {
-  title: t("Terms and Conditions", "നിബന്ധനകളും വ്യവസ്ഥകളും"),
-  body: t("Read and agree to these terms before creating your account.", "അക്കൗണ്ട് ഉണ്ടാക്കുന്നതിന് മുമ്പ് ഈ നിബന്ധനകൾ വായിച്ച് അംഗീകരിക്കുക."),
+  title: t("registration_termsAndConditions"),
+  body: t("registration_readAndAgreeToTheseTerms"),
   clauses: [
-    t("By using this app, you agree to abide by our community guidelines, fostering a respectful and inclusive environment for all users.", "ഈ ആപ്പ് ഉപയോഗിക്കുന്നതിലൂടെ, എല്ലാ ഉപയോക്താക്കൾക്കും മാന്യവും ഉൾക്കൊള്ളുന്നതുമായ അന്തരീക്ഷം ഉറപ്പാക്കുന്ന സമൂഹ മാർഗ്ഗനിർദ്ദേശങ്ങൾ പാലിക്കാൻ നിങ്ങൾ സമ്മതിക്കുന്നു."),
-    t("Your privacy is paramount. Rest assured, your data is securely handled and never shared with third parties without your consent.", "നിങ്ങളുടെ സ്വകാര്യത പ്രധാനമാണ്. നിങ്ങളുടെ വിവരങ്ങൾ സുരക്ഷിതമായി കൈകാര്യം ചെയ്യുകയും നിങ്ങളുടെ സമ്മതമില്ലാതെ മൂന്നാം കക്ഷികളുമായി പങ്കിടാതിരിക്കുകയും ചെയ്യും."),
-    t("Please refrain from engaging in any unlawful activities while using our app, ensuring a safe and compliant platform for everyone.", "എല്ലാവർക്കും സുരക്ഷിതവും നിയമാനുസൃതവുമായ വേദി ഉറപ്പാക്കാൻ ഈ ആപ്പ് ഉപയോഗിക്കുമ്പോൾ നിയമവിരുദ്ധ പ്രവർത്തനങ്ങളിൽ ഏർപ്പെടരുത്."),
-    t("We reserve the right to modify our services and terms at any time, keeping you informed of any updates through our communication channels.", "ഞങ്ങളുടെ സേവനങ്ങളും നിബന്ധനകളും എപ്പോൾ വേണമെങ്കിലും മാറ്റാനുള്ള അവകാശം ഞങ്ങൾക്കുണ്ട്. മാറ്റങ്ങൾ ഞങ്ങളുടെ ആശയവിനിമയ മാർഗ്ഗങ്ങളിലൂടെ നിങ്ങളെ അറിയിക്കും."),
-    t("By proceeding, I consent to the electronic processing of transactions on this website. I authorize the collection and use of my personal information, including Aadhaar details (if applicable), for the purpose of generating electronic signatures. I further consent to the sharing of my personal information with authorized third-party e-signature service providers to facilitate this process. I understand that I may withdraw my consent at any time, and that electronically signed documents will be retained as electronic records for future reference.", "തുടരുന്നതിലൂടെ, ഈ വെബ്‌സൈറ്റിലെ ഇടപാടുകളുടെ ഇലക്ട്രോണിക് പ്രോസസ്സിംഗിന് ഞാൻ സമ്മതിക്കുന്നു. ഇലക്ട്രോണിക് ഒപ്പുകൾ സൃഷ്ടിക്കുന്നതിനായി ആധാർ വിവരങ്ങൾ (ബാധകമെങ്കിൽ) ഉൾപ്പെടെയുള്ള എന്റെ വ്യക്തിഗത വിവരങ്ങൾ ശേഖരിക്കാനും ഉപയോഗിക്കാനും ഞാൻ അനുമതി നൽകുന്നു. ഈ പ്രക്രിയയ്ക്കായി അംഗീകൃത മൂന്നാം കക്ഷി ഇ-സിഗ്നേച്ചർ സേവനദാതാക്കളുമായി എന്റെ വിവരങ്ങൾ പങ്കിടുന്നതിനും ഞാൻ സമ്മതിക്കുന്നു. എപ്പോൾ വേണമെങ്കിലും സമ്മതം പിൻവലിക്കാമെന്നും ഇലക്ട്രോണിക് ഒപ്പിട്ട രേഖകൾ ഭാവിയിലെ റഫറൻസിനായി സൂക്ഷിക്കുമെന്നും ഞാൻ മനസ്സിലാക്കുന്നു."),
+    t("registration_byUsingThisAppYouAgree"),
+    t("registration_yourPrivacyIsParamountRestAssured"),
+    t("registration_pleaseRefrainFromEngagingInAny"),
+    t("registration_weReserveTheRightToModify"),
+    t("registration_byProceedingIConsentToThe"),
   ],
-  accept: t("I have read and accept the Terms and Conditions.", "നിബന്ധനകളും വ്യവസ്ഥകളും ഞാൻ വായിച്ച് അംഗീകരിക്കുന്നു."),
-  error: t("Accept the terms to create your account.", "അക്കൗണ്ട് ഉണ്ടാക്കാൻ നിബന്ധനകൾ അംഗീകരിക്കുക."),
-  submit: t("Accept and create account", "അംഗീകരിച്ച് അക്കൗണ്ട് ഉണ്ടാക്കുക"),
+  accept: t("registration_iHaveReadAndAcceptThe"),
+  error: t("registration_acceptTheTermsToCreateYour"),
+  submit: t("registration_acceptAndCreateAccount"),
 } as const;
 
 export const successStep = {
-  title: t("Your account is ready", "നിങ്ങളുടെ അക്കൗണ്ട് തയ്യാറായി"),
-  body: t("You can add your address and official ID from your profile after entering the portal.", "പോർട്ടലിൽ പ്രവേശിച്ച ശേഷം പ്രൊഫൈലിൽ നിന്ന് വിലാസവും ഔദ്യോഗിക IDയും ചേർക്കാം."),
-  summonedAction: t("Continue to your case", "നിങ്ങളുടെ കേസിലേക്ക് തുടരുക"),
-  generalAction: t("Go to your home page", "ഹോം പേജിലേക്ക് പോകുക"),
-  /* Arrived from a signing link: the next place is the complaint, and the button says so
-     (owner, 2026-10-09). Malayalam to be checked by a native reader. */
-  signBody: t("Next, sign your complaint.", "അടുത്തതായി, നിങ്ങളുടെ പരാതിയിൽ ഒപ്പിടുക."),
-  signAction: t("Take me to sign", "ഒപ്പിടാൻ എന്നെ കൊണ്ടുപോകുക"),
+  title: t("registration_yourAccountIsReady"),
+  body: t("registration_youCanAddYourAddressAnd"),
+  summonedAction: t("registration_continueToYourCase"),
+  generalAction: t("registration_goToYourHomePage"),
+  signBody: t("registration_nextSignYourComplaint"),
+  signAction: t("registration_takeMeToSign"),
 } as const;
 
 /** Advocates and clerks do not get access on submission — the court approves first. */
 export const approvalStep = {
-  title: t("Your registration is awaiting approval", "നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകാരം കാത്തിരിക്കുന്നു"),
+  title: t("registration_yourRegistrationIsAwaitingApproval"),
   /** `{id}` is the application number, shown so it can be quoted at the court. */
-  body: t("Your registration (ID: {id}) is in progress. You will get an SMS when it is done.", "നിങ്ങളുടെ രജിസ്ട്രേഷൻ (ID: {id}) നടന്നുകൊണ്ടിരിക്കുന്നു. പൂർത്തിയാകുമ്പോൾ SMS ലഭിക്കും."),
-  action: t("View my application", "എന്റെ അപേക്ഷ കാണുക"),
+  body: t("registration_yourRegistrationIdIdIsIn"),
+  action: t("registration_viewMyApplication"),
+  /* Integration, Oct 19. Used until the backend sends a readable
+     application number (owner, Oct 19); also what a pending account sees at sign-in. */
+  bodyNoNumber: t("registration_yourRegistrationIsInProgressYou"),
 } as const;
 
 export const applicationView = {
-  title: t("Application number {id}", "അപേക്ഷാ നമ്പർ {id}"),
-  name: t("Name", "പേര്"),
-  mobile: t("Mobile number", "മൊബൈൽ നമ്പർ"),
-  email: t("Email address", "ഇമെയിൽ വിലാസം"),
-  role: t("Registering as", "രജിസ്റ്റർ ചെയ്യുന്നത്"),
+  title: t("registration_applicationNumberId"),
+  /** Until the backend sends a readable number (integration, Oct 19). */
+  titleNoNumber: t("registration_yourApplication"),
+  name: t("registration_name"),
+  mobile: t("registration_mobileNumber"),
+  email: t("registration_emailAddress"),
+  role: t("registration_registeringAs"),
 } as const;

@@ -31,7 +31,11 @@ type Keeper = {
   stop: () => void;
 };
 
-const KeeperContext = React.createContext<Keeper>({ kept: null, report: () => undefined, stop: () => undefined });
+const KeeperContext = React.createContext<Keeper>({
+  kept: null,
+  report: () => undefined,
+  stop: () => undefined,
+});
 
 /** For the upload's file screen. */
 export const useSetupKeeper = () => React.useContext(KeeperContext);
@@ -74,7 +78,15 @@ export function useKeptSetup(setupId: string, enabled: boolean): KeptSetup | nul
 }
 
 /** Keeps the setup as the filer goes. Inside the setup's `FilingProvider`. */
-export function SetupKeeper({ setupId, kept, children }: { setupId: string; kept: KeptSetup | null; children: React.ReactNode }) {
+export function SetupKeeper({
+  setupId,
+  kept,
+  children,
+}: {
+  setupId: string;
+  kept: KeptSetup | null;
+  children: React.ReactNode;
+}) {
   const { draft } = useFiling();
   const pathname = usePathname();
   const params = useSearchParams();

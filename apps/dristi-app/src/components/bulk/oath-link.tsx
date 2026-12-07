@@ -42,7 +42,9 @@ export function OathLink({ batchId }: { batchId: string }) {
 
   React.useEffect(() => {
     bulkFetch(`/api/bulk/batches/${encodeURIComponent(batchId)}/oath`, { cache: "no-store" })
-      .then(async (r) => (r.ok ? setOath(await r.json()) : setError("This link isn't valid any more.")))
+      .then(async (r) =>
+        r.ok ? setOath(await r.json()) : setError("This link isn't valid any more."),
+      )
       .catch(() => setError("This link couldn't be opened."));
   }, [batchId]);
 
@@ -54,7 +56,10 @@ export function OathLink({ batchId }: { batchId: string }) {
       const form = new FormData();
       form.set("file", file);
       form.set("by", oath?.representative?.name ?? "");
-      const r = await bulkFetch(`/api/bulk/batches/${encodeURIComponent(batchId)}/oath`, { method: "POST", body: form });
+      const r = await bulkFetch(`/api/bulk/batches/${encodeURIComponent(batchId)}/oath`, {
+        method: "POST",
+        body: form,
+      });
       if (!r.ok) throw new Error("The recording couldn't be sent. Try again.");
       const { takenAt } = (await r.json()) as { takenAt: string };
       setOath((o) => (o ? { ...o, takenAt } : o));
@@ -77,7 +82,11 @@ export function OathLink({ batchId }: { batchId: string }) {
             <Skeleton className="h-40" />
           </div>
         ) : null}
-        {error ? <StatusLine tone="error" still>{error}</StatusLine> : null}
+        {error ? (
+          <StatusLine tone="error" still>
+            {error}
+          </StatusLine>
+        ) : null}
         {oath ? (
           <>
             <div className="flex flex-col gap-2">
@@ -103,7 +112,10 @@ export function OathLink({ batchId }: { batchId: string }) {
                   </div>
                   <ul className="flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-4">
                     {ON_CAMERA.map(({ icon: Icon, text }) => (
-                      <li key={text} className="flex items-center gap-2 text-body-compact text-muted-foreground">
+                      <li
+                        key={text}
+                        className="flex items-center gap-2 text-body-compact text-muted-foreground"
+                      >
                         <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                         {text}
                       </li>
@@ -120,8 +132,17 @@ export function OathLink({ batchId }: { batchId: string }) {
                       }}
                     />
                   ) : (
-                    <Button size="lg" className="w-full sm:w-auto sm:self-start" disabled={sending} onClick={() => setRecording(true)}>
-                      {sending ? <Spinner data-icon="inline-start" /> : <VideoIcon data-icon="inline-start" aria-hidden />}
+                    <Button
+                      size="lg"
+                      className="w-full sm:w-auto sm:self-start"
+                      disabled={sending}
+                      onClick={() => setRecording(true)}
+                    >
+                      {sending ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <VideoIcon data-icon="inline-start" aria-hidden />
+                      )}
                       {sending ? "Sending…" : "Record my oath"}
                     </Button>
                   )}

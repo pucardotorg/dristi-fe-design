@@ -9,23 +9,24 @@
 import * as React from "react";
 
 import { toLongDate } from "@/lib/filing/format";
-import { CASE_TYPE, COURT, RETURN_REASONS } from "@/lib/filing/options";
+import { CASE_TYPE, COURT, PSS_CASE_TYPE, RETURN_REASONS } from "@/lib/filing/options";
 import type { FilingDraft } from "@/lib/filing/types";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import {
-  INTERIM_RELIEF_SUMMARY,
   NOT_PROVIDED,
   accusedSummaries,
   adrLabel,
   advocateSummaries,
   chequeSummaries,
+  complainantSummaries,
   complainantSummary,
+  debitSummaries,
   documentSummary,
-  finalReliefSummary,
   htmlToParagraphs,
   jurisdictionSummary,
   leadAdvocateName,
+  mandateSummary,
   affidavitBody,
   noticeSummary,
   optionLabel,
@@ -33,6 +34,8 @@ import {
   witnessSummaries,
 } from "./derive";
 import { useCourtText } from "@/components/court/court-provider";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 /* ───────────────────────────── Sheet primitives ────────────────────── */
 
@@ -44,13 +47,7 @@ function DocTable({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DocGroupRow({
-  children,
-  span = 3,
-}: {
-  children: React.ReactNode;
-  span?: number;
-}) {
+function DocGroupRow({ children, span = 3 }: { children: React.ReactNode; span?: number }) {
   return (
     <tr>
       <td
@@ -75,9 +72,7 @@ function DocCell({
   return (
     <td colSpan={span} className="border border-paper-border px-3 py-2 align-top">
       {label ? (
-        <span className="block text-caption font-medium text-paper-muted-foreground">
-          {label}
-        </span>
+        <span className="block text-caption font-medium text-paper-muted-foreground">{label}</span>
       ) : null}
       <span className="block break-words text-body-compact">{children}</span>
     </td>
@@ -99,23 +94,17 @@ function othersSuffix(count: number): string {
   return ` +${extra} other${extra > 1 ? "s" : ""}`;
 }
 
-function DocP({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <p className={cn("mt-3 text-body-compact leading-relaxed", className)}>{children}</p>
-  );
+function DocP({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={cn("mt-3 text-body-compact leading-relaxed", className)}>{children}</p>;
 }
 
 /* ───────────────────────────── The document ────────────────────────── */
 
 export function CourtDocument({ draft }: { draft: FilingDraft }) {
+  const t = useTranslations();
   const courtText = useCourtText();
   const complainant = complainantSummary(draft.complainants[0]);
+  const complainants = complainantSummaries(draft);
   const advocates = advocateSummaries(draft);
   const accused = accusedSummaries(draft);
   const cheques = chequeSummaries(draft);
@@ -123,6 +112,10 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
   const jurisdiction = jurisdictionSummary(draft);
   const witnesses = witnessSummaries(draft);
   const documents = documentSummary(draft);
+  /** A PSS Act draft prints its mandate and failed debits where a cheque case prints cheques. */
+  const pss = draft.caseType === "pss25";
+  const mandate = mandateSummary(draft);
+  const debits = debitSummaries(draft);
 
   const longDate = (iso: string) => orNot(toLongDate(iso));
 
@@ -136,7 +129,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       {/* Court and cause title */}
       <div className="flex flex-col gap-1 text-center">
         <p className="text-caption font-medium tracking-wide text-paper-muted-foreground">
-          In the {courtText(COURT.name)}
+          {t("previewCourtDocument_inTheCourtText", { courtText: courtText(COURT.name) })}
         </p>
         {/* No registration-number line: a draft has no number until registration, in
             any state (owner, 2026-10-09). */}
@@ -152,17 +145,19 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           <p className="mt-1 text-caption font-medium leading-relaxed text-paper-muted-foreground">
             {complainant.age ? (
               <>
-                Aged {complainant.age} years,
+                {t("previewCourtDocument_agedAgeYears", { age: complainant.age })}
                 <br />
               </>
             ) : null}
             R/o {complainant.presentAddress}
           </p>
         </div>
-        <p className="shrink-0 text-body-compact italic">… Complainant</p>
+        <p className="shrink-0 text-body-compact italic">{t("previewCourtDocument_complainant")}</p>
       </div>
 
-      <p className="py-1 text-center text-body-compact italic">Versus</p>
+      <p className="py-1 text-center text-body-compact italic">
+        {t("previewCourtDocument_versus")}
+      </p>
 
       <div className="flex items-start justify-between gap-4 py-1">
         <div className="min-w-0">
@@ -174,129 +169,223 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
             R/o {firstAccused ? firstAccused.address : NOT_PROVIDED}
           </p>
         </div>
-        <p className="shrink-0 text-body-compact italic">… Accused</p>
+        <p className="shrink-0 text-body-compact italic">{t("previewCourtDocument_accused")}</p>
       </div>
 
       {/* Legal heading — the case type's own long-form proceeding title. */}
       <h2 className="mt-4 text-center text-body font-semibold uppercase">
-        {CASE_TYPE.proceedingTitleLong}
+        {t(pss ? PSS_CASE_TYPE.proceedingTitleLong : CASE_TYPE.proceedingTitleLong)}
       </h2>
 
       {/* ── Synopsis ── */}
-      <DocSection>Synopsis</DocSection>
+      <DocSection>{t("previewCourtDocument_synopsis")}</DocSection>
       <DocTable>
         <tbody>
-          <DocGroupRow>Parties</DocGroupRow>
+          <DocGroupRow>{t("previewCourtDocument_parties")}</DocGroupRow>
           <tr>
-            <DocCell label="Complainant name">{complainant.name}</DocCell>
-            <DocCell label="Accused name">
+            <DocCell label={t("previewCourtDocument_complainantName")}>{complainant.name}</DocCell>
+            <DocCell label={t("previewCourtDocument_accusedName")}>
               {firstAccused ? firstAccused.heading : NOT_PROVIDED}
             </DocCell>
-            <DocCell label="Complainant’s advocate name">
+            <DocCell label={t("previewCourtDocument_complainantsAdvocateName")}>
               {leadAdvocateName(draft)}
             </DocCell>
           </tr>
 
-          <DocGroupRow>Cheque details</DocGroupRow>
-          <tr>
-            <DocCell label="Date on cheque">
-              {longDate(draft.cheques[0]?.dateOnCheque ?? "")}
-            </DocCell>
-            <DocCell label="Amount">{cheques[0]?.amount ?? NOT_PROVIDED}</DocCell>
-            <DocCell label="Cheque number">{cheques[0]?.number ?? NOT_PROVIDED}</DocCell>
-          </tr>
-          <tr>
-            <DocCell label="Bank name">{cheques[0]?.bankName ?? NOT_PROVIDED}</DocCell>
-            <DocCell label="Bank branch" span={2}>
-              {cheques[0]?.bankBranch ?? NOT_PROVIDED}
-            </DocCell>
-          </tr>
+          {pss ? (
+            <>
+              {/* SYN-P1…7: the mandate, once. */}
+              <DocGroupRow>{t("previewCourtDocument_mandateDetails")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_typeOfMandate")}>{mandate.type}</DocCell>
+                <DocCell label={t("previewCourtDocument_umrn")}>{mandate.umrn}</DocCell>
+                <DocCell label={t("previewCourtDocument_dateOfMandate")}>
+                  {longDate(mandate.dateIso)}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_loanAgreementNumber")}>
+                  {mandate.loanNumber}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_bankName")}>{mandate.bankName}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankBranch")}>{mandate.bankBranch}</DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankAccountNumber")} span={3}>
+                  {mandate.accountNumber}
+                </DocCell>
+              </tr>
 
-          <DocGroupRow>Dishonour</DocGroupRow>
-          <tr>
-            <DocCell label="Date of presentation">
-              {longDate(draft.cheques[0]?.presentDate ?? "")}
-            </DocCell>
-            <DocCell label="Date on return memo">
-              {longDate(draft.cheques[0]?.returnDate ?? "")}
-            </DocCell>
-            <DocCell label="Return reason">
-              {cheques[0]?.returnReason ?? NOT_PROVIDED}
-            </DocCell>
-          </tr>
-          <tr>
-            <DocCell label="Bank branch (complainant)" span={3}>
-              {jurisdiction.bank}
-            </DocCell>
-          </tr>
+              {/* SYN-P8…12: one block per failed debit, named in its heading. */}
+              {debits.map((d, i) => (
+                <React.Fragment key={d.key}>
+                  <DocGroupRow>
+                    {t("previewCourtDocument_dishonourFailedDebitValue", { value: String(i + 1) })}
+                  </DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_amount")}>{d.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_dateTheDebitWasPresented")}>
+                      {longDate(d.presentDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfDishonour")}>
+                      {longDate(d.dishonourDateIso)}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateTheBankInformed")}>
+                      {longDate(d.informedDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_reasonForReturn")} span={2}>
+                      {d.returnReason}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </>
+          ) : (
+            <>
+              <DocGroupRow>{t("previewCourtDocument_chequeDetails")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_dateOnCheque")}>
+                  {longDate(draft.cheques[0]?.dateOnCheque ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_amount")}>
+                  {cheques[0]?.amount ?? NOT_PROVIDED}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_chequeNumber")}>
+                  {cheques[0]?.number ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankName")}>
+                  {cheques[0]?.bankName ?? NOT_PROVIDED}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_bankBranch")} span={2}>
+                  {cheques[0]?.bankBranch ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
 
-          <DocGroupRow>Demand notice</DocGroupRow>
+              <DocGroupRow>{t("previewCourtDocument_dishonour")}</DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
+                  {longDate(draft.cheques[0]?.presentDate ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_dateOnReturnMemo")}>
+                  {longDate(draft.cheques[0]?.returnDate ?? "")}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_returnReason")}>
+                  {cheques[0]?.returnReason ?? NOT_PROVIDED}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankBranchComplainant")} span={3}>
+                  {jurisdiction.bank}
+                </DocCell>
+              </tr>
+            </>
+          )}
+
+          <DocGroupRow>{t("previewCourtDocument_demandNotice")}</DocGroupRow>
           <tr>
-            <DocCell label="Date of dispatch of demand notice">
+            <DocCell label={t("previewCourtDocument_dateOfDispatchOfDemandNotice")}>
               {longDate(draft.notices[0]?.dispatchDate ?? "")}
             </DocCell>
-            <DocCell label="Mode of service">{notice.mode}</DocCell>
-            <DocCell label="Whether delivered?">{notice.deliveredYesNo}</DocCell>
+            <DocCell label={t("previewCourtDocument_modeOfService")}>{notice.mode}</DocCell>
+            <DocCell label={t("previewCourtDocument_whetherDelivered")}>
+              {notice.deliveredYesNo}
+            </DocCell>
           </tr>
           <tr>
-            <DocCell label="Date of delivery">
+            <DocCell label={t("previewCourtDocument_dateOfDelivery")}>
               {longDate(draft.notices[0]?.deliveryDate ?? "")}
             </DocCell>
-            <DocCell label="Has the accused replied to the demand notice?" span={2}>
+            <DocCell label={t("previewCourtDocument_hasTheAccusedRepliedToThe")} span={2}>
               {notice.replied}
             </DocCell>
           </tr>
 
-          <DocGroupRow>Cause of action</DocGroupRow>
+          <DocGroupRow>{t("previewCourtDocument_causeOfAction")}</DocGroupRow>
           <tr>
-            <DocCell label="Date of cause of action">
+            <DocCell label={t("previewCourtDocument_dateOfCauseOfAction")}>
               {longDate(jurisdiction.causeDateIso)}
             </DocCell>
-            <DocCell label="Jurisdiction invoked under Section 142(2)">
+            <DocCell
+              label={
+                pss
+                  ? t("previewCourtDocument_jurisdiction")
+                  : t("previewCourtDocument_jurisdictionInvokedUnderSection1422")
+              }
+            >
               {jurisdiction.depositedByPayee
-                ? `${jurisdiction.bankBranch}, the complainant’s bank branch`
-                : "Drawer (accused) bank branch"}
+                ? t("previewCourtDocument_bankBranchTheComplainantsBankBranch", {
+                    bankBranch: jurisdiction.bankBranch,
+                  })
+                : t("previewCourtDocument_drawerAccusedBankBranch")}
             </DocCell>
-            <DocCell label="Any other complaint pending between the same parties?">
+            <DocCell label={t("previewCourtDocument_anyOtherComplaintPendingBetweenThe")}>
               {jurisdiction.otherPending}
             </DocCell>
           </tr>
 
-          <DocGroupRow>Prayer / relief sought</DocGroupRow>
+          <DocGroupRow>{t("previewCourtDocument_prayerReliefSought")}</DocGroupRow>
           <tr>
             <DocCell span={3}>
-              {finalReliefSummary(draft)}. {INTERIM_RELIEF_SUMMARY}.
+              {pss
+                ? /* SYN-26: the final relief in full, as the filer left it, never condensed. */
+                  finalRelief.length
+                  ? finalRelief.map((p, i) => (
+                      <p key={i} className={i > 0 ? "mt-1" : undefined}>
+                        {p}
+                      </p>
+                    ))
+                  : NOT_PROVIDED
+                : [...finalRelief, ...interimRelief].join(" ") || NOT_PROVIDED}
             </DocCell>
           </tr>
         </tbody>
       </DocTable>
 
       {/* ── 1. Party details ── */}
-      <DocSection>1. Party details</DocSection>
+      <DocSection>{t("previewCourtDocument_1PartyDetails")}</DocSection>
 
-      <DocSub>1.1. Complainant</DocSub>
+      <DocSub>{t("previewCourtDocument_11Complainant")}</DocSub>
       <DocTable>
         <tbody>
-          <DocGroupRow>Complainant 1</DocGroupRow>
-          <tr>
-            <DocCell label="Complainant type">{complainant.type}</DocCell>
-            <DocCell label="Full name">{complainant.name}</DocCell>
-            <DocCell label="Mobile number">{complainant.mobile}</DocCell>
-          </tr>
-          <tr>
-            <DocCell label="Email address">{complainant.email}</DocCell>
-            <DocCell label="Permanent address">{complainant.permanentAddress}</DocCell>
-            <DocCell label="Present address">{complainant.presentAddress}</DocCell>
-          </tr>
-          <tr>
-            <DocCell label="PoA for complainant 1" span={3}>
-              {complainant.poa}
-            </DocCell>
-          </tr>
+          {complainants.map((c, i) => (
+            <React.Fragment key={c.key}>
+              <DocGroupRow>
+                {t("previewCourtDocument_complainantValue", { value: String(i + 1) })}
+              </DocGroupRow>
+              <tr>
+                <DocCell label={t("previewCourtDocument_complainantType")}>{c.type}</DocCell>
+                <DocCell label={t("previewCourtDocument_fullName")}>{c.name}</DocCell>
+                <DocCell label={t("previewCourtDocument_mobileNumber")}>{c.mobile}</DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_emailAddress")}>{c.email}</DocCell>
+                <DocCell label={t("previewCourtDocument_permanentAddress")}>
+                  {c.permanentAddress}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_presentAddress")}>
+                  {c.presentAddress}
+                </DocCell>
+              </tr>
+              <tr>
+                <DocCell
+                  label={t("previewCourtDocument_poAForComplainantValue", {
+                    value: String(i + 1),
+                  })}
+                  span={3}
+                >
+                  {c.poa}
+                </DocCell>
+              </tr>
+            </React.Fragment>
+          ))}
         </tbody>
       </DocTable>
 
-      <DocSub>1.2. Advocate (complainant)</DocSub>
+      <DocSub>{t("previewCourtDocument_12AdvocateComplainant")}</DocSub>
       {advocates.length ? (
         <DocTable>
           <tbody>
@@ -304,12 +393,14 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
               <React.Fragment key={a.key}>
                 <DocGroupRow span={2}>
                   {a.forAll
-                    ? "Advocate for all complainants"
-                    : `Advocate for ${a.appearingFor}`}
+                    ? t("previewCourtDocument_advocateForAllComplainants")
+                    : t("previewCourtDocument_advocateForAppearingFor", {
+                        appearingFor: a.appearingFor,
+                      })}
                 </DocGroupRow>
                 <tr>
-                  <DocCell label="Full name">{a.name}</DocCell>
-                  <DocCell label="Bar registration">{a.bar}</DocCell>
+                  <DocCell label={t("previewCourtDocument_fullName")}>{a.name}</DocCell>
+                  <DocCell label={t("previewCourtDocument_barRegistration")}>{a.bar}</DocCell>
                 </tr>
               </React.Fragment>
             ))}
@@ -317,20 +408,28 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
         </DocTable>
       ) : (
         <DocP className="text-paper-muted-foreground">
-          No advocate has been added. The complainant appears as a party in person.
+          {t("previewCourtDocument_noAdvocateHasBeenAddedThe")}
         </DocP>
       )}
 
-      <DocSub>1.3. Accused</DocSub>
+      <DocSub>{t("previewCourtDocument_13Accused")}</DocSub>
       <DocTable>
         <tbody>
           {accused.map((a) => (
             <React.Fragment key={a.key}>
               <DocGroupRow>{a.label}</DocGroupRow>
               <tr>
-                <DocCell label={a.isEntity ? "Type of entity" : "Type"}>{a.type}</DocCell>
-                <DocCell label="Full name">{a.name}</DocCell>
-                <DocCell label="Address">{a.address}</DocCell>
+                <DocCell
+                  label={
+                    a.isEntity
+                      ? t("previewCourtDocument_typeOfEntity")
+                      : t("previewCourtDocument_type")
+                  }
+                >
+                  {a.type}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_fullName")}>{a.name}</DocCell>
+                <DocCell label={t("previewCourtDocument_address")}>{a.address}</DocCell>
               </tr>
             </React.Fragment>
           ))}
@@ -338,70 +437,154 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       </DocTable>
 
       {/* ── 2. Case details ── */}
-      <DocSection>2. Case details</DocSection>
+      <DocSection>{t("previewCourtDocument_2CaseDetails")}</DocSection>
 
-      <DocSub>2.1. Cheque and return memo details</DocSub>
-      <DocTable>
-        <tbody>
-          {cheques.map((c, i) => (
-            <React.Fragment key={c.key}>
-              <DocGroupRow>{c.label}</DocGroupRow>
+      {pss ? (
+        <>
+          {/* One screen, one section: the mandate's fields, then each failed debit's (T9 2.1). */}
+          <DocSub>{t("previewCourtDocument_21MandateAndFailedDebit")}</DocSub>
+          <DocTable>
+            <tbody>
+              <DocGroupRow>{t("previewCourtDocument_mandate")}</DocGroupRow>
               <tr>
-                <DocCell label="Date on cheque">
-                  {longDate(draft.cheques[i].dateOnCheque)}
-                </DocCell>
-                <DocCell label="Amount">{c.amount}</DocCell>
-                <DocCell label="Cheque number">{c.number}</DocCell>
-              </tr>
-              <tr>
-                <DocCell label="Bank name">{c.bankName}</DocCell>
-                <DocCell label="Bank branch" span={2}>
-                  {c.bankBranch}
+                <DocCell label={t("previewCourtDocument_typeOfMandate")}>{mandate.type}</DocCell>
+                <DocCell label={t("previewCourtDocument_umrn")}>{mandate.umrn}</DocCell>
+                <DocCell label={t("previewCourtDocument_dateOfMandate")}>
+                  {longDate(mandate.dateIso)}
                 </DocCell>
               </tr>
               <tr>
-                <DocCell label="Date of presentation">
-                  {longDate(draft.cheques[i].presentDate)}
+                <DocCell label={t("previewCourtDocument_loanAgreementNumber")}>
+                  {mandate.loanNumber}
                 </DocCell>
-                <DocCell label="Date of return">
-                  {longDate(draft.cheques[i].returnDate)}
+                <DocCell label={t("previewCourtDocument_ifscCode")}>{mandate.ifsc}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankName")}>{mandate.bankName}</DocCell>
+              </tr>
+              <tr>
+                <DocCell label={t("previewCourtDocument_bankBranch")}>{mandate.bankBranch}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankAccountNumber")}>
+                  {mandate.accountNumber}
                 </DocCell>
-                <DocCell label="Return reason">
-                  {orNot(optionLabel(RETURN_REASONS, draft.cheques[i].returnReason))}
+                <DocCell label={t("previewCourtDocument_isTheMandateFiledWithThe")}>
+                  {mandate.filed}
                 </DocCell>
               </tr>
-            </React.Fragment>
-          ))}
-        </tbody>
-      </DocTable>
+              {mandate.notFiledReason ? (
+                <tr>
+                  <DocCell label={t("previewCourtDocument_reasonTheMandateIsNot")} span={3}>
+                    {mandate.notFiledReason}
+                  </DocCell>
+                </tr>
+              ) : null}
+              {debits.map((d, i) => (
+                <React.Fragment key={d.key}>
+                  <DocGroupRow>
+                    {t("previewCourtDocument_failedDebitValue", { value: String(i + 1) })}
+                  </DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_amount")}>{d.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_dateTheDebitWasPresented")}>
+                      {longDate(d.presentDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfDishonour")}>
+                      {longDate(d.dishonourDateIso)}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateTheBankInformed")}>
+                      {longDate(d.informedDateIso)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_reasonForReturn")}>
+                      {d.returnReason}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_transactionSequenceNumber")}>
+                      {d.transactionNumber}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </DocTable>
+        </>
+      ) : (
+        <>
+          <DocSub>{t("previewCourtDocument_21ChequeAndReturnMemo")}</DocSub>
+          <DocTable>
+            <tbody>
+              {cheques.map((c, i) => (
+                <React.Fragment key={c.key}>
+                  <DocGroupRow>{c.label}</DocGroupRow>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateOnCheque")}>
+                      {longDate(draft.cheques[i].dateOnCheque)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_amount")}>{c.amount}</DocCell>
+                    <DocCell label={t("previewCourtDocument_chequeNumber")}>{c.number}</DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_bankName")}>{c.bankName}</DocCell>
+                    <DocCell label={t("previewCourtDocument_bankBranch")}>{c.bankBranch}</DocCell>
+                    <DocCell label={t("previewCourtDocument_bankAccountNumber")}>
+                      {c.accountNumber}
+                    </DocCell>
+                  </tr>
+                  <tr>
+                    <DocCell label={t("previewCourtDocument_dateOfPresentation")}>
+                      {longDate(draft.cheques[i].presentDate)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_dateOfReturn")}>
+                      {longDate(draft.cheques[i].returnDate)}
+                    </DocCell>
+                    <DocCell label={t("previewCourtDocument_returnReason")}>
+                      {orNot(optionLabel(RETURN_REASONS, draft.cheques[i].returnReason))}
+                    </DocCell>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </DocTable>
+        </>
+      )}
 
-      <DocSub>2.2. Demand notice details</DocSub>
+      <DocSub>{t("previewCourtDocument_22DemandNoticeDetails")}</DocSub>
       <DocTable>
         <tbody>
           {draft.notices.map((n, i) => {
             const s = noticeSummary(n);
             return (
               <React.Fragment key={n.id}>
-                <DocGroupRow>Demand notice {i + 1}</DocGroupRow>
+                <DocGroupRow>
+                  {t("previewCourtDocument_demandNoticeValue", { value: String(i + 1) })}
+                </DocGroupRow>
                 <tr>
-                  <DocCell label="Nature of debt or other liability" span={3}>
+                  <DocCell label={t("previewCourtDocument_natureOfDebtOrOtherLiability")} span={3}>
                     {s.nature}
                   </DocCell>
                 </tr>
                 <tr>
-                  <DocCell label="Date of dispatch of demand notice">
+                  <DocCell label={t("previewCourtDocument_dateOfDispatchOfDemandNotice")}>
                     {longDate(n.dispatchDate)}
                   </DocCell>
-                  <DocCell label="Mode of service">{s.mode}</DocCell>
-                  <DocCell label="Whether delivered?">{s.deliveredYesNo}</DocCell>
+                  <DocCell label={t("previewCourtDocument_modeOfService")}>{s.mode}</DocCell>
+                  <DocCell label={t("previewCourtDocument_whetherDelivered")}>
+                    {s.deliveredYesNo}
+                  </DocCell>
                 </tr>
                 <tr>
-                  <DocCell label="Date of delivery">{longDate(n.deliveryDate)}</DocCell>
-                  <DocCell label="Has the accused replied to the demand notice?">
+                  <DocCell label={t("previewCourtDocument_dateOfDelivery")}>
+                    {longDate(n.deliveryDate)}
+                  </DocCell>
+                  <DocCell label={t("previewCourtDocument_hasTheAccusedRepliedToThe")}>
                     {s.replied}
                   </DocCell>
-                  <DocCell label="Has the drawer made full or part payment due under the cheque?">
-                    {s.paidYesNo}
+                  <DocCell
+                    label={
+                      pss
+                        ? t("previewCourtDocument_hasTheAccusedMadeFullOr")
+                        : t("previewCourtDocument_hasTheDrawerMadeFullOr")
+                    }
+                  >
+                    {translateText(t, s.paidYesNo)}
                   </DocCell>
                 </tr>
               </React.Fragment>
@@ -410,38 +593,57 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
         </tbody>
       </DocTable>
 
-      <DocSub>2.3. Jurisdiction and limitation</DocSub>
+      <DocSub>{t("previewCourtDocument_23JurisdictionAndLimitation")}</DocSub>
       <DocTable>
         <tbody>
-          <tr>
-            <DocCell
-              label="Was the cheque delivered for collection at a bank account?"
-              span={3}
-            >
-              {jurisdiction.depositedByPayee ? "Yes" : "No"}
-            </DocCell>
-          </tr>
+          {/* A PSS Act draft is never asked; its complainant's branch always decides. */}
+          {pss ? null : (
+            <tr>
+              <DocCell
+                label={t("previewCourtDocument_wasTheChequeDeliveredForCollection")}
+                span={3}
+              >
+                {jurisdiction.depositedByPayee
+                  ? t("previewCourtDocument_yes")
+                  : t("previewCourtDocument_no")}
+              </DocCell>
+            </tr>
+          )}
           {jurisdiction.depositedByPayee ? (
             <>
-              <DocGroupRow>Payee (complainant) bank details</DocGroupRow>
+              <DocGroupRow>
+                {pss
+                  ? t("previewCourtDocument_complainantBankDetails")
+                  : t("previewCourtDocument_payeeComplainantBankDetails")}
+              </DocGroupRow>
               <tr>
-                <DocCell label="IFSC code">{jurisdiction.ifsc}</DocCell>
-                <DocCell label="Bank name">{jurisdiction.bankName}</DocCell>
-                <DocCell label="Bank branch">{jurisdiction.bankBranch}</DocCell>
+                <DocCell label={t("previewCourtDocument_ifscCode")}>{jurisdiction.ifsc}</DocCell>
+                <DocCell label={t("previewCourtDocument_bankName")}>
+                  {jurisdiction.bankName}
+                </DocCell>
+                <DocCell label={t("previewCourtDocument_bankBranch")}>
+                  {jurisdiction.bankBranch}
+                </DocCell>
               </tr>
             </>
           ) : null}
           <tr>
-            <DocCell label="Police station" span={3}>
+            <DocCell label={t("previewCourtDocument_policeStation")} span={3}>
               {jurisdiction.police}
             </DocCell>
           </tr>
           <DocGroupRow>
-            Other cheque dishonour complaints between the same parties
+            {pss
+              ? t("previewCourtDocument_otherElectronicFundsTransferDishonour")
+              : t("previewCourtDocument_otherChequeDishonourComplaintsBetweenThe")}
           </DocGroupRow>
           <tr>
             <DocCell
-              label="Is there any other cheque dishonour complaint pending between the same parties?"
+              label={
+                pss
+                  ? t("previewCourtDocument_isThereAnyOtherElectronicFunds")
+                  : t("previewCourtDocument_isThereAnyOtherChequeDishonour")
+              }
               span={3}
             >
               {jurisdiction.otherPending}
@@ -449,24 +651,29 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           </tr>
           {jurisdiction.otherCases.map((c, i) => (
             <tr key={`${c.court}-${c.caseNumber}-${i}`}>
-              <DocCell label="Court">{orNot(c.court)}</DocCell>
-              <DocCell label="Case number" span={2}>
+              <DocCell label={t("previewCourtDocument_court")}>{orNot(c.court)}</DocCell>
+              <DocCell label={t("previewCourtDocument_caseNumber")} span={2}>
                 {orNot(c.caseNumber)}
               </DocCell>
             </tr>
           ))}
           <tr>
-            <DocCell label="Date of cause of action">
+            <DocCell label={t("previewCourtDocument_dateOfCauseOfAction")}>
               {longDate(jurisdiction.causeDateIso)}
             </DocCell>
-            <DocCell label="Date of complaint filing">
+            <DocCell label={t("previewCourtDocument_dateOfComplaintFiling")}>
               {longDate(jurisdiction.filingDateIso)}
             </DocCell>
-            <DocCell label="Duration of delay">{jurisdiction.delayText}</DocCell>
+            <DocCell label={t("previewCourtDocument_durationOfDelay")}>
+              {translateText(t, jurisdiction.delayText)}
+            </DocCell>
           </tr>
           {jurisdiction.condonationReason ? (
             <tr>
-              <DocCell label="Reason for praying condonation of delay" span={3}>
+              <DocCell
+                label={t("previewCourtDocument_reasonForPrayingCondonationOfDelay")}
+                span={3}
+              >
                 {jurisdiction.condonationReason}
               </DocCell>
             </tr>
@@ -474,20 +681,19 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
         </tbody>
       </DocTable>
 
-      <DocSub>2.4. ADR, prayer and other details</DocSub>
+      <DocSub>{t("previewCourtDocument_24AdrPrayerAndOther")}</DocSub>
       <DocTable>
         <tbody>
           <tr>
-            <DocCell
-              label="Is the complainant willing to settle the case outside the court through alternative methods of dispute resolution?"
-              span={3}
-            >
+            <DocCell label={t("previewCourtDocument_isTheComplainantWillingToSettle")} span={3}>
               {adrLabel(draft)}
             </DocCell>
           </tr>
         </tbody>
       </DocTable>
-      <p className="mt-4 text-body-compact font-semibold">Any additional details</p>
+      <p className="mt-4 text-body-compact font-semibold">
+        {t("previewCourtDocument_anyAdditionalDetails")}
+      </p>
       {otherDetails.length ? (
         /* The filer's text as written — paragraphs and lists kept. */
         <div
@@ -499,13 +705,17 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       ) : (
         <DocP className="text-paper-muted-foreground">{NOT_PROVIDED}</DocP>
       )}
-      <p className="mt-4 text-body-compact font-semibold">Interim relief</p>
+      <p className="mt-4 text-body-compact font-semibold">
+        {t("previewCourtDocument_interimRelief")}
+      </p>
       {interimRelief.length ? (
         interimRelief.map((p, i) => <DocP key={i}>{p}</DocP>)
       ) : (
         <DocP className="text-paper-muted-foreground">{NOT_PROVIDED}</DocP>
       )}
-      <p className="mt-4 text-body-compact font-semibold">Final relief</p>
+      <p className="mt-4 text-body-compact font-semibold">
+        {t("previewCourtDocument_finalRelief")}
+      </p>
       {finalRelief.length ? (
         finalRelief.map((p, i) => (
           <DocP key={i} className={i > 0 ? "ml-4" : undefined}>
@@ -517,33 +727,39 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
       )}
 
       {/* ── 3. Evidence ── */}
-      <DocSection>3. Evidence</DocSection>
+      <DocSection>{t("previewCourtDocument_3Evidence")}</DocSection>
 
-      <DocSub>3.1. List of witnesses</DocSub>
+      <DocSub>{t("previewCourtDocument_31ListOfWitnesses")}</DocSub>
       <DocTable>
         <tbody>
           {witnesses.map((w) => (
             <React.Fragment key={w.key}>
               <DocGroupRow>{w.label}</DocGroupRow>
               <tr>
-                <DocCell label={w.term === "Designation" ? "Designation" : "Full name"}>
+                <DocCell
+                  label={
+                    w.term === "Designation"
+                      ? t("previewCourtDocument_designation")
+                      : t("previewCourtDocument_fullName")
+                  }
+                >
                   {w.name}
                 </DocCell>
-                <DocCell label="What will this witness prove?" span={2}>
+                <DocCell label={t("previewCourtDocument_whatWillThisWitnessProve")} span={2}>
                   {w.prove}
                 </DocCell>
               </tr>
               <tr>
-                <DocCell label="Mobile number">{w.mobile}</DocCell>
-                <DocCell label="Email id">{w.email}</DocCell>
-                <DocCell label="Address">{w.address}</DocCell>
+                <DocCell label={t("previewCourtDocument_mobileNumber")}>{w.mobile}</DocCell>
+                <DocCell label={t("previewCourtDocument_emailId")}>{w.email}</DocCell>
+                <DocCell label={t("previewCourtDocument_address")}>{w.address}</DocCell>
               </tr>
             </React.Fragment>
           ))}
         </tbody>
       </DocTable>
 
-      <DocSub>3.2. List of documents</DocSub>
+      <DocSub>{t("previewCourtDocument_32ListOfDocuments")}</DocSub>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full table-fixed border-collapse">
           <colgroup>
@@ -554,13 +770,13 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           <thead>
             <tr>
               <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
-                S. no.
+                {t("previewCourtDocument_sNo")}
               </th>
               <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
-                Document name
+                {t("previewCourtDocument_documentName")}
               </th>
               <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
-                Natively digital
+                {t("previewCourtDocument_nativelyDigital")}
               </th>
             </tr>
           </thead>
@@ -577,24 +793,29 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
                       </span>
                     ) : null}
                   </DocCell>
-                  <DocCell>{d.digital ? "Yes" : "No"}</DocCell>
+                  <DocCell>
+                    {d.digital ? t("previewCourtDocument_yes") : t("previewCourtDocument_no")}
+                  </DocCell>
                 </tr>
               ))
             ) : (
               <tr>
-                <DocCell span={3}>No documents have been uploaded yet.</DocCell>
+                <DocCell span={3}>
+                  {t("previewCourtDocument_noDocumentsHaveBeenUploadedYet")}
+                </DocCell>
               </tr>
             )}
           </tbody>
         </table>
       </div>
       <DocP>
-        Signed on {jurisdiction.filingDateIso ? toLongDate(jurisdiction.filingDateIso) : "__"}.
-        Please see Page __ for the signatures.
+        {t("previewCourtDocument_signedOnValuePleaseSeePage", {
+          value: jurisdiction.filingDateIso ? toLongDate(jurisdiction.filingDateIso) : "__",
+        })}
       </DocP>
 
       {/* ── 4. Affidavit ── */}
-      <DocSection>4. Affidavit</DocSection>
+      <DocSection>{t("previewCourtDocument_4Affidavit")}</DocSection>
       {/*
         The same text the Affidavit step shows and the filer may have edited — rendered
         from one expression rather than regenerated here, because a sworn document that
@@ -605,27 +826,22 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
         dangerouslySetInnerHTML={{ __html: affidavitBody(draft) }}
       />
 
-      <h4 className="mt-8 text-body-compact font-semibold">Complainant</h4>
+      <h4 className="mt-8 text-body-compact font-semibold">
+        {t("previewCourtDocument_complainant2")}
+      </h4>
       <DocP>
-        I confirm that I have read and understood all the documents I am submitting
-        through this filing, including the:
+        {t("previewCourtDocument_iConfirmThatIHaveRead")}
         <br />
-        1. Complaint
+        {t("previewCourtDocument_1Complaint")}
         <br />
-        2. Affidavit of fact
+        {t("previewCourtDocument_2AffidavitOfFact")}
       </DocP>
-      <h4 className="mt-6 text-body-compact font-semibold">Advocate</h4>
-      <DocP>
-        I confirm the identity of the party, and that the party has read and fully
-        understood the contents of the affidavit.
-      </DocP>
-      <DocP>
-        I confirm that the complaint has been properly drafted and presented in accordance
-        with legal requirements.
-      </DocP>
+      <h4 className="mt-6 text-body-compact font-semibold">{t("previewCourtDocument_advocate")}</h4>
+      <DocP>{t("previewCourtDocument_iConfirmTheIdentityOfThe")}</DocP>
+      <DocP>{t("previewCourtDocument_iConfirmThatTheComplaintHas")}</DocP>
       <DocP className="text-center">***</DocP>
       <DocP className="text-paper-muted-foreground">
-        Please turn over the page to see the documents uploaded by the complainant.
+        {t("previewCourtDocument_pleaseTurnOverThePageTo")}
       </DocP>
     </Card>
   );

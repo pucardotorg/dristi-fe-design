@@ -1,16 +1,9 @@
 /**
- * Bar-council register — a stand-in.
+ * Stand-in registers the backend does not answer yet.
  *
- * There is no public API to look an advocate up in today, so this is a fixed list the
- * bar-number field searches against. It exists to settle the *interaction*: you know your
- * registration number, you type it, and the name comes back from the register rather than
- * being re-keyed and mistyped onto the Vakalatnama.
- *
- * ENGINEERING SEAM — replace `searchAdvocates` with the real registry call. It is async
- * and returns a promise on purpose: the screen already handles the pending state, so
- * swapping the body for `fetch` needs no change above it. Everything else about the field
- * (free typing, an unlisted number being accepted) must survive that swap, because the
- * register will never be complete.
+ * Advocates are found through the backend (`searchAdvocates` in `data/cases-api.ts`);
+ * `RegisteredAdvocate` remains as the shape of a bar-council entry the employee approval
+ * screen compares a claim against.
  */
 
 import { OFFICE_ADVOCATES } from "@/lib/bulk/clients";
@@ -58,8 +51,7 @@ export async function searchAdvocates(query: string): Promise<RegisteredAdvocate
   const q = query.trim().toLowerCase();
   if (!q) return REGISTER.slice(0, 8);
   return REGISTER.filter(
-    (a) =>
-      a.barNumber.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)
+    (a) => a.barNumber.toLowerCase().includes(q) || a.name.toLowerCase().includes(q),
   ).slice(0, 8);
 }
 
@@ -70,14 +62,16 @@ export function findAdvocate(barNumber: string): RegisteredAdvocate | undefined 
   // The demo's people are kept in Kerala form and shown in each state's own, so a Gujarat
   // number (G/1450/2012) is the same enrolment as K/1450/2012 (as `resolveBar` reads it).
   const kerala = key.replace(/^G\//, "K/");
-  const hit = REGISTER.find((a) => a.barNumber.toUpperCase() === key || a.barNumber.toUpperCase() === kerala);
+  const hit = REGISTER.find(
+    (a) => a.barNumber.toUpperCase() === key || a.barNumber.toUpperCase() === kerala,
+  );
   return hit ? { ...hit, barNumber: key } : undefined;
 }
 
 /* ───────────────────────────── ON Court register ───────────────────── */
 
 /**
- * What a returning litigant already has on file. Same seam as above: the real service
+ * What a returning litigant already has on file. The real service
  * answers this from the court's own records once the number is verified by OTP.
  *
  * ENGINEERING SEAM — replace `fetchOnCourtRecord` with that call. Verification and the

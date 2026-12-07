@@ -136,7 +136,9 @@ function Picture({ frame }: { frame: Frame }) {
             <CircleDashedIcon className="size-4 text-warning-ink" aria-hidden />
           )}
           <span className="min-w-0 flex-1 truncate font-medium">{name as string}</span>
-          <span className={done ? "text-muted-foreground" : "text-warning-ink"}>{state as string}</span>
+          <span className={done ? "text-muted-foreground" : "text-warning-ink"}>
+            {state as string}
+          </span>
         </span>
       ))}
     </div>
@@ -178,12 +180,18 @@ function GuideBody({ onClose }: { onClose: () => void }) {
       motion={flow.motion}
       footer={
         <div className="flex w-full items-center gap-2">
-          <span className="flex items-center gap-1.5" aria-label={`Picture ${at + 1} of ${FRAMES.length}`}>
+          <span
+            className="flex items-center gap-1.5"
+            aria-label={`Picture ${at + 1} of ${FRAMES.length}`}
+          >
             {FRAMES.map((f, i) => (
               <span
                 key={f}
                 aria-hidden
-                className={cn("h-1.5 rounded-full transition-all", i === at ? "w-5 bg-primary" : "w-1.5 bg-track")}
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  i === at ? "w-5 bg-primary" : "w-1.5 bg-track",
+                )}
               />
             ))}
           </span>

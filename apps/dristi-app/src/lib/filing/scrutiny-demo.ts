@@ -15,12 +15,9 @@
  * in it. Nothing here has been sent to a real court.
  */
 
-import {
-  blankCheque,
-  buildDocumentGroups,
-  createBlankDraft,
-  intakeChequeGroup,
-} from "./blank";
+import { IS_SANDBOX } from "@/lib/data/source";
+
+import { blankCheque, buildDocumentGroups, createBlankDraft, intakeChequeGroup } from "./blank";
 import { getRepository } from "./data";
 import type { FilingDraft, IntakeSlot, StoredFileRef } from "./types";
 
@@ -44,7 +41,7 @@ function docSvg(title: string, lines: [string, string][]): Blob {
     .map(
       ([label, value], i) => `
     <text x="60" y="${120 + i * 56}" font-family="Helvetica, Arial" font-size="20" fill="#6b7280">${label}</text>
-    <text x="360" y="${120 + i * 56}" font-family="Helvetica, Arial" font-size="24" fill="#111827">${value}</text>`
+    <text x="360" y="${120 + i * 56}" font-family="Helvetica, Arial" font-size="24" fill="#111827">${value}</text>`,
     )
     .join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
@@ -228,7 +225,13 @@ function buildLakshmiDraft(): FilingDraft {
   c.verified = true;
   c.name = "Lakshmi Devi";
   c.age = ""; // Defect 2 — not stated.
-  c.res = { line1: "Sreenilayam, Temple Road", city: "Kollam", pin: "691001", district: "Kollam", state: "Kerala" };
+  c.res = {
+    line1: "Sreenilayam, Temple Road",
+    city: "Kollam",
+    pin: "691001",
+    district: "Kollam",
+    state: "Kerala",
+  };
   c.perm = { ...c.res };
 
   d.advocates[0].name = "Anjali Nair";
@@ -239,7 +242,13 @@ function buildLakshmiDraft(): FilingDraft {
   a.contacts = [{ mobile: "9895034412", email: "" }];
   a.addresses = [
     {
-      addr: { line1: "Kurian Villa, Beach Road", city: "Kollam", pin: "691001", district: "Kollam", state: "Kerala" },
+      addr: {
+        line1: "Kurian Villa, Beach Road",
+        city: "Kollam",
+        pin: "691001",
+        district: "Kollam",
+        state: "Kerala",
+      },
       police: "Kollam East",
     },
   ];
@@ -293,7 +302,13 @@ function buildRafiDraft(): FilingDraft {
   c.verified = true;
   c.name = "Mohammed Rafi";
   c.age = "39";
-  c.res = { line1: "Rafi Manzil, Mosque Lane", city: "Karunagappally", pin: "690518", district: "Kollam", state: "Kerala" };
+  c.res = {
+    line1: "Rafi Manzil, Mosque Lane",
+    city: "Karunagappally",
+    pin: "690518",
+    district: "Kollam",
+    state: "Kerala",
+  };
   c.perm = { ...c.res };
 
   d.advocates[0].name = "Anjali Nair";
@@ -304,7 +319,13 @@ function buildRafiDraft(): FilingDraft {
   a.contacts = [{ mobile: "9744218830", email: "" }];
   a.addresses = [
     {
-      addr: { line1: "Thekkethil House", city: "Karunagappally", pin: "690518", district: "Kollam", state: "Kerala" },
+      addr: {
+        line1: "Thekkethil House",
+        city: "Karunagappally",
+        pin: "690518",
+        district: "Kollam",
+        state: "Kerala",
+      },
       police: "Karunagappally",
     },
   ];
@@ -373,6 +394,11 @@ const BUILDERS: Record<string, () => FilingDraft> = {
   ...Object.fromEntries(EXTRA_RETURNS.map((extra) => [extra.draftId, buildExtra(extra)])),
 };
 
+/** The demo builder for a sandbox return; none for a real draft, or outside the sandbox. */
+function demoBuilder(draftId: string): (() => FilingDraft) | undefined {
+  return IS_SANDBOX ? BUILDERS[draftId] : undefined;
+}
+
 const seeding = new Map<string, Promise<FilingDraft | null>>();
 
 /**
@@ -380,7 +406,7 @@ const seeding = new Map<string, Promise<FilingDraft | null>>();
  * existing draft is never overwritten, so corrections made in a previous sitting survive.
  */
 export function ensureScrutinyDraft(draftId: string): Promise<FilingDraft | null> {
-  const build = BUILDERS[draftId];
+  const build = demoBuilder(draftId);
   if (!build) return getRepository().getDraft(draftId);
   let pending = seeding.get(draftId);
   if (!pending) {
@@ -406,7 +432,7 @@ export function ensureScrutinyDraft(draftId: string): Promise<FilingDraft | null
 
 /** Is this one of the sandbox's returned filings (Sainaba, Lakshmi, Rafi)? */
 export function isScrutinyDemoDraft(draftId: string): boolean {
-  return draftId in BUILDERS;
+  return demoBuilder(draftId) !== undefined;
 }
 
 /**
@@ -415,7 +441,7 @@ export function isScrutinyDemoDraft(draftId: string): boolean {
  * resetting the sandbox (owner, 2026-10-12). Mock data only: never for a real draft.
  */
 export async function reseedScrutinyDraft(draftId: string): Promise<FilingDraft | null> {
-  const build = BUILDERS[draftId];
+  const build = demoBuilder(draftId);
   if (!build) return getRepository().getDraft(draftId);
   try {
     await Promise.all(Object.values(SCRUTINY_FILES).map(ensureFile));
@@ -438,6 +464,7 @@ export async function reseedScrutinyDraft(draftId: string): Promise<FilingDraft 
  * off Drafts without each having to be opened first. Only drafts already in the browser.
  */
 export async function markScrutinyReturns(): Promise<void> {
+  if (!IS_SANDBOX) return;
   const repo = getRepository();
   for (const id of Object.keys(BUILDERS)) {
     const existing = await repo.getDraft(id);

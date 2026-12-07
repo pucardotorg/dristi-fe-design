@@ -10,7 +10,7 @@ import {
   FileSpreadsheetIcon,
   FileTextIcon,
   FlaskConicalIcon,
-  } from "lucide-react";
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,7 +68,14 @@ import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 
-import { ColumnMapping, focusNextToMatch, leaveRestForLater, MAP_INTRO, mappingLeft, mappingTally } from "./column-mapping";
+import {
+  ColumnMapping,
+  focusNextToMatch,
+  leaveRestForLater,
+  MAP_INTRO,
+  mappingLeft,
+  mappingTally,
+} from "./column-mapping";
 import { ValueMapping, ValuesProgress, VALUES_INTRO, VALUES_TITLE } from "./value-mapping";
 import { useGujarat } from "./court-guard";
 import {
@@ -78,7 +85,15 @@ import {
   serverDetailsFormats,
   subscribeToDetailsFormats,
 } from "@/lib/filing/details-formats";
-import { CheckCard, FactsCard, FactsLine, FactsQuestion, checkCounts, useCheckCases, withoutOwn } from "./check-step";
+import {
+  CheckCard,
+  FactsCard,
+  FactsLine,
+  FactsQuestion,
+  checkCounts,
+  useCheckCases,
+  withoutOwn,
+} from "./check-step";
 import { NO_PICKS, pickBatch } from "./facts-cases";
 import { FileDrop } from "./file-drop";
 import { FormatChoice, FORMAT_STEPS, type UploadFormat } from "./format-choice";
@@ -87,7 +102,6 @@ import { BatchFacts, withMore } from "./batch-screen";
 import { setupHref, uploadHref, useReportUploadState, type UploadStep } from "./setup-flow";
 import { StatusMark } from "@/components/feedback";
 import { StatusLine } from "@/components/feedback";
-
 
 /** The rows left out, as a CSV in the file's own columns with the reason first, to fix and upload. */
 function downloadRows(book: Workbookish, rows: RowProblem[], fileName: string) {
@@ -123,8 +137,14 @@ function StepNumber({ n }: { n: number }) {
 const SAMPLES = [
   { key: "tata-capital-bulk-filing-template.xlsx", label: "Sample 1: the filled template" },
   { key: "tata-capital-recovery-mis.xlsx", label: "Sample 2: a lender's own export" },
-  { key: "tata-capital-template-with-stories.xlsx", label: "Sample 3: the template, some rows with their own facts" },
-  { key: "sahyog-collections-ni138-dump.xlsx", label: "Sample 4: a collection agency's messy export" },
+  {
+    key: "tata-capital-template-with-stories.xlsx",
+    label: "Sample 3: the template, some rows with their own facts",
+  },
+  {
+    key: "sahyog-collections-ni138-dump.xlsx",
+    label: "Sample 4: a collection agency's messy export",
+  },
 ] as const;
 
 /**
@@ -132,9 +152,21 @@ const SAMPLES = [
  * to see how every step holds up at the size a recovery team files.
  */
 const SCALE_SAMPLES = [
-  { key: "scale-300-clean-template.xlsx", label: "300 cases, a well-kept book", detail: "The template · nearly all go through" },
-  { key: "scale-300-lender-export-with-gaps.xlsx", label: "300 cases with gaps", detail: "A lender's export · matching, rows left out" },
-  { key: "scale-300-every-edge.xlsx", label: "300 cases, every edge", detail: "The template · two accused or cheques, own facts" },
+  {
+    key: "scale-300-clean-template.xlsx",
+    label: "300 cases, a well-kept book",
+    detail: "The template · nearly all go through",
+  },
+  {
+    key: "scale-300-lender-export-with-gaps.xlsx",
+    label: "300 cases with gaps",
+    detail: "A lender's export · matching, rows left out",
+  },
+  {
+    key: "scale-300-every-edge.xlsx",
+    label: "300 cases, every edge",
+    detail: "The template · two accused or cheques, own facts",
+  },
 ] as const;
 
 /**
@@ -195,19 +227,14 @@ function ReadingCard({ rows }: { rows: ReadingRow[] }) {
               ) : r.state === "failed" ? (
                 <StatusMark tone="error" size={20} still label="Not read" />
               ) : (
-                <FileTextIcon
-                  className="size-4 text-muted-foreground"
-                  aria-label="Waiting"
-                />
+                <FileTextIcon className="size-4 text-muted-foreground" aria-label="Waiting" />
               )}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span
                 className={cn(
                   "truncate text-body-compact",
-                  r.state === "waiting"
-                    ? "text-muted-foreground"
-                    : "font-medium",
+                  r.state === "waiting" ? "text-muted-foreground" : "font-medium",
                 )}
               >
                 {r.name}
@@ -277,7 +304,13 @@ function makeRequest({
       adr: setup.adr.adr,
       fileName,
       detailsFormat: hasFacts
-        ? { id: factsId ?? "batch", html: factsHtml, court, everyCase, ...(picks.batchFor.length ? { batchFor: picks.batchFor } : {}) }
+        ? {
+            id: factsId ?? "batch",
+            html: factsHtml,
+            court,
+            everyCase,
+            ...(picks.batchFor.length ? { batchFor: picks.batchFor } : {}),
+          }
         : undefined,
     },
     counts,
@@ -303,7 +336,10 @@ export function UploadScreen() {
   // The facts of the case (PRY-1) the cases without their own start with: until the filer
   // touches it, the default template's text (else the first, the system's own), already
   // written in; then whatever they made of it, including nothing.
-  const [factsChoice, setFactsChoice] = React.useState<{ id: string | undefined; html: string } | null>(null);
+  const [factsChoice, setFactsChoice] = React.useState<{
+    id: string | undefined;
+    html: string;
+  } | null>(null);
   // Whether the batch's facts replace rows' own text: asked on leaving Facts when rows
   // bring some (owner, 2026-11-12); `null` until answered, then remembered.
   const [everyCase, setEveryCase] = React.useState<boolean | null>(null);
@@ -378,7 +414,9 @@ export function UploadScreen() {
     setBusy(true);
     readWorkbook(f)
       .catch(() => {
-        throw new Error(`${f.name} couldn't be read. Save a copy as .xlsx without a password and upload that.`);
+        throw new Error(
+          `${f.name} couldn't be read. Save a copy as .xlsx without a password and upload that.`,
+        );
       })
       .then((b) => {
         if (checking.current !== f) return;
@@ -441,7 +479,21 @@ export function UploadScreen() {
       everyCase,
       factsPicks,
     });
-  }, [keep, book, docs, format, template, fileName, map, values, counts, later, factsChoice, everyCase, factsPicks]);
+  }, [
+    keep,
+    book,
+    docs,
+    format,
+    template,
+    fileName,
+    map,
+    values,
+    counts,
+    later,
+    factsChoice,
+    everyCase,
+    factsPicks,
+  ]);
 
   // A sample spreadsheet, fetched and chosen as if it had been dropped.
   const [sampling, setSampling] = React.useState<string | null>(null);
@@ -477,7 +529,22 @@ export function UploadScreen() {
   const creating = book ? book.cases.rows.length - cannot.length : 0;
 
   const requestFor = () =>
-    book ? makeRequest({ book, setup, cannot, map, values, counts, fileName, factsHtml, factsId, everyCase: !!everyCase, picks: factsPicks, court }) : null;
+    book
+      ? makeRequest({
+          book,
+          setup,
+          cannot,
+          map,
+          values,
+          counts,
+          fileName,
+          factsHtml,
+          factsId,
+          everyCase: !!everyCase,
+          picks: factsPicks,
+          court,
+        })
+      : null;
 
   // Check judges each case as Case details will: built here as Create builds it.
   const blocked = coreMissing.length > 0;
@@ -485,20 +552,60 @@ export function UploadScreen() {
     () =>
       // Built on Facts too, so its preview shows a real case as Create will make it.
       (step === "review" || step === "facts") && book && !blocked && !docs
-        ? makeRequest({ book, setup, cannot, map, values, counts, fileName, factsHtml, factsId, everyCase: !!everyCase, picks: factsPicks, court })
+        ? makeRequest({
+            book,
+            setup,
+            cannot,
+            map,
+            values,
+            counts,
+            fileName,
+            factsHtml,
+            factsId,
+            everyCase: !!everyCase,
+            picks: factsPicks,
+            court,
+          })
         : null,
-    [step, book, blocked, docs, setup, cannot, map, values, counts, fileName, factsHtml, factsId, everyCase, factsPicks, court],
+    [
+      step,
+      book,
+      blocked,
+      docs,
+      setup,
+      cannot,
+      map,
+      values,
+      counts,
+      fileName,
+      factsHtml,
+      factsId,
+      everyCase,
+      factsPicks,
+      court,
+    ],
   );
   const checkCases = useCheckCases(preview?.request ?? null, preview?.parties ?? null);
 
   // Required fields Match columns still waits on (a column, or "fill in each case later").
-  const mapLeft = book && !(template || docs) ? mappingLeft(book.cases.headers, map, counts, later, book.cases.rows) : 0;
-  const mapLater = book && !(template || docs) ? mappingTally(book.cases.headers, map, counts, later, book.cases.rows).later : 0;
+  const mapLeft =
+    book && !(template || docs)
+      ? mappingLeft(book.cases.headers, map, counts, later, book.cases.rows)
+      : 0;
+  const mapLater =
+    book && !(template || docs)
+      ? mappingTally(book.cases.headers, map, counts, later, book.cases.rows).later
+      : 0;
   // The path this upload takes. On the Excel file step, what the chosen file turned out to
   // be: the template on the own-layout path skips matching, while a stray file on the
   // template path waits for the filer (below). Otherwise what was read, else what was chosen.
   const ownPath =
-    !docs && (step === "file" && check ? format === "own" && !check.follows : book ? !template : format === "own");
+    !docs &&
+    (step === "file" && check
+      ? format === "own" && !check.follows
+      : book
+        ? !template
+        : format === "own");
   // Chose the template, chose another file: it waits for the filer, never switched unseen.
   const stray = step === "file" && !!check && format === "template" && !check.follows;
   // Chose their own layout, chose the template: good news, and the shorter path.
@@ -523,7 +630,8 @@ export function UploadScreen() {
   // steps); after that, only when the file's words need translating, so the rail never
   // offers an empty step.
   const matchValues =
-    (FORMAT_STEPS[ownPath ? "own" : "template"].includes("Match values") && (step === "file" || step === "map")) ||
+    (FORMAT_STEPS[ownPath ? "own" : "template"].includes("Match values") &&
+      (step === "file" || step === "map")) ||
     (!(step === "file" && check) && unknownLists.length > 0);
   React.useEffect(() => {
     report({ read: !!book, matchColumns, matchValues, documents: docs, format });
@@ -532,8 +640,7 @@ export function UploadScreen() {
   /** The read file becomes the upload's, on the template's path or matched column by column. */
   const commit = (b: Workbookish, asTemplate: boolean) => {
     // A corrected file in the same layout keeps the columns already matched.
-    const same =
-      !!book && book.cases.headers.join("\u0001") === b.cases.headers.join("\u0001");
+    const same = !!book && book.cases.headers.join("\u0001") === b.cases.headers.join("\u0001");
     setBook(b);
     const m = same ? map : autoMap(b.cases.headers);
     if (!same) {
@@ -554,8 +661,7 @@ export function UploadScreen() {
     setError(null);
     try {
       const b = await readDocuments();
-      if (!b.cases.rows.length)
-        throw new Error("No case rows were found in this file.");
+      if (!b.cases.rows.length) throw new Error("No case rows were found in this file.");
       commit(b, true);
     } catch (e) {
       setError((e as Error).message || "This file could not be read.");
@@ -573,9 +679,7 @@ export function UploadScreen() {
     };
     setReading(files.map((f) => ({ name: f.name, state: "waiting" })));
     const mark = (i: number, row: Partial<ReadingRow>) =>
-      setReading((rows) =>
-        rows ? rows.map((r, k) => (k === i ? { ...r, ...row } : r)) : rows,
-      );
+      setReading((rows) => (rows ? rows.map((r, k) => (k === i ? { ...r, ...row } : r)) : rows));
     // One document per request, a few at a time, so each shows as it is read. Each takes
     // a moment at least, so the reading can be followed.
     const read: Read[] = new Array(files.length);
@@ -612,9 +716,7 @@ export function UploadScreen() {
         });
       }
     };
-    await Promise.all(
-      Array.from({ length: Math.min(3, files.length) }, worker),
-    );
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
     await new Promise((r) => setTimeout(r, 500));
     const values = read.map((x) =>
       Object.fromEntries(Object.entries(x.fields).map(([k, f]) => [k, f.value])),
@@ -663,10 +765,11 @@ export function UploadScreen() {
         ),
       });
       const json = await res.json();
-      if (!res.ok)
-        throw new Error([json.error, ...(json.details ?? [])].join(" "));
+      if (!res.ok) throw new Error([json.error, ...(json.details ?? [])].join(" "));
       notify.success(
-        againFor ? `${json.batchNumber} updated from the file` : `${json.batchNumber} created · ${request.cases.length} case${request.cases.length === 1 ? "" : "s"}`,
+        againFor
+          ? `${json.batchNumber} updated from the file`
+          : `${json.batchNumber} created · ${request.cases.length} case${request.cases.length === 1 ? "" : "s"}`,
       );
       router.push(`/filings/bulk/${json.batchId}?tab=scrutiny`);
     } catch (e) {
@@ -677,10 +780,12 @@ export function UploadScreen() {
 
   if (!ready) return null;
 
-  const errorNotice = error ? (
-    <StatusLine tone="error">{error}</StatusLine>
-  ) : null;
-  const backFromFacts: UploadStep = unknownLists.length ? "values" : template || docs ? "file" : "map";
+  const errorNotice = error ? <StatusLine tone="error">{error}</StatusLine> : null;
+  const backFromFacts: UploadStep = unknownLists.length
+    ? "values"
+    : template || docs
+      ? "file"
+      : "map";
 
   if (step === "format")
     return (
@@ -714,7 +819,13 @@ export function UploadScreen() {
       <>
         <FilingMain>
           <FilingPageHeader
-            title={template ? "Upload the filled template" : ai === "on" ? "Upload your Excel or case documents" : "Upload your Excel"}
+            title={
+              template
+                ? "Upload the filled template"
+                : ai === "on"
+                  ? "Upload your Excel or case documents"
+                  : "Upload your Excel"
+            }
             description={
               template
                 ? "Every row is checked as soon as the file is read."
@@ -738,17 +849,23 @@ export function UploadScreen() {
                         A column for every case detail, with an example row and the court&apos;s
                         lists built in.
                       </span>
-                      <Button variant="outline" className="w-fit" onClick={() => void downloadTemplate()}>
+                      <Button
+                        variant="outline"
+                        className="w-fit"
+                        onClick={() => void downloadTemplate()}
+                      >
                         <DownloadIcon data-icon="inline-start" aria-hidden />
                         Download template
                       </Button>
                     </li>
                     <li className="flex flex-col gap-3">
                       <StepNumber n={2} />
-                      <span className="text-body-compact font-medium">Fill one row per case, then upload it</span>
+                      <span className="text-body-compact font-medium">
+                        Fill one row per case, then upload it
+                      </span>
                       <span className="text-body-compact text-muted-foreground">
-                        Leave a cell blank if you don&apos;t have it yet. You can complete it in
-                        Fix &amp; check.
+                        Leave a cell blank if you don&apos;t have it yet. You can complete it in Fix
+                        &amp; check.
                       </span>
                     </li>
                   </ol>
@@ -756,7 +873,11 @@ export function UploadScreen() {
                 <Field className="gap-1.5">
                   <div className="flex items-center justify-between gap-3">
                     <FieldLabel htmlFor="sheet">
-                      {template ? "Filled template" : ai === "on" ? "Your Excel, or one document per case" : "Your Excel file"}
+                      {template
+                        ? "Filled template"
+                        : ai === "on"
+                          ? "Your Excel, or one document per case"
+                          : "Your Excel file"}
                     </FieldLabel>
                     {/* Sandbox, the product's flask (as on e-filing's signing step): the demo
                         spreadsheets, used here in one move or downloaded to show the upload. */}
@@ -803,7 +924,9 @@ export function UploadScreen() {
                             <FileSpreadsheetIcon aria-hidden className="mt-0.5" />
                             <span className="flex min-w-0 flex-col">
                               <span>{x.label}</span>
-                              <span className="text-body-compact text-muted-foreground">{x.detail}</span>
+                              <span className="text-body-compact text-muted-foreground">
+                                {x.detail}
+                              </span>
                             </span>
                           </DropdownMenuItem>
                         ))}
@@ -826,8 +949,18 @@ export function UploadScreen() {
                     multiple={ai === "on" && !template}
                     files={files}
                     onFiles={pick}
-                    prompt={template ? "Drag the filled template here" : ai === "on" ? "Drag your Excel file or case documents here" : "Drag your Excel file here"}
-                    hint={ai === "on" && !template ? ".xlsx or .csv, or Word and PDF files" : ".xlsx or .csv"}
+                    prompt={
+                      template
+                        ? "Drag the filled template here"
+                        : ai === "on"
+                          ? "Drag your Excel file or case documents here"
+                          : "Drag your Excel file here"
+                    }
+                    hint={
+                      ai === "on" && !template
+                        ? ".xlsx or .csv, or Word and PDF files"
+                        : ".xlsx or .csv"
+                    }
                   />
                 </Field>
                 <div ref={notice} className="empty:hidden">
@@ -845,7 +978,10 @@ export function UploadScreen() {
                           <Button variant="outline" onClick={() => commit(check.book, false)}>
                             Match its columns
                           </Button>
-                          <Button variant="ghost" onClick={() => document.getElementById("sheet")?.click()}>
+                          <Button
+                            variant="ghost"
+                            onClick={() => document.getElementById("sheet")?.click()}
+                          >
                             Choose another file
                           </Button>
                         </div>
@@ -860,7 +996,9 @@ export function UploadScreen() {
           )}
           {stray || fits ? null : (
             <p className="flex flex-wrap items-center gap-x-1 text-body-compact text-muted-foreground">
-              {template ? "Have a file from your own system instead?" : "The template is quicker and needs no matching."}
+              {template
+                ? "Have a file from your own system instead?"
+                : "The template is quicker and needs no matching."}
               <Button
                 variant="link"
                 className="px-0 underline"
@@ -877,7 +1015,11 @@ export function UploadScreen() {
         <FilingFooter
           showSaveState={false}
           onBack={() => setStep("format")}
-          onContinue={stray ? undefined : () => (docs ? void read() : check && commit(check.book, check.follows))}
+          onContinue={
+            stray
+              ? undefined
+              : () => (docs ? void read() : check && commit(check.book, check.follows))
+          }
           continueDisabled={busy || !(docs ? file : check)}
           continueBlocked={stray}
           continueHint={stray ? "Match its columns, or choose another file" : undefined}
@@ -959,7 +1101,9 @@ export function UploadScreen() {
             ) : undefined
           }
           continueBlocked={mapLeft > 0}
-          continueHint={mapLeft ? "Choose a column for each field, or fill the rest in later" : undefined}
+          continueHint={
+            mapLeft ? "Choose a column for each field, or fill the rest in later" : undefined
+          }
           onContinue={mapLeft ? undefined : () => setStep(unknownLists.length ? "values" : "facts")}
         />
       </>
@@ -996,7 +1140,15 @@ export function UploadScreen() {
         <FilingFooter
           showSaveState={false}
           onBack={() => setStep(template ? "file" : "map")}
-          status={<ValuesProgress book={book} map={map} counts={counts} unknown={unknown} values={values} />}
+          status={
+            <ValuesProgress
+              book={book}
+              map={map}
+              counts={counts}
+              unknown={unknown}
+              values={values}
+            />
+          }
           // A word left unmatched does not hold the batch back: that field is left empty and
           // the case goes to Needs fixing on Case details (BLK-39a, BLK-34).
           onContinue={() => setStep("facts")}
@@ -1095,16 +1247,34 @@ export function UploadScreen() {
                 ...(docs
                   ? []
                   : [
-                      { label: "Rows", value: book.cases.rows.length + (book.cases.discarded ?? 0) },
+                      {
+                        label: "Rows",
+                        value: book.cases.rows.length + (book.cases.discarded ?? 0),
+                      },
                       ...(book.cases.discarded
-                        ? [{ label: "Set aside", value: `${book.cases.discarded} template ${book.cases.discarded === 1 ? "row" : "rows"}` }]
+                        ? [
+                            {
+                              label: "Set aside",
+                              value: `${book.cases.discarded} template ${book.cases.discarded === 1 ? "row" : "rows"}`,
+                            },
+                          ]
                         : []),
                     ]),
                 ...(cannot.length
-                  ? [{ label: "Left out", value: `${cannot.length} ${cannot.length === 1 ? "row" : "rows"}` }]
+                  ? [
+                      {
+                        label: "Left out",
+                        value: `${cannot.length} ${cannot.length === 1 ? "row" : "rows"}`,
+                      },
+                    ]
                   : []),
                 ...(checkCases?.length
-                  ? [{ label: "Cheques total", value: money(checkCases.reduce((n, c) => n + c.amount, 0)) }]
+                  ? [
+                      {
+                        label: "Cheques total",
+                        value: money(checkCases.reduce((n, c) => n + c.amount, 0)),
+                      },
+                    ]
                   : []),
               ]}
             />
@@ -1124,7 +1294,9 @@ export function UploadScreen() {
               }
             >
               It has no column for{" "}
-              {new Intl.ListFormat("en", { type: "disjunction" }).format(coreMissing.map((c) => c.header.toLowerCase()))}
+              {new Intl.ListFormat("en", { type: "disjunction" }).format(
+                coreMissing.map((c) => c.header.toLowerCase()),
+              )}
               , and every case needs {coreMissing.length === 1 ? "it" : "them"} from the file. Match{" "}
               {coreMissing.length === 1 ? "it" : "them"} on Match columns, or upload a file that has{" "}
               {coreMissing.length === 1 ? "it" : "them"}.
@@ -1136,8 +1308,11 @@ export function UploadScreen() {
               title={`${missing.length} required field${missing.length === 1 ? " is" : "s are"} not in your file`}
             >
               Every case will arrive without{" "}
-              {new Intl.ListFormat("en", { type: "conjunction" }).format(missing.map((c) => c.header.toLowerCase()))}
-              . Each case stays in draft until you enter {missing.length === 1 ? "it" : "them"} in Fix &amp; check.
+              {new Intl.ListFormat("en", { type: "conjunction" }).format(
+                missing.map((c) => c.header.toLowerCase()),
+              )}
+              . Each case stays in draft until you enter {missing.length === 1 ? "it" : "them"} in
+              Fix &amp; check.
             </StatusLine>
           ) : null}
           {/* The decision, first: what the file makes, judged as Case details will judge it
@@ -1151,7 +1326,11 @@ export function UploadScreen() {
               footer={
                 withoutOwn(checkCases) ? (
                   <FactsLine
-                    name={factsHtml.replace(/<[^>]*>|&nbsp;/g, "").trim() ? (formats.find((f) => f.id === factsId)?.name ?? "Your own text") : null}
+                    name={
+                      factsHtml.replace(/<[^>]*>|&nbsp;/g, "").trim()
+                        ? (formats.find((f) => f.id === factsId)?.name ?? "Your own text")
+                        : null
+                    }
                     cases={withoutOwn(checkCases)}
                     onEdit={() => setStep("facts")}
                   />
@@ -1167,15 +1346,22 @@ export function UploadScreen() {
             <Card variant="raised">
               <CardHeader>
                 <CardTitle className="text-body font-semibold">
-                  {cannot.length === 1 ? "1 row can't be created" : `${cannot.length} rows can't be created`}
+                  {cannot.length === 1
+                    ? "1 row can't be created"
+                    : `${cannot.length} rows can't be created`}
                 </CardTitle>
                 <CardDescription>
-                  {cannot.length === 1 ? "It's" : "They're"} left out of this batch. Fix {cannot.length === 1 ? "it" : "them"} in
-                  the downloaded file and upload {cannot.length === 1 ? "it" : "them"} as a new batch, or correct your file and
+                  {cannot.length === 1 ? "It's" : "They're"} left out of this batch. Fix{" "}
+                  {cannot.length === 1 ? "it" : "them"} in the downloaded file and upload{" "}
+                  {cannot.length === 1 ? "it" : "them"} as a new batch, or correct your file and
                   upload it again here.
                 </CardDescription>
                 <CardAction>
-                  <Button variant="outline" size="sm" onClick={() => downloadRows(book, cannot, fileName)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadRows(book, cannot, fileName)}
+                  >
                     <DownloadIcon data-icon="inline-start" aria-hidden />
                     Download these rows
                   </Button>
@@ -1188,7 +1374,9 @@ export function UploadScreen() {
                       key={x.index}
                       className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline py-3 last:border-b-0"
                     >
-                      <span className="w-28 shrink-0 text-body-compact text-muted-foreground tabular-nums">Excel row {x.row}</span>
+                      <span className="w-28 shrink-0 text-body-compact text-muted-foreground tabular-nums">
+                        Excel row {x.row}
+                      </span>
                       <span className="min-w-0 flex-1 text-body-compact">{x.who || "—"}</span>
                       <span className="inline-flex items-center gap-1.5 text-body-compact text-destructive-ink">
                         <CircleXIcon className="size-4 shrink-0" aria-hidden />

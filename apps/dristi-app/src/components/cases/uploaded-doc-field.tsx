@@ -30,10 +30,11 @@ import {
   DocumentThumbnailButton,
   useObjectUrl,
 } from "@/components/document-preview";
+import { isAcceptedDocument, MAX_FILE_SIZE } from "@/lib/uploads/accepted-document";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
-export const MAX_FILE_SIZE = 10 * 1024 * 1024;
-
-export const UPLOAD_HELP = "Upload a JPG, JPEG, PNG or PDF up to 10 MB.";
+export const UPLOAD_HELP = "uploadedDocField_uploadAJpgJpegPngOr";
 
 function fileSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -46,6 +47,7 @@ function fileSize(bytes: number) {
  * no way back to what was attached).
  */
 export function ReviewDocValue({ file }: { file: File | null }) {
+  const t = useTranslations();
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const url = useObjectUrl(file);
   if (!file) return null;
@@ -57,7 +59,7 @@ export function ReviewDocValue({ file }: { file: File | null }) {
         variant="ghost"
         size="icon-sm"
         className="shrink-0 text-muted-foreground"
-        aria-label={`View ${file.name}`}
+        aria-label={t("uploadedDocField_viewName", { name: file.name })}
         onClick={() => setPreviewOpen(true)}
       >
         <Maximize2Icon aria-hidden />
@@ -70,7 +72,7 @@ export function ReviewDocValue({ file }: { file: File | null }) {
         locale="en"
         copy={{
           title: file.name,
-          description: "Check the document is readable before continuing.",
+          description: t("uploadedDocField_checkTheDocumentIsReadableBefore"),
           alt: file.name,
         }}
       />
@@ -83,6 +85,7 @@ export function UploadedDocField({
   required = false,
   file,
   onFileChange,
+  onRejectFile,
   copy,
   locale = "en",
 }: {
@@ -90,8 +93,11 @@ export function UploadedDocField({
   required?: boolean;
   file: File | null;
   onFileChange: (file: File | null) => void;
-  /** Bilingual hosts (registration, bail) pass their own strings; the case
-      flows' English defaults stand otherwise. */
+  /** Called with a picked file this field will not take (wrong type, over 10 MB), so
+      the host can say why. Without it the pick is ignored. */
+  onRejectFile?: (file: File) => void;
+  /** Bilingual hosts (registration) pass their own strings; the case flows'
+      English defaults stand otherwise. */
   copy?: {
     changeFile?: string;
     remove?: string;
@@ -104,6 +110,7 @@ export function UploadedDocField({
   /** The preview's language, for a host that speaks the viewer's. */
   locale?: Locale;
 }) {
+  const t = useTranslations();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const url = useObjectUrl(file);
@@ -119,7 +126,10 @@ export function UploadedDocField({
         accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
         onChange={(event) => {
           const next = event.target.files?.[0];
-          if (next && next.size <= MAX_FILE_SIZE) onFileChange(next);
+          // The picker's `accept` is only a hint, so every host gets the full check
+          // (type, extension and size); `onRejectFile` just lets it say why.
+          if (next && isAcceptedDocument(next)) onFileChange(next);
+          else if (next) onRejectFile?.(next);
           // The same file can be picked again after a remove.
           event.target.value = "";
         }}
@@ -151,7 +161,7 @@ export function UploadedDocField({
               className="h-auto p-0"
               onClick={() => inputRef.current?.click()}
             >
-              {copy?.changeFile ?? "Change file"}
+              {copy?.changeFile ?? t("uploadedDocField_changeFile")}
             </Button>
             <Button
               type="button"
@@ -159,7 +169,7 @@ export function UploadedDocField({
               className="h-auto p-0 text-destructive-ink"
               onClick={() => onFileChange(null)}
             >
-              {copy?.remove ?? "Remove"}
+              {copy?.remove ?? t("uploadedDocField_remove")}
             </Button>
           </AttachmentActions>
         </Attachment>
@@ -190,8 +200,7 @@ export function UploadedDocField({
         copy={{
           title: label,
           description:
-            copy?.previewDescription ??
-            "Check the document is readable before continuing.",
+            copy?.previewDescription ?? t("uploadedDocField_checkTheDocumentIsReadableBefore"),
           alt: copy?.previewAlt ?? label,
         }}
       />
@@ -205,13 +214,14 @@ export function UploadedDocField({
  */
 export function ReplaceFileButton({
   onFile,
-  label = "Replace file",
+  label = "uploadedDocField_replaceFile",
   className,
 }: {
   onFile: (file: File) => void;
   label?: string;
   className?: string;
 }) {
+  const t = useTranslations();
   const inputRef = React.useRef<HTMLInputElement>(null);
   return (
     <>
@@ -224,7 +234,7 @@ export function ReplaceFileButton({
         accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
         onChange={(event) => {
           const next = event.target.files?.[0];
-          if (next && next.size <= MAX_FILE_SIZE) onFile(next);
+          if (next && isAcceptedDocument(next)) onFile(next);
           event.target.value = "";
         }}
       />
@@ -234,9 +244,8 @@ export function ReplaceFileButton({
         className={className}
         onClick={() => inputRef.current?.click()}
       >
-        {label}
+        {translateText(t, label)}
       </Button>
     </>
   );
 }
-

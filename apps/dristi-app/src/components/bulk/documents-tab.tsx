@@ -28,7 +28,14 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   TABLE_CELL,
   TABLE_HEAD,
@@ -82,8 +89,11 @@ function sizeOf(bytes: number): string {
  */
 function chipName(name: string): string {
   const paren = /\(([^)]+)\)\s*(\d+)?$/.exec(name);
-  if (paren) return `${paren[1][0].toUpperCase()}${paren[1].slice(1)}${paren[2] ? ` ${paren[2]}` : ""}`;
-  return name.replace(/^Cheque return memo/, "Return memo").replace(/^Reply to the demand notice/, "Reply to notice");
+  if (paren)
+    return `${paren[1][0].toUpperCase()}${paren[1].slice(1)}${paren[2] ? ` ${paren[2]}` : ""}`;
+  return name
+    .replace(/^Cheque return memo/, "Return memo")
+    .replace(/^Reply to the demand notice/, "Reply to notice");
 }
 
 /**
@@ -137,7 +147,8 @@ function SlotChip({
       if (file && canUpload && !busy) onFile(file);
     },
   };
-  const chip = "inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg px-3 text-body-compact transition-colors focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-60";
+  const chip =
+    "inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg px-3 text-body-compact transition-colors focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-60";
   const picker = (
     <input
       ref={input}
@@ -175,7 +186,11 @@ function SlotChip({
             over && "border-solid border-ring bg-brand-muted text-brand-muted-foreground",
           )}
         >
-          {busy ? <Spinner className="size-4" /> : <PlusIcon aria-hidden className="size-4 shrink-0" />}
+          {busy ? (
+            <Spinner className="size-4" />
+          ) : (
+            <PlusIcon aria-hidden className="size-4 shrink-0" />
+          )}
         </button>
         {picker}
       </>
@@ -195,11 +210,17 @@ function SlotChip({
           className={cn(
             chip,
             "border border-dashed bg-card",
-            doc.required ? "border-destructive text-destructive-ink hover:bg-destructive/5" : "border-input text-muted-foreground hover:bg-accent",
+            doc.required
+              ? "border-destructive text-destructive-ink hover:bg-destructive/5"
+              : "border-input text-muted-foreground hover:bg-accent",
             over && "ring-2 ring-ring",
           )}
         >
-          {busy ? <Spinner className="size-4" /> : <PlusIcon aria-hidden className="size-4 shrink-0" />}
+          {busy ? (
+            <Spinner className="size-4" />
+          ) : (
+            <PlusIcon aria-hidden className="size-4 shrink-0" />
+          )}
           <span className="truncate">{chipName(doc.name)}</span>
           {doc.required ? null : <span className="text-muted-foreground">optional</span>}
         </button>
@@ -248,14 +269,20 @@ function SlotChip({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-56">
-          {poor ? <p className="max-w-72 px-2 py-1.5 text-body-compact text-warning-ink">{poor.message}</p> : null}
+          {poor ? (
+            <p className="max-w-72 px-2 py-1.5 text-body-compact text-warning-ink">
+              {poor.message}
+            </p>
+          ) : null}
           <DropdownMenuItem asChild>
             <a href={href ?? undefined} target="_blank" rel="noreferrer">
               View {doc.file.name}
             </a>
           </DropdownMenuItem>
           {canUpload ? <DropdownMenuItem onSelect={choose}>Replace</DropdownMenuItem> : null}
-          {poor && onKeep && canUpload ? <DropdownMenuItem onSelect={onKeep}>Keep this scan</DropdownMenuItem> : null}
+          {poor && onKeep && canUpload ? (
+            <DropdownMenuItem onSelect={onKeep}>Keep this scan</DropdownMenuItem>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {picker}
@@ -318,14 +345,26 @@ function GroupCell({
               over && "border-solid border-ring bg-brand-muted",
             )}
           >
-            {busy ? <Spinner className="size-4" /> : all ? <CheckIcon aria-hidden className="size-4" /> : null}
+            {busy ? (
+              <Spinner className="size-4" />
+            ) : all ? (
+              <CheckIcon aria-hidden className="size-4" />
+            ) : null}
             {have}/{docs.length}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" className="min-w-60">
           {docs.map((d) => (
-            <DropdownMenuItem key={d.slotKey ?? d.name} disabled={locked || !d.slotKey} onSelect={() => pick(d)}>
-              {d.file ? <CheckIcon aria-hidden className="text-success-ink" /> : <PlusIcon aria-hidden />}
+            <DropdownMenuItem
+              key={d.slotKey ?? d.name}
+              disabled={locked || !d.slotKey}
+              onSelect={() => pick(d)}
+            >
+              {d.file ? (
+                <CheckIcon aria-hidden className="text-success-ink" />
+              ) : (
+                <PlusIcon aria-hidden />
+              )}
               {chipName(d.name)}
               <span className="ml-auto text-muted-foreground">{d.file ? "Replace" : "Add"}</span>
             </DropdownMenuItem>
@@ -382,7 +421,11 @@ function OtherCell({
         <button
           type="button"
           disabled={busy}
-          aria-label={docs.length ? `${docs.length} other ${docs.length === 1 ? "document" : "documents"}` : "Add other document"}
+          aria-label={
+            docs.length
+              ? `${docs.length} other ${docs.length === 1 ? "document" : "documents"}`
+              : "Add other document"
+          }
           className={cn(
             "inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-body-compact font-medium tabular-nums transition-colors focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-60",
             docs.length
@@ -390,7 +433,13 @@ function OtherCell({
               : "border border-dashed border-hairline text-muted-foreground hover:border-solid hover:border-ring hover:bg-brand-muted hover:text-brand-muted-foreground",
           )}
         >
-          {busy ? <Spinner className="size-4" /> : docs.length ? docs.length : <PlusIcon aria-hidden className="size-4" />}
+          {busy ? (
+            <Spinner className="size-4" />
+          ) : docs.length ? (
+            docs.length
+          ) : (
+            <PlusIcon aria-hidden className="size-4" />
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-80 flex-col gap-3">
@@ -498,8 +547,16 @@ type Show = "missing" | "complete" | "all";
 /** The sandbox's three ways to fill a batch's documents (`sandboxDocuments`). */
 const SANDBOX_FILLS = [
   { id: "all", label: "Every document", detail: "Every case ready to sign" },
-  { id: "most", label: "Most documents", detail: "About one case in seven still missing one or two" },
-  { id: "issues", label: "Every document, some unreadable", detail: "One scan in twenty too blurry to read" },
+  {
+    id: "most",
+    label: "Most documents",
+    detail: "About one case in seven still missing one or two",
+  },
+  {
+    id: "issues",
+    label: "Every document, some unreadable",
+    detail: "One scan in twenty too blurry to read",
+  },
 ] as const;
 
 /**
@@ -536,18 +593,17 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
   const [page, setPage] = React.useState(0);
   const list = useListDock();
   // As many rows as the window holds under the pinned headings, keeping the first in view.
-  const fit = useFitRows(list.dock, { onFit: (from, to) => setPage((p) => Math.floor((p * from) / to)) });
+  const fit = useFitRows(list.dock, {
+    onFit: (from, to) => setPage((p) => Math.floor((p * from) / to)),
+  });
   const size = fit.size;
 
   // Cases missing something first, in the order they had when the tab opened, so a case
   // does not jump away the moment its last document goes in.
   const poorOf = (c: CaseView) => c.flags.filter((f) => f.rule === "dcm-poor");
-  const needsWork = (c: CaseView) =>
-    c.docs.have < c.docs.need || poorOf(c).length > 0;
+  const needsWork = (c: CaseView) => c.docs.have < c.docs.need || poorOf(c).length > 0;
   const [order] = React.useState(() =>
-    [...batch.cases]
-      .sort((a, b) => Number(!needsWork(a)) - Number(!needsWork(b)))
-      .map((c) => c.id),
+    [...batch.cases].sort((a, b) => Number(!needsWork(a)) - Number(!needsWork(b))).map((c) => c.id),
   );
   const rank = (id: string) => {
     const i = order.indexOf(id);
@@ -625,9 +681,7 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
         try {
           const blurry = c.id === blurryAt && i === 0;
           const file = blurry ? await demoBlurryScan(d.name) : demoPdf(d.name);
-          setBatch(
-            await bulkApi.attach(batch.id, c.id, d.slotKey!, file, blurry),
-          );
+          setBatch(await bulkApi.attach(batch.id, c.id, d.slotKey!, file, blurry));
         } catch (e) {
           setError((e as Error).message);
           setBusy(null);
@@ -635,7 +689,9 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
         }
       }
     setBusy(null);
-    notify.success(cases.length === 1 ? "Demo files added" : `Demo files added to ${cases.length} cases`);
+    notify.success(
+      cases.length === 1 ? "Demo files added" : `Demo files added to ${cases.length} cases`,
+    );
   };
 
   // Sandbox: the whole batch at once, on the server (300 cases would be 1,800 uploads).
@@ -655,8 +711,13 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
 
   const term = search.trim().toLowerCase();
   const matches = (c: CaseView) =>
-    !term || [c.accused, c.title, c.draftNumber, c.cheque].some((v) => v.toLowerCase().includes(term));
-  const base = { missing: open.filter((c) => startedOpen.has(c.id)), complete: open.filter((c) => !needsWork(c)), all: open }[show];
+    !term ||
+    [c.accused, c.title, c.draftNumber, c.cheque].some((v) => v.toLowerCase().includes(term));
+  const base = {
+    missing: open.filter((c) => startedOpen.has(c.id)),
+    complete: open.filter((c) => !needsWork(c)),
+    all: open,
+  }[show];
   const shownCases = base.filter(matches);
   const { pages, at, shown: listed } = pageOf(shownCases, page, size);
   // The batch's own documents: shown in a row only while one is missing.
@@ -704,7 +765,12 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
     closed ? null : (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`More for ${c.accused || c.title}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label={`More for ${c.accused || c.title}`}
+          >
             <EllipsisVerticalIcon aria-hidden />
           </Button>
         </DropdownMenuTrigger>
@@ -770,7 +836,9 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
           lead={`${awayCount} ${awayCount === 1 ? "case" : "cases"} not in this step`}
           elsewhere={away}
           skipped={{
-            items: open.flatMap((c) => c.skipped.filter((f) => !aboutDetails(f)).map((f) => ({ c, f }))),
+            items: open.flatMap((c) =>
+              c.skipped.filter((f) => !aboutDetails(f)).map((f) => ({ c, f })),
+            ),
             busy: !!busy || closed,
             onUndo: (c, f) => void unkeep(c, f),
           }}
@@ -786,8 +854,16 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
             }}
             total={open.length}
             filters={[
-              { id: "missing", label: "Missing documents", count: startedOpen.size ? lackingCases.length : 0 },
-              { id: "complete", label: "Documents added", count: open.length - lackingCases.length },
+              {
+                id: "missing",
+                label: "Missing documents",
+                count: startedOpen.size ? lackingCases.length : 0,
+              },
+              {
+                id: "complete",
+                label: "Documents added",
+                count: open.length - lackingCases.length,
+              },
             ]}
           />
           {/* On a phone the search takes the line and the page count wraps under it. */}
@@ -801,12 +877,22 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                 setPage(0);
               }}
             />
-            <PagerTop total={shownCases.length} at={at} pages={pages} onPage={setPage} size={size} />
+            <PagerTop
+              total={shownCases.length}
+              at={at}
+              pages={pages}
+              onPage={setPage}
+              size={size}
+            />
           </div>
         </div>
         {listed.length === 0 ? (
           <p className="p-4 text-body-compact text-muted-foreground">
-            {term ? `No case matches “${search.trim()}”.` : show === "complete" ? "No case has every document yet." : "Every case has its documents."}
+            {term
+              ? `No case matches “${search.trim()}”.`
+              : show === "complete"
+                ? "No case has every document yet."
+                : "Every case has its documents."}
           </p>
         ) : (
           <>
@@ -815,19 +901,37 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                 reads at a glance (owner, 2026-11-12: the chip rows repeated every name on
                 every case and painted fifty red chips). */}
             <ListBox list={list} className="hidden md:block">
-              <Table className="border-separate border-spacing-0" aria-label="Documents for each case">
+              <Table
+                className="border-separate border-spacing-0"
+                aria-label="Documents for each case"
+              >
                 {/* Pinned under the steps while the grid scrolls by, as one band. */}
                 <TableHeader {...dockHead(list.dock)}>
                   <TableRow className={TABLE_HEAD_ROW}>
                     <TableHead className={cn(TABLE_HEAD, "w-full min-w-44")}>Accused</TableHead>
                     {columns.map((col) => (
-                      <TableHead key={col.key} className={cn(TABLE_HEAD, DOC_COL, "h-auto py-2.5 text-center leading-tight whitespace-normal text-balance")}>
+                      <TableHead
+                        key={col.key}
+                        className={cn(
+                          TABLE_HEAD,
+                          DOC_COL,
+                          "h-auto py-2.5 text-center leading-tight whitespace-normal text-balance",
+                        )}
+                      >
                         {col.key}
                         {col.required ? null : <span className="sr-only"> (optional)</span>}
                       </TableHead>
                     ))}
                     {showOther ? (
-                      <TableHead className={cn(TABLE_HEAD, DOC_COL, "h-auto py-2.5 text-center leading-tight")}>Other</TableHead>
+                      <TableHead
+                        className={cn(
+                          TABLE_HEAD,
+                          DOC_COL,
+                          "h-auto py-2.5 text-center leading-tight",
+                        )}
+                      >
+                        Other
+                      </TableHead>
                     ) : null}
                     {closed ? null : (
                       <TableHead className={cn(TABLE_HEAD, "w-12 px-2")}>
@@ -851,18 +955,30 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                           <span className="block truncate font-medium" title={c.accused || c.title}>
                             {c.accused || c.title}
                           </span>
-                          <span className="block truncate font-mono text-body-compact text-muted-foreground">{c.draftNumber}</span>
+                          <span className="block truncate font-mono text-body-compact text-muted-foreground">
+                            {c.draftNumber}
+                          </span>
                         </TableCell>
                         {columns.map((col) => {
                           const ds = mine.filter((x) => typeOf(x) === col.key);
                           if (!ds.length)
                             return (
-                              <TableCell key={col.key} className={cn(TABLE_CELL, DOC_COL, "text-center text-muted-foreground")}>
+                              <TableCell
+                                key={col.key}
+                                className={cn(
+                                  TABLE_CELL,
+                                  DOC_COL,
+                                  "text-center text-muted-foreground",
+                                )}
+                              >
                                 <span aria-label="Not needed for this case">—</span>
                               </TableCell>
                             );
                           return (
-                            <TableCell key={col.key} className={cn(TABLE_CELL, DOC_COL, "text-center")}>
+                            <TableCell
+                              key={col.key}
+                              className={cn(TABLE_CELL, DOC_COL, "text-center")}
+                            >
                               {ds.length > 1 ? (
                                 <GroupCell
                                   docs={ds}
@@ -873,7 +989,9 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                               ) : (
                                 (() => {
                                   const d = ds[0];
-                                  const flag = poorOf(c).find((f) => f.fix?.kind === "upload" && f.fix.slotKey === d.slotKey);
+                                  const flag = poorOf(c).find(
+                                    (f) => f.fix?.kind === "upload" && f.fix.slotKey === d.slotKey,
+                                  );
                                   return (
                                     <SlotChip
                                       cell
@@ -895,7 +1013,10 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                             <OtherCell
                               docs={customOf(c)}
                               locked={closed}
-                              busy={busy === `${c.id}:other` || customOf(c).some((d) => busy === `${c.id}:${d.slotKey}`)}
+                              busy={
+                                busy === `${c.id}:other` ||
+                                customOf(c).some((d) => busy === `${c.id}:${d.slotKey}`)
+                              }
                               open={otherFor === c.id}
                               onOpenChange={(o) => setOtherFor(o ? c.id : null)}
                               onAdd={(name, file) => void addOther(c, name, file)}
@@ -903,7 +1024,11 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
                             />
                           </TableCell>
                         ) : null}
-                        {closed ? null : <TableCell className={cn(TABLE_CELL, "w-12 px-2 text-center")}>{rowMenu(c)}</TableCell>}
+                        {closed ? null : (
+                          <TableCell className={cn(TABLE_CELL, "w-12 px-2 text-center")}>
+                            {rowMenu(c)}
+                          </TableCell>
+                        )}
                       </TableRow>
                     );
                   })}
@@ -913,16 +1038,25 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
             {/* A phone has no width for columns: each case keeps its row of named chips. */}
             <ul data-list-rows className="flex flex-col md:hidden">
               {listed.map((c) => (
-                <li key={c.id} className="flex flex-col gap-2 border-b border-hairline px-2 py-3.5 last:border-b-0">
+                <li
+                  key={c.id}
+                  className="flex flex-col gap-2 border-b border-hairline px-2 py-3.5 last:border-b-0"
+                >
                   <span className="flex min-w-0 flex-col text-body-compact">
                     <span className="font-medium">{c.accused || c.title}</span>
                     <span className="font-mono text-muted-foreground">{c.draftNumber}</span>
                   </span>
-                  <span className="flex flex-wrap items-center gap-2" role="group" aria-label={`Documents for ${c.accused || c.title}`}>
+                  <span
+                    className="flex flex-wrap items-center gap-2"
+                    role="group"
+                    aria-label={`Documents for ${c.accused || c.title}`}
+                  >
                     {c.documents
                       .filter((d) => !own(d))
                       .map((d) => {
-                        const flag = poorOf(c).find((f) => f.fix?.kind === "upload" && f.fix.slotKey === d.slotKey);
+                        const flag = poorOf(c).find(
+                          (f) => f.fix?.kind === "upload" && f.fix.slotKey === d.slotKey,
+                        );
                         return (
                           <SlotChip
                             key={`${d.group}-${d.slotKey ?? d.name}`}
@@ -962,7 +1096,12 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
           How this works
         </Button>
         {demo && lackingCases.length && !closed ? (
-          <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void fillDemo(lackingCases)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!!busy}
+            onClick={() => void fillDemo(lackingCases)}
+          >
             <WandSparklesIcon data-icon="inline-start" aria-hidden />
             Demo files for all
           </Button>
@@ -992,7 +1131,11 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
             <DropdownMenuContent align="end" className="w-80">
               <DropdownMenuLabel>Fill every case&apos;s documents</DropdownMenuLabel>
               {SANDBOX_FILLS.map((x) => (
-                <DropdownMenuItem key={x.id} className="items-start" onSelect={() => void sandboxFill(x.id)}>
+                <DropdownMenuItem
+                  key={x.id}
+                  className="items-start"
+                  onSelect={() => void sandboxFill(x.id)}
+                >
                   <FileCheck2Icon aria-hidden className="mt-0.5" />
                   <span className="flex min-w-0 flex-col">
                     <span>{x.label}</span>
@@ -1014,7 +1157,11 @@ export function DocumentsTab({ batch, setBatch, go }: BatchCtx) {
           // Cases still missing a file never hold the ready ones up (v8, BLK-08); with none
           // ready there is nothing to take on yet.
           continueVariant={lackingCases.length ? "outline" : "default"}
-          continueLabel={lackingCases.length && complete ? `Continue with ${complete} ready to sign` : "Continue to signing"}
+          continueLabel={
+            lackingCases.length && complete
+              ? `Continue with ${complete} ready to sign`
+              : "Continue to signing"
+          }
           continueDisabled={!complete}
           onContinue={() => go("sign")}
         />

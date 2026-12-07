@@ -58,7 +58,13 @@ export function useRemoveCase(batch: BatchView, setBatch: (b: BatchView) => void
       onOpenChange={(o) => {
         if (!o) setRemoving(null);
       }}
-      title={last ? "Remove the batch's last case?" : signed ? "Remove this signed case?" : "Remove this case from the batch?"}
+      title={
+        last
+          ? "Remove the batch's last case?"
+          : signed
+            ? "Remove this signed case?"
+            : "Remove this case from the batch?"
+      }
       description={
         last
           ? `${name} is the only case in ${batch.number}, so the batch will be deleted too.`
@@ -84,7 +90,11 @@ export function useRemoveCase(batch: BatchView, setBatch: (b: BatchView) => void
  */
 export function RemoveCaseItem({ c, onSelect }: { c: CaseView; onSelect: (c: CaseView) => void }) {
   return (
-    <DropdownMenuItem variant="destructive" className="whitespace-nowrap" onSelect={() => onSelect(c)}>
+    <DropdownMenuItem
+      variant="destructive"
+      className="whitespace-nowrap"
+      onSelect={() => onSelect(c)}
+    >
       <Trash2Icon aria-hidden />
       Remove from this batch
     </DropdownMenuItem>

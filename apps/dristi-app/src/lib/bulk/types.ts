@@ -9,11 +9,7 @@
  */
 
 import type { ApiBatchRequest } from "./contract";
-import type {
-  FilingDraft,
-  SignInstrument,
-  StoredFileRef,
-} from "@/lib/filing/types";
+import type { FilingDraft, SignInstrument, StoredFileRef } from "@/lib/filing/types";
 
 /**
  * The batch's Common details as they were filled (BLK-05): its complainants, advocates,
@@ -166,7 +162,15 @@ export type UploadSnapshot = {
   format: "template" | "own" | null;
   template: boolean;
   fileName: string;
-  book: { cases: { name: string; headers: string[]; rows: string[][]; discarded: number; rowNumbers?: number[] } };
+  book: {
+    cases: {
+      name: string;
+      headers: string[];
+      rows: string[][];
+      discarded: number;
+      rowNumbers?: number[];
+    };
+  };
   map: Record<string, number | { every: string } | null>;
   values: Record<string, Record<string, string>>;
   counts: Record<string, number>;
@@ -193,7 +197,14 @@ export type FactsPicks = { batchFor: string[]; written: Record<string, string> }
  *    `request` is what was sent, for the Facts preview.
  */
 export type NotCreated =
-  | { kind: "excel"; setupId: string; path: string; where: string; draft: FilingDraft; upload?: UploadSnapshot }
+  | {
+      kind: "excel";
+      setupId: string;
+      path: string;
+      where: string;
+      draft: FilingDraft;
+      upload?: UploadSnapshot;
+    }
   | { kind: "api"; request: ApiBatchRequest };
 
 export type BatchOath = {

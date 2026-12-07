@@ -4,25 +4,25 @@
  * Advocate details — the advocates on the Vakalatnama, and which complainant each acts for.
  *
  * An advocate is found once, not described twice: one search box takes either a name or
- * a bar number and looks both up in the register (`lib/filing/registry.ts` — a stand-in
- * for the real one). What it finds is then shown as a result — name, number and bar
- * council — so the spelling that reaches the Vakalatnama is the register's rather than a
- * re-keying of it. An advocate the register does not list is entered by hand instead, one
- * click away. An advocate filing for themselves can fill their own row from their profile
- * in one click, and the panel beside the form reads the uploaded Vakalatnama.
+ * a bar number and looks both up among the advocates approved on the court portal
+ * (`GET /advocates?search=`). What it finds is then shown as a result — name and number —
+ * so the spelling that reaches the Vakalatnama is the register's rather than a re-keying
+ * of it, and the advocate's backend id is kept to put them on the case. An advocate filing
+ * for themselves can fill their own row from their profile in one click, and the panel
+ * beside the form shows the uploaded Vakalatnama.
+ *
+ * The advocates are saved to the case as the step closes (`useCaseAdvocates`).
  */
 
 import * as React from "react";
 import Link from "next/link";
 import { CheckIcon, ChevronDownIcon, PlusIcon, UserRoundIcon } from "lucide-react";
 
+import { advocateAddedElsewhere } from "@/lib/filing/advocates";
 import { blankAdvocate } from "@/lib/filing/blank";
+import { getCaseFilingRepository } from "@/lib/filing/data";
+import { ADVOCATE_SEARCH_MIN_LENGTH, type FoundAdvocate } from "@/lib/filing/data/cases-api";
 import { useProfile } from "@/lib/filing/profile";
-import {
-  findAdvocate,
-  searchAdvocates,
-  type RegisteredAdvocate,
-} from "@/lib/filing/registry";
 import {
   complainantChoices,
   isPartyInPerson,
@@ -31,6 +31,7 @@ import {
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { removeAdvocateFromCase, useCaseAdvocates } from "@/lib/filing/use-case-advocates";
 import { Identifier } from "@/components/chrome/identifier";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,21 +46,24 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { ComboField } from "@/components/filing/inputs";
-import { SectionNotice } from "@/components/filing/notices";
+import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import { RemoveButton } from "@/components/filing/repeat-lists";
 import {
   SourcePanel,
   useSourceOpenState,
   ViewSourceButton,
 } from "@/components/filing/source-panel";
+import { useTranslations } from "next-intl";
 
 /** A filing carries at most six advocates. */
 const MAX_ADVOCATES = 6;
 
 export function AdvocateSection() {
+  const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const { prev, next } = neighbours("advocate");
   const { profile } = useProfile();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseAdvocates();
 
   const advocates = draft.advocates;
   const choices = complainantChoices(draft.complainants);
@@ -73,9 +77,13 @@ export function AdvocateSection() {
    */
   const represented = representedIndices(draft.complainants);
   const pipLabels = draft.complainants.flatMap((c, i) =>
-    isPartyInPerson(c) ? [`Complainant ${i + 1}`] : []
+    isPartyInPerson(c) ? [`Complainant ${i + 1}`] : [],
   );
   const allInPerson = draft.complainants.length > 0 && represented.length === 0;
+
+  /** One row covers all of an advocate's complainants, so a second row for them is not offered. */
+  const addedElsewhere = (rowId: string, adv: FoundAdvocate) =>
+    advocateAddedElsewhere(advocates, rowId, { advocateId: adv.id, barNumber: adv.barNumber });
 
   /**
    * The source rail is a column beside the form from `xl` up, so it starts expanded
@@ -86,25 +94,30 @@ export function AdvocateSection() {
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
 
   /**
-   * The rows the register field offers, live-searched as the person types — in either
-   * the bar number box or the name box, since either one is a real way to search for an
-   * advocate and the register is keyed on neither exclusively. `searchAdvocates` already
-   * matches on both; what changed is that the screen now asks it again on every
-   * keystroke instead of filtering one list fetched at mount, which used to leave rows
-   * past the first page unreachable no matter what was typed.
+   * The advocates the search box offers, searched again on every keystroke — by name or
+   * bar number alike, since either is a real way to find an advocate. The backend needs
+   * `ADVOCATE_SEARCH_MIN_LENGTH` characters before it searches; only the latest search's answer is shown.
    */
-  const [register, setRegister] = React.useState<RegisteredAdvocate[]>([]);
-  React.useEffect(() => {
-    let live = true;
-    void searchAdvocates("").then((rows) => {
-      if (live) setRegister(rows);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  const searchRegister = React.useCallback((query: string) => {
-    void searchAdvocates(query).then(setRegister);
+  const [register, setRegister] = React.useState<FoundAdvocate[]>([]);
+  const [searchFailed, setSearchFailed] = React.useState(false);
+  const latestSearch = React.useRef<AbortController | null>(null);
+  const searchRegister = React.useCallback(async (query: string) => {
+    latestSearch.current?.abort();
+    const controller = new AbortController();
+    latestSearch.current = controller;
+    try {
+      const rows = await getCaseFilingRepository().searchAdvocates(query, controller.signal);
+      if (controller.signal.aborted) return [];
+      setRegister(rows);
+      setSearchFailed(false);
+      return rows;
+    } catch {
+      if (!controller.signal.aborted) {
+        setRegister([]);
+        setSearchFailed(true);
+      }
+      return [];
+    }
   }, []);
 
   /**
@@ -113,26 +126,75 @@ export function AdvocateSection() {
    * the field look like two boxes for one answer.
    */
   const [queries, setQueries] = React.useState<Record<string, string>>({});
-  const setQuery = (id: string, value: string) =>
-    setQueries((q) => ({ ...q, [id]: value }));
-
+  const setQuery = (id: string, value: string) => setQueries((q) => ({ ...q, [id]: value }));
 
   // One Vakalatnama is uploaded per complainant; show the one belonging to the complainant
   // the first advocate acts for (clamped, since indices survive a complainant's removal).
   const vakalatnamaParty = Math.min(
     advocates[0]?.forComplainants[0] ?? 0,
-    Math.max(0, draft.complainants.length - 1)
+    Math.max(0, draft.complainants.length - 1),
   );
   const vakalatnama = partySourceSlot(draft, vakalatnamaParty, "vakalatnama");
 
-  /** The signed-in person filling in their own row — name and bar number in one action. */
-  const canUseProfile = !!(profile?.name.trim() || profile?.barNumber.trim());
-  const fillFromProfile = (index: number) =>
-    update((d) => {
-      if (!profile) return;
-      d.advocates[index].name = profile.name;
-      d.advocates[index].barNumber = profile.barNumber;
-    });
+  /** By row id, not index: a search can come back after a row above it was removed. */
+  const choose = React.useCallback(
+    (rowId: string, adv: FoundAdvocate) =>
+      update((d) => {
+        const row = d.advocates.find((a) => a.id === rowId);
+        if (!row) return;
+        row.advocateId = adv.id;
+        row.barNumber = adv.barNumber;
+        row.name = adv.name;
+      }),
+    [update],
+  );
+
+  /**
+   * Put the search's exact bar-number match in a row, since only the search gives the id
+   * that puts an advocate on the case; without one, the results are left open to pick from.
+   * A match already on another row is not taken: the open results show it as added.
+   */
+  const takeBarNumberMatch = React.useCallback(
+    (rowId: string, barNumber: string, rows: FoundAdvocate[]) => {
+      const match = rows.find((r) => r.barNumber.toUpperCase() === barNumber.toUpperCase());
+      const usable =
+        match &&
+        !advocateAddedElsewhere(advocates, rowId, {
+          advocateId: match.id,
+          barNumber: match.barNumber,
+        })
+          ? match
+          : undefined;
+      setQuery(rowId, usable ? "" : barNumber);
+      if (usable) choose(rowId, usable);
+    },
+    [advocates, choose],
+  );
+
+  /** The signed-in advocate filling in their own row. */
+  const canUseProfile = !!profile?.barNumber.trim();
+  const fillFromProfile = async (rowId: string) => {
+    const barNumber = profile?.barNumber.trim() ?? "";
+    takeBarNumberMatch(rowId, barNumber, await searchRegister(barNumber));
+  };
+
+  /*
+   * A row named but never found through the search — the signed-in advocate's own card,
+   * prefilled when the filing started, or a draft from before the search — is looked up
+   * once as the step opens, so it can go on the case.
+   */
+  const lookedUp = React.useRef(false);
+  React.useEffect(() => {
+    if (lookedUp.current) return;
+    lookedUp.current = true;
+    const row = draft.advocates.find((a) => !a.advocateId && a.barNumber.trim());
+    if (!row) return;
+    const barNumber = row.barNumber.trim();
+    getCaseFilingRepository()
+      .searchAdvocates(barNumber)
+      .then((rows) => takeBarNumberMatch(row.id, barNumber, rows))
+      .catch(() => setQuery(row.id, barNumber));
+  }, [draft.advocates, takeBarNumberMatch]);
 
   const toggleComplainant = (index: number, choice: number) =>
     update((d) => {
@@ -144,9 +206,7 @@ export function AdvocateSection() {
 
   const toggleAll = (index: number, allSelected: boolean) =>
     update((d) => {
-      d.advocates[index].forComplainants = allSelected
-        ? []
-        : representedIndices(d.complainants);
+      d.advocates[index].forComplainants = allSelected ? [] : representedIndices(d.complainants);
     });
 
   const addAdvocate = () =>
@@ -155,24 +215,31 @@ export function AdvocateSection() {
       d.advocates.push(blankAdvocate());
     });
 
-  const removeAdvocate = (index: number) =>
+  const removeAdvocate = (index: number) => {
+    if (advocates.length <= 1) return;
+    removeAdvocateFromCase(advocates[index]);
     update((d) => {
-      if (d.advocates.length <= 1) return;
       d.advocates.splice(index, 1);
     });
+  };
 
   return (
     <>
-      <FilingMain sourceOpen={sourceOpen}>
+      <FilingMain sourceOpen={sourceOpen} {...autosaveProps}>
         <FilingPageHeader
-          title="Advocate details"
-          description="Add the advocates representing the complainant, as listed on the Vakalatnama."
-          actions={
-            !sourceOpen ? (
-              <ViewSourceButton onClick={() => setSourceOpen(true)} />
-            ) : null
-          }
+          title={t("advocateSection_advocateDetails")}
+          description={t("advocateSection_addTheAdvocatesRepresentingTheComplainant")}
+          actions={!sourceOpen ? <ViewSourceButton onClick={() => setSourceOpen(true)} /> : null}
         />
+
+        {unsaved.length > 0 ? (
+          <UnsavedNotice
+            labels={unsaved.map((x) => x.name || `Advocate ${advocates.indexOf(x) + 1}`)}
+            error={unsaved[0].syncError ?? ""}
+            noun="details"
+            onRetry={() => void retryUnsaved()}
+          />
+        ) : null}
 
         {/* Stated, not enforced: appearing in person is the complainant's own answer on
             the previous screen, so this reports the consequence rather than blocking. */}
@@ -180,7 +247,9 @@ export function AdvocateSection() {
           <SectionNotice
             variant="info"
             title={
-              allInPerson ? "The complainant appears in person" : "Appearing as a party in person"
+              allInPerson
+                ? t("advocateSection_theComplainantAppearsInPerson")
+                : t("advocateSection_appearingAsAPartyInPerson")
             }
           >
             {allInPerson
@@ -199,216 +268,236 @@ export function AdvocateSection() {
           </SectionNotice>
         ) : null}
 
-        {/* The register is a stand-in and incomplete, so the notice states the
-            requirement without implying this screen enforces it. */}
+        {/* Only approved advocates are found by the search below; the notice says why. */}
         {allInPerson || draft.dismissed.advocateInfo ? null : (
           <SectionNotice
             variant="neutral"
-            title="Adding an advocate"
+            title={t("advocateSection_addingAnAdvocate")}
             onDismiss={() =>
               update((d) => {
                 d.dismissed.advocateInfo = true;
               })
             }
           >
-            Only advocates registered on the court portal can appear on a filing.
+            {t("advocateSection_onlyAdvocatesRegisteredOnTheCourt")}
           </SectionNotice>
         )}
 
-        {allInPerson ? null : advocates.map((a, i) => {
-          // Indices are kept even if a complainant is removed or turns party-in-person;
-          // only the ones an advocate may still act for count as selected.
-          const selected = a.forComplainants.filter((k) => represented.includes(k));
-          // A row filled from the register — the source of truth for "already found".
-          const onRegister = findAdvocate(a.barNumber);
-          const allSelected =
-            represented.length > 0 && selected.length === represented.length;
-          // "All complainants" is only true when none were held back for appearing in
-          // person; otherwise the ones actually covered are named.
-          const forLabel =
-            selected.length === 0
-              ? "Select complainants"
-              : allSelected && represented.length === choices.length
-                ? "All complainants"
-                : selected.map((k) => choices[k]).join(", ");
+        {allInPerson
+          ? null
+          : advocates.map((a, i) => {
+              // Indices are kept even if a complainant is removed or turns party-in-person;
+              // only the ones an advocate may still act for count as selected.
+              const selected = a.forComplainants.filter((k) => represented.includes(k));
+              // Found through the search: the backend id is what "already found" means.
+              const found = a.advocateId;
+              const allSelected = represented.length > 0 && selected.length === represented.length;
+              // "All complainants" is only true when none were held back for appearing in
+              // person; otherwise the ones actually covered are named.
+              const forLabel =
+                selected.length === 0
+                  ? t("advocateSection_selectComplainants")
+                  : allSelected && represented.length === choices.length
+                    ? t("advocateSection_allComplainants")
+                    : selected.map((k) => choices[k]).join(", ");
 
-          return (
-            <FormCard
-              key={a.id}
-              title={`Advocate ${i + 1}`}
-              action={
-                advocates.length > 1 ? (
-                  <RemoveButton
-                    label={`Remove advocate ${i + 1}`}
-                    onClick={() => removeAdvocate(i)}
-                  />
-                ) : undefined
-              }
-            >
-              {/* A lone short answer takes half the card, like every other one. */}
-              <HalfWidth>
-                <FormField asGroup label="Advocate for" required empty={selected.length === 0}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      aria-label="Advocate for"
-                      className="w-full justify-between font-normal"
-                    >
-                      <span
-                        className={
-                          selected.length === 0
-                            ? "min-w-0 truncate text-muted-foreground"
-                            : "min-w-0 truncate"
-                        }
-                      >
-                        {forLabel}
-                      </span>
-                      <ChevronDownIcon
-                        data-icon="inline-end"
-                        aria-hidden
-                        className="text-muted-foreground"
+              return (
+                <FormCard
+                  key={a.id}
+                  title={t("advocateSection_advocateValue", { value: String(i + 1) })}
+                  action={
+                    advocates.length > 1 ? (
+                      <RemoveButton
+                        label={t("advocateSection_removeAdvocateValue", { value: String(i + 1) })}
+                        onClick={() => removeAdvocate(i)}
                       />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuCheckboxItem
-                      checked={allSelected}
-                      onCheckedChange={() => toggleAll(i, allSelected)}
-                      onSelect={(event) => event.preventDefault()}
+                    ) : undefined
+                  }
+                >
+                  {/* A lone short answer takes half the card, like every other one. */}
+                  <HalfWidth>
+                    <FormField
+                      asGroup
+                      label={t("advocateSection_advocateFor")}
+                      required
+                      empty={selected.length === 0}
                     >
-                      All complainants
-                    </DropdownMenuCheckboxItem>
-                    {choices.map((label, k) => {
-                      const inPerson = isPartyInPerson(draft.complainants[k]);
-                      return (
-                        <DropdownMenuCheckboxItem
-                          key={label}
-                          checked={!inPerson && selected.includes(k)}
-                          disabled={inPerson}
-                          onCheckedChange={() => toggleComplainant(i, k)}
-                          onSelect={(event) => event.preventDefault()}
-                        >
-                          <span className="min-w-0 truncate">{label}</span>
-                          {inPerson ? (
-                            <span className="ml-auto pl-3 text-caption font-medium text-muted-foreground">
-                              In person
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={t("advocateSection_advocateFor")}
+                            className="w-full justify-between font-normal"
+                          >
+                            <span
+                              className={
+                                selected.length === 0
+                                  ? "min-w-0 truncate text-muted-foreground"
+                                  : "min-w-0 truncate"
+                              }
+                            >
+                              {forLabel}
                             </span>
-                          ) : null}
-                        </DropdownMenuCheckboxItem>
-                      );
-                    })}
-                  </DropdownMenuContent>
-                  </DropdownMenu>
-                </FormField>
-              </HalfWidth>
+                            <ChevronDownIcon
+                              data-icon="inline-end"
+                              aria-hidden
+                              className="text-muted-foreground"
+                            />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuCheckboxItem
+                            checked={allSelected}
+                            onCheckedChange={() => toggleAll(i, allSelected)}
+                            onSelect={(event) => event.preventDefault()}
+                          >
+                            {t("advocateSection_allComplainants")}
+                          </DropdownMenuCheckboxItem>
+                          {choices.map((label, k) => {
+                            const inPerson = isPartyInPerson(draft.complainants[k]);
+                            return (
+                              <DropdownMenuCheckboxItem
+                                key={label}
+                                checked={!inPerson && selected.includes(k)}
+                                disabled={inPerson}
+                                onCheckedChange={() => toggleComplainant(i, k)}
+                                onSelect={(event) => event.preventDefault()}
+                              >
+                                <span className="min-w-0 truncate">{label}</span>
+                                {inPerson ? (
+                                  <span className="ml-auto pl-3 text-caption font-medium text-muted-foreground">
+                                    {t("advocateSection_inPerson")}
+                                  </span>
+                                ) : null}
+                              </DropdownMenuCheckboxItem>
+                            );
+                          })}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </FormField>
+                  </HalfWidth>
 
-              {/*
+                  {/*
                 One search, not two fields. The bar number and the name are the same
                 lookup from two directions, so asking for both put one register behind
                 two boxes. Only advocates on the register can appear on a filing, so the
                 register is the whole path — there is nothing to type by hand.
               */}
-              {onRegister ? (
-                <FormField asGroup label="Advocate" required empty={false}>
-                  <div className="flex items-start gap-3 rounded-lg bg-surface-sunken p-4">
-                    <span
-                      aria-hidden
-                      className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-success bg-success-muted text-success-muted-foreground"
-                    >
-                      <CheckIcon className="size-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-body font-semibold text-foreground">
-                        {onRegister.name}
-                      </p>
-                      <p className="truncate text-caption text-muted-foreground">
-                        <Identifier
-                          value={onRegister.barNumber}
-                          label="bar registration"
-                        />
-                      </p>
-                    </div>
+                  {found ? (
+                    <FormField asGroup label={t("advocateSection_advocate")} required empty={false}>
+                      <div className="flex items-start gap-3 rounded-lg bg-surface-sunken p-4">
+                        <span
+                          aria-hidden
+                          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-success bg-success-muted text-success-muted-foreground"
+                        >
+                          <CheckIcon className="size-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-body font-semibold text-foreground">
+                            {a.name}
+                          </p>
+                          <p className="truncate text-caption text-muted-foreground">
+                            <Identifier
+                              value={a.barNumber}
+                              label={t("advocateSection_barRegistration")}
+                            />
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("advocateSection_changeAdvocateValue", {
+                            value: String(i + 1),
+                          })}
+                          onClick={() => {
+                            setQuery(a.id, "");
+                            update((d) => {
+                              d.advocates[i].advocateId = undefined;
+                              d.advocates[i].barNumber = "";
+                              d.advocates[i].name = "";
+                            });
+                          }}
+                        >
+                          {t("advocateSection_change")}
+                        </Button>
+                      </div>
+                    </FormField>
+                  ) : (
+                    // Not chosen yet: none chosen, whatever is typed in the search.
+                    <FormField label={t("advocateSection_advocate")} required empty>
+                      <ComboField
+                        value={queries[a.id] ?? ""}
+                        onChange={(v: string) => {
+                          setQuery(a.id, v);
+                          void searchRegister(v);
+                        }}
+                        items={register}
+                        filter={null}
+                        onSelect={(item) => {
+                          setQuery(a.id, "");
+                          choose(a.id, item as FoundAdvocate);
+                        }}
+                        itemKey={(item) => (item as FoundAdvocate).id}
+                        itemLabel={(item) => (item as FoundAdvocate).name}
+                        itemDisabled={(item) => addedElsewhere(a.id, item as FoundAdvocate)}
+                        renderItem={(item) => {
+                          const adv = item as FoundAdvocate;
+                          return (
+                            <span className="flex w-full min-w-0 items-center gap-3">
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate font-medium">{adv.name}</span>
+                                <span className="truncate text-caption text-muted-foreground">
+                                  {/* A combobox row is an option — no control nested inside it. */}
+                                  <Identifier
+                                    value={adv.barNumber}
+                                    label={t("advocateSection_barRegistration")}
+                                    copyable={false}
+                                  />
+                                </span>
+                              </span>
+                              {addedElsewhere(a.id, adv) ? (
+                                <span className="ml-auto shrink-0 text-caption text-muted-foreground">
+                                  {t("advocateSection_alreadyAdded")}
+                                </span>
+                              ) : null}
+                            </span>
+                          );
+                        }}
+                        placeholder={t("advocateSection_nameOrBarNumber")}
+                        emptyLabel={
+                          searchFailed
+                            ? t("advocateSection_weCouldntSearchRightNowTry")
+                            : (queries[a.id] ?? "").trim().length < ADVOCATE_SEARCH_MIN_LENGTH
+                              ? t("advocateSection_startTypingAnAdvocatesNameOr")
+                              : t("advocateSection_noApprovedAdvocateByThatName")
+                        }
+                        ariaLabel={t("advocateSection_advocate")}
+                      />
+                    </FormField>
+                  )}
+
+                  {canUseProfile ? (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={`Change advocate ${i + 1}`}
-                      onClick={() => {
-                        setQuery(a.id, "");
-                        update((d) => {
-                          d.advocates[i].barNumber = "";
-                          d.advocates[i].name = "";
-                        });
-                      }}
+                      className="w-fit"
+                      // Six identical "Use my details" in a row otherwise; the visible label
+                      // stays inside the accessible name, so voice control still works.
+                      aria-label={t("advocateSection_useMyDetailsForAdvocateValue", {
+                        value: String(i + 1),
+                      })}
+                      onClick={() => void fillFromProfile(a.id)}
                     >
-                      Change
+                      <UserRoundIcon data-icon="inline-start" aria-hidden />
+                      {t("advocateSection_useMyDetails")}
                     </Button>
-                  </div>
-                </FormField>
-              ) : (
-                // Not on the register yet: none chosen, whatever is typed in the search.
-                <FormField label="Advocate" required empty>
-                  <ComboField
-                    value={queries[a.id] ?? ""}
-                    onChange={(v: string) => {
-                      setQuery(a.id, v);
-                      searchRegister(v);
-                    }}
-                    items={register}
-                    filter={null}
-                    onSelect={(item) => {
-                      const adv = item as RegisteredAdvocate;
-                      setQuery(a.id, "");
-                      update((d) => {
-                        d.advocates[i].barNumber = adv.barNumber;
-                        d.advocates[i].name = adv.name;
-                      });
-                    }}
-                    itemKey={(item) => (item as RegisteredAdvocate).barNumber}
-                    itemLabel={(item) => (item as RegisteredAdvocate).name}
-                    renderItem={(item) => {
-                      const adv = item as RegisteredAdvocate;
-                      return (
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium">{adv.name}</span>
-                          <span className="truncate text-caption text-muted-foreground">
-                            {/* A combobox row is an option — no control nested inside it. */}
-                            <Identifier
-                              value={adv.barNumber}
-                              label="bar registration"
-                              copyable={false}
-                            />
-                          </span>
-                        </span>
-                      );
-                    }}
-                    placeholder="Name or bar number"
-                    emptyLabel="No one on the register by that name or number."
-                    ariaLabel="Advocate"
-                  />
-                </FormField>
-              )}
-
-              {canUseProfile ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-fit"
-                  // Six identical "Use my details" in a row otherwise; the visible label
-                  // stays inside the accessible name, so voice control still works.
-                  aria-label={`Use my details for advocate ${i + 1}`}
-                  onClick={() => fillFromProfile(i)}
-                >
-                  <UserRoundIcon data-icon="inline-start" aria-hidden />
-                  Use my details
-                </Button>
-              ) : null}
-            </FormCard>
-          );
-        })}
+                  ) : null}
+                </FormCard>
+              );
+            })}
 
         {allInPerson ? null : (
           <Button
@@ -419,7 +508,7 @@ export function AdvocateSection() {
             disabled={advocates.length >= MAX_ADVOCATES}
           >
             <PlusIcon data-icon="inline-start" aria-hidden />
-            Add another advocate
+            {t("advocateSection_addAnotherAdvocate")}
           </Button>
         )}
       </FilingMain>
@@ -432,12 +521,13 @@ export function AdvocateSection() {
       <SourcePanel
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        eyebrow="Uploaded document"
-        title="Vakalatnama"
+        eyebrow={t("advocateSection_uploadedDocument")}
+        title={t("advocateSection_vakalatnama")}
         chips={
           vakalatnama?.file
             ? [
                 {
+                  id: "vakalatnama",
                   label: vakalatnama.file.name,
                   active: true,
                   onClick: () => setSourceOpen(true),
@@ -448,7 +538,7 @@ export function AdvocateSection() {
         file={vakalatnama?.file ?? null}
         uploadHref={hrefFor("upload")}
         imageAlt="Uploaded Vakalatnama"
-        note="Copy the advocate's name and bar number from this document."
+        note={t("advocateSection_copyTheAdvocatesNameAndBar")}
       />
     </>
   );

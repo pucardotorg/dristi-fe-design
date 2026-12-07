@@ -1,18 +1,40 @@
 /** Derived reads over the draft — pure functions so screens and the shell agree. */
 
+import { isIndianMobile, toNationalMobile } from "@/lib/auth/mobile";
 import { signingRules } from "./config";
-import { addDays, addMonths, addressToString, daysBetween, nameList, toLongDate, todayIso } from "./format";
+import { mobileFieldCopy } from "./content";
+import {
+  addDays,
+  addMonths,
+  addressToString,
+  daysBetween,
+  nameList,
+  toLongDate,
+  todayIso,
+} from "./format";
+import {
+  ACCOUNT_NUMBER_PATTERN,
+  CHEQUE_NUMBER_PATTERN,
+  IFSC_PATTERN,
+  normaliseAccountNumber,
+} from "./lookups";
 import { KERALA_FEES, type FeeSchedule } from "@/lib/court/fees";
 import {
+  caseFilingLabel,
   CHANNEL_FEE,
   defaultProcessRounds,
   DELIVERY_MIN_ROUNDS,
+  NATURE_OF_DEBT,
   PROCESS_OPTIONS,
 } from "./options";
+import { mandateSectionComplete, pssDispatchIssue, pssServiceInFuture } from "./mandate";
 import { WALK_ORDER } from "./steps";
 import type {
   Accused,
+  Address,
+  AddressBlock,
   Advocate,
+  CaseDocument,
   ChequeDetails,
   Complainant,
   DemandNotice,
@@ -20,6 +42,7 @@ import type {
   DocumentGroup,
   FilingDraft,
   Intake,
+  IntakeGroup,
   IntakeSlot,
   PhoneConfirmer,
   SignInstrument,
@@ -44,6 +67,45 @@ export function findIntakeSlot(intake: Intake, key: string): IntakeSlot | undefi
   return intakeSlots(intake).find((s) => s.key === key);
 }
 
+/** The slot a list-of-documents row mirrors. Keys gain a "-2" suffix after a remove/add. */
+export function resolveIntakeSlot(intake: Intake, key: string): IntakeSlot | undefined {
+  const slots = intakeSlots(intake);
+  return slots.find((s) => s.key === key) ?? slots.find((s) => s.key.startsWith(`${key}-`));
+}
+
+export function findDocumentRow(groups: DocumentGroup[], id: string): CaseDocument | undefined {
+  for (const group of groups) {
+    const row = group.docs.find((d) => d.id === id);
+    if (row) return row;
+  }
+  return undefined;
+}
+
+/**
+ * The list-of-documents row that mirrors an intake slot, if the list shows that slot.
+ * Exact: rows carry their slot's own key, and a prefix would read `c2f`'s row for `c2f-2`.
+ */
+export function rowForSlot(groups: DocumentGroup[], slotKey: string): CaseDocument | undefined {
+  for (const group of groups) {
+    const row = group.docs.find((d) => d.intakeKey === slotKey);
+    if (row) return row;
+  }
+  return undefined;
+}
+
+/**
+ * The list-of-documents group that holds a party's rows, found by the party's slot keys.
+ * Those stay with the party when one before it is removed; the group's id is its
+ * position (`complainant-2`), which does not.
+ */
+export function documentGroupForParty(
+  groups: DocumentGroup[],
+  party: IntakeGroup,
+): DocumentGroup | undefined {
+  const keys = new Set(party.slots.map((s) => s.key));
+  return groups.find((g) => g.docs.some((d) => !!d.intakeKey && keys.has(d.intakeKey)));
+}
+
 /** Required-document progress for the intake step (supporting docs are optional). */
 export function intakeProgress(intake: Intake) {
   const required = [
@@ -61,11 +123,6 @@ export function intakeProgress(intake: Intake) {
 /** Files already uploaded at intake — feeds the sidebar count and the documents drawer. */
 export function uploadedIntakeSlots(intake: Intake): IntakeSlot[] {
   return intakeSlots(intake).filter((s) => !!s.file);
-}
-
-/** How many fields document reading filled from this slot. */
-export function extractedFieldCount(slot: IntakeSlot): number {
-  return slot.extract ? Object.keys(slot.extract.fields).length : 0;
 }
 
 /* ───────────────────────────── Parties ─────────────────────────────── */
@@ -135,10 +192,7 @@ export function advocateNamed(a: Advocate): boolean {
 }
 
 /** The advocates put on record for one complainant, by that complainant's index. */
-export function advocatesForComplainant(
-  advocates: Advocate[],
-  index: number
-): Advocate[] {
+export function advocatesForComplainant(advocates: Advocate[], index: number): Advocate[] {
   return advocates.filter((a) => advocateNamed(a) && a.forComplainants.includes(index));
 }
 
@@ -146,18 +200,129 @@ export function accusedLabel(a: Accused, index: number): string {
   return a.name.trim() || `Accused ${index + 1}`;
 }
 
+/**
+ * Every postal field is filled — what the backend needs to accept an address (its
+ * `missing_fields` over `POSTAL_FIELDS`: line1, city, pincode, district, state; dristi-be
+ * spec 0020 §4.2). The tick uses this so a section only goes green when `validate` would
+ * accept it, rather than on a single line of an address.
+ */
+export function addressFilled(addr: Address): boolean {
+  return !!(
+    addr.line1.trim() &&
+    addr.city.trim() &&
+    addr.pin.trim() &&
+    addr.district.trim() &&
+    addr.state.trim()
+  );
+}
+
+/** An address block complete enough to file; `needsPolice` adds a police station (accused only). */
+export function addressBlockComplete(block: AddressBlock, needsPolice: boolean): boolean {
+  return addressFilled(block.addr) && (!needsPolice || !!(block.police ?? "").trim());
+}
+
+/** A mobile number the backend would accept (a valid Indian mobile), so it is actually saved. */
+export function hasValidMobile(value: string): boolean {
+  return isIndianMobile(toNationalMobile(value));
+}
+
+/** An age the backend would store — a positive integer (`age_at_filing` not null). */
+export function hasAge(value: string): boolean {
+  return /^\d+$/.test(value.trim());
+}
+
+/**
+ * Whether the accused would pass the backend completeness check (`validate`, dristi-be
+ * `filing.py`). An accused needs a name and at least one complete address with a police
+ * station, and must be **reachable** — a mobile or email, or the "contacts unknown"
+ * declaration (PRD ACC-6/7). An institution also needs its entity type and at least one
+ * named person responsible (s.141), each with their own complete address and police station;
+ * their designation is optional (ACC-15). Mobile/email are not required when the contacts are
+ * declared unknown, and an accused's age is not required.
+ */
 export function accusedComplete(a: Accused): boolean {
-  return !!a.name.trim() && a.addresses.some((b) => b.addr.line1.trim());
+  const declared = accusedContactUnknownDeclared(a);
+  const reachable = accusedHasContact(a) || declared;
+  if (a.type === "institution") {
+    const named = a.reps.some((r) => r.name.trim());
+    // Each person responsible needs their own complete address with a police station, and
+    // their own mobile or email, or the contacts-unknown declaration (PRD ACC-16/17).
+    const repsOk = a.reps
+      .filter((r) => r.name.trim())
+      .every(
+        (r) =>
+          addressBlockComplete({ addr: r.addr, police: r.police ?? "" }, true) &&
+          (!!(r.mobile.trim() || r.email.trim()) || declared),
+      );
+    return (
+      !!a.name.trim() &&
+      !!a.entType.trim() &&
+      a.addresses.some((b) => addressBlockComplete(b, true)) &&
+      named &&
+      repsOk &&
+      reachable
+    );
+  }
+  return !!a.name.trim() && a.addresses.some((b) => addressBlockComplete(b, true)) && reachable;
 }
 
 export function accusedHasContact(a: Accused): boolean {
   return a.contacts.some((c) => c.mobile.trim() || c.email.trim());
 }
 
+/** The filer's no-contact declaration, which lapses once a phone or email is added. */
+export function accusedContactUnknownDeclared(a: Accused): boolean {
+  return !!a.contactUnknownDeclaredAt && !accusedHasContact(a);
+}
+
+/**
+ * Whether a complainant's Power-of-Attorney holder is complete enough for `validate`. Only an
+ * individual not appearing in person can give one; when they do (`poa === "yes"`), the holder
+ * needs a name, a valid mobile, an age and a complete address (a complete permanent one too
+ * when it differs) — PoA holders are in the backend's mobile/age and permanent-address roles.
+ */
+export function poaHolderComplete(c: Complainant): boolean {
+  if (c.type !== "individual" || c.pip === "yes" || c.poa !== "yes") return true;
+  const h = c.poaHolder;
+  return (
+    !!h.name.trim() &&
+    hasValidMobile(h.mobile) &&
+    hasAge(h.age) &&
+    addressFilled(h.res) &&
+    (h.permSame !== "no" || addressFilled(h.perm))
+  );
+}
+
+/**
+ * Whether the complainant would pass the backend completeness check (`validate`, dristi-be
+ * `filing.py`). An **individual** needs a name, a valid mobile, an age and a complete current
+ * address (a complete permanent one too when it differs). An **institution** needs its entity
+ * type, name and CIN/PAN (or the skip declaration), its own complete address, and an
+ * authorised representative with their own name, valid mobile, age, designation and complete
+ * address. A complainant who gave Power of Attorney also needs a complete holder.
+ * (Email, gender and disability are optional.)
+ */
 export function complainantComplete(c: Complainant): boolean {
-  const named = c.type === "institution" ? !!c.entName.trim() : !!c.name.trim();
-  const addr = c.type === "institution" ? c.entAddr : c.res;
-  return named && !!c.mobile.trim() && !!addr.line1.trim() && cinPanAnswered(c);
+  if (c.type === "institution") {
+    const r = c.rep;
+    const institutionOk =
+      !!c.entName.trim() && !!c.entType.trim() && cinPanAnswered(c) && addressFilled(c.entAddr);
+    const representativeOk =
+      !!r.name.trim() &&
+      hasValidMobile(r.mobile) &&
+      hasAge(r.age) &&
+      !!r.designation.trim() &&
+      addressFilled(r.addr);
+    return institutionOk && representativeOk;
+  }
+  return (
+    !!c.name.trim() &&
+    hasValidMobile(c.mobile) &&
+    hasAge(c.age) &&
+    addressFilled(c.res) &&
+    (c.permSame !== "no" || addressFilled(c.perm)) &&
+    poaHolderComplete(c)
+  );
 }
 
 /* ───────────────────────────── Case details ────────────────────────── */
@@ -166,11 +331,33 @@ export function chequeComplete(c: ChequeDetails): boolean {
   return !!(c.dateOnCheque && c.amount && c.chequeNumber);
 }
 
+/** A cheque amount the backend would accept — a positive number (`exclusiveMinimum: 0`). */
+function chequeAmountFilled(amount: string): boolean {
+  const value = Number(amount.replace(/[^\d.]/g, ""));
+  return Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Whether a cheque and its return memo would pass `validate`. The cheque leaf needs its date,
+ * a positive amount, a six-digit number and the drawer's bank (IFSC, name, branch) — inherited
+ * whole from the previous cheque when "same as previous". The return memo (stored with the
+ * cheque) needs its presentation date, return date and reason, in order. The backend matches
+ * one return memo to each cheque by ordinal, which this row-per-cheque shape already satisfies.
+ */
 export function chequeFullyComplete(c: ChequeDetails, index: number): boolean {
-  const bank = index > 0 && c.sameAsPrev === "yes" ? true : !!(c.ifsc && c.bankName);
+  // A cheque on the previous one's bank takes its account too (`chequeBank`).
+  const inheritsBank = index > 0 && c.sameAsPrev === "yes";
+  const bankOk =
+    inheritsBank ||
+    (IFSC_PATTERN.test(c.ifsc.trim().toUpperCase()) &&
+      !!c.bankName.trim() &&
+      !!c.bankBranch.trim() &&
+      ACCOUNT_NUMBER_PATTERN.test(normaliseAccountNumber(c.accountNumber)));
   return (
-    chequeComplete(c) &&
-    bank &&
+    !!c.dateOnCheque &&
+    chequeAmountFilled(c.amount) &&
+    CHEQUE_NUMBER_PATTERN.test(c.chequeNumber.trim()) &&
+    bankOk &&
     !!(c.presentDate && c.returnDate && c.returnReason) &&
     !chequePresentIssue(c) &&
     !chequeReturnIssue(c)
@@ -214,16 +401,160 @@ export function chequeReturnIssue(c: ChequeDetails): string | undefined {
   return "Cannot be before the date of presentation.";
 }
 
+/**
+ * What is wrong with the cheque number, if anything: it must be exactly six digits (the
+ * backend enforces the same, so a longer or non-numeric value silently fails to save). An
+ * empty field is "incomplete", not a format error, so it reports nothing.
+ */
+export function chequeNumberIssue(c: ChequeDetails): string | undefined {
+  const number = c.chequeNumber.trim();
+  if (!number) return undefined;
+  if (!CHEQUE_NUMBER_PATTERN.test(number))
+    return "Enter the six-digit cheque number (digits only).";
+  return undefined;
+}
+
+/**
+ * What is wrong with a typed mobile number, if anything: the backend refuses anything but
+ * 10 digits starting 6–9. An empty field is "incomplete", not a format error.
+ */
+export function mobileIssue(value: string): string | undefined {
+  const national = toNationalMobile(value);
+  if (!national) return undefined;
+  return isIndianMobile(national) ? undefined : mobileFieldCopy.invalid;
+}
+
+/**
+ * The advocate's mobile, when the filing knows it: only when the filer is the advocate.
+ * The advocate search returns no numbers, so another advocate on record has none here.
+ */
+export function filingAdvocateMobile(profile: UserProfile | null): string | undefined {
+  return profile?.role === "ADVOCATE" && profile.mobile ? profile.mobile : undefined;
+}
+
+/**
+ * A party's mobile must be their own, not the advocate's: notices, OTPs and the account
+ * link all follow the number. Checked for complainants, representatives, accused and
+ * witnesses, but not a PoA holder: the advocate may hold the power of attorney (issue #64),
+ * so the PoA holder's field never passes `advocateMobile`. The same rule stops Continue
+ * (`advocateMobileClashes`).
+ */
+export function advocateMobileIssue(
+  value: string,
+  advocateMobile: string | undefined,
+): string | undefined {
+  if (!advocateMobile || !sameMobile(value, advocateMobile)) return undefined;
+  return mobileFieldCopy.advocates;
+}
+
+/** An "other" nature of debt needs the filer to say what the liability is (`LDN-1a`). */
+export function natureDebtOtherNeeded(n: DemandNotice): boolean {
+  return n.natureDebt === "other";
+}
+
+/**
+ * The nature of debt as the complaint reads it: the option, and for "other" what the
+ * filer wrote — "Other liability: unpaid rent". Empty when nothing is chosen.
+ */
+export function natureOfDebtText(n: DemandNotice | undefined): string {
+  const label = NATURE_OF_DEBT.find((o) => o.value === n?.natureDebt)?.label ?? "";
+  const other = n && natureDebtOtherNeeded(n) ? n.natureDebtOther.trim() : "";
+  return label && other ? `${label}: ${other}` : label;
+}
+
+/**
+ * Whether a demand notice would pass `validate`. Needs the nature of debt, dispatch date, mode
+ * of service and payment status (and, for an "other" debt, what it was); a delivered notice its delivery date, an undelivered one its
+ * return date and non-delivery reason; a part payment a positive amount. (`is_delivered` and
+ * `accused_replied` are yes/no answers the form always carries.) The date-order rules are
+ * checked by `noticeDispatchIssue` / `noticeServiceIssue` in `sectionComplete`.
+ */
 export function noticeComplete(n: DemandNotice): boolean {
-  return !!(n.natureDebt && n.dispatchDate && n.modeService);
+  if (!(n.natureDebt && n.dispatchDate && n.modeService && n.paymentStatus)) return false;
+  if (natureDebtOtherNeeded(n) && !n.natureDebtOther.trim()) return false;
+  if (n.delivered === "yes") {
+    if (!n.deliveryDate) return false;
+  } else if (!n.returnDate || !n.nonDeliveryReason) {
+    return false;
+  }
+  if (n.paymentStatus === "part" && !chequeAmountFilled(n.partAmount)) return false;
+  return true;
+}
+
+/** Whether rich-text (HTML editor) output has any visible text, not just empty markup. */
+function richTextFilled(html: string): boolean {
+  return (
+    html
+      .replace(/<[^>]*>/g, "")
+      .replace(/&(nbsp|#160|#xa0);/gi, " ")
+      .trim().length > 0
+  );
+}
+
+/**
+ * Whether the complainant's (payee's) branch decides the court. On a Section 138 draft the
+ * filer answers it; a PSS Act draft is never asked, because the court is always the
+ * complainant's branch, where the transfer should have arrived (brief §6, open question Q-3).
+ */
+export function jurisdictionByPayee(draft: FilingDraft): boolean {
+  return draft.caseType === "pss25" || draft.jurisdiction.deposited === "yes";
+}
+
+/**
+ * Whether the jurisdiction & limitation section would pass `validate`. Needs the effective
+ * cause-of-action and complaint-filing dates (filing not before cause), a condonation reason
+ * when filed late, and the branch that grounds jurisdiction — the payee's bank (IFSC, name,
+ * branch) and its police station when the payee deposited the cheque, otherwise the drawer's
+ * police station. When another complaint is pending, at least one with a court and case number.
+ */
+export function jurisdictionComplete(draft: FilingDraft): boolean {
+  const j = draft.jurisdiction;
+  const lim = limitationView(draft);
+  if (!lim.causeDate || !lim.filingDate || lim.causeIssue || lim.filingIssue) return false;
+  if (!lim.withinLimit && !j.condonationReason.trim()) return false;
+  if (jurisdictionByPayee(draft)) {
+    if (
+      !IFSC_PATTERN.test(j.ifsc.trim().toUpperCase()) ||
+      !j.payeeBankName.trim() ||
+      !j.payeeBankBranch.trim() ||
+      !j.payeePolice.trim()
+    ) {
+      return false;
+    }
+  } else if (!j.drawerPolice.trim()) {
+    return false;
+  }
+  if (
+    j.otherPending === "yes" &&
+    !j.otherCases.some((c) => c.court.trim() && c.caseNumber.trim())
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function witnessComplete(w: Witness): boolean {
-  return !!(w.fullName.trim() || w.designation.trim());
+  const named = !!(w.fullName.trim() || w.designation.trim());
+  // A witness needs a name (or designation) and a complete address. The backend no longer
+  // asks for a police station on a witness's address (POLICE_STATION_ROLES is accused-only
+  // now); their mobile and age are optional too.
+  return named && w.addresses.some((b) => addressFilled(b.addr));
 }
 
-/** Sum of cheque amounts typed so far (digits only), or 0. */
-export function totalChequeAmount(cheques: ChequeDetails[]): number {
+/** Any detail entered for this witness. Until then the row is not a witness at all. */
+export function witnessEntered(w: Witness): boolean {
+  return [
+    w.fullName,
+    w.designation,
+    w.age,
+    w.prove,
+    ...w.contacts.flatMap((c) => [c.mobile, c.email]),
+    ...w.addresses.flatMap((b) => [...Object.values(b.addr), b.police]),
+  ].some((value) => !!value.trim());
+}
+
+/** Sum of the amounts typed so far (digits only), or 0: cheques, or a PSS Act draft's failed debits. */
+export function totalChequeAmount(cheques: Array<Pick<ChequeDetails, "amount">>): number {
   return cheques.reduce((sum, c) => sum + (parseInt(c.amount.replace(/[^\d]/g, ""), 10) || 0), 0);
 }
 
@@ -267,7 +598,7 @@ export function signatories(
   /** Whether complainants record the oath — the deployment's rule unless a test says otherwise. */
   oath: boolean = signingRules().oath,
   /** Whether every advocate signs as themselves, or one per complainant (`config.ts`). */
-  everyAdvocate: boolean = signingRules().everyAdvocate
+  everyAdvocate: boolean = signingRules().everyAdvocate,
 ): { complainants: Signatory[]; advocates: Signatory[] } {
   const signedOf = (id: string): Signatory["status"] =>
     draft.sign.signed[id] ? "signed" : "pending";
@@ -346,7 +677,7 @@ function everyAdvocateRows(
   draft: FilingDraft,
   myBar: string,
   signedOf: (id: string) => Signatory["status"],
-  signedWith: (id: string) => SignInstrument | undefined
+  signedWith: (id: string) => SignInstrument | undefined,
 ): Signatory[] {
   const represented = draft.complainants
     .map((c, i) => ({ c, i }))
@@ -402,7 +733,7 @@ export function oathTakerRole(draft: FilingDraft, signatoryId: string): string {
  */
 export function carryOverOaths(
   oaths: FilingDraft["sign"]["oaths"],
-  flagged: readonly string[] = []
+  flagged: readonly string[] = [],
 ): FilingDraft["sign"]["oaths"] {
   const drop = new Set(flagged);
   return Object.fromEntries(Object.entries(oaths).filter(([id]) => !drop.has(id)));
@@ -435,7 +766,7 @@ export function signingComplete(
   draft: FilingDraft,
   profile: UserProfile | null,
   oath: boolean = signingRules().oath,
-  everyAdvocate: boolean = signingRules().everyAdvocate
+  everyAdvocate: boolean = signingRules().everyAdvocate,
 ): boolean {
   const { complainants, advocates } = signatories(draft, profile, oath, everyAdvocate);
   const everyone = [...complainants, ...advocates];
@@ -510,7 +841,7 @@ export function phoneConfirmed(draft: FilingDraft, person: PhoneConfirmer): bool
 export function confirmationComplete(
   draft: FilingDraft,
   person: PhoneConfirmer,
-  oath: boolean = signingRules().oath
+  oath: boolean = signingRules().oath,
 ): boolean {
   return phoneConfirmed(draft, person) && (!oath || !!draft.sign.oaths[confirmerSlot(person.id)]);
 }
@@ -531,7 +862,15 @@ export function draftTitle(draft: FilingDraft): string {
   if (cName && aName) return `${cName} vs ${aName}`;
   if (cName) return `${cName} vs …`;
   if (aName) return `… vs ${aName}`;
-  return "Untitled filing";
+  return UNTITLED_FILING;
+}
+
+export const UNTITLED_FILING = "Untitled filing";
+
+/** The breadcrumb's name for a draft: its parties, or which complaint it is until they are typed. */
+export function draftBreadcrumbLabel(draft: FilingDraft): string {
+  const title = draftTitle(draft);
+  return title === UNTITLED_FILING ? caseFilingLabel(draft.caseType) : title;
 }
 
 /** Whether a section has everything it needs — drives the sidebar progress. */
@@ -544,39 +883,50 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
     case "advocate":
       return (
         draft.complainants.every((c) => c.pip === "yes") ||
-        draft.advocates.some((a) => a.barNumber.trim() && a.name.trim())
+        // Found through the search: only that gives the id that puts them on the case.
+        draft.advocates.some((a) => a.advocateId && a.barNumber.trim() && a.name.trim())
       );
     case "accused":
       return draft.accused.length > 0 && draft.accused.every(accusedComplete);
     case "cheque":
+      // A PSS Act draft fills the same step with its mandate and failed debits.
+      if (draft.caseType === "pss25") return mandateSectionComplete(draft);
       return draft.cheques.length > 0 && draft.cheques.every(chequeFullyComplete);
     case "demand-notice":
       return (
         draft.notices.length > 0 &&
         draft.notices.every(
           (n, i) =>
-            noticeComplete(n) && !noticeDispatchIssue(draft, i) && !noticeServiceIssue(n)
+            noticeComplete(n) &&
+            // A PSS Act notice's dispatch date answers to the failed debits, not the cheques.
+            !(draft.caseType === "pss25"
+              ? pssDispatchIssue(draft, i) || pssServiceInFuture(n)
+              : noticeDispatchIssue(draft, i)) &&
+            !noticeServiceIssue(n),
         )
       );
-    case "jurisdiction": {
-      const lim = limitationView(draft);
-      return (
-        !!lim.causeDate &&
-        !lim.causeIssue &&
-        !lim.filingIssue &&
-        (lim.withinLimit || !!draft.jurisdiction.condonationReason.trim()) &&
-        (draft.jurisdiction.deposited === "no" || !!draft.jurisdiction.payeeBankName.trim())
-      );
-    }
+    case "jurisdiction":
+      return jurisdictionComplete(draft);
     case "adr-prayer":
-      return !!draft.adr.finalRelief.trim();
+      // The backend requires both the final relief and the interim relief, each with real
+      // text (an empty editor's `<p><br></p>` does not count).
+      return richTextFilled(draft.adr.finalRelief) && richTextFilled(draft.adr.interimRelief);
     case "witnesses":
-      return true; // optional
+      // Optional — a witness with nothing entered is no witness — but any witness the
+      // filer has started must be complete.
+      return draft.witnesses.filter(witnessEntered).every(witnessComplete);
     case "documents":
       return documentsProgress(draft.documents).remaining === 0;
+    case "affidavit":
+      // Composed from the case by default, so it is complete until the filer makes it their
+      // own. Once they do (`affidavitProvided`), it counts only with real text in it: an empty
+      // editor's `<p><br></p>` is no affidavit, and the backend's completeness check
+      // (`has_visible_text`) refuses it. `sectionState` still holds the tick back until the
+      // step has been opened.
+      return !draft.affidavitProvided || richTextFilled(draft.affidavit);
     case "preview":
       return WALK_ORDER.filter((s) => s !== "preview" && s !== "sign").every((s) =>
-        sectionComplete(draft, s)
+        sectionComplete(draft, s),
       );
     case "sign":
       return draft.status === "filed";
@@ -640,7 +990,7 @@ export function draftProgress(draft: FilingDraft): number {
 export function chequeSourceSlot(
   draft: FilingDraft,
   index: number,
-  docType: "cheque-front" | "return-memo"
+  docType: "cheque-front" | "return-memo",
 ): IntakeSlot | undefined {
   return draft.intake.cheques[index]?.slots.find((s) => s.docType === docType);
 }
@@ -649,7 +999,7 @@ export function chequeSourceSlot(
 export function noticeSourceSlot(
   draft: FilingDraft,
   index: number,
-  docType: "demand-notice" | "dispatch-proof" | "delivery-proof" | "notice-reply"
+  docType: "demand-notice" | "dispatch-proof" | "delivery-proof" | "notice-reply",
 ): IntakeSlot | undefined {
   return draft.intake.notices[index]?.slots.find((s) => s.docType === docType);
 }
@@ -658,27 +1008,9 @@ export function noticeSourceSlot(
 export function partySourceSlot(
   draft: FilingDraft,
   index: number,
-  docType: "id-proof" | "poa" | "vakalatnama"
+  docType: "id-proof" | "poa" | "vakalatnama",
 ): IntakeSlot | undefined {
   return draft.intake.parties[index]?.slots.find((s) => s.docType === docType);
-}
-
-/**
- * Which field the source panel should land on for a document: the first one, in the
- * screen's own order, that reading actually found a value for.
- *
- * Landing on a fixed field instead means the panel can open on something nothing was read
- * for — an empty "value used in this field" box beside a document with no region marked,
- * which reads as a broken panel rather than as "we didn't find this one".
- */
-export function firstReadField<T extends string>(
-  slot: IntakeSlot | undefined,
-  order: readonly T[],
-  fallback: T
-): T {
-  const fields = slot?.extract?.fields;
-  if (!fields) return fallback;
-  return order.find((key) => fields[key]?.value) ?? fallback;
 }
 
 /* ───────────────────────────── Court fees ──────────────────────────── */
@@ -721,8 +1053,8 @@ export type FeeBill = {
  * warning can never disagree.
  */
 export function isDelayed(draft: FilingDraft): boolean {
-  const { elapsed } = limitationView(draft);
-  return elapsed !== null && elapsed > LIMITATION_DAYS;
+  const { elapsed, withinLimit } = limitationView(draft);
+  return elapsed !== null && !withinLimit;
 }
 
 /** One address of one accused, as the choosing screen and the bill both need it. */
@@ -787,10 +1119,7 @@ export function processPlan(draft: FilingDraft): AccusedPlan[] {
     const deliveryRaw = Number.isFinite(stored.delivery)
       ? Math.trunc(stored.delivery as number)
       : rounds.summons;
-    const delivery = Math.min(
-      rounds.summons,
-      Math.max(DELIVERY_MIN_ROUNDS, deliveryRaw)
-    );
+    const delivery = Math.min(rounds.summons, Math.max(DELIVERY_MIN_ROUNDS, deliveryRaw));
 
     return {
       accusedId: accused.id,
@@ -828,10 +1157,7 @@ function unitNote(rounds: number, addresses: number | null): string {
  * each accused's own selected addresses. Lines name the accused only when there is more
  * than one, so the ordinary single-accused bill does not repeat a name on every row.
  */
-export function feeBill(
-  draft: FilingDraft,
-  schedule: FeeSchedule = KERALA_FEES
-): FeeBill {
+export function feeBill(draft: FilingDraft, schedule: FeeSchedule = KERALA_FEES): FeeBill {
   const delayed = isDelayed(draft);
   const advocates = draft.advocates.filter(advocateNamed).length;
   // One affidavit goes with every complaint (`draft.affidavit`).
@@ -840,8 +1166,7 @@ export function feeBill(
   const court: BilledLine[] = [];
   for (const l of schedule.court) {
     if (l.needsAdvocate && advocates === 0) continue;
-    const units =
-      l.per === "advocate" ? advocates : l.per === "affidavit" ? affidavits : 1;
+    const units = l.per === "advocate" ? advocates : l.per === "affidavit" ? affidavits : 1;
     if (units < 1) continue;
     court.push({
       key: l.key,
@@ -939,8 +1264,15 @@ export function feeBill(
 
 /** Days the drawer has to pay after the demand notice reaches them. */
 export const PAYMENT_WINDOW_DAYS = 15;
-/** Days from the cause of action within which the complaint must be filed. */
-export const LIMITATION_DAYS = 30;
+/**
+ * The last day to file without condonation: one calendar month after the cause of action
+ * (NI Act §142(1)(b)) — the same date next month, or that month's last day when it is
+ * shorter (31 January gives 28 or 29 February). The backend applies the same rule
+ * (dristi-be `limitation_deadline`) and refuses a later filing without a reason.
+ */
+export function limitationDeadline(causeDate: ISODate): ISODate {
+  return addMonths(causeDate, 1);
+}
 /** Days from the cheque's return within which the demand notice must be sent. */
 export const NOTICE_WINDOW_DAYS = 30;
 
@@ -951,7 +1283,10 @@ export const NOTICE_WINDOW_DAYS = 30;
  */
 export function noticeDispatchIssue(draft: FilingDraft, index: number): string | undefined {
   const dispatch = draft.notices[index]?.dispatchDate;
-  const returns = draft.cheques.map((c) => c.returnDate).filter(Boolean).sort();
+  const returns = draft.cheques
+    .map((c) => c.returnDate)
+    .filter(Boolean)
+    .sort();
   if (!dispatch || returns.length === 0 || returns[0] <= dispatch) return undefined;
   return returns.length === 1
     ? `Cannot be before the cheque was returned on ${toLongDate(returns[0])}.`
@@ -1008,8 +1343,27 @@ export function noticeCauseDate(n: DemandNotice): ISODate {
  * filing as comfortably in time while the earliest cheque was already barred.
  */
 export function derivedCauseDate(draft: FilingDraft): ISODate {
-  const dates = draft.notices.map(noticeCauseDate).filter(Boolean).sort();
+  // A notice served after the filing date is a typing mistake, not a cause of action: counting
+  // from it would blame the filing date, which the filer cannot change (`futureServedNotice`).
+  const filing = complaintFilingDate(draft);
+  const dates = draft.notices
+    .filter((n) => noticeServiceDate(n) <= filing)
+    .map(noticeCauseDate)
+    .filter(Boolean)
+    .sort();
   return dates[0] ?? "";
+}
+
+/**
+ * The first demand notice recorded as delivered, or returned unserved, after the filing date
+ * (today, for a draft). The limitation card names it and sends the filer to correct it.
+ */
+export function futureServedNotice(
+  draft: FilingDraft,
+): { index: number; served: ISODate } | undefined {
+  const filing = complaintFilingDate(draft);
+  const index = draft.notices.findIndex((n) => noticeServiceDate(n) > filing);
+  return index < 0 ? undefined : { index, served: noticeServiceDate(draft.notices[index]) };
 }
 
 /** What the form shows and the sheet prints: the filer's own date, else the derived one. */
@@ -1059,12 +1413,13 @@ export function limitationView(draft: FilingDraft): LimitationView {
       : undefined;
   // With either date wrong there is no delay to count; the error says what is wrong.
   const elapsed = filingIssue || causeIssue ? null : daysBetween(causeDate, filingDate);
+  const overBy = elapsed === null ? null : daysBetween(limitationDeadline(causeDate), filingDate);
   return {
     causeDate,
     filingDate,
     elapsed,
-    withinLimit: elapsed !== null && elapsed <= LIMITATION_DAYS,
-    overBy: elapsed === null ? 0 : Math.max(0, elapsed - LIMITATION_DAYS),
+    withinLimit: overBy !== null && overBy <= 0,
+    overBy: overBy === null ? 0 : Math.max(0, overBy),
     causeDerived: !draft.jurisdiction.causeDate && !!causeDate,
     derivedCause,
     causeIssue,

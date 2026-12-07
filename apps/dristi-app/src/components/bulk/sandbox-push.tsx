@@ -50,7 +50,9 @@ export function SandboxPushMenu({ className }: { className?: string }) {
                 size="icon-sm"
                 aria-label="Sandbox: a push from a client's system"
                 disabled={busy}
-                className={className ?? "relative text-muted-foreground after:absolute after:-inset-1"}
+                className={
+                  className ?? "relative text-muted-foreground after:absolute after:-inset-1"
+                }
               >
                 {busy ? <Spinner /> : <FlaskConicalIcon aria-hidden />}
               </Button>
@@ -62,7 +64,12 @@ export function SandboxPushMenu({ className }: { className?: string }) {
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel>Provakil pushes · 300 cases</DropdownMenuLabel>
         {SCALE_SCENARIOS.map((s) => (
-          <DropdownMenuItem key={s.id} className="items-start" disabled={busy} onSelect={() => void push(s.id)}>
+          <DropdownMenuItem
+            key={s.id}
+            className="items-start"
+            disabled={busy}
+            onSelect={() => void push(s.id)}
+          >
             <SendIcon aria-hidden className="mt-0.5" />
             <span className="flex min-w-0 flex-col">
               <span>{s.label}</span>

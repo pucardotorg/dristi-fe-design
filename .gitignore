@@ -23,19 +23,17 @@ next-env.d.ts
 .idea/
 .vscode/
 
-# local design-system clone (fetched by npm install → vendor/pucar-design-system)
-vendor/pucar-design-system/
-
 # generated browser runtime assets (pdf.js + tesseract), copied by apps/dristi-app/scripts/copy-runtime-assets.mjs
 apps/dristi-app/public/vendor/
 
-# design explorations — standalone interactive HTML prototypes used to try a direction
-# before it becomes app code. They are working material, not the product: they duplicate
-# DS tokens by hand, bypass the token gates on purpose, and go stale the moment the real
-# screen moves. Kept on disk so they stay openable; never pushed. The decisions they
-# settle live in the brief under docs/design/proposals/, which *is* tracked.
-docs/design/explorations/*
-!docs/design/explorations/README.md
+# the pinned design system, cloned on demand by `npm run setup:ds` (see ds.lock.json)
+vendor/pucar-design-system/
 
-# bulk filing demo: server-side batch store
-apps/dristi-app/.data/
+# design review artifacts (Pencil files and the like) stay local, never the design of record
+docs/design/explorations/
+
+# graphify (local knowledge-graph output and agent integrations)
+graphify-out/
+.codex/skills/graphify/
+.opencode/skills/graphify/
+.opencode/plugins/graphify.js

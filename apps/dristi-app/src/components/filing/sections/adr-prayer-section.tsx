@@ -5,8 +5,9 @@
  * know, and the relief being asked for.
  *
  * Source: demo "ADR, Other details & Prayer" screen. The two prayer editors open on the
- * S-138 templates from `options.ts`; they are a starting draft the filer edits, not
- * fixed text, so both are plain rich text bound straight to the draft.
+ * case type's templates from `options.ts` (S-138, or S-25 of the PSS Act); they are a
+ * starting draft the filer edits, not fixed text, so both are plain rich text bound
+ * straight to the draft.
  *
  * Other details can be generated from a format with the form's details filled in, then
  * edited as plain text — see `other-details-field.tsx`.
@@ -14,8 +15,11 @@
 
 import * as React from "react";
 
+import { adrPrayerDetails } from "@/lib/filing/details";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useContinue } from "@/lib/filing/use-continue";
+import { useDetailsSection } from "@/lib/filing/use-details-section";
 import type { AdrPrayer } from "@/lib/filing/types";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
@@ -25,6 +29,7 @@ import { FormField } from "@/components/filing/form-field";
 import { OtherDetailsField } from "@/components/filing/other-details-field";
 import { RichTextEditor } from "@/components/filing/rich-text-editor";
 import { Segmented, type SegmentedOption } from "@/components/filing/segmented";
+import { useTranslations } from "next-intl";
 
 const ADR_OPTIONS: SegmentedOption<AdrPrayer["adr"]>[] = [
   { value: "yes", label: "Yes" },
@@ -32,52 +37,57 @@ const ADR_OPTIONS: SegmentedOption<AdrPrayer["adr"]>[] = [
   { value: "maybe", label: "Maybe" },
 ];
 
-const ADR_QUESTION =
-  "Is the complainant willing to settle the case outside the court through alternative methods of dispute resolution if the other party(s) agrees?";
+const ADR_QUESTION = "adrPrayerSection_isTheComplainantWillingToSettle";
 
-const OTHER_DETAILS_QUESTION =
-  "Would you like to add any additional details to the complaint?";
+const OTHER_DETAILS_QUESTION = "adrPrayerSection_wouldYouLikeToAddAny";
 
-const RELIEF_HELP = "Please edit this where required as per the details of the case.";
+const RELIEF_HELP = "adrPrayerSection_pleaseEditThisWhereRequiredAs";
 
 export function AdrPrayerSection() {
+  const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const adr = draft.adr;
   const { prev, next } = neighbours("adr-prayer");
+  const { save, autosaveProps } = useDetailsSection("adr_other_prayer", adrPrayerDetails);
 
   const set = <K extends keyof AdrPrayer>(key: K, value: AdrPrayer[K]) =>
     update((d) => {
       d.adr[key] = value;
     });
 
+  /* Save the section to the case, then move on. A save failure keeps the filer here with
+     the reason, so the data loss is visible. */
+  const continueHref = next ? hrefFor(next) : undefined;
+  const { continuing, onContinue } = useContinue(save, continueHref);
+
   return (
     <>
-      <FilingMain>
+      <FilingMain {...autosaveProps}>
         <FilingPageHeader
-          title="ADR, other details & prayer"
-          description="Willingness to settle, any additional details for the court, and the relief the complainant is asking for."
+          title={t("adrPrayerSection_adrOtherDetailsPrayer")}
+          description={t("adrPrayerSection_willingnessToSettleAnyAdditionalDetails")}
         />
 
         {/* Alternative dispute resolution */}
-        <FormCard title="Alternative dispute resolution">
-          <FormField asGroup label={ADR_QUESTION}>
+        <FormCard title={t("adrPrayerSection_alternativeDisputeResolution")}>
+          <FormField asGroup label={t(ADR_QUESTION)}>
             <Segmented
               value={adr.adr}
               onValueChange={(v) => set("adr", v)}
               options={ADR_OPTIONS}
-              ariaLabel={ADR_QUESTION}
+              ariaLabel={t(ADR_QUESTION)}
             />
           </FormField>
         </FormCard>
 
         {/* Anything else for the court */}
-        <FormCard title="Other details">
+        <FormCard title={t("adrPrayerSection_otherDetails")}>
           <FormField
             asGroup
-            label={OTHER_DETAILS_QUESTION}
-            tip="Anything the court should know that the form has not already asked for."
+            label={t(OTHER_DETAILS_QUESTION)}
+            tip={t("adrPrayerSection_anythingTheCourtShouldKnowThat")}
             helpPlacement="above"
-            help="No need to repeat anything already entered above. Choose a format to generate the text with the details from the form; then edit it as you like."
+            help={t("adrPrayerSection_noNeedToRepeatAnythingAlready")}
           >
             <OtherDetailsField
               value={adr.otherDetails}
@@ -89,28 +99,44 @@ export function AdrPrayerSection() {
                   d.adr.otherDetails = html;
                 })
               }
-              ariaLabel={OTHER_DETAILS_QUESTION}
+              ariaLabel={t(OTHER_DETAILS_QUESTION)}
             />
           </FormField>
         </FormCard>
 
         {/* Prayer */}
         <FormCard
-          title="Prayer / relief sought"
-          description="The standard S-138 prayer. Edit to fit the case."
+          title={t("adrPrayerSection_prayerReliefSought")}
+          description={
+            draft.caseType === "pss25"
+              ? t("adrPrayerSection_theStandardS25PrayerEdit")
+              : t("adrPrayerSection_theStandardS138PrayerEdit")
+          }
         >
-          <FormField asGroup label="Interim relief" optional helpPlacement="above" help={RELIEF_HELP}>
+          <FormField
+            asGroup
+            label={t("adrPrayerSection_interimRelief")}
+            required
+            helpPlacement="above"
+            help={t(RELIEF_HELP)}
+          >
             <RichTextEditor
               value={adr.interimRelief}
               onChange={(html) => set("interimRelief", html)}
-              ariaLabel="Interim relief"
+              ariaLabel={t("adrPrayerSection_interimRelief")}
             />
           </FormField>
-          <FormField asGroup label="Final relief" helpPlacement="above" help={RELIEF_HELP}>
+          <FormField
+            asGroup
+            label={t("adrPrayerSection_finalRelief")}
+            required
+            helpPlacement="above"
+            help={t(RELIEF_HELP)}
+          >
             <RichTextEditor
               value={adr.finalRelief}
               onChange={(html) => set("finalRelief", html)}
-              ariaLabel="Final relief"
+              ariaLabel={t("adrPrayerSection_finalRelief")}
             />
           </FormField>
         </FormCard>
@@ -118,7 +144,9 @@ export function AdrPrayerSection() {
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
-        continueHref={next ? hrefFor(next) : undefined}
+        onContinue={continueHref ? onContinue : undefined}
+        continueDisabled={continuing}
+        continueLabel={continuing ? t("adrPrayerSection_saving") : t("adrPrayerSection_continue")}
       />
     </>
   );

@@ -58,9 +58,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DetailFieldMenu } from "@/components/filing/detail-field-menu";
-import { RichTextEditor, type BracketMarks, type RichTextEditorHandle } from "@/components/filing/rich-text-editor";
+import {
+  RichTextEditor,
+  type BracketMarks,
+  type RichTextEditorHandle,
+} from "@/components/filing/rich-text-editor";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -110,22 +120,32 @@ export type CheckCase = {
  */
 export const StoriesFrom = React.createContext<string>("the Excel");
 
-export function useCheckCases(request: ApiBatchRequest | null, parties: BatchParties | null): CheckCase[] | null {
+export function useCheckCases(
+  request: ApiBatchRequest | null,
+  parties: BatchParties | null,
+): CheckCase[] | null {
   const [cases, setCases] = React.useState<CheckCase[] | null>(null);
   React.useEffect(() => {
     if (!request) return;
     let alive = true;
     const timer = setTimeout(async () => {
       try {
-        const built = await buildBatch(request, { kind: "excel", system: "Excel upload" }, async () => null);
+        const built = await buildBatch(
+          request,
+          { kind: "excel", system: "Excel upload" },
+          async () => null,
+        );
         if (!alive) return;
-        const ownText = new Set(request.cases.filter((c) => c.otherDetails?.trim()).map((c) => c.reference.trim()));
+        const ownText = new Set(
+          request.cases.filter((c) => c.otherDetails?.trim()).map((c) => c.reference.trim()),
+        );
         setCases(
           built.cases.map((bc, i) => {
             if (parties) {
               applyParties(bc.draft, parties);
               bc.unknownBar = [];
-              if (request.detailsFormat && bc.draft.adr.detailsFormat) writeFacts(bc.draft, request.detailsFormat);
+              if (request.detailsFormat && bc.draft.adr.detailsFormat)
+                writeFacts(bc.draft, request.detailsFormat);
             }
             const flags = caseFlags(bc).filter(aboutDetails);
             // Every accused and the total of every cheque: the batch's own rule, so a case
@@ -134,7 +154,10 @@ export function useCheckCases(request: ApiBatchRequest | null, parties: BatchPar
               key: `${bc.reference}-${i}`,
               reference: bc.reference,
               title: draftTitle(bc.draft),
-              accused: bc.draft.accused.map((a) => a.name).filter(Boolean).join(", "),
+              accused: bc.draft.accused
+                .map((a) => a.name)
+                .filter(Boolean)
+                .join(", "),
               cheque: bc.draft.cheques[0]?.chequeNumber ?? "",
               cheques: bc.draft.cheques.length,
               amount: totalChequeAmount(bc.draft.cheques),
@@ -148,9 +171,21 @@ export function useCheckCases(request: ApiBatchRequest | null, parties: BatchPar
                   : ownText.has(bc.reference)
                     ? "own"
                     : "none",
-              sample: i === 0 ? Object.fromEntries(TEMPLATE_FIELD_GROUPS.flatMap((g) => g.fields).map((f) => [f.name, f.resolve(bc.draft)])) : undefined,
+              sample:
+                i === 0
+                  ? Object.fromEntries(
+                      TEMPLATE_FIELD_GROUPS.flatMap((g) => g.fields).map((f) => [
+                        f.name,
+                        f.resolve(bc.draft),
+                      ]),
+                    )
+                  : undefined,
               flags,
-              state: flags.some((f) => f.level === "hold") ? "fix" : flags.length ? "check" : "ready",
+              state: flags.some((f) => f.level === "hold")
+                ? "fix"
+                : flags.length
+                  ? "check"
+                  : "ready",
             };
           }),
         );
@@ -167,7 +202,8 @@ export function useCheckCases(request: ApiBatchRequest | null, parties: BatchPar
 }
 
 /** The cases the batch's text is for (or would be): none of their own kept or written. */
-export const withoutOwn = (cases: CheckCase[]) => cases.filter((c) => c.source === "batch" || c.source === "none").length;
+export const withoutOwn = (cases: CheckCase[]) =>
+  cases.filter((c) => c.source === "batch" || c.source === "none").length;
 
 export function checkCounts(cases: CheckCase[]) {
   return {
@@ -209,7 +245,11 @@ export function CheckCard({
   if (fix) lines.push({ state: "fix", text: `${fix} to fix before filing` });
   if (check) lines.push({ state: "check", text: `${check} to check` });
   if (ready && (fix || check)) lines.push({ state: "ready", text: `${ready} ready` });
-  if (cannot) lines.push({ state: "fix", text: `${cannot} ${cannot === 1 ? "row" : "rows"} can't become ${cannot === 1 ? "a case" : "cases"}` });
+  if (cannot)
+    lines.push({
+      state: "fix",
+      text: `${cannot} ${cannot === 1 ? "row" : "rows"} can't become ${cannot === 1 ? "a case" : "cases"}`,
+    });
   const parts = { total, ready, check, fix };
   return (
     <Card variant="raised" className="gap-0 overflow-hidden p-0">
@@ -222,7 +262,8 @@ export function CheckCard({
         <div className="flex flex-col justify-center gap-5 p-6 md:py-8 md:pr-8 md:pl-6">
           <div className="flex flex-col gap-3">
             <h2 className="text-title-s font-semibold tabular-nums">
-              {total} {total === 1 ? "case" : "cases"} {created ? "in this batch" : "will be created"}
+              {total} {total === 1 ? "case" : "cases"}{" "}
+              {created ? "in this batch" : "will be created"}
             </h2>
             {total ? <ProportionBar {...parts} /> : null}
           </div>
@@ -233,9 +274,18 @@ export function CheckCard({
                 return (
                   <li
                     key={l.text}
-                    className={cn("flex items-center gap-3 text-body tabular-nums", l.state === "ready" && "text-muted-foreground")}
+                    className={cn(
+                      "flex items-center gap-3 text-body tabular-nums",
+                      l.state === "ready" && "text-muted-foreground",
+                    )}
                   >
-                    <Icon aria-hidden className={cn("size-4 shrink-0", l.state === "ready" ? "text-muted-foreground" : STATE[l.state].ink)} />
+                    <Icon
+                      aria-hidden
+                      className={cn(
+                        "size-4 shrink-0",
+                        l.state === "ready" ? "text-muted-foreground" : STATE[l.state].ink,
+                      )}
+                    />
                     {l.text}
                   </li>
                 );
@@ -260,7 +310,15 @@ export function CheckCard({
  * Check's one line about the facts decided on the step before, with the way back to it:
  * the decision is made on its own sub-step, not again beside the cases.
  */
-export function FactsLine({ name, cases, onEdit }: { name: string | null; cases: number; onEdit: () => void }) {
+export function FactsLine({
+  name,
+  cases,
+  onEdit,
+}: {
+  name: string | null;
+  cases: number;
+  onEdit: () => void;
+}) {
   const n = `${cases} case${cases === 1 ? "" : "s"}`;
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 text-body-compact text-muted-foreground tabular-nums">
@@ -275,7 +333,12 @@ export function FactsLine({ name, cases, onEdit }: { name: string | null; cases:
           </>
         )}
       </span>
-      <Button type="button" variant="link" className="h-auto p-0 text-body-compact" onClick={onEdit}>
+      <Button
+        type="button"
+        variant="link"
+        className="h-auto p-0 text-body-compact"
+        onClick={onEdit}
+      >
         Change
       </Button>
     </p>
@@ -292,31 +355,37 @@ export function writtenBlanks(html: string): string[] {
 
 // Every e-filing field, by the section it is entered in (BLK-10c); typing after `[` searches
 // across sections.
-const FIELD_LIST = TEMPLATE_FIELD_GROUPS.flatMap((g) => g.fields.map((f) => ({ name: f.name, group: g.label })));
+const FIELD_LIST = TEMPLATE_FIELD_GROUPS.flatMap((g) =>
+  g.fields.map((f) => ({ name: f.name, group: g.label })),
+);
 /** The details read as prose: body size, open leading, room between its paragraphs. */
 const PROSE_CLASS = "px-6 py-5 text-body leading-7 [&_li]:mb-2 [&_li]:pl-1 [&_ol]:ml-1 [&_p]:mb-4";
 
 /** A case's facts, read-only, with any part still to write marked as the editor marks it. */
 function previewHtml(html: string): string {
-  return html.replace(/(^|>)([^<]*)/g, (_, open: string, text: string) =>
-    open +
-    text.replace(
-      /\[([^\]\n]+)\]/g,
-      (_w, name: string) =>
-        `<mark class="rounded-md border border-dashed border-warning-ink bg-warning-muted px-1 text-warning-muted-foreground box-decoration-clone">${name}</mark>`,
-    ),
+  return html.replace(
+    /(^|>)([^<]*)/g,
+    (_, open: string, text: string) =>
+      open +
+      text.replace(
+        /\[([^\]\n]+)\]/g,
+        (_w, name: string) =>
+          `<mark class="rounded-md border border-dashed border-warning-ink bg-warning-muted px-1 text-warning-muted-foreground box-decoration-clone">${name}</mark>`,
+      ),
   );
 }
 
 /** A case as the finder lists it: its title, and its row before the batch has a number. */
-const finderCase = (from: string) => (c: CheckCase): FinderCase => ({
-  id: c.key,
-  title: c.title,
-  draftNumber: /^R\d+$/.test(c.reference) ? `Row ${c.reference.slice(1)}` : c.reference,
-  cheque: c.cheque,
-  group: c.own && !c.fromBatch ? "own" : "batch",
-  status: c.own && !c.fromBatch ? `From ${from}` : "Batch text",
-});
+const finderCase =
+  (from: string) =>
+  (c: CheckCase): FinderCase => ({
+    id: c.key,
+    title: c.title,
+    draftNumber: /^R\d+$/.test(c.reference) ? `Row ${c.reference.slice(1)}` : c.reference,
+    cheque: c.cheque,
+    group: c.own && !c.fromBatch ? "own" : "batch",
+    status: c.own && !c.fromBatch ? `From ${from}` : "Batch text",
+  });
 
 /**
  * Facts of the case (PRD PRY-1, "Additional details" in the file; optional): the story the
@@ -406,14 +475,28 @@ export function FactsCard({
   };
 
   return (
-    <Tabs value={view} onValueChange={(v) => setView(v as "text" | "cases")} className="flex flex-col gap-5">
+    <Tabs
+      value={view}
+      onValueChange={(v) => setView(v as "text" | "cases")}
+      className="flex flex-col gap-5"
+    >
       {/* The page's two views, as section tabs on the ground: the work first. */}
-      <TabsList variant="line" aria-label="Facts of the case" className="h-10 w-full justify-start gap-1 rounded-none border-b border-hairline">
-        <TabsTrigger value="text" className="h-10 flex-none gap-2 rounded-b-none px-3 text-body-compact">
+      <TabsList
+        variant="line"
+        aria-label="Facts of the case"
+        className="h-10 w-full justify-start gap-1 rounded-none border-b border-hairline"
+      >
+        <TabsTrigger
+          value="text"
+          className="h-10 flex-none gap-2 rounded-b-none px-3 text-body-compact"
+        >
           Batch text
           <span className="font-normal text-muted-foreground tabular-nums">{usingBatch}</span>
         </TabsTrigger>
-        <TabsTrigger value="cases" className="h-10 flex-none gap-2 rounded-b-none px-3 text-body-compact">
+        <TabsTrigger
+          value="cases"
+          className="h-10 flex-none gap-2 rounded-b-none px-3 text-body-compact"
+        >
           All cases
           <span className="font-normal text-muted-foreground tabular-nums">{total}</span>
         </TabsTrigger>
@@ -429,221 +512,250 @@ export function FactsCard({
         )}
       </TabsContent>
       <TabsContent value="text" className="mt-0 outline-none">
-    <Card variant="raised">
-      <CardContent className="flex flex-col gap-3">
-        {/* What the section does, in one plain line over the box (owner, 2026-11-17: a
+        <Card variant="raised">
+          <CardContent className="flex flex-col gap-3">
+            {/* What the section does, in one plain line over the box (owner, 2026-11-17: a
             "Batch text · For 225 cases" heading repeated the tab). The yellow parts are
             named in their own look, so the words point at what they mean. */}
-        <p className="text-body text-muted-foreground tabular-nums">
-          {usingBatch
-            ? `Written once, used in ${usingBatch} ${usingBatch === 1 ? "case" : "cases"}.`
-            : "Not used in any case yet."}
-          {blanks.length ? (
-            <>
-              {" "}Fill in the{" "}
-              <span className="rounded-md border border-dashed border-warning-ink bg-warning-muted px-1 italic text-warning-muted-foreground">
-                yellow parts
-              </span>
-              .
-            </>
-          ) : null}
-        </p>
-        {/* Write and Preview are the box's own header, as on a comment box: one frame,
-            its first control the mode, its tools after it (owner, 2026-11-12). */}
-        <Tabs value={mode} onValueChange={(v) => setMode(v as "write" | "preview")} className="flex flex-col gap-4">
-          <TabsContent value="write" className="mt-0">
-        <div className="flex flex-col gap-4">
-            <RichTextEditor
-              value={html}
-              onChange={(next) => onChange(templateId, next)}
-              placeholder="Write the facts, or start from a template"
-              ariaLabel="Batch text"
-              minHeightClassName="min-h-96"
-              contentClassName={PROSE_CLASS}
-              handleRef={editor}
-              marks={marks}
-              toolbarStart={modeTabs}
-              toolbarEnd={
+            <p className="text-body text-muted-foreground tabular-nums">
+              {usingBatch
+                ? `Written once, used in ${usingBatch} ${usingBatch === 1 ? "case" : "cases"}.`
+                : "Not used in any case yet."}
+              {blanks.length ? (
                 <>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="ghost" size="sm" className="max-w-64">
-                        <FileTextIcon data-icon="inline-start" aria-hidden />
-                        <span className="truncate">{current ? current.name : "Templates"}</span>
-                        <ChevronDownIcon data-icon="inline-end" aria-hidden />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-72">
-                      {/* One default everyone starts from, then the filer's own, which only they
+                  {" "}
+                  Fill in the{" "}
+                  <span className="rounded-md border border-dashed border-warning-ink bg-warning-muted px-1 italic text-warning-muted-foreground">
+                    yellow parts
+                  </span>
+                  .
+                </>
+              ) : null}
+            </p>
+            {/* Write and Preview are the box's own header, as on a comment box: one frame,
+            its first control the mode, its tools after it (owner, 2026-11-12). */}
+            <Tabs
+              value={mode}
+              onValueChange={(v) => setMode(v as "write" | "preview")}
+              className="flex flex-col gap-4"
+            >
+              <TabsContent value="write" className="mt-0">
+                <div className="flex flex-col gap-4">
+                  <RichTextEditor
+                    value={html}
+                    onChange={(next) => onChange(templateId, next)}
+                    placeholder="Write the facts, or start from a template"
+                    ariaLabel="Batch text"
+                    minHeightClassName="min-h-96"
+                    contentClassName={PROSE_CLASS}
+                    handleRef={editor}
+                    marks={marks}
+                    toolbarStart={modeTabs}
+                    toolbarEnd={
+                      <>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="ghost" size="sm" className="max-w-64">
+                              <FileTextIcon data-icon="inline-start" aria-hidden />
+                              <span className="truncate">
+                                {current ? current.name : "Templates"}
+                              </span>
+                              <ChevronDownIcon data-icon="inline-end" aria-hidden />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-72">
+                            {/* One default everyone starts from, then the filer's own, which only they
                           see (BLK-10d; sharing is a later version). Said by the list, not a
                           note under it (owner, 2026-11-17). */}
-                      <DropdownMenuRadioGroup
-                        value={current?.id ?? ""}
-                        onValueChange={(id) => {
-                          const format = formats.find((f) => f.id === id);
-                          if (format) choose(format);
-                        }}
-                      >
-                        <DropdownMenuLabel>Start from</DropdownMenuLabel>
-                        {builtIn.map((f) => (
-                          <DropdownMenuRadioItem key={f.id} value={f.id}>
-                            <span className="min-w-0 flex-1 truncate">
-                              <span className="text-muted-foreground">Default · </span>
-                              {f.name}
-                            </span>
-                          </DropdownMenuRadioItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>My templates</DropdownMenuLabel>
-                        {mine.length ? (
-                          mine.map((f) => (
-                            <DropdownMenuRadioItem key={f.id} value={f.id}>
-                              <span className="min-w-0 flex-1 truncate">{f.name || "Untitled"}</span>
-                            </DropdownMenuRadioItem>
-                          ))
-                        ) : (
-                          <p className="px-2 py-1.5 text-body-compact text-muted-foreground">None yet</p>
-                        )}
-                      </DropdownMenuRadioGroup>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        disabled={empty}
-                        // Opened once the menu has closed, so the menu handing focus back never closes it.
-                        onSelect={() => {
-                          const name = current && !builtIn.includes(current) ? `${current.name} (copy)` : "";
-                          window.setTimeout(() => setSaving(name), 0);
-                        }}
-                      >
-                        <BookmarkPlusIcon aria-hidden />
-                        Save as template
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <a href={FORMATS_HREF} target="_blank" rel="noopener">
-                          <Settings2Icon aria-hidden />
-                          Manage templates
-                          <ExternalLinkIcon aria-hidden className="ml-auto text-muted-foreground" />
-                          <span className="sr-only">(opens in a new tab)</span>
-                        </a>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <DetailFieldMenu
-                    label="Insert variable"
-                    noun="variable"
-                    groups={TEMPLATE_FIELD_GROUPS}
-                    onPick={(field) => editor.current?.insertText(`[${field.name}]`)}
-                    describe={(field) => first?.sample?.[field.name] || "Filled in from each case"}
+                            <DropdownMenuRadioGroup
+                              value={current?.id ?? ""}
+                              onValueChange={(id) => {
+                                const format = formats.find((f) => f.id === id);
+                                if (format) choose(format);
+                              }}
+                            >
+                              <DropdownMenuLabel>Start from</DropdownMenuLabel>
+                              {builtIn.map((f) => (
+                                <DropdownMenuRadioItem key={f.id} value={f.id}>
+                                  <span className="min-w-0 flex-1 truncate">
+                                    <span className="text-muted-foreground">Default · </span>
+                                    {f.name}
+                                  </span>
+                                </DropdownMenuRadioItem>
+                              ))}
+                              <DropdownMenuSeparator />
+                              <DropdownMenuLabel>My templates</DropdownMenuLabel>
+                              {mine.length ? (
+                                mine.map((f) => (
+                                  <DropdownMenuRadioItem key={f.id} value={f.id}>
+                                    <span className="min-w-0 flex-1 truncate">
+                                      {f.name || "Untitled"}
+                                    </span>
+                                  </DropdownMenuRadioItem>
+                                ))
+                              ) : (
+                                <p className="px-2 py-1.5 text-body-compact text-muted-foreground">
+                                  None yet
+                                </p>
+                              )}
+                            </DropdownMenuRadioGroup>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              disabled={empty}
+                              // Opened once the menu has closed, so the menu handing focus back never closes it.
+                              onSelect={() => {
+                                const name =
+                                  current && !builtIn.includes(current)
+                                    ? `${current.name} (copy)`
+                                    : "";
+                                window.setTimeout(() => setSaving(name), 0);
+                              }}
+                            >
+                              <BookmarkPlusIcon aria-hidden />
+                              Save as template
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                              <a href={FORMATS_HREF} target="_blank" rel="noopener">
+                                <Settings2Icon aria-hidden />
+                                Manage templates
+                                <ExternalLinkIcon
+                                  aria-hidden
+                                  className="ml-auto text-muted-foreground"
+                                />
+                                <span className="sr-only">(opens in a new tab)</span>
+                              </a>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        <DetailFieldMenu
+                          label="Insert variable"
+                          noun="variable"
+                          groups={TEMPLATE_FIELD_GROUPS}
+                          onPick={(field) => editor.current?.insertText(`[${field.name}]`)}
+                          describe={(field) =>
+                            first?.sample?.[field.name] || "Filled in from each case"
+                          }
+                        />
+                      </>
+                    }
                   />
-                </>
-              }
-            />
-            {/* Only when empty: the parts to fill in are said by the line over the box
+                  {/* Only when empty: the parts to fill in are said by the line over the box
                 (owner, 2026-11-17), not a count under it as well. */}
-            {empty ? (
-              <p className="text-body-compact text-muted-foreground">
-                Left empty, these cases have no facts of the case. Add them in each case later.
-              </p>
-            ) : null}
-          </div>
-          </TabsContent>
-          <TabsContent value="preview" className="mt-0 flex flex-col gap-2">
-            {/* One document, read in the page's own scroll (owner, 2026-11-12: a list beside
+                  {empty ? (
+                    <p className="text-body-compact text-muted-foreground">
+                      Left empty, these cases have no facts of the case. Add them in each case
+                      later.
+                    </p>
+                  ) : null}
+                </div>
+              </TabsContent>
+              <TabsContent value="preview" className="mt-0 flex flex-col gap-2">
+                {/* One document, read in the page's own scroll (owner, 2026-11-12: a list beside
                 it scrolled inside the scroll). Its toolbar moves between cases the way the
                 Write box's toolbar formats text: the same frame in both tabs. */}
-            {shownPreview ? (
-              <div className="flex min-w-0 flex-col rounded-xl border border-input bg-card">
-                <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
-                  {modeTabs}
-                  <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-                  <CaseFinder
-                    cases={pool.map(finderCase(from))}
-                    groups={[]}
-                    value={shownPreview.key}
-                    onSelect={setPreviewKey}
-                    label="Preview a case"
-                    className="max-w-96"
-                  />
-                  <div className="ml-auto">
-                    <CaseStepper at={pool.indexOf(shownPreview)} count={pool.length} onGo={(i) => setPreviewKey(pool[i].key)} />
+                {shownPreview ? (
+                  <div className="flex min-w-0 flex-col rounded-xl border border-input bg-card">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
+                      {modeTabs}
+                      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+                      <CaseFinder
+                        cases={pool.map(finderCase(from))}
+                        groups={[]}
+                        value={shownPreview.key}
+                        onSelect={setPreviewKey}
+                        label="Preview a case"
+                        className="max-w-96"
+                      />
+                      <div className="ml-auto">
+                        <CaseStepper
+                          at={pool.indexOf(shownPreview)}
+                          count={pool.length}
+                          onGo={(i) => setPreviewKey(pool[i].key)}
+                        />
+                      </div>
+                    </div>
+                    <div
+                      key={`${shownPreview.key}-${shownPreview.fromBatch}`}
+                      className={cn(
+                        "min-h-72 animate-in text-foreground duration-200 fade-in-0 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_p:last-child]:mb-0",
+                        PROSE_CLASS,
+                      )}
+                      // The case's own facts, built by the app from its text and row (escaped there).
+                      dangerouslySetInnerHTML={{
+                        __html: previewHtml(shownPreview.facts) || "<p>No facts of the case.</p>",
+                      }}
+                    />
                   </div>
-                </div>
-                <div
-                  key={`${shownPreview.key}-${shownPreview.fromBatch}`}
-                  className={cn(
-                    "min-h-72 animate-in text-foreground duration-200 fade-in-0 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_p:last-child]:mb-0",
-                    PROSE_CLASS,
-                  )}
-                  // The case's own facts, built by the app from its text and row (escaped there).
-                  dangerouslySetInnerHTML={{ __html: previewHtml(shownPreview.facts) || "<p>No facts of the case.</p>" }}
-                />
-              </div>
-            ) : null}
-            <p className="text-body-compact text-muted-foreground">
-              As it reads in each complaint.
-            </p>
-          </TabsContent>
-        </Tabs>
-      </CardContent>
+                ) : null}
+                <p className="text-body-compact text-muted-foreground">
+                  As it reads in each complaint.
+                </p>
+              </TabsContent>
+            </Tabs>
+          </CardContent>
 
-      <AlertDialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Replace the text with &ldquo;{pending?.name}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>Your changes to the batch text will be lost.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep my text</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pending) onChange(pending.id, formatForFiler(pending));
-                setPending(null);
-              }}
-            >
-              Replace
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {/* Naming the text to keep it as one of the filer's own templates. */}
-      <Dialog open={saving !== null} onOpenChange={(o) => !o && setSaving(null)}>
-        <ChromeDialogContent className="sm:max-w-md">
-          <form
-            className="flex flex-col gap-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Save as a template</DialogTitle>
-              <DialogDescription>Start any batch&apos;s facts from it.</DialogDescription>
-            </DialogHeader>
-            <Field>
-              <FieldLabel>Name</FieldLabel>
-              <Input
-                autoFocus
-                value={saving ?? ""}
-                onChange={(e) => setSaving(e.target.value)}
-                placeholder="e.g. Personal loan, one cheque"
-              />
-            </Field>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setSaving(null)}>
-                Back
-              </Button>
-              <Button type="submit" disabled={!saving?.trim()}>
-                Save template
-              </Button>
-            </DialogFooter>
-          </form>
-        </ChromeDialogContent>
-      </Dialog>
-    </Card>
+          <AlertDialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Replace the text with &ldquo;{pending?.name}&rdquo;?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Your changes to the batch text will be lost.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my text</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    if (pending) onChange(pending.id, formatForFiler(pending));
+                    setPending(null);
+                  }}
+                >
+                  Replace
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          {/* Naming the text to keep it as one of the filer's own templates. */}
+          <Dialog open={saving !== null} onOpenChange={(o) => !o && setSaving(null)}>
+            <ChromeDialogContent className="sm:max-w-md">
+              <form
+                className="flex flex-col gap-5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  save();
+                }}
+              >
+                <DialogHeader>
+                  <DialogTitle>Save as a template</DialogTitle>
+                  <DialogDescription>Start any batch&apos;s facts from it.</DialogDescription>
+                </DialogHeader>
+                <Field>
+                  <FieldLabel>Name</FieldLabel>
+                  <Input
+                    autoFocus
+                    value={saving ?? ""}
+                    onChange={(e) => setSaving(e.target.value)}
+                    placeholder="e.g. Personal loan, one cheque"
+                  />
+                </Field>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setSaving(null)}>
+                    Back
+                  </Button>
+                  <Button type="submit" disabled={!saving?.trim()}>
+                    Save template
+                  </Button>
+                </DialogFooter>
+              </form>
+            </ChromeDialogContent>
+          </Dialog>
+        </Card>
       </TabsContent>
     </Tabs>
   );
 }
-
 
 /**
  * On leaving Facts, when some cases still carry their own text and the batch text exists:
@@ -714,7 +826,9 @@ export function FactsQuestion({
       >
         <DialogHeader>
           <DialogTitle className="text-title-s font-semibold text-balance tabular-nums">
-            {own === 1 ? `1 case has its own text in ${from}` : `${own} cases have their own text in ${from}`}
+            {own === 1
+              ? `1 case has its own text in ${from}`
+              : `${own} cases have their own text in ${from}`}
           </DialogTitle>
         </DialogHeader>
         <RadioGroup
@@ -742,10 +856,16 @@ export function FactsQuestion({
                     className="mt-1"
                   />
                   <FieldContent className="gap-1">
-                    <span id={`${id}-${c.value}-label`} className="text-body font-semibold text-foreground">
+                    <span
+                      id={`${id}-${c.value}-label`}
+                      className="text-body font-semibold text-foreground"
+                    >
                       {c.label}
                     </span>
-                    <span id={`${id}-${c.value}-detail`} className="flex flex-col text-body-compact font-normal text-muted-foreground tabular-nums">
+                    <span
+                      id={`${id}-${c.value}-detail`}
+                      className="flex flex-col text-body-compact font-normal text-muted-foreground tabular-nums"
+                    >
                       {c.detail.map((line) => (
                         <span key={line}>{line}</span>
                       ))}

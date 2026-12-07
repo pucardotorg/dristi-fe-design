@@ -8,7 +8,6 @@ import type { FilingDraft } from "./types";
 import {
   TARGETABLE_FIELDS,
   TARGETABLE_STEPS,
-  displayTargetValue,
   isTargetable,
   readTarget,
   targetControlKind,
@@ -49,7 +48,7 @@ describe("every target the type admits is a place the form can show", () => {
         assert.equal(
           typeof readTarget(d, target),
           "string",
-          `${step} › ${field} does not resolve on the draft`
+          `${step} › ${field} does not resolve on the draft`,
         );
         writeTarget(d, target, "corrected");
         assert.equal(readTarget(d, target), "corrected", `${step} › ${field} is not writable`);
@@ -68,13 +67,13 @@ describe("every target the type admits is a place the form can show", () => {
     for (const defect of SCRUTINY_DEFECTS) {
       assert.ok(
         isTargetable(defect.target),
-        `defect ${defect.n} points at something the form cannot show`
+        `defect ${defect.n} points at something the form cannot show`,
       );
       if (defect.target.kind === "field") {
         assert.equal(
           typeof readTarget(draftWith(defect.target), defect.target),
           "string",
-          `defect ${defect.n} does not resolve on a draft`
+          `defect ${defect.n} does not resolve on a draft`,
         );
       }
     }
@@ -89,28 +88,8 @@ describe("every target the type admits is a place the form can show", () => {
         label: "x",
         sectionLabel: "x",
       }),
-      false
+      false,
     );
-  });
-});
-
-describe("showing a target's value the way the form does", () => {
-  it("formats amounts and dates, and leaves everything else alone", () => {
-    const amount: DefectTarget = {
-      kind: "field",
-      step: "cheque",
-      field: "amount",
-      label: "Amount",
-      sectionLabel: "Case details",
-    };
-    assert.equal(displayTargetValue(amount, "185000"), "₹1,85,000");
-    assert.equal(displayTargetValue(amount, ""), "");
-
-    const date: DefectTarget = { ...amount, field: "returnDate", label: "Return date" };
-    assert.equal(displayTargetValue(date, "2026-03-15"), "15/03/2026");
-
-    const code: DefectTarget = { ...amount, field: "ifsc", label: "IFSC code" };
-    assert.equal(displayTargetValue(code, "KLGB0040213"), "KLGB0040213");
   });
 });
 
@@ -138,7 +117,7 @@ describe("the control the inset offers for a corrected value", () => {
         label: "AD card",
         sectionLabel: "Documents",
       }),
-      "text"
+      "text",
     );
   });
 });

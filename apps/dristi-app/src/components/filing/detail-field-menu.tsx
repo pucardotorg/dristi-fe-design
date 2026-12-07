@@ -8,7 +8,11 @@
 import * as React from "react";
 import { BracketsIcon } from "lucide-react";
 
-import { DETAIL_FIELD_GROUPS, type DetailField, type DetailFieldGroup } from "@/lib/filing/detail-fields";
+import {
+  DETAIL_FIELD_GROUPS,
+  type DetailField,
+  type DetailFieldGroup,
+} from "@/lib/filing/detail-fields";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -19,11 +23,13 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTranslations } from "next-intl";
+import { translateText } from "@/i18n/translate-text";
 
 export function DetailFieldMenu({
   onPick,
   describe,
-  label = "Insert field",
+  label = "detailFieldMenu_insertField",
   noun = "field",
   groups = DETAIL_FIELD_GROUPS,
 }: {
@@ -36,6 +42,7 @@ export function DetailFieldMenu({
   /** What the list calls an entry, in the search and its empty line ("variable" in bulk). */
   noun?: string;
 }) {
+  const t = useTranslations();
   const [open, setOpen] = React.useState(false);
 
   return (
@@ -50,16 +57,22 @@ export function DetailFieldMenu({
         >
           {/* Square brackets: what a variable is written in, in every text it goes into. */}
           <BracketsIcon data-icon="inline-start" aria-hidden />
-          {label}
+          {translateText(t, label)}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
         <Command>
-          <CommandInput placeholder={`Search ${noun}s`} />
+          <CommandInput
+            placeholder={noun === "field" ? t("detailFieldMenu_searchFields") : `Search ${noun}s`}
+          />
           <CommandList className="max-h-80">
-            <CommandEmpty>No {noun} by that name.</CommandEmpty>
+            <CommandEmpty>
+              {noun === "field"
+                ? t("detailFieldMenu_noFieldByThatName")
+                : `No ${noun} by that name.`}
+            </CommandEmpty>
             {groups.map((group) => (
-              <CommandGroup key={group.label} heading={group.label}>
+              <CommandGroup key={group.label} heading={translateText(t, group.label)}>
                 {group.fields.map((field) => (
                   <CommandItem
                     key={field.name}

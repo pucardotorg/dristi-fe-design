@@ -102,7 +102,10 @@ export function CasePreview({
   const total = pool ? pool.length : rows.length;
   const go = (p: number) => setAt(pool ? pool[p] : p);
   const filled = sections
-    .map((s) => ({ ...s, fields: s.slots.map((x) => ({ x, v: readAt(x, index) })).filter((f) => f.v !== null) }))
+    .map((s) => ({
+      ...s,
+      fields: s.slots.map((x) => ({ x, v: readAt(x, index) })).filter((f) => f.v !== null),
+    }))
     // A section with nothing in this row is not in this case (BLK-28): a second cheque on
     // a one-cheque row.
     .filter((s) => s.fields.some((f) => f.v!.kind !== "empty"));
@@ -133,7 +136,10 @@ export function CasePreview({
             >
               <ChevronLeftIcon aria-hidden />
             </Button>
-            <span className="min-w-14 text-center text-body-compact text-muted-foreground tabular-nums" aria-live="polite">
+            <span
+              className="min-w-14 text-center text-body-compact text-muted-foreground tabular-nums"
+              aria-live="polite"
+            >
               {pos + 1} / {total}
             </span>
             <Button
@@ -170,7 +176,12 @@ export function CasePreview({
             <dl className="grid grid-cols-[11rem_minmax(0,1fr)] gap-x-4 text-body-compact">
               {s.fields.map(({ x, v }) => (
                 <React.Fragment key={x.key}>
-                  <dt className={cn("min-w-0", only?.field === x.c.key && "-ml-2 rounded-l-md bg-accent pl-2")}>
+                  <dt
+                    className={cn(
+                      "min-w-0",
+                      only?.field === x.c.key && "-ml-2 rounded-l-md bg-accent pl-2",
+                    )}
+                  >
                     {onReveal ? (
                       // The field's name takes the filer to its picker, to change the column.
                       <button

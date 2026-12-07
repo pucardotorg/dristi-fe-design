@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  PILL_COUNT,
-  PILL_ITEM,
-  PILL_ROW,
-} from "@/components/chrome/pill-plate";
+import { PILL_COUNT, PILL_ITEM, PILL_ROW } from "@/components/chrome/pill-plate";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -56,21 +52,9 @@ export function FilterPills({
   );
 }
 
-function Pill({
-  value,
-  label,
-  count,
-}: {
-  value: string;
-  label: string;
-  count: number;
-}) {
+function Pill({ value, label, count }: { value: string; label: string; count: number }) {
   return (
-    <ToggleGroupItem
-      value={value}
-      aria-label={`${label}, ${count}`}
-      className={PILL_ITEM}
-    >
+    <ToggleGroupItem value={value} aria-label={`${label}, ${count}`} className={PILL_ITEM}>
       <span>{label}</span>
       <span aria-hidden className={PILL_COUNT}>
         {count}
