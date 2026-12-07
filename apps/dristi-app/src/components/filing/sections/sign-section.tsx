@@ -29,13 +29,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  notify,
-  OutcomeAmount,
-  OutcomeHeader,
-  OutcomeSummary,
-  StatusLine,
-} from "@/components/feedback";
+import { notify, OutcomeAmount, OutcomeHeader, OutcomeSummary } from "@/components/feedback";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -160,6 +154,7 @@ import {
 } from "@/components/filing/sign-flow-dialog";
 import { GatewayResultMenu } from "@/components/payment/gateway-result-menu";
 import { GATEWAY_MS } from "@/components/payment/payment-steps";
+import { useStageFade } from "@/components/chrome/stage-fade";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { useFilePicker } from "@/components/filing/use-file-picker";
@@ -170,6 +165,10 @@ import { translateText } from "@/i18n/translate-text";
 
 type ModalKey =
   "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | "pending" | null;
+
+/** The pay window's stages, in the order it moves through them. */
+type PayStage = "bill" | "failed";
+const PAY_STAGES: readonly PayStage[] = ["bill", "failed"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -476,8 +475,21 @@ export function SignSection() {
   const [copied, setCopied] = React.useState(false);
   /** Sandbox: what the gateway answers to the next Pay or status check. */
   const [gateway, setGateway] = React.useState<PaymentResult>("success");
-  /** The last attempt failed: the bill says so above the Pay button. */
-  const [payFailed, setPayFailed] = React.useState(false);
+  /*
+   * The pay window has two stages: the bill, and the failed outcome a declined payment
+   * opens on. "Try again" fades it back to the bill in the same window
+   * (`useStageFade`), so the failure is told as an outcome first, like success.
+   */
+  const payFlow = useStageFade<PayStage>("bill", PAY_STAGES);
+  const payButtonRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (payFlow.changed && payFlow.stage === "bill") payButtonRef.current?.focus();
+  }, [payFlow.changed, payFlow.stage]);
+  /** Open the pay window on its bill, wherever it is opened from. */
+  const openBill = () => {
+    payFlow.resetStage("bill");
+    setModal("payment");
+  };
   /** The pending outcome was just reached, so it plays; reopened, it stays still. */
   const [pendingFresh, setPendingFresh] = React.useState(false);
   /** The attempt the pending window shows, kept while it closes after the gateway answers. */
@@ -1047,12 +1059,11 @@ export function SignSection() {
     update((d) => {
       d.sign.paymentPending = null;
     });
-    setPayFailed(true);
+    payFlow.resetStage("failed");
     setModal("payment");
   };
 
   const askGateway = (answer: (result: PaymentResult) => void) => {
-    setPayFailed(false);
     if (payTimer.current) window.clearTimeout(payTimer.current);
     const result = gateway;
     payTimer.current = window.setTimeout(() => answer(result), GATEWAY_MS);
@@ -1579,7 +1590,7 @@ export function SignSection() {
               setModal("pending");
               return;
             }
-            setModal("payment");
+            openBill();
           }}
         />
       )}
@@ -1826,7 +1837,7 @@ export function SignSection() {
           </div>
 
           <DialogFooter>
-            <Button type="button" onClick={() => setModal("payment")}>
+            <Button type="button" onClick={openBill}>
               {tr("signSection_backToFees")}
             </Button>
           </DialogFooter>
@@ -1846,66 +1857,108 @@ export function SignSection() {
       <Dialog open={modal === "payment"} onOpenChange={(open) => !open && closeModal()}>
         <ChromeDialogContent
           mobileSheet
-          className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-xl"
+          style={payFlow.panelStyle}
+          showCloseButton={payFlow.stage === "bill"}
+          className={cn(
+            "max-h-[calc(100svh-2rem)] sm:max-w-xl",
+            payFlow.stage === "bill"
+              ? "grid-rows-[auto_minmax(0,1fr)_auto]"
+              : "gap-0 overflow-hidden p-0",
+          )}
           onInteractOutside={(event) => event.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle>{tr("signSection_payCourtFees")}</DialogTitle>
-            <DialogDescription>
-              {tr("signSection_payableToTheCourtTextFor", { courtText: courtText(COURT.name) })}
-            </DialogDescription>
-          </DialogHeader>
+          {payFlow.stage === "failed" ? (
+            /* ── Declined: told as an outcome first, as success is ── */
+            <div className={cn("flex flex-col", payFlow.sceneClassName)}>
+              <OutcomeHeader
+                compact
+                titleFrom="dialog"
+                tone="error"
+                title={tr("signSection_paymentDidntGoThrough")}
+                body={tr("signSection_youWerentChargedTryAgain")}
+              />
+              <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="sm:flex-1"
+                  onClick={closeModal}
+                >
+                  {tr("signSection_close")}
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  className="sm:flex-1"
+                  onClick={() => payFlow.setStage("bill")}
+                >
+                  {tr("signSection_tryAgain")}
+                </Button>
+              </footer>
+            </div>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>{tr("signSection_payCourtFees")}</DialogTitle>
+                <DialogDescription>
+                  {tr("signSection_payableToTheCourtTextFor", { courtText: courtText(COURT.name) })}
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-            {payFailed ? (
-              <StatusLine tone="error">
-                {tr("signSection_paymentDidntGoThroughTryAgain")}
-              </StatusLine>
-            ) : null}
-            <FeeGroup
-              title={tr("signSection_courtFees")}
-              caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
-              lines={bill.court}
-              total={bill.courtTotal}
-            />
+              <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+                <FeeGroup
+                  title={tr("signSection_courtFees")}
+                  caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
+                  lines={bill.court}
+                  total={bill.courtTotal}
+                />
 
-            {/* One line, not itemised (owner, 2026-10-08): what was chosen per process is
-                on Change process & address, below, for anyone who wants the detail. */}
-            <FeeGroup
-              title={tr("signSection_processFees")}
-              lines={bill.process}
-              total={bill.processTotal}
-              summary
-            />
+                {/* One line, not itemised (owner, 2026-10-08): what was chosen per process is
+                    on Change process & address, below, for anyone who wants the detail. */}
+                <FeeGroup
+                  title={tr("signSection_processFees")}
+                  lines={bill.process}
+                  total={bill.processTotal}
+                  summary
+                />
 
-            <FeeGroup
-              title={tr("signSection_deliveryOfSummonsDeliveryChannel", { DELIVERY_CHANNEL })}
-              lines={bill.delivery}
-              total={bill.deliveryTotal}
-              summary
-            />
-          </div>
+                <FeeGroup
+                  title={tr("signSection_deliveryOfSummonsDeliveryChannel", { DELIVERY_CHANNEL })}
+                  lines={bill.delivery}
+                  total={bill.deliveryTotal}
+                  summary
+                />
+              </div>
 
-          <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
-            <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
-            <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
-          </div>
+              <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
+                <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
+                <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
+              </div>
 
-          <Button type="button" size="lg" className="w-full" onClick={payNow}>
-            {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
-          </Button>
+              <Button
+                ref={payButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={payNow}
+              >
+                {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
+              </Button>
 
-          <DialogFooter className="flex-row items-center sm:justify-between">
-            <GatewayResultMenu value={gateway} onChange={setGateway} />
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1 sm:flex-none"
-              onClick={() => setModal("procaddr")}
-            >
-              {tr("signSection_changeProcessAddress")}
-            </Button>
-          </DialogFooter>
+              <DialogFooter className="flex-row items-center sm:justify-between">
+                <GatewayResultMenu value={gateway} onChange={setGateway} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 sm:flex-none"
+                  onClick={() => setModal("procaddr")}
+                >
+                  {tr("signSection_changeProcessAddress")}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </ChromeDialogContent>
       </Dialog>
 
