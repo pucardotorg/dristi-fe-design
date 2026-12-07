@@ -199,8 +199,8 @@ export function MissingFieldsButton() {
   return (
     <CountPill onClick={ctx.reveal}>
       {ctx.count === 1
-        ? t("missingFields_oneFieldLeft")
-        : t("missingFields_countFieldsLeft", { count: String(ctx.count) })}
+        ? t("missingFields_oneFieldIncomplete")
+        : t("missingFields_countFieldsIncomplete", { count: String(ctx.count) })}
     </CountPill>
   );
 }
