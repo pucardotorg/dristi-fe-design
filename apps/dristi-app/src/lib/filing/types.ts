@@ -662,6 +662,21 @@ export type SignState = {
   paidAmount: number | null;
   paymentRef: string | null;
   caseFileNumber: string | null;
+  /**
+   * A payment the gateway took but has not confirmed yet. While it is set, Pay stays
+   * closed so the fee cannot be taken twice; it clears when the gateway answers, paid or
+   * failed. Draft rule, not from a PRD: see `docs/product/open-questions.md`.
+   */
+  paymentPending?: PendingPayment | null;
+};
+
+/** One payment attempt awaiting the gateway's answer. Times are ISO strings. */
+export type PendingPayment = {
+  ref: string;
+  amount: number;
+  at: string;
+  /** When the filer last asked the gateway; null until they do. */
+  checkedAt: string | null;
 };
 
 /**

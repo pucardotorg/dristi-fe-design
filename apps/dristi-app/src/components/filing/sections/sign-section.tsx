@@ -29,7 +29,13 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { notify, OutcomeAmount, OutcomeHeader, OutcomeSummary } from "@/components/feedback";
+import {
+  notify,
+  OutcomeAmount,
+  OutcomeHeader,
+  OutcomeSummary,
+  StatusLine,
+} from "@/components/feedback";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -94,8 +100,10 @@ import {
 import { FILINGS_HOME, neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useTasks } from "@/lib/tasks/store";
+import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
-import type { Signatory } from "@/lib/filing/types";
+import type { PendingPayment, Signatory } from "@/lib/filing/types";
+import type { PaymentResult } from "@/lib/tasks/types";
 import { IS_SANDBOX } from "@/lib/data/source";
 import { cn } from "@/lib/utils";
 import {
@@ -150,6 +158,8 @@ import {
   type CommitMode,
   type SignFlowStart,
 } from "@/components/filing/sign-flow-dialog";
+import { GatewayResultMenu } from "@/components/payment/gateway-result-menu";
+import { GATEWAY_MS } from "@/components/payment/payment-steps";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { useFilePicker } from "@/components/filing/use-file-picker";
@@ -159,7 +169,7 @@ import { useTranslations } from "next-intl";
 import { translateText } from "@/i18n/translate-text";
 
 type ModalKey =
-  "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | null;
+  "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | "pending" | null;
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -464,6 +474,16 @@ export function SignSection() {
   /** A reminder just went out — said once, then it goes quiet again. */
   const [reminded, setReminded] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  /** Sandbox: what the gateway answers to the next Pay or status check. */
+  const [gateway, setGateway] = React.useState<PaymentResult>("success");
+  /** The last attempt failed: the bill says so above the Pay button. */
+  const [payFailed, setPayFailed] = React.useState(false);
+  /** The pending outcome was just reached, so it plays; reopened, it stays still. */
+  const [pendingFresh, setPendingFresh] = React.useState(false);
+  /** The attempt the pending window shows, kept while it closes after the gateway answers. */
+  const [pendingShown, setPendingShown] = React.useState<PendingPayment | null>(null);
+  /** Asking the gateway about the pending attempt; the window stays and its button waits. */
+  const [checking, setChecking] = React.useState(false);
 
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
@@ -479,6 +499,7 @@ export function SignSection() {
 
   const filed = draft.status === "filed";
   const sign = draft.sign;
+  const pendingAttempt = sign.paymentPending ?? pendingShown;
 
   /*
    * A filing scrutiny returned. After the corrections it comes back through this same
@@ -997,25 +1018,82 @@ export function SignSection() {
       if (chosen.length) next.addresses = chosen;
     });
 
-  const payNow = () => {
-    setModal("processing");
+  /*
+   * The gateway answers one of three ways. Paid files the case. Failed takes nothing,
+   * so the bill comes back with the failure said above Pay, as every other payment
+   * window in the product does. Pending means the money may have left the bank: the
+   * draft keeps the attempt and Pay stays closed until the gateway answers, so the fee
+   * cannot be taken twice. How the real gateway reports these is engineering's
+   * (efiling §19.4).
+   */
+  const settlePaid = (ref: string, amount: number) => {
+    const now = new Date().toISOString();
+    const caseNumber = newCaseFileNumber();
+    update((d) => {
+      d.sign.paid = true;
+      d.sign.paidAt = now;
+      d.sign.paidAmount = amount;
+      d.sign.paymentRef = ref;
+      d.sign.paymentPending = null;
+      d.sign.caseFileNumber = caseNumber;
+      d.status = "filed";
+      d.filedAt = now;
+      d.sign.deliveryChannel = DELIVERY_CHANNEL;
+    });
+    setModal("success");
+  };
+
+  const settleFailed = () => {
+    update((d) => {
+      d.sign.paymentPending = null;
+    });
+    setPayFailed(true);
+    setModal("payment");
+  };
+
+  const askGateway = (answer: (result: PaymentResult) => void) => {
+    setPayFailed(false);
     if (payTimer.current) window.clearTimeout(payTimer.current);
-    payTimer.current = window.setTimeout(() => {
+    const result = gateway;
+    payTimer.current = window.setTimeout(() => answer(result), GATEWAY_MS);
+  };
+
+  const payNow = () => {
+    const ref = newPaymentRef();
+    const amount = bill.total;
+    setModal("processing");
+    askGateway((result) => {
+      if (result === "success") return settlePaid(ref, amount);
+      if (result === "failed") return settleFailed();
       const now = new Date().toISOString();
-      const ref = newPaymentRef();
-      const caseNumber = newCaseFileNumber();
       update((d) => {
-        d.sign.paid = true;
-        d.sign.paidAt = now;
-        d.sign.paidAmount = bill.total;
-        d.sign.paymentRef = ref;
-        d.sign.caseFileNumber = caseNumber;
-        d.status = "filed";
-        d.filedAt = now;
-        d.sign.deliveryChannel = DELIVERY_CHANNEL;
+        d.sign.paymentPending = { ref, amount, at: now, checkedAt: null };
       });
-      setModal("success");
-    }, 2600);
+      setPendingFresh(true);
+      setModal("pending");
+    });
+  };
+
+  /*
+   * Ask the gateway again about the attempt it has not answered yet. A status check is
+   * not a payment, so the window stays put and only its button waits; still pending
+   * moves "Last checked" on.
+   */
+  const checkPayment = () => {
+    const pending = sign.paymentPending;
+    if (!pending || checking) return;
+    setChecking(true);
+    setPendingFresh(false);
+    setPendingShown(pending);
+    askGateway((result) => {
+      setChecking(false);
+      if (result === "success") return settlePaid(pending.ref, pending.amount);
+      if (result === "failed") return settleFailed();
+      const now = new Date().toISOString();
+      update((d) => {
+        if (d.sign.paymentPending) d.sign.paymentPending.checkedAt = now;
+      });
+    });
   };
 
   const copyLink = () => {
@@ -1467,7 +1545,9 @@ export function SignSection() {
           continueLabel={
             returned
               ? tr("signSection_sendCorrectionsToScrutiny")
-              : tr("signSection_continueToPayFees")
+              : sign.paymentPending
+                ? tr("signSection_checkPaymentStatus")
+                : tr("signSection_continueToPayFees")
           }
           /*
            * Nothing to pay for until the sheet is signed, so the step's one real action
@@ -1492,6 +1572,11 @@ export function SignSection() {
             }
             if (returned) {
               setSendOpen(true);
+              return;
+            }
+            if (sign.paymentPending) {
+              setPendingFresh(false);
+              setModal("pending");
               return;
             }
             setModal("payment");
@@ -1772,6 +1857,9 @@ export function SignSection() {
           </DialogHeader>
 
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+            {payFailed ? (
+              <StatusLine tone="error">{tr("signSection_paymentFailedNothingWasPaid")}</StatusLine>
+            ) : null}
             <FeeGroup
               title={tr("signSection_courtFees")}
               caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
@@ -1805,8 +1893,14 @@ export function SignSection() {
             {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
           </Button>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setModal("procaddr")}>
+          <DialogFooter className="flex-row items-center sm:justify-between">
+            <GatewayResultMenu value={gateway} onChange={setGateway} />
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1 sm:flex-none"
+              onClick={() => setModal("procaddr")}
+            >
               {tr("signSection_changeProcessAddress")}
             </Button>
           </DialogFooter>
@@ -1831,6 +1925,97 @@ export function SignSection() {
               {tr("signSection_pleaseDontCloseOrRefreshThis")}
             </DialogDescription>
           </div>
+        </ChromeDialogContent>
+      </Dialog>
+
+      {/* ── Payment pending ── */}
+      {/*
+        The gateway took the attempt but has not said whether the bank paid. Nothing
+        here pays again: the only way on is to ask the gateway, and the draft keeps the
+        attempt so Pay stays closed even after this window is shut.
+      */}
+      <Dialog
+        open={modal === "pending" && !!pendingAttempt}
+        onOpenChange={(open) => {
+          if (!open && !checking) closeModal();
+        }}
+      >
+        <ChromeDialogContent
+          mobileSheet
+          showCloseButton={false}
+          className="gap-0 overflow-hidden p-0 sm:max-w-lg"
+        >
+          <OutcomeHeader
+            compact
+            titleFrom="dialog"
+            tone="info"
+            still={!pendingFresh}
+            title={tr("signSection_paymentPending")}
+            body={tr("signSection_yourBankHasNotConfirmedThis")}
+          >
+            {pendingAttempt ? (
+              <OutcomeAmount
+                label={tr("signSection_amount")}
+                value={money(pendingAttempt.amount)}
+              />
+            ) : null}
+          </OutcomeHeader>
+
+          <div className="flex flex-col gap-4 p-6">
+            <OutcomeSummary still={!pendingFresh}>
+              <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
+                  <DescriptionDetails>
+                    {pendingAttempt ? (
+                      <Identifier
+                        value={pendingAttempt.ref}
+                        label={tr("signSection_paymentReferenceLabel")}
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                {pendingAttempt?.checkedAt ? (
+                  <DescriptionRow className="border-hairline">
+                    <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
+                    <DescriptionDetails className="tabular-nums">
+                      {dateTime(pendingAttempt.checkedAt)}
+                    </DescriptionDetails>
+                  </DescriptionRow>
+                ) : null}
+              </DescriptionList>
+            </OutcomeSummary>
+          </div>
+
+          <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
+            {/* The sandbox flask rides beside Close, so a phone keeps two rows. */}
+            <div className="flex items-center gap-3 sm:contents">
+              <GatewayResultMenu value={gateway} onChange={setGateway} />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                disabled={checking}
+                onClick={closeModal}
+              >
+                {tr("signSection_close")}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="sm:flex-1"
+              aria-busy={checking}
+              disabled={checking}
+              onClick={checkPayment}
+            >
+              {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {tr("signSection_checkStatus")}
+            </Button>
+          </footer>
         </ChromeDialogContent>
       </Dialog>
 
