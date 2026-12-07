@@ -11,6 +11,7 @@
  */
 
 import { isApiError } from "@/lib/api";
+import { isSessionEndedResponse } from "@/lib/auth/session-ended";
 
 import { sameMobile } from "./selectors";
 import type {
@@ -253,17 +254,19 @@ export type SigningFailure =
  * Registered codes the signing calls branch on:
  * E03005 (not permitted to sign: not a signer, already signed, wrong file, or someone else
  * is signing; the backend does not say which), E03011 and E07039 (a signing is in progress),
- * E07038 (signed an older copy), E03026 / E03008 (e-sign is switched off or not set up).
+ * E07038 (signed an older copy), E03026 / E03008 (e-sign is switched off or not set up),
+ * and E00102 / E00103 or a 401 (the sign-in has ended, whatever the status).
  */
 export function signingFailure(error: unknown): SigningFailure {
   if (!isApiError(error)) return "other";
   if (error.kind === "network" || error.kind === "timeout") return "unreachable";
   if (error.kind !== "http") return "other";
+  // Before any 403 reading: E00102 has arrived as a 403 (dristi-fe-develop#102).
+  if (isSessionEndedResponse(error)) return "session-ended";
   if (error.hasCode("E03011") || error.hasCode("E07039")) return "in-progress";
   if (error.hasCode("E07038")) return "stale-copy";
   if (error.hasCode("E03026") || error.hasCode("E03008")) return "unavailable";
   if (error.hasCode("E03005")) return "not-permitted";
-  if (error.status === 401) return "session-ended";
   if (error.status === 403) return "not-permitted";
   return "other";
 }

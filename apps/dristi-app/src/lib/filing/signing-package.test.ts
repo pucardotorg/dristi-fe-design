@@ -251,6 +251,12 @@ describe("signingFailure", () => {
     assert.equal(signingFailure(http(403, "E03005")), "not-permitted");
   });
 
+  it("reads an ended sign-in before any 403 (dristi-fe-develop#102)", () => {
+    assert.equal(signingFailure(http(403, "E00102")), "session-ended");
+    assert.equal(signingFailure(http(403, "E00103")), "session-ended");
+    assert.equal(signingFailure(http(403, "E00104")), "not-permitted");
+  });
+
   it("falls back to the status, then to other", () => {
     assert.equal(signingFailure(http(401)), "session-ended");
     assert.equal(signingFailure(http(403)), "not-permitted");

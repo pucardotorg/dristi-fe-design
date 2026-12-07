@@ -89,20 +89,27 @@ export async function lockForSigning(
 }
 
 /** How taking a frozen case back to draft went. */
-export type ReturnToDraftResult = "returned" | "someone-signing" | "failed";
+export type ReturnToDraftResult = "returned" | "someone-signing" | "session-ended" | "failed";
 
 /**
  * Take a case frozen for signing back to draft, so it can be edited: signatures cleared,
  * the signing copy dropped. A case that is not frozen (never was, or another tab returned
  * it already: E07004) counts as returned. Refused while someone is mid-signature (E07039).
+ * An ended sign-in is its own answer: the shell's dialog says it, so the screen need not.
  */
-export async function returnCaseToDraft(caseId: string): Promise<ReturnToDraftResult> {
+export async function returnCaseToDraft(
+  caseId: string,
+  cases: Pick<CaseFilingRepository, "returnToDraft"> = getCaseFilingRepository(),
+): Promise<ReturnToDraftResult> {
   try {
-    await getCaseFilingRepository().returnToDraft(caseId, RETURN_TO_DRAFT_REASON);
+    await cases.returnToDraft(caseId, RETURN_TO_DRAFT_REASON);
     return "returned";
   } catch (error) {
     if (isApiError(error) && error.hasCode(E_NOT_A_DRAFT)) return "returned";
-    return signingFailure(error) === "in-progress" ? "someone-signing" : "failed";
+    const failure = signingFailure(error);
+    if (failure === "in-progress") return "someone-signing";
+    if (failure === "session-ended") return "session-ended";
+    return "failed";
   }
 }
 
