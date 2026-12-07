@@ -37,9 +37,10 @@ const STRIP_LABEL = "caseSectionTabs_caseFileSections";
  * header above it scrolls away, lead designer, Dec 7): content scrolls away
  * beneath the row's divider, so the way to the other sections never leaves
  * the screen. The page ground behind it reaches the column's edges, so
- * content passing under it is cut off cleanly, and 24px above the row, so
- * the pinned row has headroom under the top bar (owner, Dec 7). At rest that
- * headroom is the column's gap above the tabs (`SECTION_FRAME` takes it back),
+ * content passing under it is cut off cleanly, and 16px above the row, so
+ * the pinned row has headroom under the top bar (owner, Dec 7: 24px was a
+ * little much). At rest that headroom is part of the column's 24px gap above
+ * the tabs (`SECTION_FRAME` takes it back),
  * so nothing moves before it pins.
  *
  * Once the row has pinned, content is under it, so it takes the DS's resting
@@ -56,7 +57,7 @@ function PinnedStrip({ children }: { children: ReactNode }) {
       ref={ref}
       className={cn(
         DESK_STICKY,
-        "bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:pt-6 md:landscape:pt-6",
+        "bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:pt-4 md:landscape:pt-4",
       )}
     >
       <div
@@ -133,8 +134,8 @@ const STRIP_LINK = cn(
  */
 /**
  * The tab row and its section, on the desk layout:
- * - `-mt-6` takes back the column's gap above the tabs, which the row's own
- *   headroom now fills (`PinnedStrip`).
+ * - `-mt-4` takes back the part of the column's gap above the tabs that the
+ *   row's own headroom now fills (`PinnedStrip`).
  * - At least the window's height under the top bar, less the page's bottom
  *   padding, so every section is tall enough for the row to stay pinned.
  *   Without it a short section, or one still loading, shortened the page
@@ -142,7 +143,7 @@ const STRIP_LINK = cn(
  *   back to the top on every switch (owner, Dec 7).
  */
 const SECTION_FRAME =
-  "flex min-w-0 flex-col gap-4 md:pointer-fine:-mt-6 md:landscape:-mt-6 md:pointer-fine:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))] md:landscape:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))]";
+  "flex min-w-0 flex-col gap-4 md:pointer-fine:-mt-4 md:landscape:-mt-4 md:pointer-fine:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))] md:landscape:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))]";
 
 /**
  * Switching sections with the tab row pinned keeps it pinned, and opens the
