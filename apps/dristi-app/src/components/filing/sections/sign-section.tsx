@@ -53,11 +53,11 @@ import {
 import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
 import {
-  readEsignAttempt,
+  lockForSigning,
   returnCaseToDraft as reopenCaseOnBackend,
+  type ReturnToDraftResult,
 } from "@/lib/filing/case-esign";
-import { parseEsignOutcome, type EsignOutcome } from "@/lib/filing/esign-outcome";
-import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import {
   leavingSignAsks,
@@ -172,6 +172,22 @@ type ModalKey =
  * state it never entered (owner's colleague, 2026-09-23).
  */
 /** One row's status, as its one chip: done, oath still due, or waiting on them. */
+/**
+ * What to tell the filer when the case could not go back to draft for editing. Null when
+ * their sign-in has ended: the shell's session-ended dialog already says so and offers
+ * Sign in, and "couldn't reopen" beside it would read as a fault with the case
+ * (dristi-fe-develop#102).
+ */
+function reopenFailureMessage(
+  tr: ReturnType<typeof useTranslations>,
+  result: Exclude<ReturnToDraftResult, "returned">,
+): string | null {
+  if (result === "session-ended") return null;
+  return result === "someone-signing"
+    ? tr("signSection_someoneIsSigningNow")
+    : tr("signSection_couldntReopenTheCase");
+}
+
 function rowChip(s: Signatory, requested: boolean) {
   if (s.status === "signed" && s.oathTaken === false) {
     return <Badge variant="secondary">Oath due</Badge>;
@@ -696,11 +712,8 @@ export function SignSection() {
       clearPackage();
       return true;
     }
-    notify.error(
-      result === "someone-signing"
-        ? tr("signSection_someoneIsSigningNow")
-        : tr("signSection_couldntReopenTheCase"),
-    );
+    const message = reopenFailureMessage(tr, result);
+    if (message) notify.error(message);
     return false;
   }, [draft.caseId, frozenOnBackend, tr, clearPackage]);
 
@@ -749,9 +762,9 @@ export function SignSection() {
       if (mode === "upload" && !onPaper && frozenOnBackend) {
         const reopened = await reopenCaseOnBackend(caseId);
         if (reopened !== "returned") {
-          return reopened === "someone-signing"
-            ? tr("signSection_someoneIsSigningNow")
-            : tr("signSection_couldntReopenTheCase");
+          // The window stays on the choice whatever went wrong; under the session-ended
+          // dialog it says why in the e-sign words already used for an ended sign-in.
+          return reopenFailureMessage(tr, reopened) ?? tr("esign_sessionEnded");
         }
         clearPackage();
       }
