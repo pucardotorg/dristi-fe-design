@@ -6347,6 +6347,7 @@
   "signSection_payCourtFees": "Pay court fees",
   "signSection_paymentReference": "Payment reference",
   "signSection_paymentReferenceLabel": "payment reference",
+  "signSection_reason": "Reason",
   "signSection_paymentSuccessful": "Payment successful",
   "signSection_payMoneyOnline": "Pay {money} online",
   "signSection_physicalDocument": "Physical document",

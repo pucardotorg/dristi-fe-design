@@ -6347,6 +6347,7 @@
   "signSection_payCourtFees": "न्यायालय शुल्क का भुगतान करें",
   "signSection_paymentReference": "भुगतान संदर्भ",
   "signSection_paymentReferenceLabel": "भुगतान संदर्भ",
+  "signSection_reason": "Reason",
   "signSection_paymentSuccessful": "भुगतान सफल",
   "signSection_payMoneyOnline": "{money} का ऑनलाइन भुगतान करें",
   "signSection_physicalDocument": "भौतिक दस्तावेज़",

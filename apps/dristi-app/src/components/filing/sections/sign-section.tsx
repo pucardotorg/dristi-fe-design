@@ -104,6 +104,7 @@ import { useTasks } from "@/lib/tasks/store";
 import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
 import type { PendingPayment, Signatory } from "@/lib/filing/types";
+import { SAMPLE_DECLINE_MESSAGE } from "@/lib/payment/gateway";
 import type { GatewayAnswer, UnpaidAnswer } from "@/lib/payment/gateway";
 import { IS_SANDBOX } from "@/lib/data/source";
 import { cn } from "@/lib/utils";
@@ -486,6 +487,8 @@ export function SignSection() {
   const [gateway, setGateway] = React.useState<GatewayAnswer>("success");
   /** Why the last attempt took nothing, told before the bill comes back. */
   const [unpaid, setUnpaid] = React.useState<UnpaidAnswer>("failed");
+  /** The gateway's own words for a decline, when it gives any. */
+  const [declineReason, setDeclineReason] = React.useState<string | null>(null);
   /** A status check that never reached the gateway; the attempt is still pending. */
   const [checkFailed, setCheckFailed] = React.useState(false);
   /*
@@ -1071,11 +1074,12 @@ export function SignSection() {
     setModal("success");
   };
 
-  const settleUnpaid = (kind: UnpaidAnswer) => {
+  const settleUnpaid = (kind: UnpaidAnswer, reason: string | null = null) => {
     update((d) => {
       d.sign.paymentPending = null;
     });
     setUnpaid(kind);
+    setDeclineReason(reason);
     payFlow.resetStage("outcome");
     setModal("payment");
   };
@@ -1092,6 +1096,7 @@ export function SignSection() {
     setModal("processing");
     askGateway((result) => {
       if (result === "success") return settlePaid(ref, amount);
+      if (result === "failed") return settleUnpaid(result, SAMPLE_DECLINE_MESSAGE);
       if (result !== "pending") return settleUnpaid(result);
       const now = new Date().toISOString();
       update((d) => {
@@ -1119,7 +1124,7 @@ export function SignSection() {
       setChecking(false);
       if (result === "success") return settlePaid(pending.ref, pending.amount);
       if (result === "unreachable") return setCheckFailed(true);
-      if (result !== "pending") return settleUnpaid("failed");
+      if (result !== "pending") return settleUnpaid("failed", SAMPLE_DECLINE_MESSAGE);
       const now = new Date().toISOString();
       update((d) => {
         if (d.sign.paymentPending) d.sign.paymentPending.checkedAt = now;
@@ -1918,6 +1923,18 @@ export function SignSection() {
                   }
                 />
               )}
+              {unpaid === "failed" && declineReason ? (
+                <div className="p-6">
+                  <OutcomeSummary>
+                    <DescriptionList>
+                      <DescriptionRow className="border-hairline">
+                        <DescriptionTerm>{tr("signSection_reason")}</DescriptionTerm>
+                        <DescriptionDetails>{declineReason}</DescriptionDetails>
+                      </DescriptionRow>
+                    </DescriptionList>
+                  </OutcomeSummary>
+                </div>
+              ) : null}
               <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
                 <Button
                   type="button"
