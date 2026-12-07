@@ -11,23 +11,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  CheckIcon,
-  FlaskConicalIcon,
-  PencilLineIcon,
-  PrinterIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { CheckIcon, PencilLineIcon, PrinterIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { joinDot, todayIso } from "@/lib/filing/format";
-import { IS_SANDBOX } from "@/lib/data/source";
-import { fillRequiredForSandbox } from "@/lib/filing/sample-drafts";
+import { joinDot } from "@/lib/filing/format";
 import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { notify } from "@/components/feedback";
 import { prepareCaseForSigning } from "@/lib/filing/case-esign";
 import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
@@ -44,8 +35,6 @@ import {
 import { type SectionToFinish } from "@/components/filing/sections-to-finish";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -502,53 +491,12 @@ function affidavitParagraphs(draft: FilingDraft): string[] {
 
 /* ───────────────────────────── Source files ────────────────────────── */
 
-/**
- * Sandbox only: one press fills whatever the filing still needs, so a demo can go on to
- * signing. The flask is the product's mark for a sandbox shortcut (Sign has the same).
- */
-function SandboxFillButton({ filling, onFill }: { filling: boolean; onFill: () => void }) {
-  const t = useTranslations();
-  const label = t("previewSection_sandboxFillWhatIsStillRequired");
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          disabled={filling}
-          onClick={onFill}
-          className="text-muted-foreground"
-        >
-          {filling ? <Spinner aria-hidden /> : <FlaskConicalIcon aria-hidden />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 /* ───────────────────────────── Screen ──────────────────────────────── */
 
 export function PreviewSection() {
   const t = useTranslations();
   const courtText = useCourtText();
-  const { draft, hrefFor, steps, update, latest } = useFiling();
-  /** The sandbox fill is running (`SandboxFillButton`). */
-  const [filling, setFilling] = React.useState(false);
-  const fillForDemo = async () => {
-    setFilling(true);
-    try {
-      const filled = await fillRequiredForSandbox(latest(), todayIso());
-      update((d) => Object.assign(d, filled));
-    } catch (error) {
-      notify.error(t("previewSection_sandboxCouldntFill"));
-      console.warn("[filing] sandbox fill failed", error);
-    } finally {
-      setFilling(false);
-    }
-  };
+  const { draft, hrefFor, steps } = useFiling();
   const { prev, next } = neighbours("preview");
   const router = useRouter();
   const [view, setView] = React.useState("synopsis");
@@ -1229,11 +1177,7 @@ export function PreviewSection() {
           ) : undefined
         }
         status={
-          signWaits ? (
-            IS_SANDBOX ? (
-              <SandboxFillButton filling={filling} onFill={fillForDemo} />
-            ) : null
-          ) : readyToSign ? (
+          signWaits ? null : readyToSign ? (
             <span className="inline-flex items-center gap-2 text-body-compact text-success-ink">
               <CheckIcon className="size-4" aria-hidden />
               {t("previewSection_reviewed")}
