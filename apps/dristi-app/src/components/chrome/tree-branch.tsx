@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The branch lines of a two-level list: a stem down from the parent, and a
+ * The branch lines of a nested list: a stem down from the parent, and a
  * rounded elbow into each child, with the line running on to the next child
  * unless this one is the last. That onward line runs the child's full height,
  * so the elbow's curve branches off a trunk that never breaks; started at the
