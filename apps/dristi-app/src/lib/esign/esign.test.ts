@@ -96,6 +96,34 @@ describe("toSigningRequest", () => {
     assert.deepEqual(read.fields, { eSignRequest: "<Esign/>", aspTxnID: "esign-1" });
   });
 
+  it("reads a C-DAC request without `completion` as a callback", () => {
+    const read = toSigningRequest({
+      transaction_id: UUID,
+      esign_url: "https://esign.example/form",
+      form_fields: { eSignRequest: "<Esign/>" },
+    });
+    assert.equal(read.completion, "CALLBACK");
+  });
+
+  it("reads spec 0038's names first: a DSC request for the utility on this computer", () => {
+    const read = toSigningRequest({
+      transaction_id: UUID,
+      completion: "CLIENT_SIGNATURE",
+      action_url: "http://localhost:1620/sign",
+      esign_url: "http://old.example/form",
+      form_method: "POST",
+      payload: { digest: "9f86", hash_algorithm: "sha256", transaction_id: UUID },
+      form_fields: { old: "x" },
+    });
+    assert.equal(read.completion, "CLIENT_SIGNATURE");
+    assert.equal(read.url, "http://localhost:1620/sign");
+    assert.deepEqual(read.fields, {
+      digest: "9f86",
+      hash_algorithm: "sha256",
+      transaction_id: UUID,
+    });
+  });
+
   it("refuses a field that is not text", () => {
     assert.throws(() =>
       toSigningRequest({ transaction_id: UUID, esign_url: "https://x", form_fields: { a: 1 } }),

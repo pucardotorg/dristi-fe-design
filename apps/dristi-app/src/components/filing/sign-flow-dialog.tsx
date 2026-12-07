@@ -41,10 +41,11 @@
  *   (`oath-capture`). Advocates never take one.
  * `sworn` — the oath, settled.
  *
- * Aadhaar OTP on a filing saved to the backend case goes to C-DAC for real (`startAadhaar`
- * below). Everything else here writes to the draft and nothing more: the DSC, the paper
- * path and the links to other parties call no provider and send no message, and every
- * screen that stands in for a real service says so in place.
+ * On a filing saved to the backend case, the cards are the ways the backend offers, and
+ * both sign for real: Aadhaar OTP through C-DAC (`startAadhaar` below), a DSC through the
+ * signing utility on this computer (`startDsc`). Everything else here writes to the draft
+ * and nothing more: the paper path and the links to other parties call no provider and
+ * send no message, and every screen that stands in for a real service says so in place.
  */
 
 import * as React from "react";
@@ -53,9 +54,9 @@ import { CheckIcon, FileTextIcon, SignatureIcon, UploadIcon } from "lucide-react
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
-import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
-import { beginCaseEsign } from "@/lib/filing/case-esign";
-import { signingFailure } from "@/lib/filing/signing-package";
+import { IS_SANDBOX } from "@/lib/data/source";
+import { AADHAAR_SIGNING_METHOD, DSC_SIGNING_METHOD, type SigningMethod } from "@/lib/esign/types";
+import { beginCaseEsign, listSigningMethods, signCaseWithDsc } from "@/lib/filing/case-esign";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
 import { discardStoredFile, formatBytes } from "@/lib/filing/files";
@@ -101,7 +102,12 @@ import {
   type TrailStep,
 } from "@/components/filing/sign-stages";
 import { pickErrorMessage, useFilePicker } from "@/components/filing/use-file-picker";
-import { esignProblemMessage, type EsignProblem } from "@/components/esign/esign-messages";
+import {
+  esignProblemMessage,
+  esignProblemOf,
+  type EsignInstrument,
+  type EsignProblem,
+} from "@/components/esign/esign-messages";
 import { postProviderForm } from "@/components/esign/post-provider-form";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
@@ -200,6 +206,7 @@ export function SignFlowDialog({
   outcome,
   justSigned,
   onCommit,
+  onSigned,
 }: {
   open: boolean;
   /** Where to open — computed by the step from the draft, once, as the window opens. */
@@ -210,6 +217,11 @@ export function SignFlowDialog({
    * message to stay on the choice and show, or `null` to go on.
    */
   onCommit?: (mode: CommitMode) => Promise<string | null>;
+  /**
+   * A signature was just made and recorded on the backend case from inside the window (a
+   * DSC). Sign reads the package again here; the window shows the outcome once it settles.
+   */
+  onSigned?: (instrument: SignInstrument) => Promise<void>;
   onOpenChange: (open: boolean) => void;
   onPrint: () => void;
   /** The status stage's footer, in place of Done — a host's own controls (the scrutiny
@@ -250,6 +262,7 @@ export function SignFlowDialog({
           outcome={outcome}
           justSigned={justSigned}
           onCommit={onCommit}
+          onSigned={onSigned}
         />
       ) : null}
     </Dialog>
@@ -269,6 +282,7 @@ function SignFlowBody({
   outcome,
   justSigned,
   onCommit,
+  onSigned,
 }: {
   start: SignFlowStart;
   onClose: () => void;
@@ -279,6 +293,7 @@ function SignFlowBody({
   outcome?: { title: string; headline: string; footnote: string };
   justSigned?: SignInstrument;
   onCommit?: (mode: CommitMode) => Promise<string | null>;
+  onSigned?: (instrument: SignInstrument) => Promise<void>;
 }) {
   const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
@@ -485,34 +500,94 @@ function SignFlowBody({
   };
 
   /*
-   * Aadhaar e-sign through C-DAC, for a filing saved on the backend case. "Aadhaar OTP"
-   * leaves the app: the backend opens a signing attempt on the case's current signing copy
-   * and the browser posts its form to C-DAC in this tab. The OTP is entered on C-DAC's
-   * page, and the result comes back to the landing route, which records it and returns
-   * here. A scrutiny correction (a demo) and the DSC keep the simulated signature below.
+   * Real e-signing, for a filing saved on the backend case. The cards are the ways the
+   * backend offers (`GET /esign/methods`), read when this stage opens.
+   *
+   * "Aadhaar OTP" leaves the app: the backend opens a signing attempt on the case's current
+   * signing copy and the browser posts its form to C-DAC in this tab. The OTP is entered on
+   * C-DAC's page, and the result comes back to the landing route, which records it and
+   * returns here.
+   *
+   * "My DSC" stays here: the DSC utility on this computer signs (asking for the token's PIN
+   * in its own window), the backend checks and stores the signature, it is recorded on the
+   * case, and the window moves to its outcome once Sign has read the package again.
+   *
+   * A scrutiny correction (a demo) keeps the simulated signatures below.
    */
   const caseEsign = !!draft.caseId && !draft.scrutinyReturn;
   const [esign, setEsign] = React.useState<
-    { status: "idle" } | { status: "opening" } | { status: "blocked"; problem: EsignProblem }
+    | { status: "idle" }
+    | { status: "opening" }
+    | { status: "dsc-signing" }
+    | { status: "blocked"; problem: EsignProblem; instrument: EsignInstrument; detail?: string }
   >({ status: "idle" });
+  const esignBusy = esign.status === "opening" || esign.status === "dsc-signing";
+
+  const [methods, setMethods] = React.useState<
+    | { status: "loading" }
+    | { status: "ready"; offered: SigningMethod[] }
+    | { status: "failed"; problem: EsignProblem }
+  >({ status: "loading" });
+  const onInstrumentStage = flow.stage === "sign";
+  React.useEffect(() => {
+    if (!caseEsign || !onInstrumentStage || methods.status !== "loading") return;
+    const controller = new AbortController();
+    listSigningMethods(controller.signal).then(
+      (offered) => {
+        if (!controller.signal.aborted) setMethods({ status: "ready", offered });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setMethods({ status: "failed", problem: esignProblemOf(error).problem });
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [caseEsign, onInstrumentStage, methods.status]);
+  const offers = (method: string) =>
+    methods.status === "ready" && methods.offered.some((m) => m.method === method);
 
   const startAadhaar = async () => {
     const caseId = draft.caseId;
-    if (!caseId || esign.status === "opening") return;
+    if (!caseId || esignBusy) return;
     setEsign({ status: "opening" });
     try {
-      const started = await beginCaseEsign(caseId, draft, profile);
+      const started = await beginCaseEsign(caseId, draft, profile, AADHAAR_SIGNING_METHOD);
       if (started.kind !== "redirect") {
-        setEsign({ status: "blocked", problem: started.kind });
+        // An Aadhaar attempt the backend answers with DSC fields can't be posted to C-DAC.
+        const problem = started.kind === "client-signature" ? "bad-provider" : started.kind;
+        setEsign({ status: "blocked", problem, instrument: "aadhaar" });
         return;
       }
       // Kept "opening" while the browser leaves for the provider.
       postProviderForm(started.form);
     } catch (error) {
-      setEsign({
-        status: "blocked",
-        problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
-      });
+      setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
+    }
+  };
+
+  const startDsc = async () => {
+    const caseId = draft.caseId;
+    if (!caseId || esignBusy) return;
+    setEsign({ status: "dsc-signing" });
+    try {
+      const started = await beginCaseEsign(caseId, draft, profile, DSC_SIGNING_METHOD);
+      if (started.kind !== "client-signature") {
+        // A DSC attempt the backend answers with a provider form has no utility to go to.
+        const problem = started.kind === "redirect" ? "bad-provider" : started.kind;
+        setEsign({ status: "blocked", problem, instrument: "dsc" });
+        return;
+      }
+      if (!(await signCaseWithDsc(started.attempt))) {
+        setEsign({ status: "blocked", problem: "other", instrument: "dsc" });
+        return;
+      }
+      await onSigned?.("dsc");
+      setEsign({ status: "idle" });
+      setSignedWith("dsc");
+      flow.go("done");
+    } catch (error) {
+      setEsign({ status: "blocked", instrument: "dsc", ...esignProblemOf(error) });
     }
   };
 
@@ -873,25 +948,52 @@ function SignFlowBody({
 
             {esign.status === "blocked" ? (
               <SectionNotice variant="warning" announce="polite" still={false}>
-                {esignProblemMessage(t, esign.problem)}
+                {esignProblemMessage(t, esign.problem, {
+                  instrument: esign.instrument,
+                  detail: esign.detail,
+                })}
               </SectionNotice>
             ) : null}
 
-            {esign.status === "opening" ? (
+            {esign.status === "opening" ||
+            esign.status === "dsc-signing" ||
+            (caseEsign && methods.status === "loading") ? (
               <p
                 role="status"
                 className="flex items-center gap-3 py-6 text-body-compact text-muted-foreground"
               >
                 <Spinner className="size-5" />
-                {t("signFlowDialog_openingAadhaarESign")}
+                {esign.status === "opening"
+                  ? t("signFlowDialog_openingAadhaarESign")
+                  : esign.status === "dsc-signing"
+                    ? t("signFlowDialog_waitingForYourDsc")
+                    : t("signFlowDialog_checkingHowYouCanSign")}
               </p>
+            ) : caseEsign && methods.status === "failed" ? (
+              <div className="flex flex-col items-start gap-3">
+                <SectionNotice variant="warning" announce="polite" still={false}>
+                  {esignProblemMessage(t, methods.problem)}
+                </SectionNotice>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setMethods({ status: "loading" })}
+                >
+                  {t("signFlowDialog_tryAgain")}
+                </Button>
+              </div>
+            ) : caseEsign && !offers(AADHAAR_SIGNING_METHOD) && !offers(DSC_SIGNING_METHOD) ? (
+              <SectionNotice variant="warning" announce="polite" still={false}>
+                {esignProblemMessage(t, "no-methods")}
+              </SectionNotice>
+            ) : caseEsign ? (
+              <InstrumentChoice
+                onAadhaar={offers(AADHAAR_SIGNING_METHOD) ? () => void startAadhaar() : undefined}
+                onDsc={offers(DSC_SIGNING_METHOD) ? () => void startDsc() : undefined}
+              />
             ) : (
               <InstrumentChoice
                 onAadhaar={() => {
-                  if (caseEsign) {
-                    void startAadhaar();
-                    return;
-                  }
                   setOtp("");
                   flow.go("otp");
                 }}

@@ -30,6 +30,19 @@ export interface EsignRepository {
   getTransaction(transactionId: string, signal?: AbortSignal): Promise<EsignTransaction>;
 
   /**
+   * Have the DSC utility on this computer sign an attempt opened with `completion`
+   * `CLIENT_SIGNATURE`; returns its detached signature (base64). Rejects with a
+   * `DscAgentError` when the utility can't be reached or doesn't sign.
+   */
+  signWithDscAgent(request: SigningRequest, signal?: AbortSignal): Promise<string>;
+
+  /**
+   * Hand the DSC's signature to the backend, which checks it against the document and
+   * stores the signed copy; returns the attempt, `SUCCESS` with its signed file.
+   */
+  completeSigning(transactionId: string, pkcs7: string): Promise<EsignTransaction>;
+
+  /**
    * The sandbox's stand-in provider page reporting what the person chose, as C-DAC's
    * callback does for the backend. Sandbox-only: `http.ts` need not implement it.
    */

@@ -176,12 +176,16 @@ export function ChoiceCard({
  * own sections, so the two acts read alike; it also names the group, so a screen reader
  * hears what the two cards are a choice between.
  */
+/**
+ * Aadhaar OTP or the signer's DSC. A card shows only when its handler is given, so a
+ * screen offers just the ways the backend allows (`GET /esign/methods`).
+ */
 export function InstrumentChoice({
   onAadhaar,
   onDsc,
 }: {
-  onAadhaar: () => void;
-  onDsc: () => void;
+  onAadhaar?: () => void;
+  onDsc?: () => void;
 }) {
   const t = useTranslations();
   const questionId = React.useId();
@@ -190,22 +194,26 @@ export function InstrumentChoice({
       <h3 id={questionId} className="text-body font-semibold">
         {t("signStages_howWillYouESign")}
       </h3>
-      <ChoiceCard
-        title={t("signStages_aadhaarOtp")}
-        tone="bg-info-muted text-info-muted-foreground"
-        icon={<SignatureIcon className="size-5" />}
-        onClick={onAadhaar}
-      >
-        {t("signStages_aSixDigitCodeGoesTo")}
-      </ChoiceCard>
-      <ChoiceCard
-        title={t("signStages_myDsc")}
-        tone="bg-brand-muted text-brand-muted-foreground"
-        icon={<ShieldCheckIcon className="size-5" />}
-        onClick={onDsc}
-      >
-        {t("signStages_theDigitalSignatureCertificateAlreadySet")}
-      </ChoiceCard>
+      {onAadhaar ? (
+        <ChoiceCard
+          title={t("signStages_aadhaarOtp")}
+          tone="bg-info-muted text-info-muted-foreground"
+          icon={<SignatureIcon className="size-5" />}
+          onClick={onAadhaar}
+        >
+          {t("signStages_aSixDigitCodeGoesTo")}
+        </ChoiceCard>
+      ) : null}
+      {onDsc ? (
+        <ChoiceCard
+          title={t("signStages_myDsc")}
+          tone="bg-brand-muted text-brand-muted-foreground"
+          icon={<ShieldCheckIcon className="size-5" />}
+          onClick={onDsc}
+        >
+          {t("signStages_theDigitalSignatureCertificateAlreadySet")}
+        </ChoiceCard>
+      ) : null}
     </div>
   );
 }

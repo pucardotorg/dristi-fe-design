@@ -247,13 +247,22 @@ export type SigningFailure =
   | "unavailable"
   | "session-ended"
   | "unreachable"
+  /** A DSC that is not the one registered to the signer. */
+  | "certificate-not-permitted"
+  /** A DSC signature the backend found missing, broken, or not over this document. */
+  | "signature-mismatch"
+  /** The signature arrived after the attempt had expired. */
+  | "too-late"
   | "other";
 
 /**
  * Registered codes the signing calls branch on:
  * E03005 (not permitted to sign: not a signer, already signed, wrong file, or someone else
  * is signing; the backend does not say which), E03011 and E07039 (a signing is in progress),
- * E07038 (signed an older copy), E03026 / E03008 (e-sign is switched off or not set up).
+ * E07038 (signed an older copy), E03026 / E03008 / E03028 (e-sign is switched off, not set
+ * up, or the method is not enabled), and the DSC completion's E03032 (certificate not
+ * permitted), E03029-E03031 (signature missing, invalid, or not over this document) and
+ * E03014 (arrived too late).
  */
 export function signingFailure(error: unknown): SigningFailure {
   if (!isApiError(error)) return "other";
@@ -261,7 +270,14 @@ export function signingFailure(error: unknown): SigningFailure {
   if (error.kind !== "http") return "other";
   if (error.hasCode("E03011") || error.hasCode("E07039")) return "in-progress";
   if (error.hasCode("E07038")) return "stale-copy";
-  if (error.hasCode("E03026") || error.hasCode("E03008")) return "unavailable";
+  if (error.hasCode("E03026") || error.hasCode("E03008") || error.hasCode("E03028")) {
+    return "unavailable";
+  }
+  if (error.hasCode("E03032")) return "certificate-not-permitted";
+  if (error.hasCode("E03029") || error.hasCode("E03030") || error.hasCode("E03031")) {
+    return "signature-mismatch";
+  }
+  if (error.hasCode("E03014")) return "too-late";
   if (error.hasCode("E03005")) return "not-permitted";
   if (error.status === 401) return "session-ended";
   if (error.status === 403) return "not-permitted";

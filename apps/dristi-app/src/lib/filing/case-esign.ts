@@ -1,20 +1,24 @@
 /**
- * Aadhaar e-sign for a case filing, end to end, as two calls the screens make:
+ * E-signing a case filing, end to end, as the calls the screens make:
  *
- *   - `beginCaseEsign`, on "Aadhaar OTP": reads the open signing package for the latest
- *     copy (`currentFileId`, which changes after every signature), picks the signed-in
- *     person's next box, and asks the backend to open a signing attempt. The screen then
- *     posts the returned form to C-DAC.
+ *   - `beginCaseEsign`, on "Aadhaar OTP" or "My DSC": reads the open signing package for
+ *     the latest copy (`currentFileId`, which changes after every signature), picks the
+ *     signed-in person's next box, and asks the backend to open a signing attempt by that
+ *     method. For Aadhaar the screen then posts the returned form to C-DAC; for a DSC it
+ *     goes on to `signCaseWithDsc`.
  *   - `finishCaseEsign`, on the landing route C-DAC's result returns to: waits for the
  *     attempt to settle, records the signature on the case, and says which draft to go
  *     back to.
+ *   - `signCaseWithDsc`, on the same page: the DSC utility on this computer signs, the
+ *     backend checks and stores the signature (`_complete`), and the signature is recorded
+ *     on the case.
  *
  * The landing route is told only the transaction. The participant is found again the same
  * way it was chosen (`nextSignature`), and the draft by the case id the transaction names.
  */
 
 import { isApiError } from "@/lib/api";
-import { getRepository as getEsignRepository } from "@/lib/esign/data";
+import { getRepository as getEsignRepository, type EsignRepository } from "@/lib/esign/data";
 import {
   isSettled,
   MAX_POLLS,
@@ -22,7 +26,12 @@ import {
   providerForm,
   type ProviderForm,
 } from "@/lib/esign/esign-flow";
-import { AADHAAR_SIGNING_METHOD, type EsignTransaction } from "@/lib/esign/types";
+import {
+  CLIENT_SIGNATURE_COMPLETION,
+  type EsignTransaction,
+  type SigningMethod,
+  type SigningRequest,
+} from "@/lib/esign/types";
 
 import { getCaseFilingRepository, getRepository } from "./data";
 import type { CaseFilingRepository } from "./data/repository";
@@ -106,8 +115,24 @@ export async function returnCaseToDraft(caseId: string): Promise<ReturnToDraftRe
   }
 }
 
+/** The ways to sign the backend offers right now (`GET /esign/methods`). */
+export function listSigningMethods(signal?: AbortSignal): Promise<SigningMethod[]> {
+  return getEsignRepository().listSigningMethods(signal);
+}
+
+/** A DSC attempt, opened: what `signCaseWithDsc` needs to finish it. */
+export type DscAttempt = {
+  caseId: string;
+  /** The backend's fields for the DSC utility, and where it listens. */
+  request: SigningRequest;
+  /** Whose box the signature fills, recorded on the case once it is signed. */
+  participantId: string;
+};
+
 export type EsignStart =
   | { kind: "redirect"; form: ProviderForm }
+  /** The signature is made on this computer, by the DSC utility (`signCaseWithDsc`). */
+  | { kind: "client-signature"; attempt: DscAttempt }
   /** The case has no open signing package: it was returned to draft, or never prepared. */
   | { kind: "no-package" }
   /** The signed-in person signs as nobody on the package (an advocate, today). */
@@ -115,18 +140,19 @@ export type EsignStart =
   /** Every box of theirs is already signed. */
   | { kind: "already-signed" }
   /** The backend's provider address could not be trusted with the form. */
-  | { kind: "bad-provider" }
-  /** The backend does not offer Aadhaar e-sign right now (`GET /esign/methods`). */
-  | { kind: "method-not-offered" };
+  | { kind: "bad-provider" };
 
 /**
- * Open a signing attempt for the signed-in person's next box on this case, by Aadhaar
- * e-sign, named the way the backend's list of signing methods names it.
+ * Open a signing attempt for the signed-in person's next box on this case, by the given
+ * method, named the way the backend's list of signing methods names it (`cdac`, `dsc`).
+ * The backend's answer says how it finishes: a form for the provider's page, or fields
+ * for the DSC utility on this computer.
  */
 export async function beginCaseEsign(
   caseId: string,
   draft: FilingDraft,
   profile: UserProfile | null,
+  signingMethod: string,
 ): Promise<EsignStart> {
   const pkg = await getCaseFilingRepository().getSigningPackage(caseId);
   if (!pkg) return { kind: "no-package" };
@@ -136,12 +162,8 @@ export async function beginCaseEsign(
       ? { kind: "already-signed" }
       : { kind: "not-a-signer" };
   }
-  const { placeholder } = next;
-  const esign = getEsignRepository();
-  const methods = await esign.listSigningMethods();
-  const aadhaar = methods.find((m) => m.method === AADHAAR_SIGNING_METHOD);
-  if (!aadhaar) return { kind: "method-not-offered" };
-  const request = await esign.startSigning({
+  const { placeholder, signatory } = next;
+  const request = await getEsignRepository().startSigning({
     module: ESIGN_MODULE,
     entityType: "CASE_FILING",
     entityId: caseId,
@@ -159,10 +181,42 @@ export async function beginCaseEsign(
     },
     // The court's backend id is not known to the app yet; the backend accepts none.
     organizationId: null,
-    signingMethod: aadhaar.method,
+    signingMethod,
   });
+  if (request.completion === CLIENT_SIGNATURE_COMPLETION) {
+    return {
+      kind: "client-signature",
+      attempt: { caseId, request, participantId: signatory.caseParticipantId },
+    };
+  }
   const form = providerForm(request);
   return form ? { kind: "redirect", form } : { kind: "bad-provider" };
+}
+
+/**
+ * Finish a DSC attempt: the utility on this computer signs (it asks for the token's PIN),
+ * the backend checks the signature against the document and stores the signed copy, and
+ * the signature is recorded for the participant whose box it fills. Answers `false` when
+ * the backend did not end the attempt signed. The utility's refusals reject with a
+ * `DscAgentError`; the backend's with its `ApiError` (`signingFailure` reads them).
+ */
+export async function signCaseWithDsc(
+  { caseId, request, participantId }: DscAttempt,
+  {
+    esign = getEsignRepository(),
+    cases = getCaseFilingRepository(),
+    signal,
+  }: {
+    esign?: Pick<EsignRepository, "signWithDscAgent" | "completeSigning">;
+    cases?: Pick<CaseFilingRepository, "recordSignature">;
+    signal?: AbortSignal;
+  } = {},
+): Promise<boolean> {
+  const pkcs7 = await esign.signWithDscAgent(request, signal);
+  const transaction = await esign.completeSigning(request.transactionId, pkcs7);
+  if (transaction.status !== "SUCCESS" || !transaction.signedFileId) return false;
+  await cases.recordSignature(caseId, participantId, transaction.signedFileId);
+  return true;
 }
 
 export type EsignFinish =

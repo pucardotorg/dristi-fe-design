@@ -12,6 +12,10 @@
  * placement on a real page with a real size. It does not refuse a second attempt while one
  * is open, which the backend does for a case filing (one signer at a time).
  *
+ * A DSC attempt (`signingMethod` `dsc`) stays on the page instead: the sandbox stands in
+ * for the signing utility too (`signWithDscAgent` waits a moment and returns a made-up
+ * signature) and for the backend's check of it (`completeSigning`).
+ *
  * Transactions survive a page reload, as the round trip through the provider page needs.
  */
 
@@ -22,6 +26,9 @@ import { ApiError } from "@/lib/api";
 import { SANDBOX_PROVIDER_PATH } from "../esign-flow";
 import {
   AADHAAR_SIGNING_METHOD,
+  CALLBACK_COMPLETION,
+  CLIENT_SIGNATURE_COMPLETION,
+  DSC_SIGNING_METHOD,
   type EsignTransaction,
   type SandboxSigningOutcome,
   type SigningMethod,
@@ -106,13 +113,31 @@ function publicView(t: StoredTransaction): EsignTransaction {
   };
 }
 
-/**
- * What the sandbox offers: Aadhaar e-sign only, as the dev backend does today. The DSC is
- * not listed until it signs through the backend.
- */
+/** What the sandbox offers: Aadhaar e-sign and the DSC, as a state with both enabled. */
 const SANDBOX_METHODS: SigningMethod[] = [
-  { method: AADHAAR_SIGNING_METHOD, completion: "CALLBACK" },
+  { method: AADHAAR_SIGNING_METHOD, completion: CALLBACK_COMPLETION },
+  { method: DSC_SIGNING_METHOD, completion: CLIENT_SIGNATURE_COMPLETION },
 ];
+
+/** Where a real DSC utility listens (spec 0038 §6.1); the sandbox never calls it. */
+const SANDBOX_AGENT_URL = "http://localhost:1620/sign";
+
+/** How long the stand-in utility takes, as a person typing their PIN would. */
+const SANDBOX_AGENT_MS = 1200;
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
 
 export class IndexedDbEsignRepository implements EsignRepository {
   async listSigningMethods(): Promise<SigningMethod[]> {
@@ -127,9 +152,14 @@ export class IndexedDbEsignRepository implements EsignRepository {
     if (!input.module.trim() || p.page < 1 || p.width < 1 || p.height < 1 || p.x < 0 || p.y < 0) {
       throw refused(400, "The signature placement is not valid for this document.", "E03004");
     }
+    const dsc = input.signingMethod === DSC_SIGNING_METHOD;
+    if (input.signingMethod && !SANDBOX_METHODS.some((m) => m.method === input.signingMethod)) {
+      throw refused(400, "This signing method is not enabled.", "E03028");
+    }
     const transaction: StoredTransaction = {
       transactionId: crypto.randomUUID(),
-      status: "SIGNING",
+      // A DSC attempt waits for its signature; C-DAC's page is already signing.
+      status: dsc ? "PENDING" : "SIGNING",
       entityType: input.entityType,
       entityId: input.entityId,
       sourceFileId: input.fileId,
@@ -139,13 +169,57 @@ export class IndexedDbEsignRepository implements EsignRepository {
       expiresAt: new Date(Date.now() + TTL_MS).toISOString(),
     };
     await (await db()).put("transactions", transaction);
+    if (dsc) {
+      return {
+        transactionId: transaction.transactionId,
+        expiresAt: transaction.expiresAt,
+        url: SANDBOX_AGENT_URL,
+        method: "POST",
+        fields: {
+          digest: "0".repeat(64),
+          hash_algorithm: "sha256",
+          field_name: "Signature1",
+          transaction_id: transaction.transactionId,
+        },
+        completion: CLIENT_SIGNATURE_COMPLETION,
+      };
+    }
     return {
       transactionId: transaction.transactionId,
       expiresAt: transaction.expiresAt,
       url: SANDBOX_PROVIDER_PATH,
       method: "GET",
       fields: { transaction_id: transaction.transactionId },
+      completion: CALLBACK_COMPLETION,
     };
+  }
+
+  async signWithDscAgent(request: SigningRequest, signal?: AbortSignal): Promise<string> {
+    await wait(SANDBOX_AGENT_MS, signal);
+    return btoa(`sandbox-pkcs7:${request.transactionId}`);
+  }
+
+  async completeSigning(transactionId: string, pkcs7: string): Promise<EsignTransaction> {
+    const database = await db();
+    const stored = await database.get("transactions", transactionId);
+    if (!stored) throw refused(404, "No signing transaction with that id.", "E00404");
+    if (!pkcs7.trim()) throw refused(400, "No signature was provided.", "E03029");
+    const t = current(stored);
+    if (t.status === "EXPIRED") {
+      throw refused(400, "The signing response arrived too late to be accepted.", "E03014");
+    }
+    // Sent twice (a retried request): the backend answers the result it already has.
+    if (t.status === "SUCCESS") return publicView(t);
+    if (t.status !== "PENDING") {
+      throw refused(409, "This signing transaction can no longer be completed.", "E03016");
+    }
+    const signed: StoredTransaction = {
+      ...t,
+      status: "SUCCESS",
+      signedFileId: crypto.randomUUID(),
+    };
+    await database.put("transactions", signed);
+    return publicView(signed);
   }
 
   async getTransaction(transactionId: string): Promise<EsignTransaction> {
