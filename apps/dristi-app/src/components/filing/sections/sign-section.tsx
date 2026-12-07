@@ -29,7 +29,13 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { notify, OutcomeAmount, OutcomeHeader, OutcomeSummary } from "@/components/feedback";
+import {
+  notify,
+  OutcomeAmount,
+  OutcomeHeader,
+  OutcomeSummary,
+  StatusLine,
+} from "@/components/feedback";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -48,6 +54,7 @@ import {
   SendIcon,
   FileXIcon,
   LockIcon,
+  WalletIcon,
 } from "lucide-react";
 
 import { appUrl } from "@/lib/config";
@@ -97,7 +104,7 @@ import { useTasks } from "@/lib/tasks/store";
 import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
 import type { PendingPayment, Signatory } from "@/lib/filing/types";
-import type { PaymentResult } from "@/lib/tasks/types";
+import type { GatewayAnswer, UnpaidAnswer } from "@/lib/payment/gateway";
 import { IS_SANDBOX } from "@/lib/data/source";
 import { cn } from "@/lib/utils";
 import {
@@ -167,8 +174,10 @@ type ModalKey =
   "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | "pending" | null;
 
 /** The pay window's stages, in the order it moves through them. */
-type PayStage = "bill" | "failed";
-const PAY_STAGES: readonly PayStage[] = ["bill", "failed"];
+type PayStage = "bill" | "outcome";
+const PAY_STAGES: readonly PayStage[] = ["bill", "outcome"];
+/** A status check asks about a payment already made: cancelling is no longer possible. */
+const CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "pending", "failed", "unreachable"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -474,7 +483,11 @@ export function SignSection() {
   const [reminded, setReminded] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   /** Sandbox: what the gateway answers to the next Pay or status check. */
-  const [gateway, setGateway] = React.useState<PaymentResult>("success");
+  const [gateway, setGateway] = React.useState<GatewayAnswer>("success");
+  /** Why the last attempt took nothing, told before the bill comes back. */
+  const [unpaid, setUnpaid] = React.useState<UnpaidAnswer>("failed");
+  /** A status check that never reached the gateway; the attempt is still pending. */
+  const [checkFailed, setCheckFailed] = React.useState(false);
   /*
    * The pay window has two stages: the bill, and the failed outcome a declined payment
    * opens on. "Try again" fades it back to the bill in the same window
@@ -862,7 +875,10 @@ export function SignSection() {
     if (typeof window !== "undefined") window.print();
   };
 
-  const closeModal = () => setModal(null);
+  const closeModal = () => {
+    setModal(null);
+    setCheckFailed(false);
+  };
 
   /**
    * Open the signing window where the complaint actually is. Nobody reaches the upload
@@ -1031,12 +1047,12 @@ export function SignSection() {
     });
 
   /*
-   * The gateway answers one of three ways. Paid files the case. Failed takes nothing,
-   * so the bill comes back with the failure said above Pay, as every other payment
-   * window in the product does. Pending means the money may have left the bank: the
-   * draft keeps the attempt and Pay stays closed until the gateway answers, so the fee
-   * cannot be taken twice. How the real gateway reports these is engineering's
-   * (efiling §19.4).
+   * Paid files the case. Failed (the bank declined), cancelled (the payer backed out on
+   * the bank's page) and unreachable (the gateway never answered) take nothing: each is
+   * told as an outcome, then the bill comes back. Pending means the money may have left
+   * the bank: the draft keeps the attempt and Pay stays closed until the gateway
+   * answers, so the fee cannot be taken twice. How the real gateway reports these is
+   * engineering's (efiling §19.4).
    */
   const settlePaid = (ref: string, amount: number) => {
     const now = new Date().toISOString();
@@ -1055,15 +1071,16 @@ export function SignSection() {
     setModal("success");
   };
 
-  const settleFailed = () => {
+  const settleUnpaid = (kind: UnpaidAnswer) => {
     update((d) => {
       d.sign.paymentPending = null;
     });
-    payFlow.resetStage("failed");
+    setUnpaid(kind);
+    payFlow.resetStage("outcome");
     setModal("payment");
   };
 
-  const askGateway = (answer: (result: PaymentResult) => void) => {
+  const askGateway = (answer: (result: GatewayAnswer) => void) => {
     if (payTimer.current) window.clearTimeout(payTimer.current);
     const result = gateway;
     payTimer.current = window.setTimeout(() => answer(result), GATEWAY_MS);
@@ -1075,7 +1092,7 @@ export function SignSection() {
     setModal("processing");
     askGateway((result) => {
       if (result === "success") return settlePaid(ref, amount);
-      if (result === "failed") return settleFailed();
+      if (result !== "pending") return settleUnpaid(result);
       const now = new Date().toISOString();
       update((d) => {
         d.sign.paymentPending = { ref, amount, at: now, checkedAt: null };
@@ -1088,18 +1105,21 @@ export function SignSection() {
   /*
    * Ask the gateway again about the attempt it has not answered yet. A status check is
    * not a payment, so the window stays put and only its button waits; still pending
-   * moves "Last checked" on.
+   * moves "Last checked" on. A check that cannot reach the gateway changes nothing about
+   * the attempt, so the window says so in place and stays.
    */
   const checkPayment = () => {
     const pending = sign.paymentPending;
     if (!pending || checking) return;
     setChecking(true);
+    setCheckFailed(false);
     setPendingFresh(false);
     setPendingShown(pending);
     askGateway((result) => {
       setChecking(false);
       if (result === "success") return settlePaid(pending.ref, pending.amount);
-      if (result === "failed") return settleFailed();
+      if (result === "unreachable") return setCheckFailed(true);
+      if (result !== "pending") return settleUnpaid("failed");
       const now = new Date().toISOString();
       update((d) => {
         if (d.sign.paymentPending) d.sign.paymentPending.checkedAt = now;
@@ -1867,16 +1887,37 @@ export function SignSection() {
           )}
           onInteractOutside={(event) => event.preventDefault()}
         >
-          {payFlow.stage === "failed" ? (
-            /* ── Declined: told as an outcome first, as success is ── */
+          {payFlow.stage === "outcome" ? (
+            /* ── Nothing taken: told as an outcome first, as success is ── */
             <div className={cn("flex flex-col", payFlow.sceneClassName)}>
-              <OutcomeHeader
-                compact
-                titleFrom="dialog"
-                tone="error"
-                title={tr("signSection_paymentDidntGoThrough")}
-                body={tr("signSection_youWerentChargedTryAgain")}
-              />
+              {unpaid === "cancelled" ? (
+                <OutcomeHeader
+                  key="cancelled"
+                  compact
+                  titleFrom="dialog"
+                  tone="neutral"
+                  icon={WalletIcon}
+                  title={tr("signSection_paymentCancelled")}
+                  body={tr("signSection_youWerentCharged")}
+                />
+              ) : (
+                <OutcomeHeader
+                  key={unpaid}
+                  compact
+                  titleFrom="dialog"
+                  tone="error"
+                  title={
+                    unpaid === "unreachable"
+                      ? tr("signSection_couldntReachThePaymentGateway")
+                      : tr("signSection_paymentDidntGoThrough")
+                  }
+                  body={
+                    unpaid === "unreachable"
+                      ? tr("signSection_nothingWasChargedCheckYourConnection")
+                      : tr("signSection_youWerentChargedTryAgain")
+                  }
+                />
+              )}
               <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
                 <Button
                   type="button"
@@ -1893,7 +1934,9 @@ export function SignSection() {
                   className="sm:flex-1"
                   onClick={() => payFlow.setStage("bill")}
                 >
-                  {tr("signSection_tryAgain")}
+                  {unpaid === "cancelled"
+                    ? tr("signSection_backToFees")
+                    : tr("signSection_tryAgain")}
                 </Button>
               </footer>
             </div>
@@ -2017,6 +2060,11 @@ export function SignSection() {
           </OutcomeHeader>
 
           <div className="flex flex-col gap-4 p-6">
+            {checkFailed ? (
+              <StatusLine tone="error">
+                {tr("signSection_couldntReachTheGatewayCheckAgain")}
+              </StatusLine>
+            ) : null}
             <OutcomeSummary still={!pendingFresh}>
               <DescriptionList>
                 <DescriptionRow className="border-hairline">
@@ -2047,7 +2095,7 @@ export function SignSection() {
           <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
             {/* The sandbox flask rides beside Close, so a phone keeps two rows. */}
             <div className="flex items-center gap-3 sm:contents">
-              <GatewayResultMenu value={gateway} onChange={setGateway} />
+              <GatewayResultMenu value={gateway} onChange={setGateway} answers={CHECK_ANSWERS} />
               <Button
                 type="button"
                 variant="outline"

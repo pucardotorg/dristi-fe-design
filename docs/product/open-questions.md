@@ -28,7 +28,11 @@ in orientation docs until PUCAR confirms them.
 - E-filing payment that fails or stays pending: the PRD leaves failure, timeout and
   reconciliation to engineering (`efiling.md` §19.4, §21). The front end uses these draft
   rules until they are confirmed. Failed: nothing was paid; the window opens on "Payment didn't go through. You weren't charged. Try again.", and Try again returns to the bill. No reason
-  is shown, since no endpoint gives one. Pending: the draft keeps the attempt (reference,
+  is shown, since no endpoint gives one. Cancelled (the payer backed out on the bank's
+  page): told as "Payment cancelled", neutral, with Back to fees. Gateway unreachable (the
+  payment never started): told as an error with Try again; if only a status check cannot
+  reach it, the pending window stays and says so in place. Whether the real gateway tells
+  cancelled and unreachable apart from failed is engineering's to confirm. Pending: the draft keeps the attempt (reference,
   amount, last checked), Pay stays closed so the fee cannot be taken twice, and the filer
   can only check its status. Open: how long a payment may stay pending before the gateway
   calls it failed; whether the filer can edit or delete the draft while it is pending;

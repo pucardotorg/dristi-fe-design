@@ -4,7 +4,7 @@ import { FlaskConicalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { IS_SANDBOX } from "@/lib/data/source";
-import type { PaymentResult } from "@/lib/tasks/types";
+import { GATEWAY_ANSWERS, type GatewayAnswer } from "@/lib/payment/gateway";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,9 +16,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-const RESULTS: PaymentResult[] = ["success", "pending", "failed"];
-
-const isResult = (value: string): value is PaymentResult => (RESULTS as string[]).includes(value);
+const isAnswer = (value: string): value is GatewayAnswer =>
+  (GATEWAY_ANSWERS as readonly string[]).includes(value);
 
 /**
  * Sandbox only: what the gateway answers to the next Pay or status check, under the
@@ -28,19 +27,26 @@ const isResult = (value: string): value is PaymentResult => (RESULTS as string[]
 export function GatewayResultMenu({
   value,
   onChange,
+  answers = GATEWAY_ANSWERS,
 }: {
-  value: PaymentResult;
-  onChange: (value: PaymentResult) => void;
+  value: GatewayAnswer;
+  onChange: (value: GatewayAnswer) => void;
+  /** The answers that make sense at this point; every answer by default. */
+  answers?: readonly GatewayAnswer[];
 }) {
   const t = useTranslations();
   if (!IS_SANDBOX) return null;
 
-  const label = (result: PaymentResult) =>
-    result === "success"
+  const label = (answer: GatewayAnswer) =>
+    answer === "success"
       ? t("gatewayResultMenu_paid")
-      : result === "pending"
+      : answer === "pending"
         ? t("gatewayResultMenu_stillConfirming")
-        : t("gatewayResultMenu_failed");
+        : answer === "failed"
+          ? t("gatewayResultMenu_failed")
+          : answer === "cancelled"
+            ? t("gatewayResultMenu_cancelledAtTheGateway")
+            : t("gatewayResultMenu_gatewayUnreachable");
 
   return (
     <DropdownMenu>
@@ -65,12 +71,12 @@ export function GatewayResultMenu({
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => {
-            if (isResult(next)) onChange(next);
+            if (isAnswer(next)) onChange(next);
           }}
         >
-          {RESULTS.map((result) => (
-            <DropdownMenuRadioItem key={result} value={result}>
-              {label(result)}
+          {answers.map((answer) => (
+            <DropdownMenuRadioItem key={answer} value={answer}>
+              {label(answer)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
