@@ -1546,7 +1546,7 @@ export function SignSection() {
             returned
               ? tr("signSection_sendCorrectionsToScrutiny")
               : sign.paymentPending
-                ? tr("signSection_checkPaymentStatus")
+                ? tr("signSection_checkPayment")
                 : tr("signSection_continueToPayFees")
           }
           /*
@@ -1858,7 +1858,9 @@ export function SignSection() {
 
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             {payFailed ? (
-              <StatusLine tone="error">{tr("signSection_paymentFailedNothingWasPaid")}</StatusLine>
+              <StatusLine tone="error">
+                {tr("signSection_paymentDidntGoThroughTryAgain")}
+              </StatusLine>
             ) : null}
             <FeeGroup
               title={tr("signSection_courtFees")}
@@ -1951,7 +1953,7 @@ export function SignSection() {
             tone="info"
             still={!pendingFresh}
             title={tr("signSection_paymentPending")}
-            body={tr("signSection_yourBankHasNotConfirmedThis")}
+            body={tr("signSection_waitingForTheBankDontPayAgain")}
           >
             {pendingAttempt ? (
               <OutcomeAmount
