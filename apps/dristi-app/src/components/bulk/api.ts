@@ -3,12 +3,21 @@
 import * as React from "react";
 
 import type { BatchSummary, BatchView, CaseView } from "@/lib/bulk/actions.server";
+import type { SetupBody } from "@/lib/bulk/handlers";
+import type { ApiBatchRequest } from "@/lib/bulk/contract";
+import type { NotCreated } from "@/lib/bulk/types";
 import { firstFlaggedStep } from "@/lib/bulk/flag-place";
 import { getStep } from "@/lib/filing/steps";
 import type { StepId } from "@/lib/filing/types";
 import type { AiMode } from "@/lib/court/profiles";
 
 export type { BatchSummary, BatchView, CaseView } from "@/lib/bulk/actions.server";
+
+/** An upload kept before Create, as the setup screens reopen it. */
+export type KeptSetup = Omit<Extract<NotCreated, { kind: "excel" }>, "kind"> & {
+  batchId: string;
+  batchNumber: string;
+};
 
 /* ───────────────────────────── Where batches live ───────────────────────────── */
 
@@ -69,8 +78,21 @@ export async function bulkFetch(url: string, init: RequestInit = {}): Promise<Re
   const [a, id, b, caseId] = parts;
   if (a === "batches" && !id)
     reply = method === "POST" ? await h.createBatch(store, json()) : await h.listSummaries(store);
-  else if (a === "batches" && !b) reply = await h.getBatchView(store, id, ai);
+  else if (a === "batches" && !b)
+    reply =
+      method === "DELETE"
+        ? await h.deleteNotCreated(store, id)
+        : await h.getBatchView(store, id, ai);
+  else if (a === "setups" && id)
+    reply = method === "PUT" ? await h.saveSetup(store, id, json()) : await h.getSetup(store, id);
   else if (a === "batches" && b === "actions") reply = await h.act(store, id, json());
+  else if (a === "batches" && b === "oath") {
+    if (method === "POST") {
+      const f = form();
+      reply = await h.recordOath(store, id, fileIn(f, "file"), String(f.get("by") ?? ""));
+    } else reply = await h.getOath(store, id);
+  } else if (a === "batches" && b === "start")
+    reply = method === "POST" ? await h.createPush(store, id, json()) : await h.getPush(store, id);
   else if (a === "batches" && b === "drafts") reply = await h.batchDrafts(store, id);
   else if (a === "batches" && b === "cases" && caseId)
     reply =
@@ -91,6 +113,10 @@ export async function bulkFetch(url: string, init: RequestInit = {}): Promise<Re
       method === "PUT"
         ? await h.putFile(store, id, fileIn(form(), "file"))
         : await h.getFile(store, id);
+  else if (a === "batches" && b === "sandbox-documents")
+    reply = await h.sandboxDocuments(store, id, json().scenario, ai);
+  else if (a === "sandbox" && id === "push")
+    reply = await h.sandboxPushScenario(store, json().scenario, window.location.origin);
   else if (a === "club") reply = await h.club(store, json().batchIds);
   else if (a === "extract") {
     const f = form();
@@ -145,6 +171,66 @@ export const bulkApi = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ...body, ai: aiMode }),
     }).then((r) => json<BatchView>(r)),
+  /** Keep an upload left before Create in the batch list (BLK-10m). */
+  saveSetup: (setupId: string, body: SetupBody) =>
+    bulkFetch(`/api/bulk/setups/${encodeURIComponent(setupId)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => json<{ batchId: string; batchNumber: string }>(r)),
+  /** The upload kept for a setup, or `null` when none was. */
+  getSetup: (setupId: string) =>
+    bulkFetch(`/api/bulk/setups/${encodeURIComponent(setupId)}`, { cache: "no-store" }).then((r) =>
+      r.status === 404 ? null : json<KeptSetup>(r),
+    ),
+  /** A push before it is created: what was sent (§3). */
+  getPush: (id: string) =>
+    bulkFetch(`/api/bulk/batches/${id}/start`, { cache: "no-store" }).then((r) =>
+      json<{
+        batchId: string;
+        batchNumber: string;
+        client: string;
+        source: BatchSummary["source"];
+        request: ApiBatchRequest;
+      }>(r),
+    ),
+  /** Create a push with the facts chosen on Facts of the case. */
+  createPush: (
+    id: string,
+    detailsFormat: ApiBatchRequest["detailsFormat"],
+    factsFor?: ApiBatchRequest["factsFor"],
+  ) =>
+    bulkFetch(`/api/bulk/batches/${id}/start`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ detailsFormat, factsFor }),
+    }).then((r) => json<{ batchId: string; batchNumber: string }>(r)),
+  /** Sandbox: Provakil pushes one of the 300-case scenarios. */
+  sandboxPush: (scenario: string) =>
+    bulkFetch("/api/bulk/sandbox/push", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario }),
+    }).then((r) => json<{ batchId: string; batchNumber: string }>(r)),
+  /** Sandbox: every case's documents filed at once, in one of three states. */
+  sandboxDocuments: (id: string, scenario: "all" | "most" | "issues") =>
+    bulkFetch(`/api/bulk/batches/${id}/sandbox-documents?ai=${aiMode}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario }),
+    }).then((r) => json<BatchView>(r)),
+  /** The list's Delete, for a batch not created yet. */
+  deleteNotCreated: (id: string) =>
+    bulkFetch(`/api/bulk/batches/${id}`, { method: "DELETE" }).then((r) =>
+      json<{ deleted: string }>(r),
+    ),
+  /** Take a case out; the reply says when that was the batch's last and the batch is gone. */
+  remove: (id: string, caseId: string) =>
+    bulkFetch(`/api/bulk/batches/${id}/actions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "remove", caseId, ai: aiMode }),
+    }).then((r) => json<BatchView | { deleted: string }>(r)),
   /** `poor`: the browser's readability check found the scan too small to read. */
   attach: (id: string, caseId: string, slotKey: string, file: File, poor = false) => {
     const form = new FormData();

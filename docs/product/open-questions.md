@@ -53,6 +53,14 @@ given for each, to be revisited when the answer comes:
   mandate or a representative's authority. Until it does, both upload as
   `OTHER_SUPPORTING_DOCUMENT` under their own name; the loan statement and the loan
   agreement upload as `PROOF_OF_DEBT` (`lib/filing/data/cases-api.ts`).
+- Bulk filing, changing a batch's complainants or advocates after it is created: the
+  Bulk Filing PRD sets them once for every case at creation (`BLK-04`, `BLK-05`), then
+  lets each case change its own, without touching the others (`BLK-06`). It does not
+  say whether one change can reach many cases (for example, a new advocate on all 50).
+  If it can: does it go to every case not yet signed, or to chosen ones, and what
+  happens to a case whose parties were already changed on its own? Until answered,
+  Common details is editable before the batch is created and read-only after it, and
+  a case's parties are changed in that case (owner, 2026-11-11).
 
 ## Evidence still needed
 

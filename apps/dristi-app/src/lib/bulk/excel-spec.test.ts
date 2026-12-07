@@ -45,13 +45,16 @@ test("every police station the PRD asks for is required in the sheet", () => {
   assert.equal(req("drawerPolice"), "When not deposited in complainant's account");
 });
 
-test("the template is the PRD's 80 columns, every repeat numbered", () => {
+test("the template is the PRD's 79 columns, every repeat numbered, with no case reference", () => {
   const all = templateColumns();
-  assert.equal(all.length, 80);
+  assert.equal(all.length, 79);
   const headers = all.map((t) => t.header);
-  assert.equal(new Set(headers).size, 80, "no header twice");
+  assert.equal(new Set(headers).size, 79, "no header twice");
+  assert.ok(
+    !headers.includes("Case reference"),
+    "BLK-07 withdrawn: a case is known by its draft number",
+  );
   for (const h of [
-    "Case reference",
     "Accused 1 name",
     "Accused 2 name",
     "Accused 1 address 1 pincode",
@@ -101,9 +104,12 @@ test("headers and aliases never collide", () => {
   }
 });
 
-test("list values read leniently, unknowns stay unknown", () => {
+test("list values match ignoring letter case only; spacing and punctuation go to Match values (BLK-33)", () => {
   assert.equal(listValue("returnReason", "funds insufficient"), "funds-insufficient");
-  assert.equal(listValue("modeOfService", "Registered Post (RPAD)"), "rpad");
+  assert.equal(listValue("returnReason", "FUNDS INSUFFICIENT"), "funds-insufficient");
+  assert.equal(listValue("modeOfService", "registered post (rpad)"), "rpad");
+  assert.equal(listValue("returnReason", "Funds insufficient."), null);
+  assert.equal(listValue("returnReason", "Funds-insufficient"), null);
   assert.equal(listValue("returnReason", "Funds Insuff."), null);
 });
 

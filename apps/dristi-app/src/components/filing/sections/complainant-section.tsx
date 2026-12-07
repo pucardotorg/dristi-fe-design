@@ -8,6 +8,8 @@
  */
 
 import * as React from "react";
+
+import { useFieldPolicy } from "@/components/filing/field-policy";
 import { useRouter } from "next/navigation";
 import { TriangleAlertIcon } from "lucide-react";
 
@@ -267,6 +269,8 @@ export function ComplainantSection() {
   const sourceDocLabel = sourceSlot?.label ?? PARTY_DOC_LABELS[shownDoc ?? "id-proof"];
   /** Appearing in person settles the PoA question — see the note on the control. */
   const inPerson = c.pip === "yes";
+  // A host whose cases are all advocate-filed doesn't ask (bulk filing).
+  const pipAsked = useFieldPolicy()?.partyInPerson !== false;
 
   /**
    * One step, not two: the OTP is what authorises reading a saved record back onto the
@@ -339,13 +343,15 @@ export function ComplainantSection() {
         <CorrectionInstance value={active}>
           {/* Representation & type */}
           <FormCard title={t("complainantSection_representationType")}>
-            <FormField asGroup label={t("complainantSection_isThisComplainantAppearingInPerson")}>
-              <YesNoSegmented
-                value={c.pip}
-                onValueChange={(v) => set("pip", v)}
-                ariaLabel={t("complainantSection_isThisComplainantAppearingInPerson")}
-              />
-            </FormField>
+            {pipAsked || c.pip === "yes" ? (
+              <FormField asGroup label={t("complainantSection_isThisComplainantAppearingInPerson")}>
+                <YesNoSegmented
+                  value={c.pip}
+                  onValueChange={(v) => set("pip", v)}
+                  ariaLabel={t("complainantSection_isThisComplainantAppearingInPerson")}
+                />
+              </FormField>
+            ) : null}
             <FormField asGroup label={t("complainantSection_complainantType")}>
               <Segmented
                 value={c.type}

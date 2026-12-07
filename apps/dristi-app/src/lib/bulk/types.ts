@@ -8,7 +8,20 @@
  * deliberately, which moves the cases into a new batch and closes the originals.
  */
 
+import type { ApiBatchRequest } from "./contract";
 import type { FilingDraft, SignInstrument, StoredFileRef } from "@/lib/filing/types";
+
+/**
+ * The batch's Common details as they were filled (BLK-05): its complainants, advocates,
+ * their documents and the ADR answer. Kept on the batch so the step reopens on the same
+ * pages it was filled on, read-only, rather than as a summary (owner, 2026-11-11).
+ */
+export type BatchCommon = {
+  complainants: FilingDraft["complainants"];
+  advocates: FilingDraft["advocates"];
+  documents: FilingDraft["intake"]["parties"];
+  adr: FilingDraft["adr"]["adr"];
+};
 
 export type BatchSourceKind = "api" | "excel" | "documents" | "clubbed";
 
@@ -34,8 +47,8 @@ export const AADHAAR_DOCS_PER_OTP = 5;
 
 /** The rule above, for the hint that links to it. */
 export const AADHAAR_LIMIT_SOURCE = {
-  title: "bulkTypes_eSignApiSpecificationsV33",
-  publisher: "bulkTypes_controllerOfCertifyingAuthoritiesMeitY",
+  title: "eSign API Specifications v3.3, §3.3.1.1",
+  publisher: "Controller of Certifying Authorities, MeitY",
   url: "https://cca.gov.in/sites/files/pdf/esign/eSign-APIv3.3.pdf#page=14",
   quote: "Maximum 5",
 } as const;
@@ -50,8 +63,14 @@ export const SIGN_INSTRUMENT: Record<BulkSignMethod, SignInstrument> = {
 
 export type BatchCase = {
   id: string;
-  /** The sender's reference (loan account number), shown beside the parties. */
+  /**
+   * The key the case came in under: the sender's reference for an API push, "R12" for
+   * Excel row 12. Never shown: the filer knows a case by its draft number (`draftNumber`,
+   * BLK-04b), and the filer's own reference is withdrawn (BLK-07).
+   */
   reference: string;
+  /** The case's row in the Excel file, which its draft number carries (B7-R12). */
+  row?: number;
   draft: FilingDraft;
   /** Soft flags the filer chose to skip, by flag id. */
   skipped: string[];
@@ -99,7 +118,7 @@ export type BatchSigning = {
 
 export type Batch = {
   id: string;
-  /** "BLK-2026-0003" — what the filer calls it. */
+  /** "B3": B and a count of the filer's own batches (BLK-04a). */
   number: string;
   source: BatchSource;
   /** The complainant, as the batch list names it. */
@@ -118,6 +137,85 @@ export type Batch = {
    * the bell flags it until someone does. Absent on batches stored before this existed.
    */
   openedAt?: string | null;
+  /**
+   * Common details as set when the batch was created. Absent on an API push and on batches
+   * stored before this existed: those read them from the first case, which got them first.
+   */
+  common?: BatchCommon;
+  /**
+   * The complainant's oath for the batch (owner, 2026-11-17): one general affirmation, by
+   * whoever signs for the complainant, recorded on camera through a link, as in individual
+   * filing (`OTH`). Paying waits for it.
+   */
+  oath?: BatchOath;
+  /** The upload setup this batch was created from, so a late save of it never makes another. */
+  setupId?: string;
+  /** Set until the batch is created (`NotCreated`); absent on a created batch. */
+  notCreated?: NotCreated;
+};
+
+/**
+ * An Excel upload's screens as the filer left them, to come back to (BLK-10m): the setup's
+ * Common details and, once a file is read, the file and every choice made on it.
+ */
+export type UploadSnapshot = {
+  format: "template" | "own" | null;
+  template: boolean;
+  fileName: string;
+  book: {
+    cases: {
+      name: string;
+      headers: string[];
+      rows: string[][];
+      discarded: number;
+      rowNumbers?: number[];
+    };
+  };
+  map: Record<string, number | { every: string } | null>;
+  values: Record<string, Record<string, string>>;
+  counts: Record<string, number>;
+  later: string[];
+  factsChoice: { id: string | undefined; html: string } | null;
+  everyCase: boolean | null;
+  /** Each case's facts as chosen on Facts of the case (absent in setups kept before). */
+  factsPicks?: FactsPicks;
+};
+
+/**
+ * Facts of the case chosen case by case, by reference: rows whose own text gives way to the
+ * batch's, and text written for one case on the screen.
+ */
+export type FactsPicks = { batchFor: string[]; written: Record<string, string> };
+
+/**
+ * A batch that is not created yet, listed so the filer can come back to it or delete it.
+ *
+ *  · `excel`: an upload left before Create (BLK-10m). `path` is where it was left, under
+ *    the setup (`advocate`, `file?step=map`), and `where` says it in words.
+ *  · `api`: a push from a client's system. Its cases are built (their documents fetched)
+ *    on arrival, but it starts at Facts of the case and becomes a batch on Create (§3):
+ *    `request` is what was sent, for the Facts preview.
+ */
+export type NotCreated =
+  | {
+      kind: "excel";
+      setupId: string;
+      path: string;
+      where: string;
+      draft: FilingDraft;
+      upload?: UploadSnapshot;
+    }
+  | { kind: "api"; request: ApiBatchRequest };
+
+export type BatchOath = {
+  /** When the link was last sent to the complainant's representative. */
+  sentAt?: string;
+  /** When the oath was recorded. */
+  takenAt?: string;
+  /** The recording; `null` for the sandbox shortcut that marks it taken. */
+  video?: StoredFileRef | null;
+  /** Who took it, as their link named them. */
+  by?: string;
 };
 
 /** Where one case stands in its batch. */

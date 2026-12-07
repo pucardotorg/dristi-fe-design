@@ -274,7 +274,8 @@ async function buildDraft(
 
   /* ADR and prayers (PRY). The prayers and affidavit keep the standard templates. */
   if (req.adr) draft.adr.adr = req.adr;
-  draft.adr.otherDetails = paragraphs(c.otherDetails);
+  const written = req.factsFor?.[trim(c.reference)];
+  draft.adr.otherDetails = written ? formattingOnly(written) : paragraphs(c.otherDetails);
   if (trim(c.interimRelief)) draft.adr.interimRelief = paragraphs(c.interimRelief);
   if (trim(c.finalRelief)) draft.adr.finalRelief = paragraphs(c.finalRelief);
   if (trim(c.affidavit)) draft.affidavit = paragraphs(c.affidavit);
@@ -327,21 +328,44 @@ async function buildDraft(
   draft.lastStep = "preview";
   /* PRY-1 from the batch's format, for a case that brought no additional details. Written
      last, so every value the format names is already on the draft. */
-  const format = req.detailsFormat;
-  if (format && !trim(c.otherDetails)) {
-    const court = format.court;
-    draft.adr.otherDetails = generateDetails(
-      formattingOnly(format.html),
-      draft,
-      court ? (text) => localizeCourtText(text, court) : undefined,
-    );
-    draft.adr.detailsFormat = format.id;
-  }
+  if (req.detailsFormat && !written && takesBatchText(req.detailsFormat, c))
+    writeFacts(draft, req.detailsFormat);
 
   draft.createdAt = now;
   draft.updatedAt = now;
 
   return { draft, unknownBar, fetchFailed, unknownService, unstated, docText };
+}
+
+/** Whether a case gets the batch's facts: it brought none, or the filer chose them for it. */
+export function takesBatchText(
+  format: NonNullable<ApiBatchRequest["detailsFormat"]>,
+  c: { reference: string; otherDetails?: string },
+): boolean {
+  return (
+    !!format.everyCase || !trim(c.otherDetails) || !!format.batchFor?.includes(trim(c.reference))
+  );
+}
+
+/**
+ * The batch's facts of the case (PRY-1) written for one case from its own details. Run
+ * again once the batch's own complainants and advocates are on the case (`applyParties`):
+ * written before, every complainant field stayed a blank (owner, 2026-11-10).
+ */
+export function writeFacts(
+  draft: FilingDraft,
+  format: NonNullable<ApiBatchRequest["detailsFormat"]>,
+): void {
+  const court = format.court;
+  // A field with no value or several in this case stays unfilled, and the case is marked
+  // Needs fixing until the filer writes it (BLK-10h).
+  draft.adr.otherDetails = generateDetails(
+    formattingOnly(format.html),
+    draft,
+    court ? (text) => localizeCourtText(text, court) : undefined,
+    { single: true },
+  );
+  draft.adr.detailsFormat = format.id;
 }
 
 /**
@@ -396,11 +420,15 @@ export async function buildBatch(
 ): Promise<Omit<Batch, "number">> {
   const now = new Date().toISOString();
   const cases: BatchCase[] = [];
-  for (const c of req.cases) {
+  for (const [i, c] of req.cases.entries()) {
     const built = await buildDraft(req, c, fetchDocument);
+    // An Excel case's key is its row ("R12"), which its draft number carries (BLK-04b); a
+    // pushed case has no row, so its place in the request stands in.
+    const excelRow = source.kind === "api" ? null : /^R(\d+)$/.exec(trim(c.reference));
     cases.push({
       id: newId("bc"),
       reference: trim(c.reference),
+      row: excelRow ? Number(excelRow[1]) : i + 1,
       draft: built.draft,
       skipped: [],
       noContactDeclared: [],

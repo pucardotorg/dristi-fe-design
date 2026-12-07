@@ -18,6 +18,8 @@ import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { FilingFooter } from "@/components/filing/filing-footer";
+import { BatchFooter } from "./batch-footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -31,7 +33,6 @@ import {
 import type { BatchCtx } from "./batch-screen";
 import { bulkFetch } from "./api";
 import { StatusLine } from "@/components/feedback";
-import { useTranslations } from "next-intl";
 
 export const ist = (iso: string) =>
   `${new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST`;
@@ -41,7 +42,6 @@ export const ist = (iso: string) =>
  * grouped by the payment that filed it. From here each case goes to scrutiny on its own.
  */
 export function FiledTab({ batch, go }: BatchCtx) {
-  const t = useTranslations();
   const filed = batch.cases.filter((c) => c.stage === "filed");
   const left = batch.total - filed.length;
   // A filed case opens read-only, as the court will read it.
@@ -62,11 +62,21 @@ export function FiledTab({ batch, go }: BatchCtx) {
 
   if (filed.length === 0) {
     return (
-      <Card variant="raised">
-        <CardContent className="text-body-compact text-muted-foreground">
-          {t("filedTab_nothingFiledYetCasesShowHere")}
-        </CardContent>
-      </Card>
+      <>
+        <Card variant="raised">
+          <CardContent className="text-body-compact text-muted-foreground">
+            Nothing filed yet. Cases appear here once paid.
+          </CardContent>
+        </Card>
+        <BatchFooter>
+          <FilingFooter
+            showSaveState={false}
+            onBack={() => go("pay")}
+            continueLabel="All batches"
+            continueHref="/filings/bulk"
+          />
+        </BatchFooter>
+      </>
     );
   }
 
@@ -80,27 +90,20 @@ export function FiledTab({ batch, go }: BatchCtx) {
           icon={ListChecksIcon}
           still
           title={
-            <span className="tabular-nums">
-              {t("filedTab_lengthOfTotalCasesFiled", {
-                length: String(filed.length),
-                total: String(batch.total),
-              })}
-            </span>
+            <span className="tabular-nums">{`${filed.length} of ${batch.total} cases filed`}</span>
           }
         >
-          {t("filedTab_eachCaseNowGoesToThe")}
+          Each case now goes to court scrutiny on its own.
           {left ? (
             <>
-              {t.rich("filedTab_leftStillToGo", {
-                left: String(left),
-                span: (chunks) => <span className="tabular-nums">{chunks}</span>,
-              })}
+              {" "}
+              <span className="tabular-nums">{left}</span> still to go.{" "}
               <button
                 type="button"
                 className="underline"
                 onClick={() => go(batch.counts.signed ? "pay" : "scrutiny")}
               >
-                {batch.counts.signed ? t("filedTab_goToPayment") : t("filedTab_openScrutiny")}
+                {batch.counts.signed ? "Go to payment" : "Open scrutiny"}
               </button>
             </>
           ) : null}
@@ -113,28 +116,24 @@ export function FiledTab({ batch, go }: BatchCtx) {
           <Card key={p.ref} variant="raised" className="gap-0 py-0">
             <CardHeader className="px-6 py-4">
               <CardTitle className="text-body font-semibold tabular-nums">
-                {t("filedTab_lengthFiledAtIst", { length: String(cases.length), ist: ist(p.at) })}
+                {cases.length} filed at {ist(p.at)}
               </CardTitle>
               <CardDescription className="tabular-nums">
-                {t("filedTab_transactionRefMoney", { ref: p.ref, money: money(p.amount) })}
+                Transaction {p.ref} · {money(p.amount)}
               </CardDescription>
             </CardHeader>
             <div className="overflow-x-auto px-2 pb-2">
               <Table
                 className="border-separate border-spacing-0"
-                aria-label={t("filedTab_casesFiledByRef", { ref: p.ref })}
+                aria-label={`Cases filed by ${p.ref}`}
               >
                 <TableHeader>
                   <TableRow className={TABLE_HEAD_ROW}>
-                    <TableHead className={cn(TABLE_HEAD, "pl-4")}>
-                      {t("filedTab_reference")}
-                    </TableHead>
-                    <TableHead className={TABLE_HEAD}>{t("filedTab_parties")}</TableHead>
-                    <TableHead className={TABLE_HEAD}>{t("filedTab_caseFileNumber")}</TableHead>
-                    <TableHead className={TABLE_HEAD}>{t("filedTab_receipt")}</TableHead>
-                    <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>
-                      {t("filedTab_paid")}
-                    </TableHead>
+                    <TableHead className={cn(TABLE_HEAD, "pl-4")}>Reference</TableHead>
+                    <TableHead className={TABLE_HEAD}>Parties</TableHead>
+                    <TableHead className={TABLE_HEAD}>Case file number</TableHead>
+                    <TableHead className={TABLE_HEAD}>Receipt</TableHead>
+                    <TableHead className={cn(TABLE_HEAD, "pr-4 text-right")}>Paid</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className={tableBodyClass({ hover: true })}>
@@ -153,7 +152,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                             setOpenId(c.id);
                           }}
                         >
-                          {c.reference}
+                          {c.draftNumber}
                         </button>
                       </TableCell>
                       <TableCell className={cn(TABLE_CELL, "min-w-56 whitespace-normal")}>
@@ -186,11 +185,8 @@ export function FiledTab({ batch, go }: BatchCtx) {
                   {opened.title}
                 </DialogTitle>
                 <DialogDescription className="tabular-nums">
-                  {t("filedTab_referenceCaseFileCaseFileNumber", {
-                    reference: opened.reference,
-                    caseFileNumber: opened.caseFileNumber ?? "",
-                    receiptNumber: opened.receiptNumber ?? "",
-                  })}
+                  {opened.draftNumber} · Case file {opened.caseFileNumber} · Receipt{" "}
+                  {opened.receiptNumber}
                 </DialogDescription>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken p-4 sm:p-6">
@@ -198,7 +194,7 @@ export function FiledTab({ batch, go }: BatchCtx) {
                   <CourtDocument draft={drafts[opened.id]} />
                 ) : drafts ? (
                   <p className="text-body-compact text-muted-foreground">
-                    {t("filedTab_thisCaseCouldNotBeLoaded")}
+                    This case could not be loaded.
                   </p>
                 ) : (
                   <div className="flex justify-center py-12">
@@ -210,6 +206,14 @@ export function FiledTab({ batch, go }: BatchCtx) {
           ) : null}
         </ChromeDialogContent>
       </Dialog>
+      <BatchFooter>
+        <FilingFooter
+          showSaveState={false}
+          onBack={() => go("pay")}
+          continueLabel="All batches"
+          continueHref="/filings/bulk"
+        />
+      </BatchFooter>
     </div>
   );
 }

@@ -17,6 +17,7 @@
  * filing would also call it complete (PRD constraint 2, one set of validation rules).
  */
 
+import { bracketsIn, unfilledFields } from "@/lib/filing/detail-fields";
 import {
   ACCUSED_ENTITY_TYPES,
   ENTITY_TYPES,
@@ -117,7 +118,7 @@ function addressFlags(
       level: "hold",
       at: `${path}.line1`,
       message: "Address line is missing.",
-      fix: { kind: "text", path: `${path}.line1`, label: "scrutiny_address", value: "" },
+      fix: { kind: "text", path: `${path}.line1`, label: "Address", value: "" },
     });
   if (!a.city.trim())
     push({
@@ -126,7 +127,7 @@ function addressFlags(
       level: "hold",
       at: `${path}.city`,
       message: "City is missing.",
-      fix: { kind: "text", path: `${path}.city`, label: "scrutiny_city", value: "" },
+      fix: { kind: "text", path: `${path}.city`, label: "City", value: "" },
     });
   if (!/^\d{6}$/.test(a.pin))
     push({
@@ -138,7 +139,7 @@ function addressFlags(
       fix: {
         kind: "text",
         path: `${path}.pin`,
-        label: "scrutiny_pincode",
+        label: "Pincode",
         value: a.pin,
         inputMode: "numeric",
       },
@@ -205,7 +206,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "select",
             path: `complainants.${k}.entType`,
-            label: "scrutiny_typeOfInstitution",
+            label: "Type of institution",
             value: "",
             options: ENTITY_TYPES,
           },
@@ -221,7 +222,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.entName`,
-            label: "scrutiny_institutionName",
+            label: "Institution name",
             value: "",
           },
         });
@@ -236,7 +237,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.entCinPan`,
-            label: "scrutiny_cinOrPan",
+            label: "CIN or PAN",
             value: c.entCinPan,
           },
         });
@@ -260,7 +261,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.rep.mobile`,
-            label: "scrutiny_representativesMobile",
+            label: "Representative's mobile",
             value: r.mobile,
             inputMode: "tel",
           },
@@ -276,7 +277,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.rep.name`,
-            label: "scrutiny_representativesName",
+            label: "Representative's name",
             value: "",
           },
         });
@@ -293,7 +294,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.rep.age`,
-            label: "scrutiny_representativesAge",
+            label: "Representative's age",
             value: r.age,
             inputMode: "numeric",
           },
@@ -309,7 +310,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.rep.designation`,
-            label: "scrutiny_designation",
+            label: "Designation",
             value: "",
           },
         });
@@ -331,7 +332,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.name`,
-            label: "scrutiny_complainantsName",
+            label: "Complainant's name",
             value: "",
           },
         });
@@ -346,7 +347,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.mobile`,
-            label: "scrutiny_complainantsMobile",
+            label: "Complainant's mobile",
             value: c.mobile,
             inputMode: "tel",
           },
@@ -362,7 +363,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `complainants.${k}.age`,
-            label: "scrutiny_complainantsAge",
+            label: "Complainant's age",
             value: c.age,
             inputMode: "numeric",
           },
@@ -388,7 +389,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `advocates.${i}.barNumber`,
-          label: "scrutiny_advocate",
+          label: "Advocate",
           value: "",
           options: OFFICE_ADVOCATES.map((b) => ({
             value: b.barNumber,
@@ -425,7 +426,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         level: "hold",
         at: `${p}.name`,
         message: "Name is missing.",
-        fix: { kind: "text", path: `${p}.name`, label: "scrutiny_name", value: "" },
+        fix: { kind: "text", path: `${p}.name`, label: "Name", value: "" },
       });
     else if (a.type === "individual" && !NAME.test(a.name.trim()))
       push({
@@ -435,7 +436,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         level: "hold",
         at: `${p}.name`,
         message: `Name "${a.name}" has characters other than letters.`,
-        fix: { kind: "text", path: `${p}.name`, label: "scrutiny_name", value: a.name },
+        fix: { kind: "text", path: `${p}.name`, label: "Name", value: a.name },
       });
     if (a.type === "institution" && !listed(ACCUSED_ENTITY_TYPES, a.entType))
       push({
@@ -450,7 +451,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `${p}.entType`,
-          label: "scrutiny_typeOfInstitution",
+          label: "Type of institution",
           value: "",
           options: ACCUSED_ENTITY_TYPES,
         },
@@ -465,8 +466,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "ACC-6",
         level: "hold",
         at: `${p}.contact`,
-        message:
-          "Neither mobile nor email is on record. Add one, or declare that neither is known.",
+        message: "No mobile or email. Add one, or declare neither is known.",
         fix: { kind: "declare-no-contact", accusedId: a.id },
       });
     if (contact.mobile && !MOBILE.test(contact.mobile))
@@ -480,7 +480,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.contacts.0.mobile`,
-          label: "scrutiny_mobile",
+          label: "Mobile",
           value: contact.mobile,
           inputMode: "tel",
         },
@@ -492,11 +492,11 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LIT-3",
         level: "hold",
         at: `${p}.mobile-dup`,
-        message: "Mobile is the same as the complainant's. Each party needs their own number.",
+        message: "Same mobile as the complainant's. Each party needs their own.",
         fix: {
           kind: "text",
           path: `${p}.contacts.0.mobile`,
-          label: "scrutiny_mobile",
+          label: "Mobile",
           value: contact.mobile,
           inputMode: "tel",
         },
@@ -512,7 +512,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.contacts.0.email`,
-          label: "scrutiny_email",
+          label: "Email",
           value: contact.email,
           inputMode: "email",
         },
@@ -544,7 +544,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `${p}.reps.0.name`,
-            label: "scrutiny_personResponsibleFullName",
+            label: "Person responsible, full name",
             value: "",
           },
         });
@@ -584,7 +584,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.amount`,
-          label: "scrutiny_amount",
+          label: "Amount (₹)",
           value: q.amount,
           inputMode: "numeric",
         },
@@ -600,7 +600,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.chequeNumber`,
-          label: "scrutiny_chequeNumber",
+          label: "Cheque number",
           value: q.chequeNumber,
           inputMode: "numeric",
         },
@@ -616,7 +616,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.ifsc`,
-          label: "scrutiny_drawerBankIfsc",
+          label: "Drawer bank IFSC",
           value: q.ifsc,
         },
       });
@@ -631,7 +631,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.ifsc`,
-          label: "scrutiny_drawerBankIfsc",
+          label: "Drawer bank IFSC",
           value: q.ifsc,
         },
       });
@@ -648,7 +648,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.accountNumber`,
-          label: "scrutiny_drawerAccountNumber",
+          label: "Drawer account number",
           value: q.accountNumber,
           inputMode: "numeric",
         },
@@ -680,7 +680,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "date",
             path: `${p}.presentDate`,
-            label: "scrutiny_presentationDate",
+            label: "Presentation date",
             value: q.presentDate,
           },
         });
@@ -708,7 +708,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "date",
             path: `${p}.returnDate`,
-            label: "scrutiny_returnDate",
+            label: "Return date",
             value: q.returnDate,
           },
         });
@@ -724,7 +724,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `${p}.returnReason`,
-          label: "scrutiny_returnReason",
+          label: "Return reason",
           value: "",
           options: RETURN_REASONS,
         },
@@ -740,7 +740,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `${p}.returnReason`,
-          label: "scrutiny_returnReason",
+          label: "Return reason",
           value: "",
           options: RETURN_REASONS,
         },
@@ -775,7 +775,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `${p}.natureDebt`,
-          label: "scrutiny_natureOfDebt",
+          label: "Nature of debt",
           value: "",
           options: NATURE_OF_DEBT,
         },
@@ -792,7 +792,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.natureDebtOther`,
-          label: "scrutiny_natureOfDebtOther",
+          label: "Describe the other liability",
           value: "",
         },
       });
@@ -816,7 +816,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "date",
             path: `${p}.dispatchDate`,
-            label: "scrutiny_dispatchDate",
+            label: "Dispatch date",
             value: n.dispatchDate,
           },
         });
@@ -834,7 +834,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "select",
           path: `${p}.modeService`,
-          label: "scrutiny_modeOfService",
+          label: "Mode of service",
           value: "",
           options: MODE_OF_SERVICE,
         },
@@ -847,16 +847,15 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-5",
         level: "hold",
         at: `${p}.delivered`,
-        message:
-          "Delivery status is not known yet. The cause of action runs from service, so the case cannot be filed until it is.",
+        message: "Delivery status unknown. The case can't be filed until the notice is served.",
         fix: {
           kind: "select",
           path: `${p}.delivered`,
-          label: "scrutiny_wasTheNoticeDelivered",
+          label: "Was the notice delivered?",
           value: "",
           options: [
-            { value: "yes", label: "scrutiny_yesDelivered" },
-            { value: "no", label: "scrutiny_noReturnedUndelivered" },
+            { value: "yes", label: "Yes, delivered" },
+            { value: "no", label: "No, returned undelivered" },
           ],
         },
       });
@@ -882,7 +881,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
             fix: {
               kind: "date",
               path: `${p}.deliveryDate`,
-              label: "scrutiny_deliveryDate",
+              label: "Delivery date",
               value: n.deliveryDate,
             },
           });
@@ -909,7 +908,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
             fix: {
               kind: "date",
               path: `${p}.returnDate`,
-              label: "scrutiny_noticeReturnDate",
+              label: "Notice return date",
               value: n.returnDate,
             },
           });
@@ -927,7 +926,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "select",
             path: `${p}.nonDeliveryReason`,
-            label: "scrutiny_reasonForNonDelivery",
+            label: "Reason for non-delivery",
             value: "",
             options: NON_DELIVERY_REASONS,
           },
@@ -940,15 +939,15 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-9",
         level: "hold",
         at: `${p}.replied`,
-        message: "Whether the accused replied is not stated.",
+        message: "Accused's reply not stated.",
         fix: {
           kind: "select",
           path: `${p}.replied`,
-          label: "scrutiny_hasTheAccusedReplied",
+          label: "Has the accused replied?",
           value: "",
           options: [
-            { value: "yes", label: "scrutiny_yes" },
-            { value: "no", label: "scrutiny_no" },
+            { value: "yes", label: "Yes" },
+            { value: "no", label: "No" },
           ],
         },
       });
@@ -965,7 +964,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           fix: {
             kind: "text",
             path: `${p}.partAmount`,
-            label: "scrutiny_amountPaid",
+            label: "Amount paid (₹)",
             value: n.partAmount,
             inputMode: "numeric",
           },
@@ -977,11 +976,11 @@ export function caseFlags(bc: BatchCase): Flag[] {
         field: "LDN-10",
         level: "hold",
         at: `${p}.paymentStatus`,
-        message: "Payment after notice is not stated.",
+        message: "Payment after notice not stated.",
         fix: {
           kind: "select",
           path: `${p}.paymentStatus`,
-          label: "scrutiny_paymentAfterNotice",
+          label: "Payment after notice",
           value: "",
           options: PAYMENT_STATUS,
         },
@@ -1029,7 +1028,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.fullName`,
-          label: "scrutiny_witnessName",
+          label: "Witness name",
           value: "",
         },
       });
@@ -1044,7 +1043,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.contacts.0.mobile`,
-          label: "scrutiny_witnessMobile",
+          label: "Witness mobile",
           value: contact.mobile,
           inputMode: "tel",
         },
@@ -1060,7 +1059,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         fix: {
           kind: "text",
           path: `${p}.contacts.0.email`,
-          label: "scrutiny_witnessEmail",
+          label: "Witness email",
           value: contact.email,
           inputMode: "email",
         },
@@ -1078,15 +1077,15 @@ export function caseFlags(bc: BatchCase): Flag[] {
       field: "JUR-1",
       level: "hold",
       at: "jurisdiction.deposited",
-      message: "Whether the cheque was deposited in the complainant's own account is not stated.",
+      message: "Deposit account not stated.",
       fix: {
         kind: "select",
         path: "jurisdiction.deposited",
-        label: "scrutiny_depositedInTheComplainantsOwnAccount",
+        label: "Deposited in the complainant's own account?",
         value: "",
         options: [
-          { value: "yes", label: "scrutiny_yes" },
-          { value: "no", label: "scrutiny_no" },
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
         ],
       },
     });
@@ -1103,7 +1102,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
       fix: {
         kind: "text",
         path: "jurisdiction.ifsc",
-        label: "scrutiny_complainantBranchIfsc",
+        label: "Complainant branch IFSC",
         value: d.jurisdiction.ifsc,
       },
     });
@@ -1118,7 +1117,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
       fix: {
         kind: "text",
         path: "jurisdiction.drawerPolice",
-        label: "scrutiny_policeStation",
+        label: "Police station",
         value: "",
       },
     });
@@ -1128,7 +1127,6 @@ export function caseFlags(bc: BatchCase): Flag[] {
     // Say what to enter, not only what is wrong: a service date in the future is a typing
     // slip; a real but recent one means the case waits, or the date allows filing today.
     const today = new Date().toISOString().slice(0, 10);
-    const latest = new Date(Date.now() - 15 * 86_400_000).toISOString().slice(0, 10);
     const served =
       d.notices.map((n) => (n.delivered === "no" ? n.returnDate : n.deliveryDate)).find(Boolean) ??
       "";
@@ -1140,8 +1138,8 @@ export function caseFlags(bc: BatchCase): Flag[] {
       at: "jur.cause",
       message:
         served && served > today
-          ? `${toLongDate(served)} is in the future. Enter the day the notice was actually delivered.`
-          : `To file today, the notice must have been served on or before ${toLongDate(latest)} (15 days ago). If it was served later, this case can be filed from ${toLongDate(lim.causeDate)}.`,
+          ? `${toLongDate(served)} is in the future. Enter the day it was delivered.`
+          : `Too early to file. It can be filed from ${toLongDate(lim.causeDate)}, when the cause of action arises.`,
     });
   } else if (lim.elapsed !== null && !lim.withinLimit && !d.jurisdiction.condonationReason.trim())
     push({
@@ -1150,11 +1148,11 @@ export function caseFlags(bc: BatchCase): Flag[] {
       field: "JUR-12",
       level: "hold",
       at: "jur.condonation",
-      message: `Filed ${lim.overBy} day${lim.overBy === 1 ? "" : "s"} after the one-month limit. A reason for condonation of delay is needed.`,
+      message: `${lim.overBy} day${lim.overBy === 1 ? "" : "s"} past the one-month limit. Add a reason for condonation of delay.`,
       fix: {
         kind: "text",
         path: "jurisdiction.condonationReason",
-        label: "scrutiny_reasonForCondonationOfDelay",
+        label: "Reason for condonation of delay",
         value: "",
         multiline: true,
       },
@@ -1171,8 +1169,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
           where: doc.name,
           level: "soft",
           at: `doc.${doc.intakeKey ?? doc.id}.poor`,
-          message:
-            "This scan looks blurry or cropped. Please re-upload a clearer copy so the court can read it.",
+          message: "Blurry or cropped. Upload a clearer scan.",
           fix: doc.intakeKey
             ? { kind: "upload", slotKey: doc.intakeKey, label: doc.name }
             : { kind: "documents" },
@@ -1188,13 +1185,51 @@ export function caseFlags(bc: BatchCase): Flag[] {
         where: "Documents",
         level: "hold",
         at: `doc.${doc.intakeKey ?? doc.id}`,
-        message: `${code ? DOC_CODE_LABEL[code.code] : doc.name}${code && code.index && (code.code === "DCM-1" || code.code === "DCM-2" ? d.cheques : d.notices).length > 1 ? ` ${code.index}` : ""} is missing.${bc.fetchFailed.length ? " It was sent but could not be fetched." : ""}`,
+        message: `${code ? DOC_CODE_LABEL[code.code] : doc.name}${code && code.index && (code.code === "DCM-1" || code.code === "DCM-2" ? d.cheques : d.notices).length > 1 ? ` ${code.index}` : ""} is missing.${bc.fetchFailed.length ? " It was sent but couldn't be fetched." : ""}`,
         fix: doc.intakeKey
           ? { kind: "upload", slotKey: doc.intakeKey, label: doc.name }
           : { kind: "documents" },
       });
     }
   }
+
+  /*
+   * ── Facts of the case (PRY-1): fields left unfilled, and blanks nobody has written ──
+   * A field the case has no value for, or more than one (two accused, two cheques), is
+   * left in brackets and the case Needs fixing until the filer writes it (BLK-10h). The
+   * format's own "[Describe …]" parts still wait under To check: signed as is, the
+   * complaint would say "[Describe …]" (owner, 2026-11-10).
+   */
+  const facts = d.adr.otherDetails ?? "";
+  const unfilled = unfilledFields(facts, d);
+  if (unfilled.length) {
+    const say = (f: { name: string; values: number }) =>
+      f.values ? `${f.name} has ${f.values} values here` : `${f.name} has none`;
+    push({
+      rule: "pry-1-unfilled",
+      field: "PRY-1",
+      section: "adr-prayer",
+      where: "Facts of the case",
+      level: "hold",
+      at: "adr.otherDetails.fields",
+      // What is wrong, then what to do: no count prefix, the fields name themselves.
+      message: `${new Intl.ListFormat("en", { type: "conjunction" }).format(unfilled.map(say))}. Write ${unfilled.length === 1 ? (unfilled[0].values ? "the right one" : "it") : "them"} in the text.`,
+    });
+  }
+  const blanks = bracketsIn(facts).filter(
+    (b) => !unfilled.some((f) => f.name.toLowerCase() === b.trim().toLowerCase()),
+  );
+  if (blanks.length)
+    push({
+      rule: "pry-1-blanks",
+      field: "PRY-1",
+      section: "adr-prayer",
+      where: "Facts of the case",
+      level: "soft",
+      at: "adr.otherDetails.blanks",
+      // The parts themselves are in the box, in brackets, where the case opens.
+      message: `${blanks.length === 1 ? "1 bracketed part" : `${blanks.length} bracketed parts`} to write.`,
+    });
 
   /*
    * ── Parity with the single filing: a case clears only if every section would ──
@@ -1220,7 +1255,7 @@ export function caseFlags(bc: BatchCase): Flag[] {
         where: "Case",
         level: "hold",
         at: `section.${step}`,
-        message: "This section is not complete by the filing rules.",
+        message: "This section is incomplete.",
       });
   }
 

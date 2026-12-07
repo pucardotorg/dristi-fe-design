@@ -12,6 +12,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { useFieldContext } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -19,13 +20,6 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   useFieldReadOnly,
   useFieldReadOnlyHint,
@@ -178,6 +172,10 @@ export function OptionSelect({
   const opts: Option[] = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   const isDisabled = useLockedDisabled(disabled);
   const readOnly = useFieldReadOnly();
+  const t = useTranslations();
+  // The id the field's label points at: an explicit one, else the surrounding Field's.
+  const controlId = useFieldContext()?.controlId;
+  const selected = opts.find((o) => o.value === value) ?? null;
   /* A Select has no read-only state — a flagged one therefore shows its chosen option as
      a read-only value (brief §15.5, "rendered as text where the control type cannot be
      read-only"). Focusable and announced; simply not re-openable. */
@@ -193,28 +191,43 @@ export function OptionSelect({
     );
   }
   return (
-    <Select value={value} onValueChange={onValueChange} disabled={isDisabled}>
-      <SelectTrigger id={id} aria-label={ariaLabel} className={cn("w-full", className)}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      {/*
-        The DS default is `item-aligned`, which lays the open list over the trigger — on a
-        form card that reads as the menu having eaten the label and the field below it.
-        Inside a form a menu belongs under the control it belongs to, at its width.
-      */}
-      <SelectContent
-        position="popper"
-        align="start"
-        sideOffset={4}
-        className="w-(--radix-select-trigger-width)"
-      >
-        {opts.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    // Typeable (owner, 2026-11-11): a person who knows the answer types it and the list
+    // narrows, instead of scrolling for it. Still a pick from the list, never free text:
+    // what is typed resets to the chosen option when the field is left.
+    <Combobox
+      items={opts}
+      value={selected}
+      onValueChange={(o) => {
+        if (o) onValueChange((o as Option).value);
+      }}
+      itemToStringLabel={(o) => (o as Option).label}
+      isItemEqualToValue={(a, b) => (a as Option).value === (b as Option).value}
+      openOnInputClick
+      autoHighlight
+      disabled={isDisabled}
+      // Base UI gives the input its own id unless the root is told; the field's label
+      // points at this one, so it goes here.
+      id={id ?? controlId}
+    >
+      <ComboboxInput
+        id={id}
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        autoComplete="off"
+        disabled={isDisabled}
+        className={cn("w-full", className)}
+      />
+      <ComboboxContent className="pointer-events-auto">
+        <ComboboxEmpty>{t("inputs_noMatch")}</ComboboxEmpty>
+        <ComboboxList>
+          {(o: Option) => (
+            <ComboboxItem key={o.value} value={o}>
+              {o.label}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 

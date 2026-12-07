@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFieldPolicy } from "@/components/filing/field-policy";
+import { MissingFieldsButton, useMissingFields } from "@/components/filing/missing-fields";
 import { useInCorrection } from "@/components/filing/posture";
 import { SavingIndicator } from "@/components/filing/saving-indicator";
 
@@ -31,6 +32,8 @@ export function FilingFooter({
   leading,
   status,
   extra,
+  stackExtra = false,
+  noContinue = false,
   className,
 }: {
   backHref?: string;
@@ -61,6 +64,14 @@ export function FilingFooter({
   status?: React.ReactNode;
   /** Extra controls (buttons) between the save state and the primary action. */
   extra?: React.ReactNode;
+  /**
+   * On a phone, give `extra` a full-width row of its own under the primary, with Back
+   * last, instead of sharing Back's row. For an extra whose label is a sentence ("Continue
+   * with 10 complete"), which spilled out of a half-width button (bulk audit, round 3).
+   */
+  stackExtra?: boolean;
+  /** No primary at all: a step whose choice is made in the page itself (a set of cards). */
+  noContinue?: boolean;
   className?: string;
 }) {
   /*
@@ -69,8 +80,14 @@ export function FilingFooter({
    * (brief D14 — ration teal). So the walking footer stands down.
    */
   const inCorrection = useInCorrection();
+  // What is still empty on the screen, as the way to it, where the step says nothing else.
+  const missingFields = useMissingFields();
+  if (leading === undefined && missingFields && missingFields.count > 0)
+    leading = <MissingFieldsButton />;
   // A host can send the primary action somewhere else (`FieldPolicy.next`).
-  const hostNext = useFieldPolicy()?.next ?? null;
+  const policy = useFieldPolicy();
+  const hostNext = policy?.next ?? null;
+  const hold = policy?.holdContinue ?? null;
   if (hostNext) {
     continueHref = hostNext.href;
     continueLabel = hostNext.label;
@@ -79,20 +96,25 @@ export function FilingFooter({
     onContinue = undefined;
     if (hostNext.status !== undefined) status = hostNext.status;
   }
-  const back =
-    backHref !== undefined ? (
-      <Button asChild variant="outline" size="lg">
-        <Link href={backHref}>
-          <ArrowLeftIcon data-icon="inline-start" aria-hidden />
-          {backLabel}
-        </Link>
-      </Button>
-    ) : onBack ? (
-      <Button type="button" variant="outline" size="lg" onClick={onBack}>
+  if (hold) {
+    continueBlocked = true;
+    continueHint = hold;
+    continueHref = undefined;
+    onContinue = undefined;
+  }
+  const back = policy?.noBack ? null : backHref !== undefined ? (
+    <Button asChild variant="outline" size="lg">
+      <Link href={backHref}>
         <ArrowLeftIcon data-icon="inline-start" aria-hidden />
         {backLabel}
-      </Button>
-    ) : null;
+      </Link>
+    </Button>
+  ) : onBack ? (
+    <Button type="button" variant="outline" size="lg" onClick={onBack}>
+      <ArrowLeftIcon data-icon="inline-start" aria-hidden />
+      {backLabel}
+    </Button>
+  ) : null;
 
   const blockedPrimary = (
     <Button
@@ -108,37 +130,36 @@ export function FilingFooter({
     </Button>
   );
 
-  const primary =
-    continueBlocked && continueHint ? (
-      /* Radix opens it on focus as well as hover, and describes the button with it while
+  const primary = noContinue ? null : continueBlocked && continueHint ? (
+    /* Radix opens it on focus as well as hover, and describes the button with it while
          it is open, so a keyboard reader hears the reason on the way past. */
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>{blockedPrimary}</TooltipTrigger>
-          <TooltipContent side="top">{continueHint}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    ) : continueHref !== undefined && !continueDisabled ? (
-      <Button asChild size="lg" variant={continueVariant}>
-        <Link href={continueHref}>
-          {continueLabel}
-          <ArrowRightIcon data-icon="inline-end" aria-hidden />
-        </Link>
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        size="lg"
-        variant={continueVariant}
-        onClick={onContinue}
-        disabled={continueDisabled}
-        aria-disabled={continueDisabled || continueBlocked || undefined}
-        className={cn(continueBlocked && "opacity-50")}
-      >
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>{blockedPrimary}</TooltipTrigger>
+        <TooltipContent side="top">{continueHint}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : continueHref !== undefined && !continueDisabled ? (
+    <Button asChild size="lg" variant={continueVariant}>
+      <Link href={continueHref}>
         {continueLabel}
         <ArrowRightIcon data-icon="inline-end" aria-hidden />
-      </Button>
-    );
+      </Link>
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      size="lg"
+      variant={continueVariant}
+      onClick={onContinue}
+      disabled={continueDisabled}
+      aria-disabled={continueDisabled || continueBlocked || undefined}
+      className={cn(continueBlocked && "opacity-50")}
+    >
+      {continueLabel}
+      <ArrowRightIcon data-icon="inline-end" aria-hidden />
+    </Button>
+  );
 
   if (inCorrection) return null;
 
@@ -159,7 +180,13 @@ export function FilingFooter({
         {hasStatusLine ? (
           /* One quiet line. The save state always sits on the right (owner, Sept 22):
              alone, or closing the line after the step's own statement on the left. */
-          <div className="flex items-center justify-between gap-3 text-caption [&_*]:text-caption">
+          <div
+            className={cn(
+              "flex justify-between gap-3 text-caption [&_*]:text-caption",
+              // Two statements don't fit one phone line side by side: they stack.
+              leading && status ? "flex-col items-start gap-1" : "items-center",
+            )}
+          >
             {leading || status ? (
               <>
                 <div className="min-w-0">{leading ?? status}</div>
@@ -175,8 +202,10 @@ export function FilingFooter({
             )}
           </div>
         ) : null}
-        <div className="flex flex-col [&>*]:w-full">{primary}</div>
-        {back || extra ? (
+        {primary ? <div className="flex flex-col [&>*]:w-full">{primary}</div> : null}
+        {stackExtra && extra ? <div className="flex flex-col [&>*]:w-full">{extra}</div> : null}
+        {stackExtra && back ? <div className="flex flex-col [&>*]:w-full">{back}</div> : null}
+        {!stackExtra && (back || extra) ? (
           <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
             {back}
             {extra}

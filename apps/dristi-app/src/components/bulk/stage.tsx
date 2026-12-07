@@ -1,93 +1,124 @@
 "use client";
 
 import * as React from "react";
-import { CircleCheckIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleDotIcon,
+  CircleXIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { CaseStage } from "@/lib/bulk/types";
-import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 import type { CaseView } from "./api";
-import { useTranslations } from "next-intl";
-import { translateText } from "@/i18n/translate-text";
+import { caseState, detailFlags, documentFlags, type CaseState } from "./batch-marks";
 
-/** What each stage is called, and the status pair it wears. Never colour alone: the word is always there. */
-export const STAGE: Record<
-  CaseStage,
+/**
+ * The six words a case's status is ever said in, each with one colour (audit rule 4,
+ * owner 2026-11-11). Red only for what blocks filing, amber only for what can be skipped.
+ * Replaces "Not ready yet", "Details done", "Complete", "ready complaints" and the rest.
+ */
+export const STATE: Record<
+  CaseState,
   {
-    label: string;
-    variant: "warning" | "info" | "secondary" | "success";
+    word: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+    ink: string;
     fill: string;
   }
 > = {
-  held: { label: "stage_needsFixing", variant: "warning", fill: "bg-warning" },
-  ready: { label: "stage_readyToSign", variant: "info", fill: "bg-info" },
-  signed: {
-    label: "stage_signedReadyToPay",
-    variant: "secondary",
-    fill: "bg-primary",
+  fix: { word: "To fix", icon: CircleXIcon, ink: "text-destructive-ink", fill: "bg-destructive" },
+  docs: {
+    word: "Missing documents",
+    icon: CircleDashedIcon,
+    ink: "text-destructive-ink",
+    fill: "bg-destructive-muted",
   },
-  filed: { label: "stage_filed", variant: "success", fill: "bg-success" },
+  check: { word: "To check", icon: TriangleAlertIcon, ink: "text-warning-ink", fill: "bg-warning" },
+  complete: { word: "Ready to sign", icon: CircleDotIcon, ink: "text-info-ink", fill: "bg-info" },
+  signed: { word: "Signed", icon: CircleCheckIcon, ink: "text-foreground", fill: "bg-primary" },
+  filed: { word: "Filed", icon: CircleCheckIcon, ink: "text-success-ink", fill: "bg-success" },
 };
 
-export const STAGE_ORDER: CaseStage[] = ["held", "ready", "signed", "filed"];
+export const STATE_ORDER: CaseState[] = ["fix", "docs", "check", "complete", "signed", "filed"];
 
 /**
- * Where an open case stands, in numbers: how many fields are left to complete (or, when
- * only files are short, how many documents), or Complete. Signed and filed cases say so.
+ * One status, said the one way: its mark, the state's word in its colour, then a short
+ * muted reason and how many more. The same on Check, Cases, Case details, Documents and
+ * inside a case.
+ */
+export function StatusWord({
+  state,
+  word,
+  reason,
+  more = 0,
+}: {
+  state: CaseState;
+  /** Only Check, before the cases exist, says "Details done" for a case with nothing open. */
+  word?: string;
+  reason?: React.ReactNode;
+  more?: number;
+}) {
+  const s = STATE[state];
+  const Icon = s.icon;
+  return (
+    <span className="inline-flex min-w-0 items-start gap-1.5 text-body-compact">
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", s.ink)} />
+      <span className="min-w-0">
+        <span className={cn("font-medium", s.ink)}>{word ?? s.word}</span>
+        {reason ? <span className="text-muted-foreground"> · {reason}</span> : null}
+        {more > 0 ? (
+          <span className="text-muted-foreground tabular-nums"> +{more} more</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+/** A flag's first sentence: the row says what, the case says the rest. */
+export function shortReason(message: string): string {
+  const m = /^(.+?[.?!])(\s|$)/.exec(message.trim());
+  return (m ? m[1] : message).replace(/[.]$/, "");
+}
+
+/** Why a case is where it is, in a few words, and how many more reasons it has. */
+export function caseReason(c: CaseView, done = 0): { reason?: string; more: number } {
+  const state = caseState(c);
+  if (state === "fix" || state === "check") {
+    const f = detailFlags(c);
+    const holds = f.filter((x) => x.level === "hold");
+    const first = state === "fix" ? holds[0] : f[0];
+    const left = Math.max(1, (state === "fix" ? holds.length : f.length) - done);
+    return first ? { reason: shortReason(first.message), more: left - 1 } : { more: 0 };
+  }
+  if (state === "docs") {
+    const missing = c.docs.need - c.docs.have;
+    if (missing > 0) return { reason: `${missing} to add`, more: 0 };
+    const scans = documentFlags(c).length;
+    return { reason: `${scans} hard to read`, more: 0 };
+  }
+  return { more: 0 };
+}
+
+/**
+ * Where a case stands, used everywhere the flow shows one case. `reason={false}` for a
+ * tight spot (the open case's strip), where the word alone is said.
  */
 export function CaseBadge({
   c,
   done = 0,
+  reason = true,
 }: {
   c: CaseView;
   /** Fields filled on screen but not yet saved, so the count moves as they are filled. */
   done?: number;
+  reason?: boolean;
 }) {
-  const t = useTranslations();
-  if (c.stage === "signed" || c.stage === "filed") return <StageBadge stage={c.stage} />;
-  const holds = c.flags.filter((f) => f.level === "hold");
-  const fields =
-    holds.filter(
-      (f) => f.section !== "documents" && f.fix?.kind !== "upload" && f.fix?.kind !== "documents",
-    ).length - done;
-  const docs = c.docs.need - c.docs.have;
-  if (fields)
-    return (
-      <Badge variant="warning" className="tabular-nums">
-        {fields} field{fields === 1 ? "" : "s"} to complete
-      </Badge>
-    );
-  if (docs > 0)
-    return (
-      <Badge variant="warning" className="tabular-nums">
-        {docs} document{docs === 1 ? "" : "s"} missing
-      </Badge>
-    );
-  const scans = c.flags.filter((f) => f.rule === "dcm-poor").length;
-  if (scans)
-    return (
-      <Badge variant="warning" className="tabular-nums">
-        {scans} scan{scans === 1 ? "" : "s"} hard to read
-      </Badge>
-    );
-  return (
-    <Badge variant="success">
-      <CircleCheckIcon data-icon="inline-start" aria-hidden />
-      {t("stage_complete")}
-    </Badge>
-  );
-}
-
-export function StageBadge({ stage }: { stage: CaseStage }) {
-  const t = useTranslations();
-  return (
-    <Badge variant={STAGE[stage].variant}>
-      {stage === "filed" ? <CircleCheckIcon data-icon="inline-start" aria-hidden /> : null}
-      {translateText(t, STAGE[stage].label)}
-    </Badge>
-  );
+  const state = caseState(c);
+  const r = reason ? caseReason(c, done) : { more: 0 };
+  return <StatusWord state={state} reason={r.reason} more={r.more} />;
 }
 
 /** Where a batch's cases stand: one bar (decorative) and a legend that says it in words. */
@@ -96,10 +127,9 @@ export function StageTip({
   counts,
   children,
 }: {
-  counts: Record<CaseStage, number>;
+  counts: Record<CaseState, number>;
   children: React.ReactNode;
 }) {
-  const t = useTranslations();
   return (
     <TooltipProvider>
       <Tooltip>
@@ -113,10 +143,10 @@ export function StageTip({
         </TooltipTrigger>
         <TooltipContent side="top">
           <ul className="flex flex-col gap-0.5">
-            {STAGE_ORDER.filter((k) => counts[k]).map((k) => (
+            {STATE_ORDER.filter((k) => counts[k]).map((k) => (
               <li key={k} className="flex items-center gap-2 tabular-nums">
-                <span aria-hidden className={cn("size-2 rounded-full", STAGE[k].fill)} />
-                {translateText(t, STAGE[k].label)}: {counts[k]}
+                <span aria-hidden className={cn("size-2 rounded-full", STATE[k].fill)} />
+                {STATE[k].word}: {counts[k]}
               </li>
             ))}
           </ul>
@@ -130,11 +160,10 @@ export function StageBar({
   counts,
   className,
 }: {
-  counts: Record<CaseStage, number>;
+  counts: Record<CaseState, number>;
   className?: string;
 }) {
-  const t = useTranslations();
-  const total = STAGE_ORDER.reduce((s, k) => s + counts[k], 0);
+  const total = STATE_ORDER.reduce((s, k) => s + counts[k], 0);
   if (total === 0) return null;
   return (
     <div className={cn("flex min-w-48 flex-col gap-2", className)}>
@@ -144,11 +173,11 @@ export function StageBar({
           aria-hidden
           className="flex h-2 divide-x-2 divide-card overflow-hidden rounded-full bg-track"
         >
-          {STAGE_ORDER.map((k) =>
+          {STATE_ORDER.map((k) =>
             counts[k] ? (
               <span
                 key={k}
-                className={STAGE[k].fill}
+                className={STATE[k].fill}
                 style={{ width: `${(counts[k] / total) * 100}%` }}
               />
             ) : null,
@@ -156,10 +185,10 @@ export function StageBar({
         </div>{" "}
       </StageTip>
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
-        {STAGE_ORDER.filter((k) => counts[k]).map((k) => (
-          <li key={k} className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STAGE[k].fill)} />
-            {translateText(t, STAGE[k].label)}
+        {STATE_ORDER.filter((k) => counts[k]).map((k) => (
+          <li key={k} className="flex items-center gap-1.5 text-body-compact text-muted-foreground">
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STATE[k].fill)} />
+            {STATE[k].word}
             <span className="font-medium tabular-nums text-foreground">{counts[k]}</span>
           </li>
         ))}

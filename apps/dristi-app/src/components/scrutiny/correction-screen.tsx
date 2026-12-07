@@ -849,6 +849,8 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
       setDraftLabel: () => undefined,
       draftCaseType: null,
       setDraftCaseType: () => undefined,
+      batchCrumb: null,
+      setBatchCrumb: () => undefined,
     }),
     [railOpen],
   );

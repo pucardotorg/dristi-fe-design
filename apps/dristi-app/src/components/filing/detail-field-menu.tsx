@@ -6,9 +6,13 @@
  */
 
 import * as React from "react";
-import { BracesIcon } from "lucide-react";
+import { BracketsIcon } from "lucide-react";
 
-import { DETAIL_FIELD_GROUPS, type DetailField } from "@/lib/filing/detail-fields";
+import {
+  DETAIL_FIELD_GROUPS,
+  type DetailField,
+  type DetailFieldGroup,
+} from "@/lib/filing/detail-fields";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -26,11 +30,17 @@ export function DetailFieldMenu({
   onPick,
   describe,
   label = "detailFieldMenu_insertField",
+  noun = "field",
+  groups = DETAIL_FIELD_GROUPS,
 }: {
   onPick: (field: DetailField) => void;
+  /** The fields offered, by section; bulk templates offer every e-filing field (BLK-10c). */
+  groups?: DetailFieldGroup[];
   /** A second line under each field — its value in this filing, or its section. */
   describe: (field: DetailField) => string;
   label?: string;
+  /** What the list calls an entry, in the search and its empty line ("variable" in bulk). */
+  noun?: string;
 }) {
   const t = useTranslations();
   const [open, setOpen] = React.useState(false);
@@ -45,16 +55,23 @@ export function DetailFieldMenu({
           // Keep the caret in the text box, so the field lands where it was.
           onMouseDown={(e) => e.preventDefault()}
         >
-          <BracesIcon data-icon="inline-start" aria-hidden />
+          {/* Square brackets: what a variable is written in, in every text it goes into. */}
+          <BracketsIcon data-icon="inline-start" aria-hidden />
           {translateText(t, label)}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
         <Command>
-          <CommandInput placeholder={t("detailFieldMenu_searchFields")} />
+          <CommandInput
+            placeholder={noun === "field" ? t("detailFieldMenu_searchFields") : `Search ${noun}s`}
+          />
           <CommandList className="max-h-80">
-            <CommandEmpty>{t("detailFieldMenu_noFieldByThatName")}</CommandEmpty>
-            {DETAIL_FIELD_GROUPS.map((group) => (
+            <CommandEmpty>
+              {noun === "field"
+                ? t("detailFieldMenu_noFieldByThatName")
+                : `No ${noun} by that name.`}
+            </CommandEmpty>
+            {groups.map((group) => (
               <CommandGroup key={group.label} heading={translateText(t, group.label)}>
                 {group.fields.map((field) => (
                   <CommandItem

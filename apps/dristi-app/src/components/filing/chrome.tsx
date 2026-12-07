@@ -24,6 +24,9 @@ export type FilingChromeValue = {
   /** The loaded draft's case type, which names some steps (`stepTitle`). `null` outside a draft. */
   draftCaseType: CaseTypeCode | null;
   setDraftCaseType: (caseType: CaseTypeCode | null) => void;
+  /** The bulk batch on screen, for the breadcrumb: its number, and where it opens. */
+  batchCrumb: { number: string; id: string } | null;
+  setBatchCrumb: (crumb: { number: string; id: string } | null) => void;
 };
 
 export const FilingChromeContext = React.createContext<FilingChromeValue | null>(null);
@@ -51,6 +54,7 @@ export function FilingChromeProvider({
 
   const [draftLabel, setDraftLabel] = React.useState<string | null>(null);
   const [draftCaseType, setDraftCaseType] = React.useState<CaseTypeCode | null>(null);
+  const [batchCrumb, setBatchCrumb] = React.useState<{ number: string; id: string } | null>(null);
 
   const value = React.useMemo<FilingChromeValue>(
     () => ({
@@ -62,8 +66,10 @@ export function FilingChromeProvider({
       setDraftLabel,
       draftCaseType,
       setDraftCaseType,
+      batchCrumb,
+      setBatchCrumb,
     }),
-    [sectionsOpen, setSectionsOpen, sectionsSheetOpen, draftLabel, draftCaseType],
+    [sectionsOpen, setSectionsOpen, sectionsSheetOpen, draftLabel, draftCaseType, batchCrumb],
   );
 
   return <FilingChromeContext.Provider value={value}>{children}</FilingChromeContext.Provider>;
@@ -102,6 +108,21 @@ export function DraftBreadcrumbLabel({
     setDraftCaseType(caseType);
     return () => setDraftCaseType(null);
   }, [caseType, setDraftCaseType]);
+
+  return null;
+}
+
+/**
+ * Publishes the bulk batch on screen to the breadcrumb, so "which batch" is answered in
+ * the bar on every screen of it (v8: "Bulk filing › BLK-2026-0003 › Nirali R. Modi").
+ */
+export function BatchBreadcrumbLabel({ number, id }: { number: string; id: string }) {
+  const { setBatchCrumb } = useFilingChrome();
+
+  React.useEffect(() => {
+    setBatchCrumb({ number, id });
+    return () => setBatchCrumb(null);
+  }, [number, id, setBatchCrumb]);
 
   return null;
 }

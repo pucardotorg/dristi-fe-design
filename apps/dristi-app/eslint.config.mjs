@@ -108,6 +108,13 @@ const STILL_IMPORT_FIXTURES = [
 const STILL_USE_STORAGE = [
   "src/app/join/*/join-flow.tsx",
   "src/components/advocate/advocate-home.tsx",
+  // Bulk filing from the design repo, built before it had this rule: UI state (a seen
+  // guide, an open index, focus mode, demo tools) and the sandbox signing round.
+  "src/components/bulk/case-flow.tsx",
+  "src/components/bulk/column-mapping.tsx",
+  "src/components/bulk/demo-tools.ts",
+  "src/components/bulk/documents-guide.tsx",
+  "src/components/bulk/signing-round.ts",
   "src/components/cases/use-cases-table-columns.ts",
   "src/components/employee/cognizance-case-screen.tsx",
   "src/components/employee/use-cause-list-columns.ts",

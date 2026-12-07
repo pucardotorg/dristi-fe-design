@@ -32,6 +32,7 @@ import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { useChrome } from "@/components/shell/chrome";
 import { useSourceRailSlot } from "@/components/filing/filing-shell";
 import { useInCorrection } from "@/components/filing/posture";
+import { useSourcesOff, useSourcesOnDemand } from "@/components/filing/field-policy";
 import { Lightbox } from "@/components/filing/lightbox";
 import { useTranslations } from "next-intl";
 
@@ -79,9 +80,11 @@ export type SourcePanelProps = {
 export function useSourceOpenState(): [boolean, (open: boolean) => void] {
   const wide = useSourceDock();
   const inCorrection = useInCorrection();
-  const docked = wide && !inCorrection;
+  const onDemand = useSourcesOnDemand();
+  const off = useSourcesOff();
+  const docked = wide && !inCorrection && !onDemand;
   const [sheetOpen, setSheetOpen] = React.useState(false);
-  return [docked || sheetOpen, setSheetOpen];
+  return [!off && (docked || sheetOpen), setSheetOpen];
 }
 
 /**
@@ -100,6 +103,8 @@ export function useSourceOpenState(): [boolean, (open: boolean) => void] {
  */
 export function SourcePanel(props: SourcePanelProps) {
   const t = useTranslations();
+  // Hooks run before the early return below, in the same order every render.
+  const off = useSourcesOff();
   /*
    * In a correction round the screen already spends its width on three panes (sections,
    * form, resolution queue), so the source rail gives up its column and stays a sheet —
@@ -107,7 +112,8 @@ export function SourcePanel(props: SourcePanelProps) {
    */
   const wide = useSourceDock();
   const inCorrection = useInCorrection();
-  const docked = wide && !inCorrection;
+  const onDemand = useSourcesOnDemand();
+  const docked = wide && !inCorrection && !onDemand;
   const roomy = useRoomForLabelledNav();
   const slot = useSourceRailSlot();
   const { foldNav } = useChrome();
@@ -117,12 +123,14 @@ export function SourcePanel(props: SourcePanelProps) {
    * its labels for it rather than the form its width — once, so a person who puts the
    * labels back is not overruled on the next render.
    */
-  const crowded = docked && !roomy;
+  const crowded = docked && !roomy && !off;
   const wasCrowded = React.useRef(false);
   React.useEffect(() => {
     if (crowded && !wasCrowded.current) foldNav();
     wasCrowded.current = crowded;
   }, [crowded, foldNav]);
+
+  if (off) return null;
 
   if (docked && slot) {
     return createPortal(
@@ -334,6 +342,8 @@ export function ViewSourceButton({
   className?: string;
 }) {
   const t = useTranslations();
+  const off = useSourcesOff();
+  if (off) return null;
   return (
     <Button
       type="button"
