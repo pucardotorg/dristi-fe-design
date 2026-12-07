@@ -251,10 +251,14 @@ describe("signingFailure", () => {
     assert.equal(signingFailure(http(403, "E03005")), "not-permitted");
   });
 
-  it("reads an ended sign-in before any 403 (dristi-fe-develop#102)", () => {
-    assert.equal(signingFailure(http(403, "E00102")), "session-ended");
-    assert.equal(signingFailure(http(403, "E00103")), "session-ended");
-    assert.equal(signingFailure(http(403, "E00104")), "not-permitted");
+  it("reads the DSC completion's codes", () => {
+    assert.equal(signingFailure(http(400, "E03028")), "unavailable");
+    // A 403, but its own reason rather than the generic "not permitted".
+    assert.equal(signingFailure(http(403, "E03032")), "certificate-not-permitted");
+    assert.equal(signingFailure(http(400, "E03029")), "signature-mismatch");
+    assert.equal(signingFailure(http(400, "E03030")), "signature-mismatch");
+    assert.equal(signingFailure(http(400, "E03031")), "signature-mismatch");
+    assert.equal(signingFailure(http(400, "E03014")), "too-late");
   });
 
   it("falls back to the status, then to other", () => {

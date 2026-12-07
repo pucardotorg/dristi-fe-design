@@ -1,5 +1,10 @@
 /**
- * Aadhaar e-sign through C-DAC (dristi-be spec 0015): what the screens work with.
+ * E-signing (dristi-be specs 0015 and 0038): what the screens work with.
+ *
+ * Aadhaar e-sign through C-DAC is described below. A DSC signs differently: the backend's
+ * request names the signing utility on the person's own computer, the browser posts to it
+ * with `fetch` and gets a signature back, and hands that to the backend (`completeSigning`);
+ * there is no page navigation and no landing route.
  *
  * The browser never talks to C-DAC through `fetch`. The backend prepares a signing request
  * (`startSigning`), the browser posts it to C-DAC as an ordinary form (a full page
@@ -54,15 +59,29 @@ export type SigningMethod = {
 /** Aadhaar e-sign through C-DAC, as `listSigningMethods` names it. */
 export const AADHAAR_SIGNING_METHOD = "cdac";
 
+/** Signing with the person's own Digital Signature Certificate (spec 0038). */
+export const DSC_SIGNING_METHOD = "dsc";
+
+/**
+ * How an attempt finishes (spec 0038 §6.1). `CALLBACK`: the browser posts the form to the
+ * provider (C-DAC) and the provider calls the backend back. `CLIENT_SIGNATURE`: the browser
+ * posts the fields to the signing utility on this computer, then hands the signature it
+ * returns to the backend (`completeSigning`).
+ */
+export const CALLBACK_COMPLETION = "CALLBACK";
+export const CLIENT_SIGNATURE_COMPLETION = "CLIENT_SIGNATURE";
+
 /** The form the browser posts to the signing provider, exactly as the backend built it. */
 export type SigningRequest = {
   transactionId: string;
   expiresAt: string;
-  /** Where the browser goes: C-DAC, or the sandbox's stand-in page. */
+  /** Where the browser goes: C-DAC, the sandbox's stand-in page, or the local DSC utility. */
   url: string;
   method: "POST" | "GET";
   /** Posted verbatim, one form field each. */
   fields: Record<string, string>;
+  /** How the attempt finishes; a backend that does not say means `CALLBACK`. */
+  completion?: string;
 };
 
 export type TransactionStatus = "PENDING" | "SIGNING" | "SUCCESS" | "FAILURE" | "EXPIRED";

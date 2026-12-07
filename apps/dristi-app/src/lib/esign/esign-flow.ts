@@ -23,6 +23,11 @@ export type ProviderForm = {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** Whether a parsed address is on this computer (`URL.hostname` drops the port). */
+export function isLocalHost(url: URL): boolean {
+  return LOCAL_HOSTS.has(url.hostname);
+}
+
 /**
  * The form to post to the provider, or `null` when the address cannot be trusted with a
  * signing request: it must be https (http only on this machine, for a local backend's mock
@@ -40,8 +45,7 @@ export function providerForm(request: SigningRequest): ProviderForm | null {
     return null;
   }
   const secure =
-    parsed.protocol === "https:" ||
-    (parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.host.split(":")[0]));
+    parsed.protocol === "https:" || (parsed.protocol === "http:" && isLocalHost(parsed));
   if (!secure) return null;
   return { action: parsed.href, method: request.method, entries: Object.entries(request.fields) };
 }

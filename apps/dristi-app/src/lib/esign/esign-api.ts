@@ -3,13 +3,14 @@
  * Kept apart from `data/http.ts` so the translation is tested without a network.
  */
 
-import type {
-  EsignTransaction,
-  SignPlaceholder,
-  SigningMethod,
-  SigningRequest,
-  StartSigningInput,
-  TransactionStatus,
+import {
+  CALLBACK_COMPLETION,
+  type EsignTransaction,
+  type SignPlaceholder,
+  type SigningMethod,
+  type SigningRequest,
+  type StartSigningInput,
+  type TransactionStatus,
 } from "./types";
 
 /** `POST /esign/_esign` request body. */
@@ -37,13 +38,24 @@ export type SigningMethodsResponse = {
   methods?: unknown;
 };
 
+/**
+ * `POST /esign/_esign` response. Spec 0038 renamed esign_url and form_fields to
+ * action_url and payload, and keeps the old names for one release; the new ones are read
+ * first.
+ */
 export type SigningRequestResponse = {
   transaction_id?: unknown;
   expires_at?: unknown;
+  completion?: unknown;
+  action_url?: unknown;
   esign_url?: unknown;
   form_method?: unknown;
+  payload?: unknown;
   form_fields?: unknown;
 };
+
+/** `POST /esign/transactions/{id}/_complete` request body. */
+export type CompleteSigningBody = { pkcs7: string };
 
 export type TransactionResponse = {
   transaction_id?: unknown;
@@ -114,8 +126,8 @@ export function toSigningMethods(body: SigningMethodsResponse | null): SigningMe
 
 export function toSigningRequest(body: SigningRequestResponse | null): SigningRequest {
   const transactionId = text(body?.transaction_id);
-  const url = text(body?.esign_url);
-  const fields = body?.form_fields;
+  const url = text(body?.action_url) ?? text(body?.esign_url);
+  const fields = body?.payload ?? body?.form_fields;
   if (!transactionId || !url || typeof fields !== "object" || fields === null) {
     throw unexpected("signing request");
   }
@@ -131,6 +143,7 @@ export function toSigningRequest(body: SigningRequestResponse | null): SigningRe
     // Spec 0015 posts the form; anything else the backend names is read as that.
     method: String(body?.form_method ?? "").toUpperCase() === "GET" ? "GET" : "POST",
     fields: entries,
+    completion: text(body?.completion) ?? CALLBACK_COMPLETION,
   };
 }
 
