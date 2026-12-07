@@ -95,12 +95,10 @@ export function CaseStageBadges({ stage, subStages }: { stage: ReactNode; subSta
 }
 
 /**
- * The CSS variables the pinned parts of a case page publish their heights on:
- * the header, then the section tab row under it. Whatever sticks below them
- * (the tab row, the Case File viewer) reads these. Set on the page column
- * (`CASE_PAGE_ATTR`), so they never leak past this one case.
+ * The CSS variable the pinned section tab row publishes its height on, for
+ * whatever sticks below it (the Case File viewer). Set on the page column
+ * (`CASE_PAGE_ATTR`), so it never leaks past this one case.
  */
-export const CASE_HEADER_HEIGHT_VAR = "--case-header-h";
 export const CASE_TABS_HEIGHT_VAR = "--case-tabs-h";
 export const CASE_PAGE_ATTR = "data-case-page";
 
@@ -129,37 +127,4 @@ export function usePublishedHeight<T extends HTMLElement>(variable: string) {
     };
   }, [variable]);
   return ref;
-}
-
-/**
- * The case header's shell: stays under the top bar while the page scrolls,
- * once the header holds only the name, the number and the actions (owner and
- * lead designer, Nov 30). The section tabs pin right under it
- * (`CaseSectionTabs`), so content scrolls away beneath the tabs' divider.
- *
- * Desk layout only. Held upright or on a phone the header stacks to three
- * rows, and pinning that would take a third of the screen from the case.
- *
- * The negative margins put the page's own ground behind the header as far as
- * the column's padding, so content scrolling under it is cut off cleanly
- * rather than showing at its sides, and they cancel out at rest, where the
- * header sits exactly where it always did. At the top it takes the column's
- * whole padding plus the top bar's 1px hairline (the bar is 3.5rem and its
- * border), and at the foot the column's whole gap to the tab row, so the
- * header and the tabs already rest where they pin: nothing creeps up before
- * it sticks.
- */
-export function StickyCaseHeader({ children }: { children: ReactNode }) {
-  const ref = usePublishedHeight<HTMLElement>(CASE_HEADER_HEIGHT_VAR);
-  return (
-    <header
-      ref={ref}
-      className={cn(
-        DESK_STICKY,
-        "flex flex-col gap-4 bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:-mt-[calc(theme(spacing.8)+1px)] md:landscape:-mt-[calc(theme(spacing.8)+1px)] md:pointer-fine:-mb-6 md:landscape:-mb-6 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:pt-[calc(theme(spacing.8)+1px)] md:landscape:pt-[calc(theme(spacing.8)+1px)] md:pointer-fine:pb-6 md:landscape:pb-6",
-      )}
-    >
-      {children}
-    </header>
-  );
 }

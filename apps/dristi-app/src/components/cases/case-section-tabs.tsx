@@ -27,39 +27,40 @@ import {
   type CaseSection,
 } from "@/lib/cases/sections";
 import { cn } from "@/lib/utils";
-import { useWindowScrolled } from "@/hooks/use-window-scrolled";
+import { useStuck } from "@/hooks/use-stuck";
 import { useTranslations } from "next-intl";
 
 const STRIP_LABEL = "caseSectionTabs_caseFileSections";
 
 /**
- * Pins the tab row under the pinned header on the desk layout (owner, Dec 2):
- * content scrolls away beneath the row's divider, so the way to the other
- * sections never leaves the screen. The page ground behind it reaches the
- * column's edges for the same clean cut as the header's.
+ * Pins the tab row under the top bar on the desk layout (owner, Dec 2; the
+ * header above it scrolls away, lead designer, Dec 7): content scrolls away
+ * beneath the row's divider, so the way to the other sections never leaves
+ * the screen. The page ground behind it reaches the column's edges, so
+ * content passing under it is cut off cleanly.
  *
- * Once the page has scrolled, content is under the row, so the row takes the
- * DS's resting lift (`shadow-raised`) to show it passing beneath (owner,
- * Dec 2). At the top nothing is under it, and it lies flat. The lift sits on
+ * Once the row has pinned, content is under it, so it takes the DS's resting
+ * lift (`shadow-raised`) to show it passing beneath (owner, Dec 2). Until
+ * then, while the header is still scrolling away, it lies flat. The lift sits on
  * the ruled row, not the page-wide ground behind it, and is clipped to fall
  * only below, so it spans exactly the divider's width.
  */
 function PinnedStrip({ children }: { children: ReactNode }) {
   const ref = usePublishedHeight<HTMLDivElement>(CASE_TABS_HEIGHT_VAR);
-  const scrolled = useWindowScrolled();
+  const stuck = useStuck(ref);
   return (
     <div
       ref={ref}
       className={cn(
         DESK_STICKY,
-        "bg-muted dark:bg-background md:pointer-fine:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:landscape:top-[calc(theme(spacing.14)+var(--case-header-h,0px))] md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8",
+        "bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8",
       )}
     >
       <div
         className={cn(
           STRIP_ROW,
           "transition-shadow",
-          scrolled &&
+          stuck &&
             "md:pointer-fine:shadow-raised md:landscape:shadow-raised md:pointer-fine:[clip-path:inset(0_0_-0.5rem_0)] md:landscape:[clip-path:inset(0_0_-0.5rem_0)]",
         )}
       >
