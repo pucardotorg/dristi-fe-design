@@ -56,6 +56,7 @@ import { lockForSigning, returnCaseToDraft as reopenCaseOnBackend } from "@/lib/
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import {
+  applySigningPackage,
   leavingSignAsks,
   signedSlots,
   signsOnBackend,
@@ -508,25 +509,17 @@ export function SignSection() {
   // Aadhaar marks the package no longer has: the case was returned to draft and prepared
   // again, so this round starts unsigned (and the question how to sign is asked again).
   const voidedKey = (signingPackage ? voidedSlots(draft, signingPackage) : []).join(" ");
+  // The draft already caught up with the package as it opened (`useCaseCatchUp`); this keeps
+  // it in line while the step is open, as signatures arrive.
   React.useEffect(() => {
-    if (!newlySignedKey && !voidedKey) return;
+    if (!signingPackage || (!newlySignedKey && !voidedKey)) return;
     const at = new Date().toISOString();
     const instrument = signedOnPage.current ?? "aadhaar";
     signedOnPage.current = null;
     update((d) => {
-      for (const slot of voidedKey ? voidedKey.split(" ") : []) delete d.sign.signed[slot];
-      if (newlySignedKey) {
-        // Signatures exist, so the complaint is out for e-signature, whoever sent it.
-        d.sign.mode = "digital";
-        d.sign.requestedAt ??= at;
-        for (const slot of newlySignedKey.split(" ")) {
-          d.sign.signed[slot] ??= { at, with: instrument };
-        }
-      } else if (Object.keys(d.sign.signed).length === 0) {
-        d.sign.requestedAt = null;
-      }
+      applySigningPackage(d, signingPackage, at, instrument);
     });
-  }, [newlySignedKey, voidedKey, update]);
+  }, [signingPackage, newlySignedKey, voidedKey, update]);
 
   /** The window's outcome names the Aadhaar signature until it is first closed. */
   const [returnOutcome, setReturnOutcome] = React.useState(esignReturn);

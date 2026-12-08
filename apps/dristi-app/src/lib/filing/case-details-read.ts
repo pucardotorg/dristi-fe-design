@@ -88,9 +88,10 @@ function mergeRows<T extends { id: string }, R>(
 /* ─────────────────────────────── Cheques & return memos ─────────────────────────── */
 
 /** A cheque's `CHEQUE` and `RETURN_MEMO` rows: the case pairs them by ordinal. */
-type ChequePair = { cheque?: EvidenceRead; memo?: EvidenceRead };
+export type ChequePair = { cheque?: EvidenceRead; memo?: EvidenceRead };
 
-function chequePairs(read: CaseRead): ChequePair[] {
+/** The case's cheques in order, each with its cheque and return memo rows. */
+export function chequePairs(read: CaseRead): ChequePair[] {
   const cheques = ofType(read, "CHEQUE");
   const memos = ofType(read, "RETURN_MEMO");
   const ordinals = [...new Set([...cheques, ...memos].map((e) => e.ordinal))].sort((a, b) => a - b);

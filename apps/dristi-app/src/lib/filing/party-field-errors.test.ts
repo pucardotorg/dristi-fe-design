@@ -17,11 +17,11 @@ function refused(...errors: Array<{ code: string; field: string }>): ApiError {
 describe("partyFieldMessage", () => {
   it("names a repeated mobile or email rather than calling it invalid", () => {
     assert.equal(
-      partyFieldMessage(refused({ code: "E07033", field: "mobile_numbers[1]" })),
+      partyFieldMessage(refused({ code: "E07034", field: "mobile_numbers[1]" })),
       "The same mobile number is entered twice. Remove the repeat.",
     );
     assert.equal(
-      partyFieldMessage(refused({ code: "E07033", field: "email_addresses[1]" })),
+      partyFieldMessage(refused({ code: "E07034", field: "email_addresses[1]" })),
       "The same email is entered twice. Remove the repeat.",
     );
   });
@@ -93,7 +93,7 @@ describe("partyFieldMessage", () => {
 
   it("is what the case-filing message shows for a refused contact", () => {
     assert.equal(
-      caseFilingErrorMessage(refused({ code: "E07033", field: "mobile_numbers[1]" })),
+      caseFilingErrorMessage(refused({ code: "E07034", field: "mobile_numbers[1]" })),
       "The same mobile number is entered twice. Remove the repeat.",
     );
     assert.equal(

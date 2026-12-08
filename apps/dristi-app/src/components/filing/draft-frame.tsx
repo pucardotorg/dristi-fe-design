@@ -6,6 +6,7 @@ import { ArrowLeftIcon, FileQuestionIcon } from "lucide-react";
 import { draftTitle } from "@/lib/filing/selectors";
 import { FILINGS_HOME } from "@/lib/filing/steps";
 import { FilingProvider, useFiling } from "@/lib/filing/store";
+import { CaseCatchUp } from "@/components/filing/case-catch-up";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -25,22 +26,28 @@ function DraftTitle() {
   return <DraftBreadcrumbLabel label={draftTitle(draft)} />;
 }
 
+/** "Opening your draft…", while the draft or its case is read. */
+function Opening() {
+  const t = useTranslations();
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-1 items-center justify-center py-16 text-body-compact text-muted-foreground"
+    >
+      <Spinner className="mr-2 size-4" />
+      {t("draftFrame_openingYourDraft")}
+    </div>
+  );
+}
+
 /** Loads one draft into the store; shows the read state and the "no such draft" case. */
 export function DraftFrame({ draftId, children }: { draftId: string; children: React.ReactNode }) {
   const t = useTranslations();
   return (
     <FilingProvider
       draftId={draftId}
-      fallback={
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-1 items-center justify-center py-16 text-body-compact text-muted-foreground"
-        >
-          <Spinner className="mr-2 size-4" />
-          {t("draftFrame_openingYourDraft")}
-        </div>
-      }
+      fallback={<Opening />}
       notFound={
         <div className="flex flex-1 items-center justify-center px-4 py-16">
           <Empty className="max-w-md">
@@ -68,7 +75,7 @@ export function DraftFrame({ draftId, children }: { draftId: string; children: R
       }
     >
       <DraftTitle />
-      {children}
+      <CaseCatchUp fallback={<Opening />}>{children}</CaseCatchUp>
     </FilingProvider>
   );
 }

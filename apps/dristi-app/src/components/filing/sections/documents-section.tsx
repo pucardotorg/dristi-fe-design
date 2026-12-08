@@ -65,6 +65,7 @@ export function DocumentsSection() {
   const { remaining } = documentsProgress(groups);
   const { pick, input } = useFilePicker();
   const { attachFile, clearFile, discard, updateDetails, retry } = useCaseDocuments();
+  // On a device without this draft's checklist, put the case's documents back in it.
   const unsaved = unsavedRows(draft, groups);
   /** A custom row's name as it was when its field took focus, to save only a change. */
   const nameOnFocus = React.useRef("");

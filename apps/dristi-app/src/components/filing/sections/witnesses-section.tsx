@@ -94,7 +94,7 @@ export function WitnessesSection() {
     }
     const replacement = draft.witnesses.length === 1 ? blankWitness() : undefined;
     const fallback = replacement ?? draft.witnesses[i + 1] ?? draft.witnesses[i - 1];
-    removePartyFromCase(draft.witnesses[i]);
+    removePartyFromCase(draft.caseId, draft.witnesses[i]);
     update((d) => {
       if (replacement) d.witnesses.splice(i, 1, replacement);
       else d.witnesses.splice(i, 1);

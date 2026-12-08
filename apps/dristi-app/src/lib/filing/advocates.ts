@@ -19,9 +19,9 @@ export type AdvocateSaveResult = Required<
 > & { error?: unknown };
 
 /** End a representation; one the backend no longer has (its client was removed) is gone already. */
-async function end(api: AdvocateApi, representationId: string) {
+async function end(api: AdvocateApi, caseId: string, representationId: string) {
   try {
-    await api.endRepresentation(representationId);
+    await api.endRepresentation(caseId, representationId);
   } catch (error) {
     if (!(isApiError(error) && error.status === 404)) throw error;
   }
@@ -43,13 +43,13 @@ export async function saveAdvocate(
     // Another advocate in the same row: what the old one held is ended first.
     if (saved.savedAdvocateId && saved.savedAdvocateId !== advocateId) {
       for (const [client, id] of Object.entries(representations)) {
-        await end(api, id);
+        await end(api, caseId, id);
         delete representations[client];
       }
     }
     for (const [client, id] of Object.entries(representations)) {
       if (clientIds.includes(client)) continue;
-      await end(api, id);
+      await end(api, caseId, id);
       delete representations[client];
     }
     const toAdd = clientIds.filter((client) => !representations[client]);
@@ -103,8 +103,12 @@ export function advocateClientIds(
 }
 
 /** End every representation an advocate holds, for when the row is removed or cleared. */
-export async function endAdvocate(api: AdvocateApi, saved: SavedAdvocate): Promise<void> {
-  for (const id of Object.values(saved.representations ?? {})) await end(api, id);
+export async function endAdvocate(
+  api: AdvocateApi,
+  caseId: string,
+  saved: SavedAdvocate,
+): Promise<void> {
+  for (const id of Object.values(saved.representations ?? {})) await end(api, caseId, id);
 }
 
 /**

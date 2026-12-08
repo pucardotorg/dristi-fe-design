@@ -19,9 +19,9 @@ import {
   type AccessPerson,
   type AccessRole,
 } from "@/lib/access/content";
-import { getRepository } from "@/lib/filing/data";
-import { ensureSampleDrafts } from "@/lib/filing/sample-drafts";
-import { draftTitle } from "@/lib/filing/selectors";
+import { getCaseFilingRepository } from "@/lib/filing/data";
+import { caseTitle } from "@/lib/filing/selectors";
+import { DRAFTING } from "@/lib/filing/use-case-list";
 
 /**
  * Shared, in-memory access state for the prototype.
@@ -365,24 +365,21 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
 
   const caseAdded = React.useCallback((caseId: string) => casesAdded([caseId]), [casesAdded]);
 
-  /* Drafts live in the filing store. Read on every page change, so a draft
-     created since reaches everyone on All cases (OFC-25) and the case picker
-     (OFC-25a). The advocate's own drafts are the only ones this browser holds. */
+  /* Drafts are the advocate's own cases still being drafted, from the backend case
+     list. Read on every page change, so a draft created since reaches everyone on All
+     cases (OFC-25) and the case picker (OFC-25a). */
   const pathname = usePathname();
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        await ensureSampleDrafts();
-        const drafts = await getRepository().listDrafts();
+        const drafts = await getCaseFilingRepository().listCases(DRAFTING);
         if (cancelled) return;
-        const fresh = drafts.filter(
-          (d) => d.status === "draft" && !ACCESS_CASES.some((c) => c.id === d.id),
-        );
+        const fresh = drafts.filter((d) => !ACCESS_CASES.some((c) => c.id === d.id));
         fresh.forEach((d) =>
           registerAccessCase({
             id: d.id,
-            title: draftTitle(d),
+            title: caseTitle(d),
             caseNumber: "",
             court: "",
             nextHearing: "—",
@@ -392,7 +389,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
         );
         casesAdded(fresh.map((d) => d.id));
       } catch {
-        // No filing store (private window, blocked storage): cases only.
+        // The list could not be read, or is not connected yet: cases only.
       }
     })();
     return () => {

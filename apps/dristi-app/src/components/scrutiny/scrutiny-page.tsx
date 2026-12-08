@@ -22,6 +22,7 @@ import {
 } from "@/lib/filing/scrutiny-demo";
 import { FilingProvider } from "@/lib/filing/store";
 import { ProfileProvider } from "@/lib/filing/profile";
+import { CaseCatchUp } from "@/components/filing/case-catch-up";
 import { canView } from "@/lib/tasks/permissions";
 import { useTasks } from "@/lib/tasks/store";
 import { Button } from "@/components/ui/button";
@@ -243,7 +244,9 @@ export function ScrutinyReturnPage() {
       {/* The filer's profile, as the filings area mounts it: the signing window that
           now opens over this screen reads who is signing from it. */}
       <ProfileProvider>
-        <CorrectionScreen task={task} kase={kase} />
+        <CaseCatchUp fallback={<Loading />}>
+          <CorrectionScreen task={task} kase={kase} />
+        </CaseCatchUp>
       </ProfileProvider>
     </FilingProvider>
   );

@@ -678,11 +678,11 @@ function fakeApi(failOn?: Call["op"]) {
         const institution = "institution" in body && body.institution ? "i1" : null;
         return { participantId: `p${++next}`, institutionId: joined ?? institution };
       },
-      async updateParticipant(id: string, patch: ParticipantPatch) {
+      async updateParticipant(_caseId: string, id: string, patch: ParticipantPatch) {
         calls.push({ op: "update", id, patch });
         if (failOn === "update") throw new Error("refused");
       },
-      async removeParticipant(id: string) {
+      async removeParticipant(_caseId: string, id: string) {
         calls.push({ op: "remove", id });
         if (failOn === "remove") throw new Error("refused");
       },
@@ -919,10 +919,10 @@ describe("PoA holder", () => {
           next += 1;
           return { participantId: `h${next}`, mandateIds: [`m${next}`] };
         },
-        async updateParticipant(id: string, patch: ParticipantPatch) {
+        async updateParticipant(_caseId: string, id: string, patch: ParticipantPatch) {
           calls.push({ op: "update", id, patch });
         },
-        async revokePoaMandate(id: string) {
+        async revokePoaMandate(_caseId: string, id: string) {
           calls.push({ op: "revoke", id });
         },
       },

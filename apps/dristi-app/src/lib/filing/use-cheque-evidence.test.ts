@@ -51,7 +51,7 @@ function fakeApi() {
         ordinal: 1,
       };
     },
-    async updateEvidence(id: string): Promise<SavedEvidence> {
+    async updateEvidence(_caseId: string, id: string): Promise<SavedEvidence> {
       calls.push({ method: "update", id });
       return { caseEvidenceId: id, evidenceType: "x", ordinal: 1 };
     },
@@ -116,7 +116,7 @@ describe("saveOneCheque", () => {
           ordinal: 1,
         };
       },
-      async updateEvidence(id: string): Promise<SavedEvidence> {
+      async updateEvidence(_caseId: string, id: string): Promise<SavedEvidence> {
         calls.push(`update:${id}`);
         throw new ApiError({ kind: "http", status: 404, message: "gone" });
       },
@@ -143,7 +143,7 @@ describe("removeChequeEvidence", () => {
 
     const deleted: string[] = [];
     const delApi = {
-      async deleteEvidence(id: string) {
+      async deleteEvidence(_caseId: string, id: string) {
         deleted.push(id);
       },
     };
@@ -166,7 +166,7 @@ describe("removeChequeEvidence", () => {
 
     const deleted: string[] = [];
     const delApi = {
-      async deleteEvidence(id: string) {
+      async deleteEvidence(_caseId: string, id: string) {
         deleted.push(id);
       },
     };

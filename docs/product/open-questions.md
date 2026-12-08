@@ -25,6 +25,13 @@ in orientation docs until PUCAR confirms them.
   backend case. A draft does not follow the filer to another device, and clearing the
   browser's data loses it while its backend case remains. Options and the questions for
   the backend team are tracked in issue #52.
+- Filing drafts, where the filer is: the step they were last on, the steps they have
+  opened and the notices they have dismissed are kept in this browser's localStorage, one
+  key per draft (issue #79). Discarding a draft in this browser removes its key; nothing
+  else does: a filed draft, or one discarded on another device, keeps its key, and no key
+  expires. How long should this be kept, and should it be cleared when the filing leaves
+  the draft stage? Another device starts from the first step, with no ticks and nothing
+  dismissed.
 
 ## Evidence still needed
 

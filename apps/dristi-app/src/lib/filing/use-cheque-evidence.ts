@@ -8,8 +8,8 @@
  * builders in `evidence.ts` send only the well-formed fields, so a half-filled cheque still
  * reaches the case. A row is created once the cheque has something worth saving (a field or
  * a linked scan) and updated in place after that, by the id kept on the cheque, so clicking
- * Continue again never adds a second one. Opening the step reads the case's cheques back
- * (`chequesFromCase`).
+ * Continue again never adds a second one. The draft reads the case's cheques back as it
+ * opens (`useCaseCatchUp`), which also seeds the baselines here.
  *
  * A draft without a `caseId` (sample and batch drafts, older drafts) is never sent anywhere.
  */
@@ -17,7 +17,6 @@
 import * as React from "react";
 
 import { awaitKeyedSave } from "./autosave-queue";
-import { chequesFromCase } from "./case-details-read";
 import { getCaseFilingRepository, type CaseFilingRepository } from "./data";
 import { caseFilingErrorMessage, isEvidenceGone, type CaseRead } from "./data/cases-api";
 import { chequeEvidenceInfo, returnMemoEvidenceInfo } from "./evidence";
@@ -25,7 +24,6 @@ import { chequeSourceSlot } from "./selectors";
 import { useFiling } from "./store";
 import type { ChequeDetails, FilingDraft } from "./types";
 import { onBlurAutosave, useKeyedSerialSave, type SaveResult } from "./use-autosave";
-import { useLoadFromCase } from "./use-load-from-case";
 
 export type { SaveResult };
 
@@ -138,7 +136,7 @@ export async function saveOneCheque(
     let existingId = cheque.chequeEvidenceId ?? entry.cheque.id;
     if (existingId && entry.cheque.sig !== sig) {
       try {
-        await api.updateEvidence(existingId, { evidenceInfo, caseDocumentId });
+        await api.updateEvidence(caseId, existingId, { evidenceInfo, caseDocumentId });
         entry.cheque.sig = sig;
       } catch (error) {
         if (!isEvidenceGone(error)) throw error;
@@ -172,7 +170,7 @@ export async function saveOneCheque(
     let existingId = cheque.returnMemoEvidenceId ?? entry.memo.id;
     if (existingId && entry.memo.sig !== sig) {
       try {
-        await api.updateEvidence(existingId, { evidenceInfo, caseDocumentId });
+        await api.updateEvidence(caseId, existingId, { evidenceInfo, caseDocumentId });
         entry.memo.sig = sig;
       } catch (error) {
         if (!isEvidenceGone(error)) throw error;
@@ -225,7 +223,7 @@ export function removeChequeEvidence(
     for (const id of ids) {
       if (!id) continue;
       try {
-        await api.deleteEvidence(id);
+        await api.deleteEvidence(caseId, id);
       } catch (error) {
         console.warn("[filing] couldn't remove cheque evidence from the case", id, error);
       }
@@ -235,11 +233,6 @@ export function removeChequeEvidence(
 
 export function useChequeEvidence() {
   const { update, latest, flush } = useFiling();
-  useLoadFromCase((read, d) => {
-    d.cheques = chequesFromCase(read, d.cheques);
-    // Seed baselines from the case so the first edit only PATCHes the row it changed.
-    if (d.caseId) seedChequeEvidenceState(d, read, chequeEvidenceStateFor(d.caseId));
-  });
   const [error, setError] = React.useState<string | null>(null);
 
   /** Push every cheque and return memo to the case, as filled in. `ok` is false on a failure. */

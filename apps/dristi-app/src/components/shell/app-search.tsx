@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { FileCheckIcon, FileTextIcon } from "lucide-react";
 
 import { toDisplayDate } from "@/lib/filing/format";
-import { draftTitle } from "@/lib/filing/selectors";
-import { getStep, stepHref } from "@/lib/filing/steps";
+import { caseTitle, draftTitle } from "@/lib/filing/selectors";
+import { draftBase, stepHref } from "@/lib/filing/steps";
 import { useMounted } from "@/lib/filing/store";
 import type { FilingDraft } from "@/lib/filing/types";
+import { DRAFTING, useCaseList } from "@/lib/filing/use-case-list";
 import { useDrafts } from "@/lib/filing/use-drafts";
 import {
   Command,
@@ -19,9 +20,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Identifier } from "@/components/chrome/identifier";
-import { useCourtText } from "@/components/court/court-provider";
 import { useTranslations } from "next-intl";
 
 /**
@@ -32,9 +33,8 @@ import { useTranslations } from "next-intl";
  * carried a Search row that said it was not built. The row is the search now: one
  * entry point, on the chrome every area shares, reachable from anywhere with ⌘K.
  *
- * What it searches has not changed: the drafts and filed cases this browser holds. It
- * looks in what is actually stored, so it can only find what was filed from here —
- * nothing is looked up in a registry.
+ * Drafts come from the backend case list, so they are found on any device. Filed cases
+ * are still the ones this browser holds, until filing itself is kept by the backend.
  */
 
 /** Everything a filing can be found by: the parties named in it and its case-file number. */
@@ -46,32 +46,33 @@ function haystack(draft: FilingDraft): string {
   return [...parties, draft.sign.caseFileNumber ?? ""].filter(Boolean).join(" ").toLowerCase();
 }
 
-/** A filed case opens at Preview; a draft opens where the person left it. */
-function hrefFor(draft: FilingDraft): string {
-  return draft.status === "filed"
-    ? stepHref(draft.id, "preview")
-    : stepHref(draft.id, draft.lastStep);
+/** A filed case opens at Preview. */
+function filedHref(draft: FilingDraft): string {
+  return stepHref(draft.id, "preview");
 }
 
 function Results({ onNavigate }: { onNavigate: () => void }) {
   const t = useTranslations();
-  const courtText = useCourtText();
   const router = useRouter();
-  const { ready, drafts, filed } = useDrafts();
+  const { ready: filedReady, filed } = useDrafts();
+  const { state: caseList, reload: reloadCases } = useCaseList(DRAFTING);
+  const drafts = caseList.status === "ready" ? caseList.cases : [];
+  const ready = filedReady && caseList.status !== "loading";
   const [query, setQuery] = React.useState("");
 
   const needle = query.trim().toLowerCase();
-  const match = React.useCallback(
-    (d: FilingDraft) => !needle || haystack(d).includes(needle),
-    [needle],
+  const matchedDrafts = drafts.filter(
+    (c) => !needle || caseTitle(c).toLowerCase().includes(needle),
   );
-  const matchedDrafts = drafts.filter(match);
-  const matchedFiled = filed.filter(match);
-  const nothingStored = ready && drafts.length === 0 && filed.length === 0;
+  const matchedFiled = filed.filter((d) => !needle || haystack(d).includes(needle));
+  // Only a list the backend answered can say there are no drafts: one that failed or isn't
+  // connected says so instead, so it never reads as "you haven't started".
+  const draftsUnread = caseList.status === "failed" || caseList.status === "not-connected";
+  const nothingStored = ready && !draftsUnread && drafts.length === 0 && filed.length === 0;
 
-  function open(draft: FilingDraft) {
+  function open(href: string) {
     onNavigate();
-    router.push(hrefFor(draft));
+    router.push(href);
   }
 
   return (
@@ -93,24 +94,41 @@ function Results({ onNavigate }: { onNavigate: () => void }) {
             <Spinner className="size-4" />
             {t("appSearch_readingYourFilings")}
           </div>
-        ) : (
+        ) : draftsUnread && !needle ? null : (
           <CommandEmpty className="text-body-compact text-muted-foreground">
-            {nothingStored ? t("appSearch_youHaventStartedAFilingIn") : t("appSearch_noMatches")}
+            {nothingStored ? t("appSearch_youHaventStartedAFilingYet") : t("appSearch_noMatches")}
           </CommandEmpty>
         )}
+
+        {/* Not connected is a known state, not a failure: no retry (AGENTS.md, Data). */}
+        {ready && caseList.status === "not-connected" ? (
+          <p role="status" className="px-3 py-3 text-body-compact text-muted-foreground">
+            {t("useDrafts_draftsArentConnectedYet")}
+          </p>
+        ) : null}
+        {ready && caseList.status === "failed" ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-body-compact text-destructive"
+          >
+            {t("filingsDashboard_weCouldntReadYourDrafts")}
+            <Button variant="outline" size="sm" onClick={reloadCases}>
+              {t("filingsDashboard_tryAgain")}
+            </Button>
+          </div>
+        ) : null}
 
         {matchedDrafts.length > 0 ? (
           <CommandGroup heading={t("appSearch_drafts")}>
             {matchedDrafts.map((d) => (
-              <CommandItem key={d.id} value={d.id} onSelect={() => open(d)}>
+              <CommandItem key={d.id} value={d.id} onSelect={() => open(draftBase(d.id))}>
                 <FileTextIcon aria-hidden className="text-muted-foreground" />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-body-compact font-medium text-foreground">
-                    {draftTitle(d)}
+                    {caseTitle(d)}
                   </span>
                   <span className="truncate text-caption text-muted-foreground">
-                    {t.rich("appSearch_courtTextSavedToDisplayDate", {
-                      courtText: courtText(getStep(d.lastStep).title),
+                    {t.rich("appSearch_savedToDisplayDate", {
                       toDisplayDate: toDisplayDate(d.updatedAt.slice(0, 10)),
                       span: (chunks) => <span className="tabular-nums">{chunks}</span>,
                     })}
@@ -124,7 +142,7 @@ function Results({ onNavigate }: { onNavigate: () => void }) {
         {matchedFiled.length > 0 ? (
           <CommandGroup heading={t("appSearch_filedCases")}>
             {matchedFiled.map((d) => (
-              <CommandItem key={d.id} value={d.id} onSelect={() => open(d)}>
+              <CommandItem key={d.id} value={d.id} onSelect={() => open(filedHref(d))}>
                 <FileCheckIcon aria-hidden className="text-muted-foreground" />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-body-compact font-medium text-foreground">

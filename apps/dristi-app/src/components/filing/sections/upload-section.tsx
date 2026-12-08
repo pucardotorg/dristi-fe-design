@@ -91,6 +91,7 @@ export function UploadSection() {
   const announce = React.useCallback((message: string) => setAnnouncement(message), []);
 
   const { attachFile, clearFile, retry } = useCaseDocuments();
+  // On a device without this draft's checklist, put the case's documents back in it.
   const removeRecord = useRemoveCaseRecord();
   const unsaved = unsavedDocuments(draft);
 

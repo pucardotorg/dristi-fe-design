@@ -16,8 +16,10 @@ import { usePathname } from "next/navigation";
 import { buildDocumentGroups, syncIntakeCounts } from "./blank";
 import { deleteDraftWithFiles, getRepository, setActiveRepository } from "./data";
 import type { FilingRepository } from "./data";
-import { sectionOpened } from "./selectors";
-import { FILING_STEPS, stepFromPathname, stepHref, WALK_ORDER } from "./steps";
+import { alreadyOpened, openedStep } from "./draft-progress";
+import { draftFromCase } from "./open-from-case";
+import { saveProgress, useSavedProgress } from "./saved-progress";
+import { FILING_STEPS, stepFromPathname, stepHref } from "./steps";
 import type { FilingDraft, StepId } from "./types";
 import { useCourt } from "@/components/court/court-provider";
 import { localizeDeep } from "@/lib/court/localize";
@@ -135,6 +137,9 @@ export function FilingProvider({
     let cancelled = false;
     repo()
       .getDraft(draftId)
+      // No copy in this browser: a case from the backend list opens from the case. A host
+      // with its own repository (bulk) holds every draft it opens.
+      .then((d) => d ?? (repository ? null : draftFromCase(draftId)))
       .then((d) => {
         if (cancelled) return;
         if (d) {
@@ -154,7 +159,7 @@ export function FilingProvider({
     return () => {
       cancelled = true;
     };
-  }, [draftId, setState, court, repo]);
+  }, [draftId, setState, court, repo, repository]);
 
   const write = React.useCallback(async () => {
     const d = draftRef.current;
@@ -244,20 +249,15 @@ export function FilingProvider({
   );
 
   // Remember where the person is, so "Continue draft" resumes here, and that they have
-  // opened this section — which is what lets it count towards progress.
+  // opened this section — which is what lets it count towards progress. That is this
+  // browser's progress, not the draft: opening a step does not save the draft.
   const step = stepFromPathname(pathname);
+  const ready = state.status === "ready";
+  const progress = useSavedProgress(draftId, ready ? state.draft : null);
   React.useEffect(() => {
-    if (state.status !== "ready" || !step) return;
-    const { visited, lastStep } = state.draft;
-    if (lastStep === step && visited?.includes(step)) return;
-    commit((d) => {
-      // A draft from before sections were recorded starts its record from what it had
-      // walked, so moving on from it does not lose the sections before.
-      d.visited ??= WALK_ORDER.filter((s) => sectionOpened(d, s));
-      d.lastStep = step;
-      if (!d.visited.includes(step)) d.visited.push(step);
-    });
-  }, [step, state, commit]);
+    if (!ready || !step || alreadyOpened(progress, step)) return;
+    saveProgress(draftId, openedStep(progress, step));
+  }, [ready, step, progress, draftId]);
 
   const hrefFor = React.useCallback(
     (s: StepId) => (hrefOverride ? hrefOverride(s) : stepHref(draftId, s)),

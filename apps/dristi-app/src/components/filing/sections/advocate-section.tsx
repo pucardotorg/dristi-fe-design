@@ -31,6 +31,7 @@ import {
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useDraftProgress } from "@/lib/filing/use-draft-progress";
 import { removeAdvocateFromCase, useCaseAdvocates } from "@/lib/filing/use-case-advocates";
 import { Identifier } from "@/components/chrome/identifier";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ export function AdvocateSection() {
   const { prev, next } = neighbours("advocate");
   const { profile } = useProfile();
   const { unsaved, retryUnsaved, autosaveProps } = useCaseAdvocates();
+  const { progress, dismiss } = useDraftProgress();
 
   const advocates = draft.advocates;
   const choices = complainantChoices(draft.complainants);
@@ -217,7 +219,7 @@ export function AdvocateSection() {
 
   const removeAdvocate = (index: number) => {
     if (advocates.length <= 1) return;
-    removeAdvocateFromCase(advocates[index]);
+    removeAdvocateFromCase(draft.caseId, advocates[index]);
     update((d) => {
       d.advocates.splice(index, 1);
     });
@@ -269,15 +271,11 @@ export function AdvocateSection() {
         ) : null}
 
         {/* Only approved advocates are found by the search below; the notice says why. */}
-        {allInPerson || draft.dismissed.advocateInfo ? null : (
+        {allInPerson || progress.dismissed.advocateInfo ? null : (
           <SectionNotice
             variant="neutral"
             title={t("advocateSection_addingAnAdvocate")}
-            onDismiss={() =>
-              update((d) => {
-                d.dismissed.advocateInfo = true;
-              })
-            }
+            onDismiss={() => dismiss("advocateInfo")}
           >
             {t("advocateSection_onlyAdvocatesRegisteredOnTheCourt")}
           </SectionNotice>

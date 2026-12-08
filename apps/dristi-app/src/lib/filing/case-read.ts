@@ -216,6 +216,24 @@ function merge<T extends SavedParty & { id: string }>(
   return result;
 }
 
+/** A party row nobody has typed into: the blank one a new draft starts with. */
+function untouchedParty<T extends SavedParty & { id: string }>(party: T, blank: T): boolean {
+  return (
+    !party.caseParticipantIds?.length &&
+    JSON.stringify({ ...party, id: "" }) === JSON.stringify({ ...blank, id: "" })
+  );
+}
+
+/** The case's parties take the place of the blank row a new draft starts with. */
+function withoutBlankRow<T extends SavedParty & { id: string }>(
+  result: FromCase<T>,
+  onCase: number,
+  blank: () => T,
+): FromCase<T> {
+  if (onCase > 0) result.parties = result.parties.filter((p) => !untouchedParty(p, blank()));
+  return result;
+}
+
 function savedBodiesOf(bodies: AnyPartyInput[]): string[] {
   return bodies.map((b) => JSON.stringify(b));
 }
@@ -335,6 +353,9 @@ export function complainantsFromCase(
       complainantFrom(p, base ?? { ...blankComplainant(), id: `cp-${p.case_participant_id}` }),
   );
 
+  const complainantGroups = byOrdinal(read, "COMPLAINANT").length;
+  withoutBlankRow(result, complainantGroups, blankComplainant);
+
   // Who "you" are, the bodies and the PoA holders depend on the whole list, so they come last.
   const fresh = new Set(result.replaced);
   const gone = new Set(result.unsaved);
@@ -403,9 +424,10 @@ function accusedFrom(group: ParticipantRead[], base: Accused): Accused {
 }
 
 export function accusedFromCase(read: CaseRead, local: Accused[]): FromCase<Accused> {
+  const groups = accusedGroups(read);
   const result = merge(
     local,
-    accusedGroups(read),
+    groups,
     (a) => !!a.syncError || partyChanged(accusedBodies(a), a),
     (group, base) => {
       const a = accusedFrom(
@@ -415,7 +437,7 @@ export function accusedFromCase(read: CaseRead, local: Accused[]): FromCase<Accu
       return { ...a, savedBodies: savedBodiesOf(accusedBodies(a)) };
     },
   );
-  return result;
+  return withoutBlankRow(result, groups.length, blankAccused);
 }
 
 /* ─────────────────────────────────── Witnesses ──────────────────────────────────── */
@@ -440,14 +462,6 @@ function witnessFrom(p: ParticipantRead, base: Witness): Witness {
   return { ...w, savedBodies: savedBodiesOf(witnessBodies(w)) };
 }
 
-/** A witness row nobody has typed into: the blank one a new draft starts with. */
-function untouchedWitness(w: Witness): boolean {
-  return (
-    !w.caseParticipantIds?.length &&
-    JSON.stringify({ ...w, id: "" }) === JSON.stringify({ ...blankWitness(), id: "" })
-  );
-}
-
 export function witnessesFromCase(read: CaseRead, local: Witness[]): FromCase<Witness> {
   const groups = byOrdinal(read, "WITNESS").map((p) => [p]);
   const result = merge(
@@ -457,9 +471,7 @@ export function witnessesFromCase(read: CaseRead, local: Witness[]): FromCase<Wi
     ([p], base) =>
       witnessFrom(p, base ?? { ...blankWitness(), id: `wit-${p.case_participant_id}` }),
   );
-  // The case's witnesses take the place of the blank row a new draft starts with.
-  if (groups.length > 0) result.parties = result.parties.filter((w) => !untouchedWitness(w));
-  return result;
+  return withoutBlankRow(result, groups.length, blankWitness);
 }
 
 /* ─────────────────────────────────── Advocates ──────────────────────────────────── */

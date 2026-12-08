@@ -632,9 +632,18 @@ export type FilingDraft = {
   /** `pss25` has no filing flow yet — such a draft opens the placeholder page. */
   caseType: "s138" | "pss25";
   status: "draft" | "filed";
-  /** Where the person last was — "Continue draft" resumes here. */
+  /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for (a sample,
+   * a bulk case, an older save): saved progress always wins.
+   *
+   * Where the person last was — "Continue draft" resumes here.
+   */
   lastStep: StepId;
   /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for.
+   *
    * Every section the person has opened. A section counts towards progress, and earns
    * its tick in the rail, only once it has been opened: some sections are complete before
    * anyone touches them (the prayer is pre-written, witnesses are optional), and a blank
@@ -668,6 +677,10 @@ export type FilingDraft = {
   affidavitProvided?: boolean;
   documents: DocumentGroup[];
   sign: SignState;
+  /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for.
+   */
   dismissed: DismissedNotices;
   createdAt: string;
   updatedAt: string;
@@ -731,7 +744,36 @@ export type SigningPackage = {
   placeholders: PackagePlaceholder[];
 };
 
-/* ─────────────────────────────────── Profile ────────────────────────────────────── */
+/* ──────────────────────────────── The cases list ────────────────────────────────── */
+
+/** Where a backend case is in e-filing, in the backend's own words (`CaseStatus`). */
+export type CaseStatus =
+  | "DRAFT_IN_PROGRESS"
+  | "PENDING_SIGN"
+  | "PENDING_PAYMENT"
+  | "UNDER_SCRUTINY"
+  | "PENDING_CORRECTION"
+  | "PENDING_REGISTRATION"
+  | "REGISTERED";
+
+/**
+ * One of the signed-in person's cases, as the cases list shows it: enough for a row
+ * without reading the whole case.
+ */
+export type CaseSummary = {
+  id: string;
+  caseType: FilingDraft["caseType"];
+  status: CaseStatus;
+  /** "First complainant vs first accused"; `null` until both are on the case. */
+  partyTitle: string | null;
+  /** YYYY-MM-DD; `null` until the jurisdiction and limitation step is saved. */
+  causeOfActionDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  filedAt: string | null;
+};
+
+/* ─────────────────────────────────── Profile────────────────────────────────────── */
 
 /**
  * The signed-in person, as far as this flow needs to know. A stand-in for the product's

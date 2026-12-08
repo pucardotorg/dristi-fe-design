@@ -22,6 +22,7 @@ import { fixHref } from "@/lib/tasks/routes";
 
 import { daysBetween, money, toDisplayDate } from "./format";
 import {
+  caseTitle,
   draftTitle,
   feeBill,
   limitationDeadline,
@@ -31,8 +32,8 @@ import {
   signingComplete,
 } from "./selectors";
 import { CASE_TYPE, PSS_CASE_TYPE } from "./options";
-import { NEW_PSS_FILING, stepHref } from "./steps";
-import type { FilingDraft, Signatory, UserProfile } from "./types";
+import { draftBase, NEW_PSS_FILING, stepHref } from "./steps";
+import type { CaseSummary, FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
 
 /** Tab names say what the filing is waiting on, in the advocate's words (owner, 2026-10-09). */
@@ -222,19 +223,21 @@ export const DEADLINE_WARNING_DAYS = 2;
  * under it: days left in plain ink, the last two days in warning ink, and a closed
  * window in the destructive ink with the condonation consequence spelled out.
  */
-export function draftClock(draft: FilingDraft): {
-  lead: string;
-  sub?: string;
-  tone: InfoTone;
-  dueOn: string;
-} {
+export function draftClock(draft: FilingDraft): DraftClock {
   const lim = limitationView(draft);
-  if (!lim.causeDate) {
+  return causeClock(lim.causeDate, lim.filingDate);
+}
+
+export type DraftClock = { lead: string; sub?: string; tone: InfoTone; dueOn: string };
+
+/** The File by cell from the cause of action date alone, filing on `filingDate`. */
+export function causeClock(causeDate: string | null | undefined, filingDate: string): DraftClock {
+  if (!causeDate) {
     return { lead: NO_DEADLINE, sub: "Notice dates not entered yet", tone: "default", dueOn: "" };
   }
 
-  const dueOn = limitationDeadline(lim.causeDate);
-  const left = daysBetween(lim.filingDate, dueOn);
+  const dueOn = limitationDeadline(causeDate);
+  const left = daysBetween(filingDate, dueOn);
   if (left === null) {
     return { lead: NO_DEADLINE, sub: "Notice dates not entered yet", tone: "default", dueOn: "" };
   }
@@ -289,7 +292,8 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
           progress: { savedOn: toDisplayDate(draft.updatedAt.slice(0, 10)) },
           action: {
             label: "Continue filing",
-            href: pss ? NEW_PSS_FILING : stepHref(draft.id, draft.lastStep),
+            // `/filings/<id>` resumes at the step this browser's progress names.
+            href: pss ? NEW_PSS_FILING : draftBase(draft.id),
           },
           // A draft past its window keeps its real date rather than being pushed to the end:
           // it is the most pressing row on the tab, not a finished one.
@@ -300,6 +304,33 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
         };
       })
   );
+}
+
+/**
+ * The Drafts tab, from the backend case list: the same row as `draftRows`, built from
+ * what the list returns. A row opens the draft at `/filings/<id>`, which resumes on the
+ * step the filer was last on. The backend has no way to delete a case yet, so these rows
+ * cannot be discarded.
+ */
+export function caseDraftRows(cases: CaseSummary[], today: string): QueueRow[] {
+  return cases.map((c) => {
+    const parties = caseTitle(c);
+    const { dueOn, ...info } = causeClock(c.causeOfActionDate, today);
+    const pss = c.caseType === PSS_CASE_TYPE.code;
+    return {
+      id: c.id,
+      parties,
+      court: "",
+      info,
+      caseType: pss ? PSS_CASE_TYPE.label : CASE_TYPE.label,
+      progress: { savedOn: toDisplayDate(c.updatedAt.slice(0, 10)) },
+      action: { label: "Continue filing", href: pss ? NEW_PSS_FILING : draftBase(c.id) },
+      urgencyAt: dueOn || NO_URGENCY,
+      recencyAt: c.updatedAt.slice(0, 10),
+      discardable: false,
+      haystack: `${parties} ${pss ? PSS_CASE_TYPE.label : CASE_TYPE.label}`.toLowerCase(),
+    };
+  });
 }
 
 /** Who is still asked to sign, read from the filer's own point of view. */
