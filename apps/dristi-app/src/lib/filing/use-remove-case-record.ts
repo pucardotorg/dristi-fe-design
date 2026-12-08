@@ -32,7 +32,7 @@ export function useRemoveCaseRecord(): RemoveCaseRecord {
       // evidence rows). The cheque and notice removals wait for any save still in flight so a
       // row it is creating is deleted rather than left behind.
       const caseId = draft.caseId;
-      if (kind === "party") removePartyFromCase(draft.complainants[index]);
+      if (kind === "party") removePartyFromCase(caseId, draft.complainants[index]);
       else if (caseId && kind === "cheque") removeChequeEvidence(caseId, draft.cheques[index]);
       else if (caseId && kind === "notice") removeNoticeEvidence(caseId, draft.notices[index]);
       update((d) => {

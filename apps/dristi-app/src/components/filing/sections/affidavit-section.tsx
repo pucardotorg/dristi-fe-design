@@ -41,7 +41,7 @@ export function AffidavitSection() {
   const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const { prev, next } = neighbours("affidavit");
-  const { save, error } = useAffidavit(affidavitHtml);
+  const { save, error } = useAffidavit();
   const [resetOpen, setResetOpen] = React.useState(false);
 
   // "Touched" tells an untouched affidavit (show the standard text, still tracking the

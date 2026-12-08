@@ -146,7 +146,7 @@ function representative(rep: Representative): PersonInput {
   });
 }
 
-/** Each value once, in order, blanks dropped; the backend refuses a repeat (E07033). */
+/** Each value once, in order, blanks dropped; the backend refuses a repeat (E07034). */
 function unique(values: Array<string | undefined>, key = (v: string) => v): string[] {
   const seen = new Set<string>();
   return values.filter((v): v is string => {
@@ -605,7 +605,7 @@ export async function saveParty(
   let i = 0;
   try {
     for (; removed < unmatched.length; removed++) {
-      await api.removeParticipant(unmatched[removed].id);
+      await api.removeParticipant(caseId, unmatched[removed].id);
     }
     for (; i < bodies.length; i++) {
       const body = bodies[i];
@@ -613,7 +613,11 @@ export async function saveParty(
       if (k !== undefined) {
         if (olds[k].json !== json[i]) {
           const patch = patchFor(body, olds[k].body);
-          await api.updateParticipant(olds[k].id, companySent ? withoutCompany(patch) : patch);
+          await api.updateParticipant(
+            caseId,
+            olds[k].id,
+            companySent ? withoutCompany(patch) : patch,
+          );
           companySent ||= "institution_contacts" in patch;
         }
         caseParticipantIds.push(olds[k].id);
@@ -631,7 +635,7 @@ export async function saveParty(
       caseParticipantIds.push(added.participantId);
       savedBodies.push(self ? unpatched(body) : json[i]);
       if (self) {
-        await api.updateParticipant(added.participantId, patchFor(body));
+        await api.updateParticipant(caseId, added.participantId, patchFor(body));
         savedBodies[savedBodies.length - 1] = json[i];
       }
     }
@@ -711,10 +715,14 @@ export type PoaApi = Pick<
 export type PoaSaveResult = { saved?: SavedPoaHolder; error?: unknown };
 
 /** Revoke the holder's mandates; one the backend has already revoked is gone already. */
-export async function endPoaHolder(api: PoaApi, saved: SavedPoaHolder): Promise<void> {
+export async function endPoaHolder(
+  api: PoaApi,
+  caseId: string,
+  saved: SavedPoaHolder,
+): Promise<void> {
   for (const id of saved.mandateIds) {
     try {
-      await api.revokePoaMandate(id);
+      await api.revokePoaMandate(caseId, id);
     } catch (error) {
       if (!(isApiError(error) && error.status === 404)) throw error;
     }
@@ -740,7 +748,7 @@ export async function savePoaHolder(
       current &&
       (!body || !forId || current.forParticipantId !== forId || !!before?.self !== !!body.self)
     ) {
-      await endPoaHolder(api, current);
+      await endPoaHolder(api, caseId, current);
       current = undefined;
     }
     if (!body || !forId) return { saved: current };
@@ -748,7 +756,7 @@ export async function savePoaHolder(
     const json = JSON.stringify(body);
     if (current) {
       if (current.body !== json) {
-        await api.updateParticipant(current.participantId, poaHolderPatch(body, before));
+        await api.updateParticipant(caseId, current.participantId, poaHolderPatch(body, before));
       }
       return { saved: { ...current, body: json } };
     }
@@ -761,7 +769,7 @@ export async function savePoaHolder(
     current = { ...added, forParticipantId: forId, body: body.self ? unpatched(body) : json };
     // As `self`, the backend takes its own record of the filer; what was typed is the case's copy.
     if (body.self) {
-      await api.updateParticipant(added.participantId, poaHolderPatch(body));
+      await api.updateParticipant(caseId, added.participantId, poaHolderPatch(body));
       current = { ...current, body: json };
     }
     return { saved: current };

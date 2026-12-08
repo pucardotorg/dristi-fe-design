@@ -153,8 +153,8 @@ describe("document links", () => {
 
   it("patches a saved document's link and details", async () => {
     const { cases, calls } = setup(() => Response.json({ meta: META }));
-    await cases.updateDocument("doc/1", { case_participant_id: "p-1" });
-    assert.equal(calls[0].url, "/api/v1/case-documents/doc%2F1");
+    await cases.updateDocument("c1", "doc/1", { case_participant_id: "p-1" });
+    assert.equal(calls[0].url, "/api/v1/cases/c1/case-documents/doc%2F1");
     assert.equal(calls[0].method, "PATCH");
     assert.deepEqual(calls[0].body, { case_participant_id: "p-1" });
   });
@@ -199,10 +199,10 @@ describe("document links", () => {
 });
 
 describe("deleteDocument", () => {
-  it("deletes the case document by its own id", async () => {
+  it("deletes the case document under its case", async () => {
     const { cases, calls } = setup(() => new Response(null, { status: 204 }));
-    await cases.deleteDocument("doc-1");
-    assert.equal(calls[0].url, "/api/v1/case-documents/doc-1");
+    await cases.deleteDocument("c1", "doc-1");
+    assert.equal(calls[0].url, "/api/v1/cases/c1/case-documents/doc-1");
     assert.equal(calls[0].method, "DELETE");
   });
 });
@@ -242,7 +242,7 @@ describe("parties", () => {
         ? new Response(null, { status: 204 })
         : Response.json({ case_participant_id: "p1", meta: META }),
     );
-    await cases.updateParticipant("p1", {
+    await cases.updateParticipant("c1", "p1", {
       name_at_filing: "Asha",
       gender_at_filing: null,
       age_at_filing: null,
@@ -251,10 +251,10 @@ describe("parties", () => {
       is_party_in_person: false,
       additional_details: {},
     });
-    await cases.removeParticipant("p1");
-    assert.equal(calls[0].url, "/api/v1/case-participants/p1");
+    await cases.removeParticipant("c1", "p1");
+    assert.equal(calls[0].url, "/api/v1/cases/c1/case-participants/p1");
     assert.equal(calls[0].method, "PATCH");
-    assert.equal(calls[1].url, "/api/v1/case-participants/p1");
+    assert.equal(calls[1].url, "/api/v1/cases/c1/case-participants/p1");
     assert.equal(calls[1].method, "DELETE");
   });
 });
@@ -303,10 +303,10 @@ describe("advocates", () => {
     });
   });
 
-  it("ends a representation by its own id", async () => {
+  it("ends a representation under its case", async () => {
     const { cases, calls } = setup(() => new Response(null, { status: 204 }));
-    await cases.endRepresentation("r1");
-    assert.equal(calls[0].url, "/api/v1/representations/r1");
+    await cases.endRepresentation("c1", "r1");
+    assert.equal(calls[0].url, "/api/v1/cases/c1/representations/r1");
     assert.equal(calls[0].method, "DELETE");
   });
 });
@@ -338,10 +338,10 @@ describe("PoA holders", () => {
     assert.deepEqual(calls[0].body, holder);
   });
 
-  it("revokes a mandate by its own id", async () => {
+  it("revokes a mandate under its case", async () => {
     const { cases, calls } = setup(() => new Response(null, { status: 204 }));
-    await cases.revokePoaMandate("m1");
-    assert.equal(calls[0].url, "/api/v1/poa-mandates/m1");
+    await cases.revokePoaMandate("c1", "m1");
+    assert.equal(calls[0].url, "/api/v1/cases/c1/poa-mandates/m1");
     assert.equal(calls[0].method, "DELETE");
   });
 });
@@ -356,13 +356,13 @@ describe("caseFilingErrorMessage", () => {
   });
 
   it("says a witness is already on this side by its current code", () => {
-    assert.match(caseFilingErrorMessage(httpError(409, ["E07032"])), /already a witness/);
+    assert.match(caseFilingErrorMessage(httpError(409, ["E07033"])), /already a witness/);
     assert.doesNotMatch(caseFilingErrorMessage(httpError(409, ["E07017"])), /already a witness/);
   });
 
   it("explains a notice paper that couldn't be linked to its notice", () => {
-    assert.match(caseFilingErrorMessage(httpError(400, ["E07031"])), /no longer on the case/);
-    for (const code of ["E07029", "E07030"]) {
+    assert.match(caseFilingErrorMessage(httpError(400, ["E07032"])), /no longer on the case/);
+    for (const code of ["E07030", "E07031"]) {
       assert.match(caseFilingErrorMessage(httpError(400, [code])), /attached to its demand notice/);
     }
   });

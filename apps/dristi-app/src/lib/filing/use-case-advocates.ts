@@ -40,11 +40,15 @@ function savedOf(advocate: Advocate): SavedAdvocate {
 /** The complainant's participant on the case, which a representation names as the client. */
 const participantIdOf = (c: Complainant) => savedParticipantIds(c)[0];
 
-/** Take a removed advocate off the backend case. A failure leaves them on the case. */
-export function removeAdvocateFromCase(advocate: Advocate) {
+/**
+ * Take a removed advocate off the backend case. A failure leaves them on the case. Without
+ * a case (`caseId` unset) nothing was saved, so there is nothing to take off.
+ */
+export function removeAdvocateFromCase(caseId: string | undefined, advocate: Advocate) {
   const saved = savedOf(advocate);
   lastSaved.delete(advocate.id);
-  endAdvocate(getCaseFilingRepository(), saved).catch((error) => {
+  if (!caseId) return;
+  endAdvocate(getCaseFilingRepository(), caseId, saved).catch((error) => {
     console.warn("[filing] couldn't remove an advocate from the case", advocate.id, error);
   });
 }
@@ -89,7 +93,7 @@ export async function syncAdvocates(
     if (!advocate.advocateId) {
       if (held) {
         lastSaved.set(advocate.id, { savedAdvocateId: "", representations: {} });
-        await endAdvocate(getCaseFilingRepository(), saved).catch(() => undefined);
+        await endAdvocate(getCaseFilingRepository(), caseId, saved).catch(() => undefined);
       }
       if (held || advocate.syncError) {
         record(advocate.id, (a) => {
@@ -124,7 +128,7 @@ export async function syncAdvocates(
       representations: result.representations,
     });
     if (!latest().advocates.some((a) => a.id === advocate.id)) {
-      removeAdvocateFromCase(advocate);
+      removeAdvocateFromCase(caseId, advocate);
       continue;
     }
     record(advocate.id, (a) => {

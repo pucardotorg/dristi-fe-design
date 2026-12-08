@@ -33,6 +33,7 @@ import {
 } from "@/lib/filing/mobile-conflicts";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useDraftProgress } from "@/lib/filing/use-draft-progress";
 import { removePartyFromCase, useCaseParties } from "@/lib/filing/use-case-parties";
 import type { Accused, AccusedType } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,7 @@ export function AccusedSection() {
   const router = useRouter();
   const { prev, next } = neighbours("accused");
   const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused");
+  const { progress, dismiss } = useDraftProgress();
 
   // Tracked by id, so removing an accused cannot leave the tabs pointing at a stale index.
   const [activeId, setActiveId] = React.useState(() => draft.accused[0]?.id ?? "");
@@ -120,7 +122,7 @@ export function AccusedSection() {
     const i = draft.accused.findIndex((x) => x.id === id);
     if (i < 0) return;
     const fallback = draft.accused[i + 1] ?? draft.accused[i - 1];
-    removePartyFromCase(draft.accused[i]);
+    removePartyFromCase(draft.caseId, draft.accused[i]);
     update((d) => {
       d.accused.splice(i, 1);
     });
@@ -298,15 +300,8 @@ export function AccusedSection() {
 
           {/* Service addresses */}
           <FormCard title={t("accusedSection_addressDetails")}>
-            {!draft.dismissed.accusedAddress ? (
-              <SectionNotice
-                variant="info"
-                onDismiss={() =>
-                  update((d) => {
-                    d.dismissed.accusedAddress = true;
-                  })
-                }
-              >
+            {!progress.dismissed.accusedAddress ? (
+              <SectionNotice variant="info" onDismiss={() => dismiss("accusedAddress")}>
                 {t("accusedSection_theSummonsGoesToEveryAddress")}
               </SectionNotice>
             ) : null}

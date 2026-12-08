@@ -14,6 +14,9 @@
 
 import * as React from "react";
 
+import { isApiError } from "@/lib/api";
+import { isNotIntegratedError } from "@/lib/data/source";
+
 import {
   caseUploadFor,
   findSynced,
@@ -29,6 +32,7 @@ import {
 import { caseFilingErrorMessage, documentPatch, type CaseDocumentMeta } from "./data/cases-api";
 import { getCaseFilingRepository, storeUpload } from "./data";
 import { discardStoredFile, getFileBlob } from "./files";
+import { heldDocumentIds, rivalsInSlot } from "./intake-read";
 import { readability } from "./readability";
 import { findDocumentRow } from "./selectors";
 import { useFiling } from "./store";
@@ -111,7 +115,9 @@ const linking = new Set<string>();
  */
 async function linkDocument(latest: () => FilingDraft, update: DraftUpdate, link: PendingLink) {
   const key = `${link.caseDocumentId}:${link.participantId ?? link.evidenceId}`;
-  if (linking.has(key)) return;
+  // A saved document means the case exists; without one there is nothing to link.
+  const caseId = latest().caseId;
+  if (!caseId || linking.has(key)) return;
   linking.add(key);
   // Only the copy that was linked: a replaced file goes up with its own link.
   const sameCopy = (r: SyncedFile) => r.caseDocumentId === link.caseDocumentId;
@@ -120,6 +126,7 @@ async function linkDocument(latest: () => FilingDraft, update: DraftUpdate, link
     : { caseEvidenceId: link.evidenceId };
   try {
     await getCaseFilingRepository().updateDocument(
+      caseId,
       link.caseDocumentId,
       fullPatch(latest(), link.target, meta),
     );
@@ -154,11 +161,15 @@ export async function linkSavedDocuments(
 }
 
 /** Take documents off the backend case. A failure leaves the document on the case. */
-function removeFromCase(records: Array<Pick<SyncedFile, "caseDocumentId">>) {
+function removeFromCase(
+  caseId: string | undefined,
+  records: Array<Pick<SyncedFile, "caseDocumentId">>,
+) {
+  if (!caseId) return;
   for (const { caseDocumentId } of records) {
     if (!caseDocumentId) continue;
     getCaseFilingRepository()
-      .deleteDocument(caseDocumentId)
+      .deleteDocument(caseId, caseDocumentId)
       .catch((error) => {
         console.warn("[filing] couldn't remove a document from the case", caseDocumentId, error);
       });
@@ -176,7 +187,7 @@ export function discardDocuments(draft: DocumentsDraft, targets: DocumentTarget[
     const record = findSynced(draft, target);
     if (!record) continue;
     if (record.file) discardStoredFile(record.file.id);
-    removeFromCase([record]);
+    removeFromCase(draft.caseId, [record]);
   }
 }
 
@@ -194,12 +205,46 @@ function clearCaseDocument(record: SyncedFile) {
  * uploaded after its row was saved. A failure is left to the step's next save, which
  * sends the scan again.
  */
-function linkScan(evidenceId: string, caseDocumentId: string) {
+function linkScan(caseId: string, evidenceId: string, caseDocumentId: string) {
   getCaseFilingRepository()
-    .updateEvidence(evidenceId, { caseDocumentId })
+    .updateEvidence(caseId, evidenceId, { caseDocumentId })
     .catch((error) => {
       console.warn("[filing] couldn't link a scan to its evidence", evidenceId, error);
     });
+}
+
+/**
+ * Take the other documents filling this slot off the case, once this one is saved there:
+ * two browsers that each uploaded to the slot would otherwise leave both on the case, and
+ * both go into the signing copy. The later upload wins. A document one of this browser's
+ * own slots holds is never taken; the other browser sees its slot change when it next
+ * reads the case.
+ */
+async function removeRivals(
+  caseId: string,
+  latest: () => FilingDraft,
+  slotKey: string,
+  keepId: string,
+) {
+  const cases = getCaseFilingRepository();
+  try {
+    const [read, documents] = await Promise.all([
+      cases.getCase(caseId),
+      cases.listDocuments(caseId),
+    ]);
+    const intake = latest().intake;
+    const held = heldDocumentIds(intake);
+    for (const id of rivalsInSlot(read, documents, intake, slotKey, keepId)) {
+      if (held.has(id)) continue;
+      await cases.deleteDocument(caseId, id).catch((error: unknown) => {
+        // Already gone: another browser took it off first.
+        if (!(isApiError(error) && error.status === 404)) throw error;
+      });
+    }
+  } catch (error) {
+    if (isNotIntegratedError(error)) return;
+    console.warn("[filing] couldn't take the slot's older document off the case", slotKey, error);
+  }
 }
 
 export function useCaseDocuments(): CaseDocuments {
@@ -234,7 +279,7 @@ export function useCaseDocuments(): CaseDocuments {
           sent,
         );
         if (!stillHere()) {
-          removeFromCase([saved]);
+          removeFromCase(caseId, [saved]);
           return;
         }
         patch(target, (r) => {
@@ -256,7 +301,8 @@ export function useCaseDocuments(): CaseDocuments {
           void linkDocument(latest, update, link);
         }
         const scanOf = target.kind === "slot" ? scanEvidenceId(latest(), target.key) : undefined;
-        if (scanOf) linkScan(scanOf, caseDocumentId);
+        if (scanOf) linkScan(caseId, scanOf, caseDocumentId);
+        if (target.kind === "slot") void removeRivals(caseId, latest, target.key, caseDocumentId);
       } catch (error) {
         if (!stillHere()) return;
         patch(target, (r) => {
@@ -336,7 +382,7 @@ export function useCaseDocuments(): CaseDocuments {
       const record = findSynced(latest(), target);
       if (!blob || !record || record.file?.id !== ref.id) return;
       nextRun(latest(), target);
-      removeFromCase([record]);
+      removeFromCase(caseId, [record]);
       patch(target, clearCaseDocument);
       void upload(target, ref, blob, meta);
     },
@@ -361,7 +407,7 @@ export function useCaseDocuments(): CaseDocuments {
       if (!caseDocumentId) return;
       const sent = fullPatch(latest(), target, meta);
       try {
-        await getCaseFilingRepository().updateDocument(caseDocumentId, sent);
+        await getCaseFilingRepository().updateDocument(caseId, caseDocumentId, sent);
         patch(target, (r) => {
           if (r.caseDocumentId !== caseDocumentId) return;
           r.syncError = undefined;

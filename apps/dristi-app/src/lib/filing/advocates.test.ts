@@ -26,7 +26,7 @@ function fakeApi(opts: { failAdd?: boolean; goneIds?: string[] } = {}) {
         if (opts.failAdd) throw new Error("refused");
         return clients.map(() => `r${++next}`);
       },
-      async endRepresentation(id: string) {
+      async endRepresentation(_caseId: string, id: string) {
         calls.push({ op: "end", id });
         if (opts.goneIds?.includes(id)) {
           throw new ApiError({ kind: "http", status: 404, message: "Not found" });
@@ -88,7 +88,7 @@ describe("saveAdvocate", () => {
 describe("endAdvocate", () => {
   it("ends every representation the advocate holds", async () => {
     const { api, calls } = fakeApi();
-    await endAdvocate(api, { representations: { c1: "r1", c2: "r2" } });
+    await endAdvocate(api, "case-1", { representations: { c1: "r1", c2: "r2" } });
     assert.deepEqual(calls, [
       { op: "end", id: "r1" },
       { op: "end", id: "r2" },
