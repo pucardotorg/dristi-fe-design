@@ -99,7 +99,7 @@ describe("uploadDocument", () => {
       caseDocumentId: "doc-1",
       documentType: "BOUNCED_CHEQUE",
     });
-    assert.equal(calls[0].url, "/api/v1/cases/c0ffee/documents");
+    assert.equal(calls[0].url, "/api/v1/cases/c0ffee/case-documents");
     assert.ok(calls[0].raw instanceof FormData);
     const form = calls[0].raw as FormData;
     assert.equal(form.get("document_type"), "BOUNCED_CHEQUE");
@@ -136,7 +136,7 @@ describe("uploadDocument", () => {
       Response.json({ case_id: "a/b", case_document_id: "d", meta: META }, { status: 201 }),
     );
     await cases.uploadDocument("a/b", new Blob(["x"]), "x.pdf", "RETURN_MEMO");
-    assert.equal(calls[0].url, "/api/v1/cases/a%2Fb/documents");
+    assert.equal(calls[0].url, "/api/v1/cases/a%2Fb/case-documents");
   });
 });
 
