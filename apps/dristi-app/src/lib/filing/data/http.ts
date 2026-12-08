@@ -10,13 +10,13 @@
  *   - `createCaseFilingApi` (`CaseFilingRepository`): the backend case each step saves to.
  *
  *   startDraft          POST   /cases                       { case_type }  → draft_session_id
- *   uploadDocument      POST   /cases/{id}/documents        multipart: file, document_type,
+ *   uploadDocument      POST   /cases/{id}/case-documents   multipart: file, document_type,
  *                                                            is_digital?, display_name?,
  *                                                            case_participant_id?,
  *                                                            case_evidence_id?
  *   updateDocument      PATCH  /cases/{id}/case-documents/{case_document_id}  link and details
  *   deleteDocument      DELETE /cases/{id}/case-documents/{case_document_id}
- *   listDocuments       GET    /cases/{id}/documents        → the case's documents, paged
+ *   listDocuments       GET    /cases/{id}/case-documents   → the case's documents, paged
  *   addParty            POST   /cases/{id}/complainants | /accused | /witnesses
  *   updateParticipant   PATCH  /cases/{id}/case-participants/{case_participant_id}
  *   removeParticipant   DELETE /cases/{id}/case-participants/{case_participant_id}
@@ -164,7 +164,7 @@ export function createCaseFilingApi(client: ApiClient = api) {
       if (meta.caseParticipantId) form.append("case_participant_id", meta.caseParticipantId);
       if (meta.caseEvidenceId) form.append("case_evidence_id", meta.caseEvidenceId);
       const body = await client.post<CaseDocumentBody>(
-        `cases/${encodeURIComponent(caseId)}/documents`,
+        `cases/${encodeURIComponent(caseId)}/case-documents`,
         form,
         { timeoutMs: UPLOAD_TIMEOUT_MS },
       );
@@ -205,7 +205,7 @@ export function createCaseFilingApi(client: ApiClient = api) {
       const documents: CaseDocumentRead[] = [];
       for (let page = 1; page <= MAX_LIST_PAGES; page++) {
         const body = await client.get<Page<CaseDocumentRead>>(
-          `cases/${encodeURIComponent(caseId)}/documents?page=${page}`,
+          `cases/${encodeURIComponent(caseId)}/case-documents?page=${page}`,
           { signal },
         );
         if (!Array.isArray(body?.results)) throw unexpected("case documents");
