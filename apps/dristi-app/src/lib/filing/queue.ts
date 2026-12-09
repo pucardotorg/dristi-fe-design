@@ -436,7 +436,7 @@ export function pendingPaymentRows(
           court: "",
           info: {
             lead: money(unfiled.amount),
-            sub: "Paid · not with the court yet",
+            sub: "Paid · not filed yet",
             tone: "default",
           },
           action: { label: "Check filing", href: stepHref(draft.id, "sign") },

@@ -31,10 +31,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   notify,
-  OutcomeAmount,
   OutcomeHeader,
   OutcomeSummary,
   StatusLine,
+  StatusMark,
 } from "@/components/feedback";
 import {
   DescriptionDetails,
@@ -55,6 +55,7 @@ import {
   FileXIcon,
   LockIcon,
   LifeBuoyIcon,
+  ChevronRightIcon,
   WalletIcon,
 } from "lucide-react";
 
@@ -1419,7 +1420,9 @@ export function SignSection() {
         {signingRules().oath ? tr("signSection_andEveryoneHasTakenTheOath") : "."}{" "}
         {returned
           ? tr("signSection_youCanSendTheCorrectionsTo")
-          : tr("signSection_youCanPayTheCourtFee")}
+          : sign.paidNotFiled || sign.paymentPending
+            ? null /* a payment is already out: never invite another */
+            : tr("signSection_youCanPayTheCourtFee")}
       </SectionNotice>
       {onPaper ? (
         <Button type="button" variant="ghost" className="w-full" onClick={() => openFlow("paper")}>
@@ -2147,14 +2150,7 @@ export function SignSection() {
             still={!pendingFresh}
             title={tr("signSection_paymentPending")}
             body={tr("signSection_waitingForTheBankDontPayAgain")}
-          >
-            {pendingAttempt ? (
-              <OutcomeAmount
-                label={tr("signSection_amount")}
-                value={money(pendingAttempt.amount)}
-              />
-            ) : null}
-          </OutcomeHeader>
+          />
 
           <div className="flex flex-col gap-4 p-6">
             {checkFailed ? (
@@ -2162,8 +2158,16 @@ export function SignSection() {
                 {tr("signSection_couldntReachTheGatewayCheckAgain")}
               </StatusLine>
             ) : null}
+            {/* The amount is the first fact, on the same columns as the rest: not yet
+                confirmed, so it carries no tick. */}
             <OutcomeSummary still={!pendingFresh}>
               <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amount")}</DescriptionTerm>
+                  <DescriptionDetails className="font-semibold tabular-nums">
+                    {pendingAttempt ? money(pendingAttempt.amount) : "—"}
+                  </DescriptionDetails>
+                </DescriptionRow>
                 <DescriptionRow className="border-hairline">
                   <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
                   <DescriptionDetails>
@@ -2181,7 +2185,7 @@ export function SignSection() {
                   <DescriptionRow className="border-hairline">
                     <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
                     <DescriptionDetails className="tabular-nums">
-                      {dateTime(pendingAttempt.checkedAt)}
+                      <DateTimeValue iso={pendingAttempt.checkedAt} />
                     </DescriptionDetails>
                   </DescriptionRow>
                 ) : null}
@@ -2219,11 +2223,11 @@ export function SignSection() {
         </ChromeDialogContent>
       </Dialog>
 
-      {/* ── Paid, not with the court yet ── */}
+      {/* ── Paid, not filed yet ── */}
       {/*
         The gateway confirmed the payment but the backend could not file the case (its
         scrutiny or court-routing rules refused it). The backend retries only briefly, so
-        the copy promises nothing: checking again asks it to file, and support is the way
+        the copy promises nothing beyond when to look again: checking again asks it to file, and support is the way
         out when that keeps failing. Pay stays closed while the draft holds the payment.
       */}
       <Dialog
@@ -2242,20 +2246,24 @@ export function SignSection() {
             titleFrom="dialog"
             tone="info"
             still={!notFiledFresh}
-            title={tr("signSection_paymentReceived")}
-            body={tr("signSection_yourPaymentIsInYourCaseHasntReached")}
-          >
-            {unfiledPayment ? (
-              <OutcomeAmount
-                label={tr("signSection_amountPaid")}
-                value={money(unfiledPayment.amount)}
-              />
-            ) : null}
-          </OutcomeHeader>
+            title={tr("signSection_paymentReceivedCaseNotFiledYet")}
+            body={tr("signSection_youDoNotNeedToPayAgainCheck")}
+          />
 
           <div className="flex flex-col gap-4 p-6">
+            {/* The amount is the first fact, on the same columns as the rest. The tick
+                follows the number, so the value still starts on the value column: the bank
+                confirmed it, whatever the court says. The label already says "paid", so the
+                tick is decorative. */}
             <OutcomeSummary still={!notFiledFresh}>
               <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amountPaid")}</DescriptionTerm>
+                  <DescriptionDetails className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                    {unfiledPayment ? money(unfiledPayment.amount) : "—"}
+                    {unfiledPayment ? <StatusMark size={14} tone="success" still /> : null}
+                  </DescriptionDetails>
+                </DescriptionRow>
                 <DescriptionRow className="border-hairline">
                   <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
                   <DescriptionDetails>
@@ -2271,29 +2279,38 @@ export function SignSection() {
                 </DescriptionRow>
                 <DescriptionRow className="border-hairline">
                   <DescriptionTerm>{tr("signSection_paidOn")}</DescriptionTerm>
-                  <DescriptionDetails className="whitespace-nowrap tabular-nums">
-                    {unfiledPayment ? dateTime(unfiledPayment.at) : "—"}
+                  <DescriptionDetails className="tabular-nums">
+                    {unfiledPayment ? <DateTimeValue iso={unfiledPayment.at} /> : "—"}
                   </DescriptionDetails>
                 </DescriptionRow>
                 {unfiledPayment?.checkedAt ? (
                   <DescriptionRow className="border-hairline">
                     <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
-                    <DescriptionDetails className="whitespace-nowrap tabular-nums">
-                      {dateTime(unfiledPayment.checkedAt)}
+                    <DescriptionDetails className="tabular-nums">
+                      <DateTimeValue iso={unfiledPayment.checkedAt} />
                     </DescriptionDetails>
                   </DescriptionRow>
                 ) : null}
               </DescriptionList>
             </OutcomeSummary>
-            {/* A secondary act under the facts: centred on a phone, with them from tablet up. */}
-            <div className="flex justify-center sm:justify-start">
-              <Button asChild variant="ghost">
-                <Link href="/support">
-                  <LifeBuoyIcon data-icon="inline-start" aria-hidden />
+            {/* The way out, anchored as its own row under the facts (owner, 2026-12-09). It
+                says when to use it, so the header only has to answer why this window opened. */}
+            <Button
+              asChild
+              variant="ghost"
+              className="h-auto w-full items-start justify-start gap-3 rounded-xl border-hairline px-4 py-3 text-body-compact"
+            >
+              <Link href="/support">
+                <LifeBuoyIcon aria-hidden className="mt-0.5 text-muted-foreground" />
+                <span className="flex min-w-0 flex-col items-start gap-0.5 text-left whitespace-normal">
                   {tr("signSection_contactSupport")}
-                </Link>
-              </Button>
-            </div>
+                  <span className="font-normal text-muted-foreground">
+                    {tr("signSection_ifTheCaseIsStillNotFiled")}
+                  </span>
+                </span>
+                <ChevronRightIcon aria-hidden className="mt-0.5 ml-auto text-muted-foreground" />
+              </Link>
+            </Button>
           </div>
 
           <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
@@ -2304,8 +2321,8 @@ export function SignSection() {
                 onChange={setGateway}
                 answers={FILING_CHECK_ANSWERS}
                 labels={{
-                  success: tr("gatewayResultMenu_reachesTheCourt"),
-                  "paid-not-filed": tr("gatewayResultMenu_stillNotWithTheCourt"),
+                  success: tr("gatewayResultMenu_getsFiled"),
+                  "paid-not-filed": tr("gatewayResultMenu_stillNotFiled"),
                 }}
               />
               <Button
@@ -2347,19 +2364,23 @@ export function SignSection() {
             titleFrom="dialog"
             title={tr("signSection_paymentSuccessful")}
             body={tr("signSection_yourCaseFileIsComplete")}
-          >
-            <OutcomeAmount
-              label={tr("signSection_amountPaid")}
-              value={money(sign.paidAmount ?? bill.total)}
-            />
-          </OutcomeHeader>
+          />
 
           <div className="flex flex-col gap-4 p-6">
+            {/* The amount is the first fact, as in every payment window, ticked like the
+                paid-but-not-filed one; every value starts on the same column. */}
             <OutcomeSummary>
               <DescriptionList>
-                <DescriptionRow className="items-center border-hairline">
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amountPaid")}</DescriptionTerm>
+                  <DescriptionDetails className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                    {money(sign.paidAmount ?? bill.total)}
+                    <StatusMark size={14} tone="success" still />
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline sm:items-center">
                   <DescriptionTerm>{tr("signSection_caseFileNumber")}</DescriptionTerm>
-                  <DescriptionDetails className="flex flex-wrap items-center justify-end gap-2">
+                  <DescriptionDetails className="flex flex-wrap items-center gap-2">
                     {sign.caseFileNumber ? (
                       <Identifier
                         value={sign.caseFileNumber}
@@ -2468,6 +2489,22 @@ export function SignSection() {
         icon={FileXIcon}
         onConfirm={() => void backToDigital()}
       />
+    </>
+  );
+}
+
+/*
+ * A date and time that may wrap only between the two ("Wed 9 Dec," / "2:18 pm"). Kept
+ * on one line it would widen its value column on a phone and push that row's value off
+ * the column the other rows share.
+ */
+function DateTimeValue({ iso }: { iso: string }) {
+  const [day, time] = dateTime(iso).split(", ");
+  if (!time) return day;
+  return (
+    <>
+      <span className="whitespace-nowrap">{day},</span>{" "}
+      <span className="whitespace-nowrap">{time}</span>
     </>
   );
 }

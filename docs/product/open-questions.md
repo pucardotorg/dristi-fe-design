@@ -37,7 +37,7 @@ in orientation docs until PUCAR confirms them.
   amount, last checked), Pay stays closed so the fee cannot be taken twice, and the filer
   can only check its status. Paid but not filed (the gateway confirmed the payment, but
   the backend could not send the case to scrutiny, for example its court-routing rules are
-  missing): told as "Payment received", info, with the facts, Check again and a link to
+  missing): told as "Payment received, case not filed yet", info, with the facts, Check again and a link to
   Support. The copy promises nothing automatic, because the backend retries the filing
   only about three times, within minutes of the payment (`notify_payment_completed`,
   `max_retries=3`); after that only `submit-for-scrutiny` (what Check again calls) files

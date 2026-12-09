@@ -306,7 +306,7 @@ describe("pendingSignatureRows and pendingPaymentRows — where a draft goes onc
     const [unfiled] = pendingPaymentRows([draft], null);
     assert.ok(unfiled, "a paid case not yet with the court stays on the tab");
     assert.equal(unfiled.amount, undefined, "nothing is owed, so it cannot join a bulk payment");
-    assert.equal(unfiled.info.sub, "Paid · not with the court yet");
+    assert.equal(unfiled.info.sub, "Paid · not filed yet");
     assert.equal(unfiled.action.label, "Check filing");
 
     draft.sign.paidNotFiled = null;

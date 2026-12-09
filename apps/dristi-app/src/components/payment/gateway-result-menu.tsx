@@ -45,7 +45,7 @@ export function GatewayResultMenu({
     (answer === "success"
       ? t("gatewayResultMenu_paid")
       : answer === "paid-not-filed"
-        ? t("gatewayResultMenu_paidNotWithTheCourtYet")
+        ? t("gatewayResultMenu_paidNotFiledYet")
         : answer === "pending"
           ? t("gatewayResultMenu_stillConfirming")
           : answer === "failed"
