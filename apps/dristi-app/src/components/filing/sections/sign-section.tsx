@@ -45,7 +45,6 @@ import {
 import {
   BellIcon,
   CheckIcon,
-  CopyIcon,
   FileXIcon,
   FlaskConicalIcon,
   LifeBuoyIcon,
@@ -57,7 +56,6 @@ import {
   UploadIcon,
 } from "lucide-react";
 
-import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
 import {
   lockForSigning,
@@ -496,7 +494,6 @@ export function SignSection() {
   const [digitalSwitchOpen, setDigitalSwitchOpen] = React.useState(false);
   /** A reminder just went out — said once, then it goes quiet again. */
   const [reminded, setReminded] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
   /** Sandbox: what the gateway answers to the next Pay or status check. */
   const [gateway, setGateway] = React.useState<GatewayAnswer>("success");
   /** Why the last attempt took nothing, told before the bill comes back. */
@@ -539,11 +536,9 @@ export function SignSection() {
 
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
-  const copyTimer = React.useRef<number | null>(null);
   React.useEffect(
     () => () => {
       if (payTimer.current) window.clearTimeout(payTimer.current);
-      if (copyTimer.current) window.clearTimeout(copyTimer.current);
       if (remindTimer.current) window.clearTimeout(remindTimer.current);
     },
     [],
@@ -1215,19 +1210,6 @@ export function SignSection() {
     });
   };
 
-  const copyLink = () => {
-    if (typeof window !== "undefined") {
-      try {
-        void navigator.clipboard?.writeText(appUrl(hrefFor("preview")));
-      } catch {
-        /* clipboard blocked — the case number is on screen either way */
-      }
-    }
-    setCopied(true);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
-  };
-
   /**
    * What the rail carries once the filing is done — the record, not the actions. The rail
    * is a white panel in both places it appears (its own column, and the card it stacks
@@ -1289,10 +1271,6 @@ export function SignSection() {
       </dl>
 
       <div className="flex flex-col gap-2">
-        <Button type="button" variant="outline" onClick={copyLink}>
-          <CopyIcon data-icon="inline-start" aria-hidden />
-          {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
-        </Button>
         <Button type="button" variant="ghost" onClick={printFile}>
           <PrinterIcon data-icon="inline-start" aria-hidden />
           {tr("signSection_printOrSaveAsPdf")}
@@ -2401,9 +2379,9 @@ export function SignSection() {
                     <StatusMark size={14} tone="success" still />
                   </DescriptionDetails>
                 </DescriptionRow>
-                <DescriptionRow className="border-hairline sm:items-center">
+                <DescriptionRow className="border-hairline">
                   <DescriptionTerm>{tr("signSection_caseFileNumber")}</DescriptionTerm>
-                  <DescriptionDetails className="flex flex-wrap items-center gap-2">
+                  <DescriptionDetails>
                     {sign.caseFileNumber ? (
                       <Identifier
                         value={sign.caseFileNumber}
@@ -2412,10 +2390,6 @@ export function SignSection() {
                     ) : (
                       <span className="tabular-nums">—</span>
                     )}
-                    <Button type="button" variant="ghost" onClick={copyLink}>
-                      <CopyIcon data-icon="inline-start" aria-hidden />
-                      {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
-                    </Button>
                   </DescriptionDetails>
                 </DescriptionRow>
                 <DescriptionRow className="border-hairline">
