@@ -54,6 +54,7 @@ import {
   SendIcon,
   FileXIcon,
   LockIcon,
+  LifeBuoyIcon,
   WalletIcon,
 } from "lucide-react";
 
@@ -171,13 +172,30 @@ import { useTranslations } from "next-intl";
 import { translateText } from "@/i18n/translate-text";
 
 type ModalKey =
-  "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | "pending" | null;
+  | "esign"
+  | "dsc"
+  | "upload"
+  | "payment"
+  | "procaddr"
+  | "processing"
+  | "success"
+  | "pending"
+  | "not-filed"
+  | null;
 
 /** The pay window's stages, in the order it moves through them. */
 type PayStage = "bill" | "outcome";
 const PAY_STAGES: readonly PayStage[] = ["bill", "outcome"];
 /** A status check asks about a payment already made: cancelling is no longer possible. */
-const CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "pending", "failed", "unreachable"];
+const CHECK_ANSWERS: readonly GatewayAnswer[] = [
+  "success",
+  "paid-not-filed",
+  "pending",
+  "failed",
+  "unreachable",
+];
+/** Sandbox: once paid, a check asks only whether the case has reached the court. */
+const FILING_CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "paid-not-filed"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -511,6 +529,10 @@ export function SignSection() {
   const [pendingShown, setPendingShown] = React.useState<PendingPayment | null>(null);
   /** Asking the gateway about the pending attempt; the window stays and its button waits. */
   const [checking, setChecking] = React.useState(false);
+  /** The paid-but-not-filed outcome was just reached, so it plays; reopened, it stays still. */
+  const [notFiledFresh, setNotFiledFresh] = React.useState(false);
+  /** The payment that window shows, kept while it closes once the case is filed. */
+  const [notFiledShown, setNotFiledShown] = React.useState<PendingPayment | null>(null);
 
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
@@ -527,6 +549,7 @@ export function SignSection() {
   const filed = draft.status === "filed";
   const sign = draft.sign;
   const pendingAttempt = sign.paymentPending ?? pendingShown;
+  const unfiledPayment = sign.paidNotFiled ?? notFiledShown;
 
   /*
    * A filing scrutiny returned. After the corrections it comes back through this same
@@ -1065,24 +1088,39 @@ export function SignSection() {
    * the bank's page) and unreachable (the gateway never answered) take nothing: each is
    * told as an outcome, then the bill comes back. Pending means the money may have left
    * the bank: the draft keeps the attempt and Pay stays closed until the gateway
-   * answers, so the fee cannot be taken twice. How the real gateway reports these is
-   * engineering's (efiling §19.4).
+   * answers, so the fee cannot be taken twice. Paid but not filed (the backend could not
+   * send the case to scrutiny) keeps the payment on the draft and Pay closed; the filer
+   * can only check again. How the real gateway reports these is engineering's (efiling
+   * §19.4).
+   *
+   * `at` is when the payment went through: a case filed later keeps that as its filing
+   * date, as the backend does (`filed_at` from the payment's completion).
    */
-  const settlePaid = (ref: string, amount: number) => {
-    const now = new Date().toISOString();
+  const settlePaid = (ref: string, amount: number, at = new Date().toISOString()) => {
     const caseNumber = newCaseFileNumber();
     update((d) => {
       d.sign.paid = true;
-      d.sign.paidAt = now;
+      d.sign.paidAt = at;
       d.sign.paidAmount = amount;
       d.sign.paymentRef = ref;
       d.sign.paymentPending = null;
+      d.sign.paidNotFiled = null;
       d.sign.caseFileNumber = caseNumber;
       d.status = "filed";
-      d.filedAt = now;
+      d.filedAt = at;
       d.sign.deliveryChannel = DELIVERY_CHANNEL;
     });
     setModal("success");
+  };
+
+  const settleNotFiled = (ref: string, amount: number) => {
+    const now = new Date().toISOString();
+    update((d) => {
+      d.sign.paymentPending = null;
+      d.sign.paidNotFiled = { ref, amount, at: now, checkedAt: null };
+    });
+    setNotFiledFresh(true);
+    setModal("not-filed");
   };
 
   const settleUnpaid = (kind: UnpaidAnswer, reason: string | null = null) => {
@@ -1107,6 +1145,7 @@ export function SignSection() {
     setModal("processing");
     askGateway((result) => {
       if (result === "success") return settlePaid(ref, amount);
+      if (result === "paid-not-filed") return settleNotFiled(ref, amount);
       if (result === "failed") return settleUnpaid(result, SAMPLE_DECLINE_MESSAGE);
       if (result !== "pending") return settleUnpaid(result);
       const now = new Date().toISOString();
@@ -1134,11 +1173,33 @@ export function SignSection() {
     askGateway((result) => {
       setChecking(false);
       if (result === "success") return settlePaid(pending.ref, pending.amount);
+      if (result === "paid-not-filed") return settleNotFiled(pending.ref, pending.amount);
       if (result === "unreachable") return setCheckFailed(true);
       if (result !== "pending") return settleUnpaid("failed", SAMPLE_DECLINE_MESSAGE);
       const now = new Date().toISOString();
       update((d) => {
         if (d.sign.paymentPending) d.sign.paymentPending.checkedAt = now;
+      });
+    });
+  };
+
+  /*
+   * Ask again whether the paid case has reached the court. Against the backend this is
+   * `submit-for-scrutiny`, which files a paid case: after the backend's own few retries
+   * it is the only thing that does. Still refused moves "Last checked" on.
+   */
+  const checkFiling = () => {
+    const payment = sign.paidNotFiled;
+    if (!payment || checking) return;
+    setChecking(true);
+    setNotFiledFresh(false);
+    setNotFiledShown(payment);
+    askGateway((result) => {
+      setChecking(false);
+      if (result === "success") return settlePaid(payment.ref, payment.amount, payment.at);
+      const now = new Date().toISOString();
+      update((d) => {
+        if (d.sign.paidNotFiled) d.sign.paidNotFiled.checkedAt = now;
       });
     });
   };
@@ -1592,9 +1653,11 @@ export function SignSection() {
           continueLabel={
             returned
               ? tr("signSection_sendCorrectionsToScrutiny")
-              : sign.paymentPending
-                ? tr("signSection_checkPayment")
-                : tr("signSection_continueToPayFees")
+              : sign.paidNotFiled
+                ? tr("signSection_checkFiling")
+                : sign.paymentPending
+                  ? tr("signSection_checkPayment")
+                  : tr("signSection_continueToPayFees")
           }
           /*
            * Nothing to pay for until the sheet is signed, so the step's one real action
@@ -1619,6 +1682,11 @@ export function SignSection() {
             }
             if (returned) {
               setSendOpen(true);
+              return;
+            }
+            if (sign.paidNotFiled) {
+              setNotFiledFresh(false);
+              setModal("not-filed");
               return;
             }
             if (sign.paymentPending) {
@@ -2146,6 +2214,121 @@ export function SignSection() {
             >
               {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
               {tr("signSection_checkStatus")}
+            </Button>
+          </footer>
+        </ChromeDialogContent>
+      </Dialog>
+
+      {/* ── Paid, not with the court yet ── */}
+      {/*
+        The gateway confirmed the payment but the backend could not file the case (its
+        scrutiny or court-routing rules refused it). The backend retries only briefly, so
+        the copy promises nothing: checking again asks it to file, and support is the way
+        out when that keeps failing. Pay stays closed while the draft holds the payment.
+      */}
+      <Dialog
+        open={modal === "not-filed" && !!unfiledPayment}
+        onOpenChange={(open) => {
+          if (!open && !checking) closeModal();
+        }}
+      >
+        <ChromeDialogContent
+          mobileSheet
+          showCloseButton={false}
+          className="gap-0 overflow-hidden p-0 sm:max-w-lg"
+        >
+          <OutcomeHeader
+            compact
+            titleFrom="dialog"
+            tone="info"
+            still={!notFiledFresh}
+            title={tr("signSection_paymentReceived")}
+            body={tr("signSection_yourPaymentIsInYourCaseHasntReached")}
+          >
+            {unfiledPayment ? (
+              <OutcomeAmount
+                label={tr("signSection_amountPaid")}
+                value={money(unfiledPayment.amount)}
+              />
+            ) : null}
+          </OutcomeHeader>
+
+          <div className="flex flex-col gap-4 p-6">
+            <OutcomeSummary still={!notFiledFresh}>
+              <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
+                  <DescriptionDetails>
+                    {unfiledPayment ? (
+                      <Identifier
+                        value={unfiledPayment.ref}
+                        label={tr("signSection_paymentReferenceLabel")}
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paidOn")}</DescriptionTerm>
+                  <DescriptionDetails className="whitespace-nowrap tabular-nums">
+                    {unfiledPayment ? dateTime(unfiledPayment.at) : "—"}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                {unfiledPayment?.checkedAt ? (
+                  <DescriptionRow className="border-hairline">
+                    <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
+                    <DescriptionDetails className="whitespace-nowrap tabular-nums">
+                      {dateTime(unfiledPayment.checkedAt)}
+                    </DescriptionDetails>
+                  </DescriptionRow>
+                ) : null}
+              </DescriptionList>
+            </OutcomeSummary>
+            {/* A secondary act under the facts: centred on a phone, with them from tablet up. */}
+            <div className="flex justify-center sm:justify-start">
+              <Button asChild variant="ghost">
+                <Link href="/support">
+                  <LifeBuoyIcon data-icon="inline-start" aria-hidden />
+                  {tr("signSection_contactSupport")}
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
+            {/* The sandbox flask rides beside Close, so a phone keeps two rows. */}
+            <div className="flex items-center gap-3 sm:contents">
+              <GatewayResultMenu
+                value={gateway === "success" ? "success" : "paid-not-filed"}
+                onChange={setGateway}
+                answers={FILING_CHECK_ANSWERS}
+                labels={{
+                  success: tr("gatewayResultMenu_reachesTheCourt"),
+                  "paid-not-filed": tr("gatewayResultMenu_stillNotWithTheCourt"),
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                disabled={checking}
+                onClick={closeModal}
+              >
+                {tr("signSection_close")}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="sm:flex-1"
+              aria-busy={checking}
+              disabled={checking}
+              onClick={checkFiling}
+            >
+              {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {tr("signSection_checkAgain")}
             </Button>
           </footer>
         </ChromeDialogContent>

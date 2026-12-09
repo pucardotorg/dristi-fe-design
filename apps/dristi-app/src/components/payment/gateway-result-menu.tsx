@@ -28,25 +28,31 @@ export function GatewayResultMenu({
   value,
   onChange,
   answers = GATEWAY_ANSWERS,
+  labels,
 }: {
   value: GatewayAnswer;
   onChange: (value: GatewayAnswer) => void;
   /** The answers that make sense at this point; every answer by default. */
   answers?: readonly GatewayAnswer[];
+  /** Words for an answer where the default would mislead (a filing check, not a payment). */
+  labels?: Partial<Record<GatewayAnswer, string>>;
 }) {
   const t = useTranslations();
   if (!IS_SANDBOX) return null;
 
   const label = (answer: GatewayAnswer) =>
-    answer === "success"
+    labels?.[answer] ??
+    (answer === "success"
       ? t("gatewayResultMenu_paid")
-      : answer === "pending"
-        ? t("gatewayResultMenu_stillConfirming")
-        : answer === "failed"
-          ? t("gatewayResultMenu_failed")
-          : answer === "cancelled"
-            ? t("gatewayResultMenu_cancelledAtTheGateway")
-            : t("gatewayResultMenu_gatewayUnreachable");
+      : answer === "paid-not-filed"
+        ? t("gatewayResultMenu_paidNotWithTheCourtYet")
+        : answer === "pending"
+          ? t("gatewayResultMenu_stillConfirming")
+          : answer === "failed"
+            ? t("gatewayResultMenu_failed")
+            : answer === "cancelled"
+              ? t("gatewayResultMenu_cancelledAtTheGateway")
+              : t("gatewayResultMenu_gatewayUnreachable"));
 
   return (
     <DropdownMenu>

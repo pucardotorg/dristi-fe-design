@@ -6416,6 +6416,12 @@
   "signSection_nothingWasChargedCheckYourConnection": "Nothing was charged. Check your connection and try again.",
   "signSection_couldntReachTheGatewayCheckAgain": "Couldn't reach the gateway. Check again in a moment.",
   "signSection_waitingForTheBankDontPayAgain": "Waiting for the bank. Don't pay again.",
+  "signSection_paymentReceived": "Payment received",
+  "signSection_yourPaymentIsInYourCaseHasntReached": "Your payment is in. Your case hasn't reached the court yet; check again later, or contact support if it stays like this.",
+  "signSection_paidOn": "Paid on",
+  "signSection_contactSupport": "Contact support",
+  "signSection_checkAgain": "Check again",
+  "signSection_checkFiling": "Check filing",
   "signSection_youWerentChargedTryAgain": "You weren't charged. Try again.",
   "signSignatureFields_aOtpLengthDigitCodeGoes": "आपके आधार से जुड़े मोबाइल पर {OTP_LENGTH} अंकों का कोड जाता है और लगाया गया हस्ताक्षर आपका होता है।",
   "signSignatureFields_browseFiles": "फ़ाइलें ब्राउज़ करें",
@@ -7038,5 +7044,8 @@
   "gatewayResultMenu_gatewayUnreachable": "Gateway unreachable",
   "gatewayResultMenu_gatewayResult": "Sandbox gateway result",
   "gatewayResultMenu_paid": "Paid",
+  "gatewayResultMenu_paidNotWithTheCourtYet": "Paid · not with the court yet",
+  "gatewayResultMenu_reachesTheCourt": "Reaches the court",
+  "gatewayResultMenu_stillNotWithTheCourt": "Still not with the court",
   "gatewayResultMenu_stillConfirming": "Still confirming"
 }

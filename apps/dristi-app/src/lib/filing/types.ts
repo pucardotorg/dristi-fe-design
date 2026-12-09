@@ -668,14 +668,24 @@ export type SignState = {
    * failed. Draft rule, not from a PRD: see `docs/product/open-questions.md`.
    */
   paymentPending?: PendingPayment | null;
+  /**
+   * A payment the gateway confirmed while the case has not reached the court yet (the
+   * backend could not file it). The money is in, so Pay stays closed; the filer can only
+   * check again. Cleared once the case is filed. Draft rule: see
+   * `docs/product/open-questions.md`.
+   */
+  paidNotFiled?: PendingPayment | null;
 };
 
-/** One payment attempt awaiting the gateway's answer. Times are ISO strings. */
+/**
+ * One payment attempt awaiting an answer: the gateway's (`paymentPending`), or the
+ * court's once paid (`paidNotFiled`). Times are ISO strings.
+ */
 export type PendingPayment = {
   ref: string;
   amount: number;
   at: string;
-  /** When the filer last asked the gateway; null until they do. */
+  /** When the filer last asked; null until they do. */
   checkedAt: string | null;
 };
 
