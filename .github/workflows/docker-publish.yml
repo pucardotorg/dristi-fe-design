@@ -2,7 +2,7 @@ name: Build and push Docker image
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/rc1]
 
 env:
   REGISTRY: ghcr.io
@@ -36,8 +36,10 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=sha,prefix={{branch}}-
+            type=sha,prefix={{branch}}-,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=release-rc1,enable=${{ github.ref == 'refs/heads/release/rc1' }}
+            type=sha,prefix=release-rc1-,enable=${{ github.ref == 'refs/heads/release/rc1' }}
 
       - name: Build and push Docker image
         id: push
