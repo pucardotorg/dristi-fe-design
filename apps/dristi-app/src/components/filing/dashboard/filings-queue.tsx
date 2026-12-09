@@ -160,14 +160,15 @@ const BULK_KIND: Partial<Record<QueueTab, "discard" | "sign" | "pay">> = {
 
 /**
  * Whether one row can join this tab's bulk act. Every drafts row can be discarded and
- * every pending-payment row can be paid, but a pending-signature row is only yours to
+ * every pending-payment row with a fee still owed can be paid (one already paid, waiting
+ * to reach the court, carries no amount), but a pending-signature row is only yours to
  * bulk-sign when you are one of the people still asked — ticking it would otherwise
  * promise a signature the batch cannot actually collect.
  */
 function rowBulkable(tab: QueueTab, row: QueueRow): boolean {
-  // A batch is acted on in its own steps, never ticked here with single filings.
-  if (row.batch) return false;
-  return tab === "pendingSignature" ? !!row.youPending : true;
+  if (tab === "pendingSignature") return !!row.youPending;
+  if (tab === "pendingPayment") return row.amount !== undefined;
+  return true;
 }
 
 export function FilingsQueue({

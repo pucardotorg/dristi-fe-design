@@ -424,8 +424,30 @@ export function pendingPaymentRows(
     if (draft.scrutinyReturn) return [];
     if (!signingComplete(draft, profile)) return [];
     const parties = draftTitle(draft);
-    const amount = feeBill(draft, schedule).total;
     const since = (draft.sign.requestedAt ?? draft.updatedAt).slice(0, 10);
+    // Paid, but the case has not reached the court yet: nothing is owed, so it carries no
+    // amount (and cannot join a bulk payment) and its act is to check, not to pay.
+    const unfiled = draft.sign.paidNotFiled;
+    if (unfiled) {
+      return [
+        {
+          id: draft.id,
+          parties,
+          court: "",
+          info: {
+            lead: money(unfiled.amount),
+            sub: "Paid · not with the court yet",
+            tone: "default",
+          },
+          action: { label: "Check filing", href: stepHref(draft.id, "sign") },
+          urgencyAt: since,
+          recencyAt: draft.updatedAt.slice(0, 10),
+          caseType: caseTypeLabel(draft),
+          haystack: parties.toLowerCase(),
+        },
+      ];
+    }
+    const amount = feeBill(draft, schedule).total;
     const row: QueueRow = {
       id: draft.id,
       parties,
