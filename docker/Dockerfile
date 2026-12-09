@@ -52,6 +52,8 @@ ENV NODE_ENV=production \
 # it at run:
 #   docker run -e API_BASE_URL=https://be.dristi-dev.in/api/v1 -p 3000:3000 <image>
 # Unset, /api/v1 answers 503 with a hint and the rest of the app works as before.
+# FF_ALPHA_RELEASE (gates alpha-release features) is also read at request time: pass
+# `-e FF_ALPHA_RELEASE=true` on the alpha deployment only; unset means off.
 # NEXT_PUBLIC_* settings (data and sign-in source, app address) are the exception: they
 # are fixed at build time; see apps/dristi-app/.env.example.
 
