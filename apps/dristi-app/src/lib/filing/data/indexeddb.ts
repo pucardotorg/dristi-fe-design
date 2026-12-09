@@ -18,7 +18,8 @@
  *     evidence rows, both details sections and the affidavit. Signing works as on the
  *     backend: `submitForSigning` freezes the case (every save is then refused, E07001)
  *     until `returnToDraft`; the package lists each complainant and PoA holder with a box
- *     on page 3, and each recorded signature becomes the current copy. The complaint PDF
+ *     on page 3, and each recorded signature becomes the current copy. A paper signing's
+ *     confirmation OTP (`sendSigningOtp`) is never sent: any 6 digits confirms. The complaint PDF
  *     is one sample file for every case, and no PDF is signed or stored. Storage is passed in
  *     (`CaseStore`): IndexedDB here (`dristi-efiling-cases`), memory in tests. Calls run one
  *     at a time, so steps saving together cannot overwrite each other's changes.
@@ -1157,6 +1158,29 @@ export class SandboxCaseFiling implements CaseFilingRepository {
       c.status = "DRAFT_IN_PROGRESS";
       c.signing = null;
       await this.save(c);
+    });
+  }
+
+  /* The sandbox sends nothing: any 6 digits confirms, as demo sign-in does. It still
+     refuses what the backend would: a case that is not frozen for signing. */
+  async sendSigningOtp(caseId: string, signatoryId: string): Promise<void> {
+    return this.serial(async () => {
+      const c = await this.forRead(caseId);
+      if (c.status !== "PENDING_SIGN") {
+        throw refused(409, "The case is not pending signature.", "E07004");
+      }
+      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
+    });
+  }
+
+  async verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean> {
+    return this.serial(async () => {
+      const c = await this.forRead(caseId);
+      if (c.status !== "PENDING_SIGN") {
+        throw refused(409, "The case is not pending signature.", "E07004");
+      }
+      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
+      return /^\d{6}$/.test(otp);
     });
   }
 

@@ -159,4 +159,14 @@ export interface CaseFilingRepository {
   recordSignature(caseId: string, caseParticipantId: string, signedFileId: string): Promise<void>;
   /** Unfreeze the case for editing: every signature is cleared and the package is dropped. */
   returnToDraft(caseId: string, reason: string): Promise<void>;
+
+  /* Paper signing (`SIG-05`): each complainant, or their PoA holder or authorised
+     representative, confirms the uploaded copy with an OTP sent by SMS to their own number
+     and typed in on the uploader's screen. `signatoryId` is the complainant-side signatory
+     slot (`confirmerSlot`, "sig-c-…"); the case holds the number it is sent to. */
+
+  /** Send the confirmation OTP to this signatory's number (frozen cases only). */
+  sendSigningOtp(caseId: string, signatoryId: string): Promise<void>;
+  /** Whether `otp` is the one last sent to this signatory: `false` when wrong or expired. */
+  verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean>;
 }

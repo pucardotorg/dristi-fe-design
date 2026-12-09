@@ -352,6 +352,17 @@ describe("signing in the sandbox", () => {
     assert.deepEqual(await api.getSigningPackage(caseId), pkg);
   });
 
+  it("sends and checks a paper signing OTP only once the case is frozen (SIG-05)", async () => {
+    const { api, caseId } = await completeCase();
+    await rejectsWith(api.sendSigningOtp(caseId, "sig-c-1"), 409, "E07004");
+    await rejectsWith(api.verifySigningOtp(caseId, "sig-c-1", "123456"), 409, "E07004");
+
+    await api.submitForSigning(caseId);
+    await api.sendSigningOtp(caseId, "sig-c-1");
+    assert.equal(await api.verifySigningOtp(caseId, "sig-c-1", "123456"), true);
+    assert.equal(await api.verifySigningOtp(caseId, "sig-c-1", "12345"), false);
+  });
+
   it("refuses edits while frozen, and allows them after going back to draft", async () => {
     const { api, caseId } = await completeCase();
     await api.submitForSigning(caseId);
