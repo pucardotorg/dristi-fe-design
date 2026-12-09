@@ -534,6 +534,11 @@ export function SignSection() {
   const [notFiledFresh, setNotFiledFresh] = React.useState(false);
   /** The payment that window shows, kept while it closes once the case is filed. */
   const [notFiledShown, setNotFiledShown] = React.useState<PendingPayment | null>(null);
+  /**
+   * The case was filed by a check after the payment had already been received, so the
+   * success window leads with the filing, not the payment the person already knew about.
+   */
+  const [filedOnCheck, setFiledOnCheck] = React.useState(false);
 
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
@@ -1097,7 +1102,12 @@ export function SignSection() {
    * `at` is when the payment went through: a case filed later keeps that as its filing
    * date, as the backend does (`filed_at` from the payment's completion).
    */
-  const settlePaid = (ref: string, amount: number, at = new Date().toISOString()) => {
+  const settlePaid = (
+    ref: string,
+    amount: number,
+    at = new Date().toISOString(),
+    afterCheck = false,
+  ) => {
     const caseNumber = newCaseFileNumber();
     update((d) => {
       d.sign.paid = true;
@@ -1111,6 +1121,7 @@ export function SignSection() {
       d.filedAt = at;
       d.sign.deliveryChannel = DELIVERY_CHANNEL;
     });
+    setFiledOnCheck(afterCheck);
     setModal("success");
   };
 
@@ -1197,7 +1208,7 @@ export function SignSection() {
     setNotFiledShown(payment);
     askGateway((result) => {
       setChecking(false);
-      if (result === "success") return settlePaid(payment.ref, payment.amount, payment.at);
+      if (result === "success") return settlePaid(payment.ref, payment.amount, payment.at, true);
       const now = new Date().toISOString();
       update((d) => {
         if (d.sign.paidNotFiled) d.sign.paidNotFiled.checkedAt = now;
@@ -2362,7 +2373,9 @@ export function SignSection() {
           <OutcomeHeader
             compact
             titleFrom="dialog"
-            title={tr("signSection_paymentSuccessful")}
+            title={
+              filedOnCheck ? tr("signSection_complaintFiled") : tr("signSection_paymentSuccessful")
+            }
             body={tr("signSection_yourCaseFileIsComplete")}
           />
 
