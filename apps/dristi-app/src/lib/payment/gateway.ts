@@ -3,14 +3,21 @@ import type { PaymentResult } from "@/lib/tasks/types";
 /**
  * What a payment gateway can answer to one attempt. The task flows know the first three
  * (`PaymentResult`); a court-fee payment also tells apart the payer backing out on the
- * bank's page (`cancelled`) and the gateway never being reached (`unreachable`). Nothing
- * is taken in either. `paid-not-filed` is paid, but the backend could not file the case
- * yet (its scrutiny or court-routing rules refused it).
+ * bank's page (`cancelled`, told the same as a decline), the app not reaching our server
+ * (`offline`: the payer's connection), our server not reaching the gateway
+ * (`unreachable`: the gateway is down, E06015) and the gateway refusing to start the
+ * payment because of a setup problem on our side (`refused`, E06014). None of the last
+ * three reaches the bank, so nothing is taken. Only `offline` is the payer's to fix;
+ * trying again can work after `unreachable`, but `refused` fails the same way until the
+ * backend is fixed.
  */
-export type GatewayAnswer = PaymentResult | "cancelled" | "unreachable" | "paid-not-filed";
+export type GatewayAnswer = PaymentResult | "cancelled" | "offline" | "unreachable" | "refused";
 
-/** An answer that took no money and leaves the bill to pay again. */
-export type UnpaidAnswer = Extract<GatewayAnswer, "failed" | "cancelled" | "unreachable">;
+/** An answer that did not pay the bill and leaves it to pay again. */
+export type UnpaidAnswer = Extract<
+  GatewayAnswer,
+  "failed" | "cancelled" | "offline" | "unreachable" | "refused"
+>;
 
 export const GATEWAY_ANSWERS: readonly GatewayAnswer[] = [
   "success",
@@ -18,7 +25,9 @@ export const GATEWAY_ANSWERS: readonly GatewayAnswer[] = [
   "pending",
   "failed",
   "cancelled",
+  "offline",
   "unreachable",
+  "refused",
 ];
 
 /**

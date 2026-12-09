@@ -46,17 +46,15 @@ import {
   BellIcon,
   CheckIcon,
   CopyIcon,
+  FileXIcon,
   FlaskConicalIcon,
+  LifeBuoyIcon,
+  LockIcon,
+  PenOffIcon,
   PrinterIcon,
+  SendIcon,
   SignatureIcon,
   UploadIcon,
-  PenOffIcon,
-  SendIcon,
-  FileXIcon,
-  LockIcon,
-  LifeBuoyIcon,
-  ChevronRightIcon,
-  WalletIcon,
 } from "lucide-react";
 
 import { appUrl } from "@/lib/config";
@@ -190,13 +188,11 @@ const PAY_STAGES: readonly PayStage[] = ["bill", "outcome"];
 /** A status check asks about a payment already made: cancelling is no longer possible. */
 const CHECK_ANSWERS: readonly GatewayAnswer[] = [
   "success",
-  "paid-not-filed",
   "pending",
   "failed",
+  "offline",
   "unreachable",
 ];
-/** Sandbox: once paid, a check asks only whether the case has reached the court. */
-const FILING_CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "paid-not-filed"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -508,7 +504,8 @@ export function SignSection() {
   /** The gateway's own words for a decline, when it gives any. */
   const [declineReason, setDeclineReason] = React.useState<string | null>(null);
   /** A status check that never reached the gateway; the attempt is still pending. */
-  const [checkFailed, setCheckFailed] = React.useState(false);
+  /** Why the last status check got no answer: the payer's connection, or the gateway. */
+  const [checkFailed, setCheckFailed] = React.useState<"offline" | "unreachable" | null>(null);
   /*
    * The pay window has two stages: the bill, and the failed outcome a declined payment
    * opens on. "Try again" fades it back to the bill in the same window
@@ -920,7 +917,7 @@ export function SignSection() {
 
   const closeModal = () => {
     setModal(null);
-    setCheckFailed(false);
+    setCheckFailed(null);
   };
 
   /**
@@ -1090,9 +1087,12 @@ export function SignSection() {
     });
 
   /*
-   * Paid files the case. Failed (the bank declined), cancelled (the payer backed out on
-   * the bank's page) and unreachable (the gateway never answered) take nothing: each is
-   * told as an outcome, then the bill comes back. Pending means the money may have left
+   * Paid files the case. Failed (the bank declined) and cancelled (the payer backed out on
+   * the bank's page) are both told as "didn't go through": if money left the account, the
+   * gateway refunds it. Unreachable (no internet, or the gateway is down) and refused
+   * (the gateway rejected the request over our own setup, E06014) never reached the bank
+   * and took nothing; refused points to support, since trying again fails the same way. Each is told as an outcome, then the bill
+   * comes back. Pending means the money may have left
    * the bank: the draft keeps the attempt and Pay stays closed until the gateway
    * answers, so the fee cannot be taken twice. Paid but not filed (the backend could not
    * send the case to scrutiny) keeps the payment on the draft and Pay closed; the filer
@@ -1179,14 +1179,13 @@ export function SignSection() {
     const pending = sign.paymentPending;
     if (!pending || checking) return;
     setChecking(true);
-    setCheckFailed(false);
+    setCheckFailed(null);
     setPendingFresh(false);
     setPendingShown(pending);
     askGateway((result) => {
       setChecking(false);
       if (result === "success") return settlePaid(pending.ref, pending.amount);
-      if (result === "paid-not-filed") return settleNotFiled(pending.ref, pending.amount);
-      if (result === "unreachable") return setCheckFailed(true);
+      if (result === "offline" || result === "unreachable") return setCheckFailed(result);
       if (result !== "pending") return settleUnpaid("failed", SAMPLE_DECLINE_MESSAGE);
       const now = new Date().toISOString();
       update((d) => {
@@ -1989,34 +1988,34 @@ export function SignSection() {
           {payFlow.stage === "outcome" ? (
             /* ── Nothing taken: told as an outcome first, as success is ── */
             <div className={cn("flex flex-col", payFlow.sceneClassName)}>
-              {unpaid === "cancelled" ? (
-                <OutcomeHeader
-                  key="cancelled"
-                  compact
-                  titleFrom="dialog"
-                  tone="neutral"
-                  icon={WalletIcon}
-                  title={tr("signSection_paymentCancelled")}
-                  body={tr("signSection_youWerentCharged")}
-                />
-              ) : (
-                <OutcomeHeader
-                  key={unpaid}
-                  compact
-                  titleFrom="dialog"
-                  tone="error"
-                  title={
-                    unpaid === "unreachable"
-                      ? tr("signSection_couldntReachThePaymentGateway")
-                      : tr("signSection_paymentDidntGoThrough")
-                  }
-                  body={
-                    unpaid === "unreachable"
-                      ? tr("signSection_nothingWasChargedCheckYourConnection")
-                      : tr("signSection_youWerentChargedTryAgain")
-                  }
-                />
-              )}
+              {/* A cancel on the bank's page is told as a decline: neither went through,
+                  and the gateway does not reliably report a cancel. Money may still leave
+                  the account and come back later, so nothing promises it was not taken.
+                  Unreachable and refused never reached the bank, so nothing was taken. */}
+              <OutcomeHeader
+                key={unpaid}
+                compact
+                titleFrom="dialog"
+                tone="error"
+                title={
+                  unpaid === "refused"
+                    ? tr("signSection_paymentCouldntBeStarted")
+                    : unpaid === "offline"
+                      ? tr("signSection_couldntConnect")
+                      : unpaid === "unreachable"
+                        ? tr("signSection_paymentServiceIsntAvailable")
+                        : tr("signSection_paymentDidntGoThrough")
+                }
+                body={
+                  unpaid === "refused"
+                    ? tr("signSection_noMoneyWasDebitedTryAgainLater")
+                    : unpaid === "offline"
+                      ? tr("signSection_checkYourInternetConnectionAndTryAgain")
+                      : unpaid === "unreachable"
+                        ? tr("signSection_noMoneyWasDebitedTryAgainIn")
+                        : tr("signSection_ifAnyAmountWasDebitedItWill")
+                }
+              />
               {unpaid === "failed" && declineReason ? (
                 <div className="p-6">
                   <OutcomeSummary>
@@ -2039,16 +2038,25 @@ export function SignSection() {
                 >
                   {tr("signSection_close")}
                 </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  className="sm:flex-1"
-                  onClick={() => payFlow.setStage("bill")}
-                >
-                  {unpaid === "cancelled"
-                    ? tr("signSection_backToFees")
-                    : tr("signSection_tryAgain")}
-                </Button>
+                {/* Refused fails the same way until the backend's setup is fixed, so the
+                    way forward is support, not another attempt. */}
+                {unpaid === "refused" ? (
+                  <Button asChild size="lg" className="sm:flex-1">
+                    <Link href="/support">
+                      <LifeBuoyIcon data-icon="inline-start" aria-hidden />
+                      {tr("signSection_contactSupport")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="sm:flex-1"
+                    onClick={() => payFlow.setStage("bill")}
+                  >
+                    {tr("signSection_tryAgain")}
+                  </Button>
+                )}
               </footer>
             </div>
           ) : (
@@ -2166,7 +2174,9 @@ export function SignSection() {
           <div className="flex flex-col gap-4 p-6">
             {checkFailed ? (
               <StatusLine tone="error">
-                {tr("signSection_couldntReachTheGatewayCheckAgain")}
+                {checkFailed === "offline"
+                  ? tr("signSection_couldntConnectCheckYourInternetThenCheckAgain")
+                  : tr("signSection_couldntReachTheGatewayCheckAgain")}
               </StatusLine>
             ) : null}
             {/* The amount is the first fact, on the same columns as the rest: not yet

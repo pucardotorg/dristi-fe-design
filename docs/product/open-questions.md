@@ -27,13 +27,24 @@ in orientation docs until PUCAR confirms them.
   the backend team are tracked in issue #52.
 - E-filing payment that fails or stays pending: the PRD leaves failure, timeout and
   reconciliation to engineering (`efiling.md` §19.4, §21). The front end uses these draft
-  rules until they are confirmed. Failed: nothing was paid; the window opens on "Payment didn't go through. You weren't charged. Try again.", and Try again returns to the bill. When
+  rules until they are confirmed. Failed: the window opens on "Payment didn't go through. If any amount was debited, it will be refunded. You can try again.", and Try again returns to the bill. It does not promise nothing was taken: e-GRAS sometimes debits and refunds later (engineering, 9 Dec). When
   the gateway gives a reason (the payment's `failure_message`), it is shown as given, under
   "Reason"; it is the provider's text and is not translated. Cancelled (the payer backed out on the bank's
-  page): told as "Payment cancelled", neutral, with Back to fees. Gateway unreachable (the
-  payment never started): told as an error with Try again; if only a status check cannot
-  reach it, the pending window stays and says so in place. Whether the real gateway tells
-  cancelled and unreachable apart from failed is engineering's to confirm. Pending: the draft keeps the attempt (reference,
+  page): told the same as failed. e-GRAS does not report a cancel; the backend's
+  `CANCELLED` comes only from Dristi's own cancel call, so in practice a cancel stays
+  pending. No internet (the app cannot reach our server): "Couldn't connect. Check your
+  internet connection and try again. No money was debited.", with Try again. Gateway down
+  (E06015, our server cannot reach e-GRAS; the payer's connection is fine): "Payment
+  service isn't available right now. No money was debited. Try again in a few minutes.",
+  with Try again. If only a status check gets no answer, the pending window stays and
+  says which of the two it was, in place.
+  Refused (E06014: the gateway rejected the request over our own setup, such as department
+  codes, scheme mapping or the amount; also the server returning no bank page, or a bank
+  page address we cannot trust): "Payment couldn't be started. No money was debited. Try
+  again later, or contact support if it keeps happening.", with no reason line (the reason
+  is technical) and Contact support instead of Try again, since a retry fails the same way
+  until the backend is fixed. Open: whether e-GRAS ever turns a cancelled payment into
+  failed, and after how long; until it does, the payer sees pending and cannot pay again. Pending: the draft keeps the attempt (reference,
   amount, last checked), Pay stays closed so the fee cannot be taken twice, and the filer
   can only check its status. Paid but not filed (the gateway confirmed the payment, but
   the backend could not send the case to scrutiny, for example its court-routing rules are
