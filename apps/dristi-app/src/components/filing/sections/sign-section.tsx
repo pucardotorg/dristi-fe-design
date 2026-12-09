@@ -570,10 +570,12 @@ export function SignSection() {
         : [],
     [onPaper, allSigned, draft, profile],
   );
-  const othersOutstanding: Signatory[] =
-    onPaper && !allSigned
-      ? complainants.filter((s) => paperOthers.some((p) => confirmerSlot(p.id) === s.id))
-      : everyone.filter((s) => !s.you && isOutstanding(s));
+  /* On paper nobody acts anywhere else: each OTP is read out and typed into the signing
+     window, and the oath is recorded there (owner, 2026-12-09), so there is no one to
+     remind and no link to open. */
+  const othersOutstanding: Signatory[] = onPaper
+    ? []
+    : everyone.filter((s) => !s.you && isOutstanding(s));
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
