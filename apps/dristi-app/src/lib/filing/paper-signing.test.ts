@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { blankComplainant, createBlankDraft } from "./blank";
+import {
+  confirmerMobileConflict,
+  confirmerNumberField,
+  hasSendableNumber,
+  setConfirmerMobile,
+  verifyConfirmationOtp,
+} from "./paper-signing";
+import { phoneConfirmers } from "./selectors";
+import type { FilingDraft } from "./types";
+
+function draft(): FilingDraft {
+  const d = createBlankDraft("draft-paper");
+  d.complainants[0].name = "Zeenath Beevi";
+  return d;
+}
+
+describe("paper signing: adding a missing number in the signing window", () => {
+  it("writes an individual's number to the complainant's own field", () => {
+    const d = draft();
+    const [person] = phoneConfirmers(d);
+    assert.equal(hasSendableNumber(person), false);
+
+    setConfirmerMobile(d, person.id, "9847012345");
+    assert.equal(d.complainants[0].mobile, "9847012345");
+    assert.equal(hasSendableNumber(phoneConfirmers(d)[0]), true);
+  });
+
+  it("writes a PoA holder's number to the holder, not the complainant", () => {
+    const d = draft();
+    d.complainants[0].poa = "yes";
+    d.complainants[0].mobile = "9847012345";
+    const [person] = phoneConfirmers(d);
+    assert.deepEqual(confirmerNumberField(d, person.id), { kind: "poa-holder", index: 0 });
+
+    setConfirmerMobile(d, person.id, "9847055555");
+    assert.equal(d.complainants[0].poaHolder.mobile, "9847055555");
+    assert.equal(d.complainants[0].mobile, "9847012345");
+  });
+
+  it("writes an institution's number to its authorised representative", () => {
+    const d = draft();
+    d.complainants[0].type = "institution";
+    const [person] = phoneConfirmers(d);
+    setConfirmerMobile(d, person.id, "9847066666");
+    assert.equal(d.complainants[0].rep.mobile, "9847066666");
+    assert.equal(confirmerMobileConflict(d, person.id), undefined);
+  });
+
+  it("reports a number an earlier complainant already has", () => {
+    const d = draft();
+    d.complainants[0].mobile = "9847012345";
+    d.complainants.push({ ...blankComplainant(), name: "Rajan Pillai" });
+    const second = phoneConfirmers(d)[1];
+    setConfirmerMobile(d, second.id, "9847012345");
+    assert.deepEqual(confirmerMobileConflict(d, second.id), {
+      other: { role: "complainant", complainant: 0 },
+      onPoaHolderField: false,
+    });
+  });
+
+  it("leaves an unknown row alone", () => {
+    const d = draft();
+    setConfirmerMobile(d, "sig-c-nobody", "9847012345");
+    assert.equal(d.complainants[0].mobile, "");
+    assert.equal(confirmerNumberField(d, "sig-c-nobody"), null);
+  });
+});
+
+describe("paper signing: the OTP on a draft with no backend case", () => {
+  it("takes any 6 digits and nothing else", async () => {
+    const d = draft();
+    d.complainants[0].mobile = "9847012345";
+    const [person] = phoneConfirmers(d);
+    assert.equal(await verifyConfirmationOtp(d, person, "000000"), true);
+    assert.equal(await verifyConfirmationOtp(d, person, "12345"), false);
+  });
+});
