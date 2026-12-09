@@ -31,41 +31,53 @@
  * `sign` — the link is out; now the filer's own instrument, Aadhaar OTP or their DSC.
  * `otp` / `dsc` — that instrument, doing its one job.
  * `done` — what just happened, resolving in the same scene as the act.
- * `paper` — the printed copy coming back. Each complainant (or their PoA holder or
- *   representative) confirms by OTP on their own device, through a link sent by SMS, and
- *   records their oath there where the state asks for one (`SIG-05`, `OTH-3`). The OTP is
- *   never entered here — unless the person at this keyboard is that complainant, on their
- *   own device already.
+ * `paper` — who signs the printed copy, and the copy to print. A missing number is added
+ *   in the row (`paper-signing-stages.tsx`).
+ * `upload` — the signed copy coming back, and each complainant's (or their PoA holder's
+ *   or representative's) OTP, sent by SMS and read out to the filer, who types it in
+ *   (`SIG-05`, efiling v50.51). No link is sent (owner, 2026-12-09).
  * `uploaded` — the same, settled.
- * `oath` — a complainant's oath, with their e-signature or their own confirmation
- *   (`oath-capture`). Advocates never take one.
+ * `oath` — a complainant's oath, with their e-signature, or on paper at the filer's desk
+ *   right after their OTP (`oath-capture`). Advocates never take one. The PRD has the
+ *   paper oath on the person's own device (`OTH-3`); recording it here is the owner's
+ *   call (2026-12-09), raised in `docs/design/proposals/paper-signing-otp.md`.
  * `sworn` — the oath, settled.
  *
  * On a filing saved to the backend case, the cards are the ways the backend offers, and
  * both sign for real: Aadhaar OTP through C-DAC (`startAadhaar` below), a DSC through the
- * signing utility on this computer (`startDsc`). Everything else here writes to the draft
- * and nothing more: the paper path and the links to other parties call no provider and
- * send no message, and every screen that stands in for a real service says so in place.
+ * signing utility on this computer (`startDsc`). The paper path's OTPs go through the case
+ * repository (`sendSigningOtp`, `verifySigningOtp`), which says "not connected yet" until
+ * the backend has them. Everything else writes to the draft and nothing more: the links
+ * to other parties send no message, and every screen that stands in for a real service
+ * says so in place.
  */
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import { CheckIcon, FileTextIcon, SignatureIcon, UploadIcon } from "lucide-react";
+import { CheckIcon, SignatureIcon } from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
-import { IS_SANDBOX } from "@/lib/data/source";
+import { isNotIntegratedError } from "@/lib/data/source";
 import { AADHAAR_SIGNING_METHOD, DSC_SIGNING_METHOD, type SigningMethod } from "@/lib/esign/types";
 import { beginCaseEsign, listSigningMethods, signCaseWithDsc } from "@/lib/filing/case-esign";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
-import { discardStoredFile, formatBytes } from "@/lib/filing/files";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { discardStoredFile } from "@/lib/filing/files";
+import {
+  confirmerMobileConflict,
+  hasSendableNumber,
+  sendConfirmationOtps,
+  setConfirmerMobile,
+  verifyConfirmationOtp,
+} from "@/lib/filing/paper-signing";
 import { useProfile } from "@/lib/filing/profile";
 import {
+  advocateMobileIssue,
   confirmationComplete,
   confirmerSlot,
+  filingAdvocateMobile,
   isOutstanding,
-  isYourConfirmation,
   oathTakerName,
   phoneConfirmed,
   phoneConfirmers,
@@ -82,10 +94,15 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { Label } from "@/components/ui/label";
+import { useMobileConflictMessage } from "@/components/filing/mobile-field";
 import { SectionNotice } from "@/components/filing/notices";
 import { OathCapture } from "@/components/filing/oath-capture";
+import {
+  PaperSignersStage,
+  PaperUploadStage,
+  type OtpCheck,
+  type PaperProblem,
+} from "@/components/filing/paper-signing-stages";
 import {
   PaperFallbackLink,
   PaperFallbackQuestion,
@@ -116,7 +133,17 @@ import { useTranslations } from "next-intl";
 export type SignFlowStart = "choose" | "sign" | "fallback" | "paper" | "oath" | "status";
 
 type Stage =
-  "choose" | "sign" | "otp" | "dsc" | "done" | "fallback" | "paper" | "uploaded" | "oath" | "sworn";
+  | "choose"
+  | "sign"
+  | "otp"
+  | "dsc"
+  | "done"
+  | "fallback"
+  | "paper"
+  | "upload"
+  | "uploaded"
+  | "oath"
+  | "sworn";
 
 /**
  * Every stage, in the order the act moves through them — read by `useStagedFlow` for the
@@ -138,6 +165,7 @@ const ORDER: Record<SignFlowStart, readonly Stage[]> = {
     "dsc",
     "fallback",
     "paper",
+    "upload",
     "uploaded",
   ],
   choose: [
@@ -148,14 +176,28 @@ const ORDER: Record<SignFlowStart, readonly Stage[]> = {
     "done",
     "fallback",
     "paper",
+    "upload",
     "uploaded",
     "oath",
     "sworn",
   ],
-  sign: ["sign", "otp", "dsc", "done", "fallback", "paper", "uploaded", "oath", "sworn", "choose"],
+  sign: [
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+    "fallback",
+    "paper",
+    "upload",
+    "uploaded",
+    "oath",
+    "sworn",
+    "choose",
+  ],
   fallback: [
     "fallback",
     "paper",
+    "upload",
     "uploaded",
     "oath",
     "sworn",
@@ -165,8 +207,32 @@ const ORDER: Record<SignFlowStart, readonly Stage[]> = {
     "dsc",
     "done",
   ],
-  paper: ["paper", "uploaded", "oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback"],
-  oath: ["oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback", "paper", "uploaded"],
+  paper: [
+    "paper",
+    "upload",
+    "uploaded",
+    "oath",
+    "sworn",
+    "choose",
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+    "fallback",
+  ],
+  oath: [
+    "oath",
+    "sworn",
+    "choose",
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+    "fallback",
+    "paper",
+    "upload",
+    "uploaded",
+  ],
 };
 
 /**
@@ -182,7 +248,8 @@ const SCENES: Record<Stage, string> = {
   done: "act",
   fallback: "fallback",
   paper: "paper",
-  uploaded: "paper",
+  upload: "upload",
+  uploaded: "upload",
   oath: "oath",
   sworn: "oath",
 };
@@ -296,9 +363,9 @@ function SignFlowBody({
   onSigned?: (instrument: SignInstrument) => Promise<void>;
 }) {
   const t = useTranslations();
-  const { draft, update, hrefFor } = useFiling();
+  const { draft, update } = useFiling();
   const { profile } = useProfile();
-  const router = useRouter();
+  const conflictMessage = useMobileConflictMessage();
   const { pick, input } = useFilePicker();
   const flow = useStagedFlow<Stage>({
     order: ORDER[start],
@@ -382,14 +449,22 @@ function SignFlowBody({
 
   /* ── the uploaded copy ─────────────────────────────────────────────────── */
   const [uploadError, setUploadError] = React.useState<string | null>(null);
-  const [otpFor, setOtpFor] = React.useState<string | null>(null);
-  const [rowOtp, setRowOtp] = React.useState("");
-  const [rowResent, setRowResent] = React.useState<string | null>(null);
+  /** Sending the paper OTPs from the first paper stage. */
+  const [paperSend, setPaperSend] = React.useState<
+    { status: "idle" } | { status: "sending" } | { status: "problem"; problem: PaperProblem }
+  >({ status: "idle" });
+  /** Each confirmer's OTP as typed, and where checking it stands. */
+  const [otps, setOtps] = React.useState<Record<string, string>>({});
+  const [checks, setChecks] = React.useState<Record<string, OtpCheck>>({});
+  const [otpResent, setOtpResent] = React.useState<string | null>(null);
+  /** The confirmer recording their oath at this desk, on the paper path. */
+  const [deskOath, setDeskOath] = React.useState<PhoneConfirmer | null>(null);
   /* A code part-typed is the one thing here a close would lose: every signature, upload
      and request is kept on the complaint as it happens. "I'll sign later" is a choice,
      not a mistake, and stays a plain close. */
   const guard = useDiscardGuard(
-    (flow.stage === "otp" && otp.length > 0) || (otpFor !== null && rowOtp.length > 0),
+    (flow.stage === "otp" && otp.length > 0) ||
+      (flow.stage === "upload" && Object.values(otps).some((v) => v.length > 0)),
     onClose,
   );
   const rowResendTimer = React.useRef<number | null>(null);
@@ -427,11 +502,31 @@ function SignFlowBody({
   );
   const confirmedCount = confirmRows.filter(isConfirmed).length;
   const allConfirmed = confirmRows.length > 0 && confirmedCount === confirmRows.length;
-  /** The confirmer at this keyboard, if the uploader is one of the complainants. */
-  const isYouRow = React.useCallback(
-    (person: PhoneConfirmer) => isYourConfirmation(person, profile),
-    [profile],
+  /* A row with no number when the paper stage first showed it keeps its field after a
+     number is typed, so the row does not change shape under the person typing. */
+  const missingNumbers = confirmRows.filter((p) => !hasSendableNumber(p)).map((p) => p.id);
+  const [needsNumber, setNeedsNumber] = React.useState<ReadonlySet<string>>(
+    () => new Set(missingNumbers),
   );
+  if (missingNumbers.some((id) => !needsNumber.has(id))) {
+    setNeedsNumber(new Set([...needsNumber, ...missingNumbers]));
+  }
+  const advocateMobile = filingAdvocateMobile(profile);
+  const conflictFor = (confirmerId: string) => {
+    const clash = confirmerMobileConflict(draft, confirmerId);
+    return clash ? conflictMessage(clash.other, clash.onPoaHolderField) : undefined;
+  };
+  /** Every confirmer has a whole number of their own, so each OTP can be sent. */
+  const numbersReady =
+    confirmRows.length > 0 &&
+    confirmRows.every(
+      (p) =>
+        hasSendableNumber(p) &&
+        !conflictFor(p.id) &&
+        !advocateMobileIssue(p.mobile, advocateMobile),
+    );
+  /** Confirmers still to give their OTP: the ones the paper stage sends one to. */
+  const otpOwed = confirmRows.filter((p) => !phoneConfirmed(draft, p));
 
   /* ── acts ──────────────────────────────────────────────────────────────── */
 
@@ -487,15 +582,12 @@ function SignFlowBody({
       d.sign.requestedAt = null;
       d.sign.signed = {};
       d.sign.confirmed = {};
-      // Each other complainant confirms on their own device, through a link (`SIG-05`).
-      d.sign.notified = Object.fromEntries(
-        confirmRows.filter((p) => !isYouRow(p)).map((p) => [confirmerSlot(p.id), now]),
-      );
+      // Nothing goes out yet: each OTP is sent when the filer has the signed copy.
+      d.sign.notified = {};
     });
     setSentThisOpening(false);
     setUploadError(null);
-    setOtpFor(null);
-    setRowOtp("");
+    setPaperSend({ status: "idle" });
     flow.go("paper");
   };
 
@@ -634,41 +726,100 @@ function SignFlowBody({
     });
   };
 
-  /** Send one party's confirmation link again. The link itself does not change. */
-  const [linkResent, setLinkResent] = React.useState<string | null>(null);
-  const resendLink = (person: PhoneConfirmer) => {
+  /** The case repository's answer, as this window shows it. */
+  const problemOf = (error: unknown): PaperProblem => {
+    if (isNotIntegratedError(error)) {
+      console.warn(String(error));
+      return { kind: "not-connected" };
+    }
+    return { kind: "failed", message: caseFilingErrorMessage(error) };
+  };
+
+  /** A number added in the paper stage's row, to the field the Complainant section edits. */
+  const setMobile = (confirmerId: string, mobile: string) => {
+    update((d) => setConfirmerMobile(d, confirmerId, mobile));
+  };
+
+  /**
+   * Send each OTP still owed, then turn to the upload. The OTPs go out now, while the
+   * signed copy is in hand, so they are fresh when they are read out.
+   */
+  const sendOtpsAndContinue = async () => {
+    if (!numbersReady || paperSend.status === "sending") return;
+    if (otpOwed.length > 0) {
+      setPaperSend({ status: "sending" });
+      try {
+        await sendConfirmationOtps(draft, otpOwed);
+      } catch (error) {
+        setPaperSend({ status: "problem", problem: problemOf(error) });
+        return;
+      }
+      const now = new Date().toISOString();
+      update((d) => {
+        for (const p of otpOwed) d.sign.notified[confirmerSlot(p.id)] = now;
+      });
+    }
+    setPaperSend({ status: "idle" });
+    setOtps({});
+    setChecks({});
+    flow.go("upload");
+  };
+
+  const setCheck = (id: string, check: OtpCheck) => setChecks((all) => ({ ...all, [id]: check }));
+
+  /** The OTP is checked as its sixth digit goes in; a confirmation is the OTP's tail. */
+  const typeOtp = (person: PhoneConfirmer, value: string) => {
+    setOtps((all) => ({ ...all, [person.id]: value }));
+    if (value.length < 6) {
+      setCheck(person.id, { status: "idle" });
+      return;
+    }
+    void checkOtp(person, value);
+  };
+
+  const checkOtp = async (person: PhoneConfirmer, value: string) => {
+    const tail = person.mobile.replace(/\D/g, "").slice(-4);
+    setCheck(person.id, { status: "checking" });
+    let right: boolean;
+    try {
+      right = await verifyConfirmationOtp(draft, person, value);
+    } catch (error) {
+      setCheck(person.id, { status: "problem", problem: problemOf(error) });
+      return;
+    }
+    if (!right) {
+      setCheck(person.id, { status: "wrong" });
+      return;
+    }
+    update((d) => {
+      d.sign.confirmed[person.id] = { mobileTail: tail, at: new Date().toISOString() };
+    });
+    setCheck(person.id, { status: "idle" });
+    setOtps((all) => ({ ...all, [person.id]: "" }));
+    // The oath follows the OTP, with the person still at the desk (owner, 2026-12-09).
+    if (signingRules().oath && !sign.oaths[confirmerSlot(person.id)]) recordDeskOath(person);
+  };
+
+  const resendPaperOtp = async (person: PhoneConfirmer) => {
+    setOtps((all) => ({ ...all, [person.id]: "" }));
+    setCheck(person.id, { status: "idle" });
+    try {
+      await sendConfirmationOtps(draft, [person]);
+    } catch (error) {
+      setCheck(person.id, { status: "problem", problem: problemOf(error) });
+      return;
+    }
     update((d) => {
       d.sign.notified[confirmerSlot(person.id)] = new Date().toISOString();
     });
-    setLinkResent(person.id);
-  };
-
-  const sendRowOtp = (id: string) => {
-    setOtpFor(id);
-    setRowOtp("");
-    setRowResent(null);
-  };
-
-  const resendRowOtp = (id: string) => {
-    setRowResent(id);
+    setOtpResent(person.id);
     if (rowResendTimer.current) window.clearTimeout(rowResendTimer.current);
-    rowResendTimer.current = window.setTimeout(() => setRowResent(null), 2500);
+    rowResendTimer.current = window.setTimeout(() => setOtpResent(null), 2500);
   };
 
-  const confirmRow = (person: PhoneConfirmer) => {
-    const tail = person.mobile.replace(/\D/g, "").slice(-4);
-    if (rowOtp.length < 6 || !tail) return;
-    update((d) => {
-      d.sign.confirmed[person.id] = {
-        mobileTail: tail,
-        at: new Date().toISOString(),
-      };
-    });
-    setOtpFor(null);
-    setRowOtp("");
-    setRowResent(null);
-    // The oath goes with the confirmation, on the same device (`OTH-3`).
-    if (signingRules().oath && !sign.oaths[confirmerSlot(person.id)]) flow.go("oath");
+  const recordDeskOath = (person: PhoneConfirmer) => {
+    setDeskOath(person);
+    flow.go("oath");
   };
 
   /**
@@ -696,8 +847,31 @@ function SignFlowBody({
       }
     });
   };
+  /* The oath of the person at the desk, on the paper path. */
+  const deskSlot = deskOath ? confirmerSlot(deskOath.id) : null;
+  const deskOathVideo: OathVideo | null = deskSlot ? (sign.oaths[deskSlot]?.video ?? null) : null;
+  /** A PoA holder swears for the complainant who appointed them, and the step says whom. */
+  const deskOathFor = (() => {
+    if (!deskOath?.id.startsWith("poa-")) return undefined;
+    const c = draft.complainants.find((x) => `poa-${x.id}` === deskOath.id);
+    return c?.name.trim() || undefined;
+  })();
+  const saveDeskOath = (video: OathVideo) => {
+    if (!deskOath || !deskSlot) return;
+    const at = new Date().toISOString();
+    update((d) => {
+      d.sign.oaths[deskSlot] = { at, video, by: deskOath.name };
+    });
+  };
   /** On paper the oath is part of the confirmation, so it returns to the upload. */
-  const afterOath = () => flow.go(onPaperPath && !youSigned ? "paper" : "sworn");
+  const afterOath = () => {
+    if (deskOath) {
+      setDeskOath(null);
+      flow.go("upload");
+      return;
+    }
+    flow.go(onPaperPath && !youSigned ? "upload" : "sworn");
+  };
 
   /* ── the window ────────────────────────────────────────────────────────── */
 
@@ -715,9 +889,10 @@ function SignFlowBody({
           ? t("signFlowDialog_signatureAdded")
           : t("signFlowDialog_outForSignature"),
     fallback: t("signFlowDialog_unableToESign"),
-    paper: t("signFlowDialog_uploadTheSignedComplaint"),
+    paper: t("signFlowDialog_getItSignedOnPaper"),
+    upload: t("signFlowDialog_uploadTheSignedComplaint"),
     uploaded: t("signFlowDialog_signedCopyAccepted"),
-    oath: t("signFlowDialog_takeYourOath"),
+    oath: deskOath ? t("signFlowDialog_recordTheOath") : t("signFlowDialog_takeYourOath"),
     sworn: t("signFlowDialog_oathRecorded"),
   }[flow.stage];
   /* Once the host has acted (sent to scrutiny), the roster stages say so. */
@@ -749,8 +924,11 @@ function SignFlowBody({
     done: null,
     fallback: t("signFlowDialog_eSigningIsQuickerForEveryone"),
     paper: null,
+    upload: null,
     uploaded: null,
-    oath: t("signFlowDialog_recordYourselfReadingTheOathIt"),
+    oath: deskOath
+      ? t("signFlowDialog_recordThemReadingTheOath", { name: deskOath.name })
+      : t("signFlowDialog_recordYourselfReadingTheOathIt"),
     sworn: null,
   }[flow.stage];
 
@@ -823,10 +1001,26 @@ function SignFlowBody({
         </Button>
         <Button
           type="button"
+          disabled={!numbersReady || paperSend.status === "sending"}
+          onClick={() => void sendOtpsAndContinue()}
+        >
+          {otpOwed.length === 0
+            ? t("signFlowDialog_continueToUpload")
+            : t("signFlowDialog_sendOtpAndUpload", { count: otpOwed.length })}
+        </Button>
+      </>
+    ),
+    upload: (
+      <>
+        <Button type="button" variant="outline" onClick={() => flow.go("paper")}>
+          {t("common_back")}
+        </Button>
+        <Button
+          type="button"
           disabled={!sign.signedCopy || !allConfirmed}
           onClick={submitSignedCopy}
         >
-          {t("signFlowDialog_submitAsFullySigned")}
+          {t("signFlowDialog_submitSignedComplaint")}
         </Button>
       </>
     ),
@@ -835,7 +1029,23 @@ function SignFlowBody({
         {t("signFlowDialog_done")}
       </Button>
     ),
-    oath: (
+    oath: deskOath ? (
+      <>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setDeskOath(null);
+            flow.go("upload");
+          }}
+        >
+          {t("common_back")}
+        </Button>
+        <Button type="button" disabled={!deskOathVideo} onClick={afterOath}>
+          {t("signFlowDialog_submitOath")}
+        </Button>
+      </>
+    ) : (
       <>
         <Button type="button" variant="ghost" onClick={onClose}>
           {t("signFlowDialog_illTakeItLater")}
@@ -1049,36 +1259,33 @@ function SignFlowBody({
             }
           />
         ) : flow.stage === "paper" ? (
-          <PaperStage
-            file={sign.signedCopy}
-            error={uploadError}
-            onChoose={chooseSignedCopy}
-            rows={confirmRows}
-            confirmedCount={confirmedCount}
-            isConfirmed={isConfirmed}
-            isOtpIn={(person) => phoneConfirmed(draft, person)}
-            isYou={isYouRow}
-            oathOn={signingRules().oath}
-            linkResent={linkResent}
-            onResendLink={resendLink}
-            onRecordOath={() => flow.go("oath")}
-            linkFor={(person) =>
-              `/sign?draft=${encodeURIComponent(draft.id)}&as=${encodeURIComponent(confirmerSlot(person.id))}`
-            }
-            otpFor={otpFor}
-            rowOtp={rowOtp}
-            rowResent={rowResent}
-            onOpenRow={sendRowOtp}
-            onRowOtp={setRowOtp}
-            onResendRow={resendRowOtp}
-            onConfirmRow={confirmRow}
-            /* No number on file is a gap in the party's own section, so that is where
-               it is fixed. */
-            onAddNumber={() => {
-              onClose();
-              router.push(hrefFor("complainant"));
-            }}
+          <PaperSignersStage
+            confirmers={confirmRows}
+            advocates={advocates}
+            needsNumber={needsNumber}
+            onMobile={setMobile}
+            conflictFor={conflictFor}
+            advocateMobile={advocateMobile}
             onPrint={onPrint}
+            sending={paperSend.status === "sending"}
+            problem={paperSend.status === "problem" ? paperSend.problem : null}
+          />
+        ) : flow.stage === "upload" ? (
+          <PaperUploadStage
+            file={sign.signedCopy}
+            uploadError={uploadError}
+            onChoose={chooseSignedCopy}
+            rows={confirmRows.map((person) => ({
+              person,
+              otp: otps[person.id] ?? "",
+              check: checks[person.id] ?? { status: "idle" },
+              confirmed: phoneConfirmed(draft, person),
+              oathTaken: signingRules().oath ? !!sign.oaths[confirmerSlot(person.id)] : undefined,
+              resent: otpResent === person.id,
+            }))}
+            onOtp={typeOtp}
+            onResend={(person) => void resendPaperOtp(person)}
+            onRecordOath={recordDeskOath}
           />
         ) : flow.stage === "uploaded" ? (
           <SettledCard
@@ -1094,8 +1301,25 @@ function SignFlowBody({
           />
         ) : flow.stage === "oath" ? (
           <StageColumn>
-            <StepTrail steps={trail("oath")} />
-            <OathCapture name={oathName} forWhom={oathFor} value={yourOath} onChange={saveOath} />
+            {deskOath ? (
+              <OathCapture
+                key={deskOath.id}
+                name={deskOath.name}
+                forWhom={deskOathFor}
+                value={deskOathVideo}
+                onChange={saveDeskOath}
+              />
+            ) : (
+              <>
+                <StepTrail steps={trail("oath")} />
+                <OathCapture
+                  name={oathName}
+                  forWhom={oathFor}
+                  value={yourOath}
+                  onChange={saveOath}
+                />
+              </>
+            )}
           </StageColumn>
         ) : (
           <SettledCard
@@ -1115,373 +1339,5 @@ function SignFlowBody({
         <DiscardQuestion guard={guard} />
       </StagedOverlay>
     </>
-  );
-}
-
-/* ───────────────────────────── Stages ──────────────────────────────────── */
-
-/**
- * The paper path: one file that already carries every signature, and each complainant's
- * own confirmation that the signature against their name is theirs.
- */
-function PaperStage({
-  file,
-  error,
-  onChoose,
-  rows,
-  confirmedCount,
-  isConfirmed,
-  isOtpIn,
-  isYou,
-  oathOn,
-  linkResent,
-  onResendLink,
-  onRecordOath,
-  linkFor,
-  otpFor,
-  rowOtp,
-  rowResent,
-  onOpenRow,
-  onRowOtp,
-  onResendRow,
-  onConfirmRow,
-  onAddNumber,
-  onPrint,
-}: {
-  file: StoredFileRef | null;
-  error: string | null;
-  onChoose: () => void;
-  rows: PhoneConfirmer[];
-  confirmedCount: number;
-  isConfirmed: (person: PhoneConfirmer) => boolean;
-  /** The OTP alone is in — the oath may still be owed. */
-  isOtpIn: (person: PhoneConfirmer) => boolean;
-  isYou: (person: PhoneConfirmer) => boolean;
-  oathOn: boolean;
-  linkResent: string | null;
-  onResendLink: (person: PhoneConfirmer) => void;
-  onRecordOath: () => void;
-  /** Sandbox: the link this person would get by SMS. */
-  linkFor: (person: PhoneConfirmer) => string;
-  otpFor: string | null;
-  rowOtp: string;
-  rowResent: string | null;
-  onOpenRow: (id: string) => void;
-  onRowOtp: (value: string) => void;
-  onResendRow: (id: string) => void;
-  onConfirmRow: (person: PhoneConfirmer) => void;
-  onAddNumber: () => void;
-  onPrint: () => void;
-}) {
-  const t = useTranslations();
-  return (
-    <div className="flex flex-col gap-4">
-      <SectionNotice variant="warning" title={t("signFlowDialog_everyPartysSignatureShouldBeOn")}>
-        {t("signFlowDialog_eachComplainantAndTheirAdvocateOn")}
-      </SectionNotice>
-
-      {file ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-hairline bg-card p-4">
-          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-body-compact font-medium">{file.name}</p>
-            <p className="text-body-compact text-muted-foreground tabular-nums">
-              {file.ext}
-              {formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}
-            </p>
-          </div>
-          <Button type="button" variant="ghost" onClick={onChoose}>
-            {t("signFlowDialog_replace")}
-          </Button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onChoose}
-          className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-card p-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <UploadIcon className="size-8 text-muted-foreground" aria-hidden />
-          <span className="text-body-compact text-muted-foreground">
-            {t.rich("signFlowDialog_chooseTheSignedFileFromMy", {
-              span: (chunks) => (
-                <span className="font-medium text-primary underline underline-offset-2">
-                  {chunks}
-                </span>
-              ),
-            })}
-          </span>
-        </button>
-      )}
-
-      {error ? (
-        <SectionNotice
-          variant="destructive"
-          announce="assertive"
-          title={t("signFlowDialog_thatFileWasntAdded")}
-        >
-          {error}
-        </SectionNotice>
-      ) : null}
-
-      <p className="text-body-compact text-muted-foreground">
-        {t("signFlowDialog_uploadJpgPngJpegWebpOr")}
-      </p>
-
-      {/* The rows carry their own dividers, so the header keeps the card's padding and
-          the list sits inside it — a `gap` between the two left the first row 20px from
-          the sentence above it and the last one 28px from the edge (owner, 2026-09-24). */}
-      <div className="rounded-xl border border-hairline bg-card">
-        <div className="flex flex-col gap-1 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-body font-semibold">
-              {t("signFlowDialog_confirmEachComplainant")}
-            </h3>
-            <span className="text-body-compact font-medium text-muted-foreground tabular-nums">
-              {t("signFlowDialog_confirmedCountOfLengthConfirmed", {
-                confirmedCount: String(confirmedCount),
-                length: String(rows.length),
-              })}
-            </span>
-          </div>
-          <p className="text-body-compact text-muted-foreground">
-            {oathOn
-              ? t("signFlowDialog_eachOneGetsALinkBy")
-              : t("signFlowDialog_eachOneGetsALinkBySms")}
-          </p>
-        </div>
-        <ul className="border-t border-hairline px-4">
-          {rows.map((person, i) => (
-            <ConfirmRow
-              key={person.id}
-              person={person}
-              index={i}
-              confirmed={isConfirmed(person)}
-              otpIn={isOtpIn(person)}
-              you={isYou(person)}
-              oathOn={oathOn}
-              linkResent={linkResent === person.id}
-              onResendLink={() => onResendLink(person)}
-              onRecordOath={onRecordOath}
-              linkHref={linkFor(person)}
-              open={otpFor === person.id}
-              otp={otpFor === person.id ? rowOtp : ""}
-              resent={rowResent === person.id}
-              onOpen={() => onOpenRow(person.id)}
-              onOtp={onRowOtp}
-              onResend={() => onResendRow(person.id)}
-              onConfirm={() => onConfirmRow(person)}
-              onAddNumber={onAddNumber}
-            />
-          ))}
-        </ul>
-      </div>
-
-      <p className="flex flex-wrap items-center gap-1 text-body-compact">
-        {t.rich("signFlowDialog_needTheUnsignedDocumentToSign", {
-          button: (chunks) => (
-            <Button type="button" variant="link" className="h-auto p-0 underline" onClick={onPrint}>
-              {chunks}
-            </Button>
-          ),
-        })}
-      </p>
-    </div>
-  );
-}
-
-/* ──────────────────── Phone confirmation (paper path) ──────────────────── */
-
-/** The tail of a number, for display — the row never repeats the whole thing back. */
-function mobileTailOf(mobile: string): string {
-  return mobile.replace(/\D/g, "").slice(-4);
-}
-
-/**
- * One party on the uploaded copy, and the confirmation that turns "someone says they all
- * signed" into that person's own word. The OTP only proves the handset; the sentence
- * beside it is what the person is actually answering, so the two never appear apart.
- *
- * Each party confirms on their own device, through the link sent to them by SMS — the
- * OTP is never entered on the uploader's screen (`SIG-05`, handover §18.3). The one
- * exception is the uploader's own row: this is already their device. Where the state asks
- * for an oath, it is recorded with the confirmation, on the same device (`OTH-3`).
- */
-function ConfirmRow({
-  person,
-  index,
-  confirmed,
-  otpIn,
-  you,
-  oathOn,
-  linkResent,
-  onResendLink,
-  onRecordOath,
-  linkHref,
-  open,
-  otp,
-  resent,
-  onOpen,
-  onOtp,
-  onResend,
-  onConfirm,
-  onAddNumber,
-}: {
-  person: PhoneConfirmer;
-  index: number;
-  confirmed: boolean;
-  otpIn: boolean;
-  you: boolean;
-  oathOn: boolean;
-  linkResent: boolean;
-  onResendLink: () => void;
-  onRecordOath: () => void;
-  linkHref: string;
-  open: boolean;
-  otp: string;
-  resent: boolean;
-  onOpen: () => void;
-  onOtp: (value: string) => void;
-  onResend: () => void;
-  onConfirm: () => void;
-  onAddNumber: () => void;
-}) {
-  const t = useTranslations();
-  const tail = mobileTailOf(person.mobile);
-  const otpId = `confirm-otp-${person.id}`;
-
-  return (
-    <li className="border-b border-hairline py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
-        <span
-          aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-caption font-medium text-secondary-foreground tabular-nums"
-        >
-          {index + 1}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-body-compact font-semibold text-foreground">{person.name}</p>
-          <p className="text-body-compact text-muted-foreground">
-            {/* A party with no name of their own is already called "Complainant 1" above;
-                repeating the role would say it twice in one row. */}
-            {person.role.startsWith(person.name) ? null : `${person.role} · `}
-            {tail ? (
-              <span className="tabular-nums">•••• {tail}</span>
-            ) : (
-              t("signFlowDialog_noNumberOnFile")
-            )}
-          </p>
-        </div>
-        {/* One action or one status per row, never both — the action replaces the cue. */}
-        {confirmed ? (
-          <Badge variant="success">
-            <CheckIcon aria-hidden />
-            {t("signFlowDialog_confirmed")}
-          </Badge>
-        ) : !tail ? (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto p-0 underline"
-            onClick={onAddNumber}
-          >
-            {t("signFlowDialog_addNumber")}
-          </Button>
-        ) : you && otpIn && oathOn ? (
-          <Button type="button" variant="outline" size="sm" onClick={onRecordOath}>
-            {t("signFlowDialog_recordYourOath")}
-          </Button>
-        ) : you ? (
-          open ? null : (
-            <Button type="button" variant="outline" size="sm" onClick={onOpen}>
-              {t("signFlowDialog_sendOtp")}
-            </Button>
-          )
-        ) : (
-          <Badge variant="secondary">
-            {otpIn && oathOn ? t("signFlowDialog_oathPending") : t("signFlowDialog_waiting")}
-          </Badge>
-        )}
-      </div>
-
-      {/* Someone else's confirmation happens on their device; this row only follows it. */}
-      {!you && !confirmed && tail ? (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 ps-9 text-body-compact text-muted-foreground">
-          <span>
-            {linkResent ? "Link sent again" : "Link sent by SMS"} to{" "}
-            <span className="tabular-nums">•••• {tail}</span>
-          </span>
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto p-0 underline"
-            onClick={onResendLink}
-          >
-            {t("signFlowDialog_resendLink")}
-          </Button>
-          {IS_SANDBOX ? (
-            <a
-              href={linkHref}
-              target="_blank"
-              rel="noreferrer"
-              className="text-body-compact font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {t("signFlowDialog_sandboxOpenTheirLink")}
-            </a>
-          ) : null}
-        </div>
-      ) : null}
-
-      {you && open && !otpIn && tail ? (
-        <div className="mt-3 flex flex-col gap-3 rounded-lg bg-surface-sunken p-4">
-          <p className="text-body-compact text-muted-foreground">
-            A 6-digit OTP goes to{" "}
-            <strong className="font-semibold text-foreground tabular-nums">•••• {tail}</strong>.
-            Entering it confirms that{" "}
-            <strong className="font-semibold text-foreground">{person.name}</strong> has signed this
-            complaint{oathOn ? ". Your oath is recorded next" : ""}.
-          </p>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={otpId} className="text-body-compact">
-              {t("signFlowDialog_enterOtp")}
-            </Label>
-            <InputOTP
-              id={otpId}
-              maxLength={6}
-              value={otp}
-              onChange={onOtp}
-              containerClassName="gap-2"
-              // Opening a row reveals the field below the fold; focus follows the action
-              // so it scrolls into view and a keyboard user lands on it.
-              autoFocus
-            >
-              <InputOTPGroup className="gap-2">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <InputOTPSlot
-                    key={i}
-                    index={i}
-                    className="size-10 rounded-lg border border-input"
-                  />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="link"
-              className="h-auto p-0 underline"
-              onClick={onResend}
-            >
-              {resent ? t("signFlowDialog_sentAgain") : t("signFlowDialog_resendOtp")}
-            </Button>
-            <Button type="button" size="sm" disabled={otp.length < 6} onClick={onConfirm}>
-              {t("signFlowDialog_confirm")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </li>
   );
 }
