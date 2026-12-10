@@ -478,6 +478,8 @@ export type PhoneConfirmer = {
   /** The capacity they answer in — "Complainant 1 · Individual", "PoA holder for …". */
   role: string;
   mobile: string;
+  /** Who they sign for, when it is not themselves: a PoA holder, or an institution's representative. */
+  actsFor?: { capacity: "poa" | "representative"; name: string };
 };
 
 /**

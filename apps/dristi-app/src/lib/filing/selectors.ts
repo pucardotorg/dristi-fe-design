@@ -792,6 +792,7 @@ export function phoneConfirmers(draft: FilingDraft): PhoneConfirmer[] {
         name: c.poaHolder.name.trim() || `PoA holder for ${label}`,
         role: `PoA holder for ${label}`,
         mobile: c.poaHolder.mobile.trim(),
+        actsFor: { capacity: "poa", name: label },
       });
     } else if (c.type === "institution") {
       // An entity cannot hold a phone; the person who answers for it does.
@@ -800,6 +801,7 @@ export function phoneConfirmers(draft: FilingDraft): PhoneConfirmer[] {
         name: c.rep.name.trim() || "Authorised representative",
         role: `Complainant ${n} · for ${label}`,
         mobile: c.rep.mobile.trim() || c.entPhone.trim(),
+        actsFor: { capacity: "representative", name: label },
       });
     } else {
       rows.push({
