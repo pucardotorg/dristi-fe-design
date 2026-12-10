@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
+import { useChromePageDialog } from "@/components/chrome/app-chrome";
 import { BranchElbow, BranchStem } from "@/components/chrome/tree-branch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -158,6 +159,8 @@ function CaseFileReady({
 
   /* Marking from the case file (DSB-20), for a seat that marks evidence. */
   const canMark = useCanMarkEvidence();
+  // Where the page column sits beside the rail, so the floating bar centres over it.
+  const pageColumn = useChromePageDialog();
   const { tree, register, marks, evidenceTarget, exhibitFor } = useCaseFileTree(record, documents);
   const [marking, setMarking] = useState<MarkTarget[] | null>(null);
   /* Only the categories in case-file.md §1.2 can be marked (CFL-22), and only once. */
@@ -443,10 +446,16 @@ function CaseFileReady({
           <DocumentPane caseId={record.id} node={selected} pane={pane} view={view} />
         </div>
       </Card>
-      {/* On the desk the bar floats at the bottom right of the window, over the open
-          document and clear of the list, wherever the page is scrolled. */}
+      {/* On the desk the bar floats at the bottom of the window, centred over the page
+          column (not the whole window, which starts under the rail), wherever the page
+          is scrolled. */}
       {selecting ? (
-        <div className="pointer-events-none fixed right-6 bottom-6 z-30 hidden max-w-[calc(100vw---spacing(12))] md:pointer-fine:block md:landscape:block">
+        <div
+          className={cn(
+            "pointer-events-none fixed inset-x-6 bottom-6 z-30 hidden justify-center md:pointer-fine:flex md:landscape:flex",
+            pageColumn,
+          )}
+        >
           {selectBar(false)}
         </div>
       ) : null}
@@ -856,17 +865,9 @@ function CaseFileSelectBar({
       )}
     >
       {error ? <FieldError role="alert">{error}</FieldError> : null}
-      <div
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-x-6 gap-y-2",
-          compact && "flex-col items-stretch",
-        )}
-      >
+      <div className={cn("flex flex-col gap-2", compact && "gap-3")}>
         <p
-          className={cn(
-            "flex items-center gap-x-3 text-body-compact text-muted-foreground",
-            compact && "justify-between",
-          )}
+          className="flex items-center justify-between gap-x-3 text-body-compact text-muted-foreground"
           aria-live="polite"
         >
           <span className="tabular-nums">
@@ -882,7 +883,7 @@ function CaseFileSelectBar({
             {mark}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2">
             {download}
             {mark}
           </div>
