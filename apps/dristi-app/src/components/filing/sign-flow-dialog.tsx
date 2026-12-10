@@ -54,7 +54,7 @@
  */
 
 import * as React from "react";
-import { CheckIcon, SignatureIcon } from "lucide-react";
+import { CheckIcon, FileXIcon, RefreshCwIcon, SignatureIcon } from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
@@ -69,6 +69,7 @@ import {
   attachSignedCopy,
   confirmationsOnCopy,
   confirmedOnCopy,
+  detachSignedCopy,
   confirmerMobileConflict,
   hasSendableNumber,
   sendConfirmationOtps,
@@ -107,7 +108,8 @@ import {
   type OtpSend,
   type PaperProblem,
 } from "@/components/filing/paper-signing-stages";
-import { useRefusal } from "@/components/feedback";
+import { notify, useRefusal } from "@/components/feedback";
+import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import {
   PaperFallbackLink,
   PaperFallbackQuestion,
@@ -735,8 +737,24 @@ function SignFlowBody({
     resendTimer.current = window.setTimeout(() => setResent(false), 2500);
   };
 
+  /** OTPs sent or confirmed on the attached copy: replacing or removing it voids them. */
+  const otpsInPlay =
+    !!sign.signedCopy &&
+    (confirmationsOnCopy(draft) > 0 ||
+      Object.values(sends).some((send) => send.status !== "unsent"));
+  const [copyQuestion, setCopyQuestion] = React.useState<"replace" | "remove" | null>(null);
+  const otpsVoided = () => notify.neutral(t("paperSigningStages_earlierOtpsVoid"));
+
+  const resetOtpRows = () => {
+    setSends({});
+    setOtps({});
+    setChecks({});
+    setOpenRows(new Set());
+  };
+
   const receiveSignedCopy = async (file: File) => {
     const previous = sign.signedCopy;
+    const voids = otpsInPlay;
     let ref: StoredFileRef;
     try {
       ref = await storeUpload(file);
@@ -746,12 +764,26 @@ function SignFlowBody({
     }
     update((d) => attachSignedCopy(d, ref));
     /* The OTPs confirmed the copy that is gone: every row starts again on this one. */
-    setSends({});
-    setOtps({});
-    setChecks({});
-    setOpenRows(new Set());
+    resetOtpRows();
     if (previous) discardStoredFile(previous.id);
+    if (voids) otpsVoided();
   };
+
+  /** Back to the empty upload: the copy goes, and every OTP sent or confirmed on it. */
+  const removeSignedCopy = () => {
+    const previous = sign.signedCopy;
+    const voids = otpsInPlay;
+    update(detachSignedCopy);
+    resetOtpRows();
+    setUploadError(null);
+    if (previous) discardStoredFile(previous.id);
+    if (voids) otpsVoided();
+  };
+
+  /* Asked first when OTPs are in play (owner, 2026-12-10): the confirmations are the work
+     of other people, and would have to be taken again. */
+  const replaceSignedCopy = () => (otpsInPlay ? setCopyQuestion("replace") : chooseSignedCopy());
+  const askRemoveSignedCopy = () => (otpsInPlay ? setCopyQuestion("remove") : removeSignedCopy());
 
   const chooseSignedCopy = () => {
     setUploadError(null);
@@ -1251,8 +1283,7 @@ function SignFlowBody({
           <PaperSignersStage
             trail={<StepTrail steps={paperTrail("paper")} />}
             confirmers={confirmRows}
-            advocates={advocates}
-            isYou={(id) => yous.some((s) => s.id === id || s.id === confirmerSlot(id))}
+            isYou={(id) => yous.some((s) => s.id === confirmerSlot(id))}
             needsNumber={needsNumber}
             onMobile={setMobile}
             conflictFor={conflictFor}
@@ -1266,11 +1297,12 @@ function SignFlowBody({
             file={sign.signedCopy}
             uploadError={uploadError}
             onChoose={chooseSignedCopy}
-            confirmations={confirmationsOnCopy(draft)}
+            onReplace={replaceSignedCopy}
+            onRemove={askRemoveSignedCopy}
             copy={copy}
-            advocatesSignOnly={advocates.length > 0}
             rows={confirmRows.map((person) => ({
               person,
+              you: yous.some((s) => s.id === confirmerSlot(person.id)),
               otp: otps[person.id] ?? "",
               check: checks[person.id] ?? { status: "idle" },
               send: sends[person.id] ?? { status: "unsent" },
@@ -1328,6 +1360,31 @@ function SignFlowBody({
           />
         )}
         <DiscardQuestion guard={guard} />
+        <ConfirmDialog
+          open={copyQuestion !== null}
+          onOpenChange={(open) => {
+            if (!open) setCopyQuestion(null);
+          }}
+          icon={copyQuestion === "replace" ? RefreshCwIcon : FileXIcon}
+          title={
+            copyQuestion === "replace"
+              ? t("paperSigningStages_replaceTheSignedCopy")
+              : t("paperSigningStages_removeTheSignedCopy")
+          }
+          description={t("paperSigningStages_otpsWillBeVoided")}
+          confirmLabel={
+            copyQuestion === "replace"
+              ? t("paperSigningStages_replaceCopy")
+              : t("paperSigningStages_removeCopy")
+          }
+          onConfirm={() => {
+            const act = copyQuestion;
+            setCopyQuestion(null);
+            /* Still inside the press, so the browser lets the file picker open. */
+            if (act === "replace") chooseSignedCopy();
+            if (act === "remove") removeSignedCopy();
+          }}
+        />
       </StagedOverlay>
     </>
   );
