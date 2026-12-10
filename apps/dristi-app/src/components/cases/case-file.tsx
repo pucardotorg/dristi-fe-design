@@ -247,6 +247,9 @@ function CaseFileReady({
     <Button
       type="button"
       variant="outline"
+      size="sm"
+      // sm for the shorter height; normal text size kept, sm alone shrinks it.
+      className="text-sm"
       aria-pressed={selecting}
       onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
     >
