@@ -102,8 +102,10 @@ import {
   PaperSignersStage,
   PaperUploadStage,
   type OtpCheck,
+  type OtpSend,
   type PaperProblem,
 } from "@/components/filing/paper-signing-stages";
+import { useRefusal } from "@/components/feedback";
 import {
   PaperFallbackLink,
   PaperFallbackQuestion,
@@ -429,13 +431,27 @@ function SignFlowBody({
   })();
   const onPaperPath = start === "paper" || sign.mode === "upload";
   /** The two acts, named for an advocate before the first one starts. */
-  const trail = (current: "sign" | "oath"): TrailStep[] => [
-    {
-      label: onPaperPath ? t("signFlowDialog_confirmByOtp") : t("signFlowDialog_eSign"),
-      state: current === "sign" ? "current" : "done",
-    },
-    { label: t("signFlowDialog_oath"), state: current === "oath" ? "current" : "next" },
-  ];
+  const trail = (current: "sign" | "oath"): TrailStep[] =>
+    onPaperPath
+      ? paperTrail(current === "oath" ? "oath" : "upload")
+      : [
+          { label: t("signFlowDialog_eSign"), state: current === "sign" ? "current" : "done" },
+          { label: t("signFlowDialog_oath"), state: current === "oath" ? "current" : "next" },
+        ];
+  /** The paper path's acts: the copy signed, then uploaded and confirmed, then the
+   *  filer's own oath where they owe one. */
+  const paperTrail = (current: "paper" | "upload" | "oath"): TrailStep[] => {
+    const steps: { key: "paper" | "upload" | "oath"; label: string }[] = [
+      { key: "paper", label: t("signFlowDialog_getItSigned") },
+      { key: "upload", label: t("signFlowDialog_uploadAndConfirm") },
+      ...(oathYours ? [{ key: "oath" as const, label: t("signFlowDialog_oath") }] : []),
+    ];
+    const at = steps.findIndex((s) => s.key === current);
+    return steps.map((s, i) => ({
+      label: s.label,
+      state: i < at ? "done" : i === at ? "current" : "next",
+    }));
+  };
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
     otherSigners === 1
@@ -464,14 +480,15 @@ function SignFlowBody({
 
   /* ── the uploaded copy ─────────────────────────────────────────────────── */
   const [uploadError, setUploadError] = React.useState<string | null>(null);
-  /** Sending the paper OTPs from the first paper stage. */
-  const [paperSend, setPaperSend] = React.useState<
-    { status: "idle" } | { status: "sending" } | { status: "problem"; problem: PaperProblem }
-  >({ status: "idle" });
-  /** Each confirmer's OTP as typed, and where checking it stands. */
+  /** Each confirmer's OTP: whether it went out from this window, as typed, and checked. */
+  const [sends, setSends] = React.useState<Record<string, OtpSend>>({});
   const [otps, setOtps] = React.useState<Record<string, string>>({});
   const [checks, setChecks] = React.useState<Record<string, OtpCheck>>({});
-  const [otpResent, setOtpResent] = React.useState<string | null>(null);
+  /** Submit pressed with something missing: the first missing thing takes the focus. */
+  const submitRefusal = useRefusal();
+  const [submitTried, setSubmitTried] = React.useState(false);
+  const [submitRefused, setSubmitRefused] = React.useState<string | null>(null);
+  const [openRows, setOpenRows] = React.useState<ReadonlySet<string>>(new Set());
   /* A code part-typed is the one thing here a close would lose: every signature, upload
      and request is kept on the complaint as it happens. "I'll sign later" is a choice,
      not a mistake, and stays a plain close. */
@@ -480,12 +497,9 @@ function SignFlowBody({
       (flow.stage === "upload" && Object.values(otps).some((v) => v.length > 0)),
     onClose,
   );
-  const rowResendTimer = React.useRef<number | null>(null);
-
   React.useEffect(
     () => () => {
       if (resendTimer.current) window.clearTimeout(resendTimer.current);
-      if (rowResendTimer.current) window.clearTimeout(rowResendTimer.current);
     },
     [],
   );
@@ -543,10 +557,6 @@ function SignFlowBody({
   const oathRecorded = (p: PhoneConfirmer) => !!sign.oaths[confirmerSlot(p.id)];
   /** The link still has a use: their oath is not in yet. */
   const oathLinkDue = (p: PhoneConfirmer) => getsOathLink(p) && !oathRecorded(p);
-  /** Whether the OTPs just sent took oath links with them, as the upload says. */
-  const [sentWithOath, setSentWithOath] = React.useState(false);
-  /** Confirmers still to give their OTP: the ones the paper stage sends one to. */
-  const otpOwed = confirmRows.filter((p) => !phoneConfirmed(draft, p));
 
   /* ── acts ──────────────────────────────────────────────────────────────── */
 
@@ -602,12 +612,11 @@ function SignFlowBody({
       d.sign.requestedAt = null;
       d.sign.signed = {};
       d.sign.confirmed = {};
-      // Nothing goes out yet: each OTP is sent when the filer has the signed copy.
+      // Nothing goes out yet: each OTP is sent from its row, at the upload.
       d.sign.notified = {};
     });
     setSentThisOpening(false);
     setUploadError(null);
-    setPaperSend({ status: "idle" });
     flow.go("paper");
   };
 
@@ -760,35 +769,6 @@ function SignFlowBody({
     update((d) => setConfirmerMobile(d, confirmerId, mobile));
   };
 
-  /**
-   * Send each OTP still owed, with the oath link where one is due, then turn to the
-   * upload. The OTPs go out now, while the signed copy is in hand, so they are fresh when
-   * they are read out.
-   */
-  const sendOtpsAndContinue = async () => {
-    if (!numbersReady || paperSend.status === "sending") return;
-    if (otpOwed.length > 0) {
-      setPaperSend({ status: "sending" });
-      try {
-        await sendConfirmationOtps(draft, otpOwed);
-      } catch (error) {
-        setPaperSend({ status: "problem", problem: problemOf(error) });
-        return;
-      }
-      const now = new Date().toISOString();
-      update((d) => {
-        for (const p of otpOwed) {
-          if (oathLinkDue(p)) d.sign.notified[confirmerSlot(p.id)] = now;
-        }
-      });
-    }
-    setSentWithOath(otpOwed.some(oathLinkDue));
-    setPaperSend({ status: "idle" });
-    setOtps({});
-    setChecks({});
-    flow.go("upload");
-  };
-
   const setCheck = (id: string, check: OtpCheck) => setChecks((all) => ({ ...all, [id]: check }));
 
   /** The OTP is checked as its sixth digit goes in; a confirmation is the OTP's tail. */
@@ -822,18 +802,36 @@ function SignFlowBody({
     setOtps((all) => ({ ...all, [person.id]: "" }));
   };
 
-  const resendPaperOtp = async (person: PhoneConfirmer) => {
+  /**
+   * Send this person's OTP, with their oath link where one is due, from their row: the
+   * filer sends it when the person is there to read it out, so it has not aged through
+   * the scan and upload. Sending again replaces the one typed so far.
+   */
+  const sendPaperOtp = async (person: PhoneConfirmer) => {
+    const before = sends[person.id] ?? { status: "unsent" };
+    if (before.status === "sending") return;
+    setSends((all) => ({ ...all, [person.id]: { status: "sending" } }));
+    /* A fresh OTP is the answer to "send it": the row's error steps aside for the time. */
+    setOpenRows((rows) => new Set([...rows].filter((id) => id !== person.id)));
     setOtps((all) => ({ ...all, [person.id]: "" }));
     setCheck(person.id, { status: "idle" });
     try {
       await sendConfirmationOtps(draft, [person]);
     } catch (error) {
+      setSends((all) => ({ ...all, [person.id]: before }));
       setCheck(person.id, { status: "problem", problem: problemOf(error) });
       return;
     }
-    setOtpResent(person.id);
-    if (rowResendTimer.current) window.clearTimeout(rowResendTimer.current);
-    rowResendTimer.current = window.setTimeout(() => setOtpResent(null), 2500);
+    const at = new Date().toISOString();
+    if (oathLinkDue(person)) {
+      update((d) => {
+        d.sign.notified[confirmerSlot(person.id)] = at;
+      });
+    }
+    setSends((all) => ({
+      ...all,
+      [person.id]: { status: "sent", at, again: before.status === "sent" },
+    }));
   };
 
   /**
@@ -843,7 +841,15 @@ function SignFlowBody({
    * with the OTPs.
    */
   const submitSignedCopy = () => {
-    if (!sign.signedCopy || !allConfirmed) return;
+    if (!sign.signedCopy || !allConfirmed) {
+      const open = confirmRows.filter((p) => !phoneConfirmed(draft, p));
+      const firstOpen = open[0];
+      setOpenRows(new Set(open.map((p) => p.id)));
+      setSubmitTried(true);
+      setSubmitRefused(!sign.signedCopy ? "file" : (firstOpen?.id ?? null));
+      submitRefusal.refuse();
+      return;
+    }
     const at = new Date().toISOString();
     update((d) => {
       for (const s of everyone) d.sign.signed[s.id] = { at, with: "paper" };
@@ -987,14 +993,8 @@ function SignFlowBody({
         <Button type="button" variant="outline" onClick={() => flow.go("choose")}>
           {t("signFlowDialog_chooseAnotherWay")}
         </Button>
-        <Button
-          type="button"
-          disabled={!numbersReady || paperSend.status === "sending"}
-          onClick={() => void sendOtpsAndContinue()}
-        >
-          {otpOwed.length === 0
-            ? t("signFlowDialog_itsSignedContinue")
-            : t("signFlowDialog_itsSignedSendOtps", { count: otpOwed.length })}
+        <Button type="button" disabled={!numbersReady} onClick={() => flow.go("upload")}>
+          {t("signFlowDialog_continueToUpload")}
         </Button>
       </>
     ),
@@ -1003,11 +1003,7 @@ function SignFlowBody({
         <Button type="button" variant="outline" onClick={() => flow.go("paper")}>
           {t("common_back")}
         </Button>
-        <Button
-          type="button"
-          disabled={!sign.signedCopy || !allConfirmed}
-          onClick={submitSignedCopy}
-        >
+        <Button type="button" onClick={submitSignedCopy}>
           {t("signFlowDialog_submitSignedComplaint")}
         </Button>
       </>
@@ -1244,34 +1240,41 @@ function SignFlowBody({
           />
         ) : flow.stage === "paper" ? (
           <PaperSignersStage
+            trail={<StepTrail steps={paperTrail("paper")} />}
             confirmers={confirmRows}
             advocates={advocates}
+            isYou={(id) => yous.some((s) => s.id === id || s.id === confirmerSlot(id))}
             needsNumber={needsNumber}
             onMobile={setMobile}
             conflictFor={conflictFor}
             advocateMobile={advocateMobile}
             oathLink={oathLinkDue}
             copy={copy}
-            sending={paperSend.status === "sending"}
-            problem={paperSend.status === "problem" ? paperSend.problem : null}
           />
         ) : flow.stage === "upload" ? (
           <PaperUploadStage
+            trail={<StepTrail steps={paperTrail("upload")} />}
             file={sign.signedCopy}
             uploadError={uploadError}
             onChoose={chooseSignedCopy}
             copy={copy}
-            withOath={sentWithOath}
             rows={confirmRows.map((person) => ({
               person,
               otp: otps[person.id] ?? "",
               check: checks[person.id] ?? { status: "idle" },
+              send: sends[person.id] ?? { status: "unsent" },
               confirmed: phoneConfirmed(draft, person),
+              withOath: oathLinkDue(person),
               oathRecorded: getsOathLink(person) && oathRecorded(person),
-              resent: otpResent === person.id,
             }))}
+            onSend={(person) => void sendPaperOtp(person)}
             onOtp={typeOtp}
-            onResend={(person) => void resendPaperOtp(person)}
+            refusal={{
+              tried: submitTried,
+              attempt: submitRefusal.attempt,
+              refused: submitRefused,
+              rows: openRows,
+            }}
           />
         ) : flow.stage === "uploaded" ? (
           <SettledCard
