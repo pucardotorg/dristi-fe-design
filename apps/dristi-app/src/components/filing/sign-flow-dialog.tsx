@@ -35,12 +35,12 @@
  *   in the row (`paper-signing-stages.tsx`).
  * `upload` — the signed copy coming back, and each complainant's (or their PoA holder's
  *   or representative's) OTP, sent by SMS and read out to the filer, who types it in
- *   (`SIG-05`, efiling v50.51). No link is sent (owner, 2026-12-09).
- * `uploaded` — the same, settled.
- * `oath` — a complainant's oath, with their e-signature, or on paper at the filer's desk
- *   right after their OTP (`oath-capture`). Advocates never take one. The PRD has the
- *   paper oath on the person's own device (`OTH-3`); recording it here is the owner's
- *   call (2026-12-09), raised in `docs/design/proposals/paper-signing-otp.md`.
+ *   (`SIG-05`, efiling v50.51). The OTP needs no link (owner, 2026-12-09).
+ * `uploaded` — the same, settled. Where the state asks for an oath, each complainant
+ *   then gets a link by SMS (or a pending task) and records it on their own device, as
+ *   before (`OTH-3`; owner, 2026-12-10).
+ * `oath` — the filer's own oath, as a complainant, after their signature or the upload
+ *   (`oath-capture`). Advocates never take one.
  * `sworn` — the oath, settled.
  *
  * On a filing saved to the backend case, the cards are the ways the backend offers, and
@@ -74,8 +74,6 @@ import {
 import { useProfile } from "@/lib/filing/profile";
 import {
   advocateMobileIssue,
-  confirmationComplete,
-  confirmerSlot,
   filingAdvocateMobile,
   isOutstanding,
   oathTakerName,
@@ -391,6 +389,8 @@ function SignFlowBody({
   const pending = everyone.filter((s) => s.status === "pending").length;
   /** Signatures and oaths still to come — what the court fee waits on. */
   const outstanding = everyone.filter(isOutstanding).length;
+  /** Complainants not at this keyboard whose oath is still to come, by their own link. */
+  const othersOwingOath = complainants.filter((s) => !s.you && s.oathTaken === false);
 
   /*
    * The second act, after the signature — a complainant's, where the state asks for one
@@ -457,8 +457,6 @@ function SignFlowBody({
   const [otps, setOtps] = React.useState<Record<string, string>>({});
   const [checks, setChecks] = React.useState<Record<string, OtpCheck>>({});
   const [otpResent, setOtpResent] = React.useState<string | null>(null);
-  /** The confirmer recording their oath at this desk, on the paper path. */
-  const [deskOath, setDeskOath] = React.useState<PhoneConfirmer | null>(null);
   /* A code part-typed is the one thing here a close would lose: every signature, upload
      and request is kept on the complaint as it happens. "I'll sign later" is a choice,
      not a mistake, and stays a plain close. */
@@ -495,13 +493,8 @@ function SignFlowBody({
   const certHolder = (profile?.name ?? "").trim();
 
   const confirmRows = React.useMemo(() => phoneConfirmers(draft), [draft]);
-  /** OTP and, where the state asks for one, the oath — a confirmation is both. */
-  const isConfirmed = React.useCallback(
-    (person: PhoneConfirmer) => confirmationComplete(draft, person),
-    [draft],
-  );
-  const confirmedCount = confirmRows.filter(isConfirmed).length;
-  const allConfirmed = confirmRows.length > 0 && confirmedCount === confirmRows.length;
+  /* The upload waits on every OTP, not on the oaths: those come later, by link. */
+  const allConfirmed = confirmRows.length > 0 && confirmRows.every((p) => phoneConfirmed(draft, p));
   /* A row with no number when the paper stage first showed it keeps its field after a
      number is typed, so the row does not change shape under the person typing. */
   const missingNumbers = confirmRows.filter((p) => !hasSendableNumber(p)).map((p) => p.id);
@@ -754,10 +747,6 @@ function SignFlowBody({
         setPaperSend({ status: "problem", problem: problemOf(error) });
         return;
       }
-      const now = new Date().toISOString();
-      update((d) => {
-        for (const p of otpOwed) d.sign.notified[confirmerSlot(p.id)] = now;
-      });
     }
     setPaperSend({ status: "idle" });
     setOtps({});
@@ -796,8 +785,6 @@ function SignFlowBody({
     });
     setCheck(person.id, { status: "idle" });
     setOtps((all) => ({ ...all, [person.id]: "" }));
-    // The oath follows the OTP, with the person still at the desk (owner, 2026-12-09).
-    if (signingRules().oath && !sign.oaths[confirmerSlot(person.id)]) recordDeskOath(person);
   };
 
   const resendPaperOtp = async (person: PhoneConfirmer) => {
@@ -809,24 +796,16 @@ function SignFlowBody({
       setCheck(person.id, { status: "problem", problem: problemOf(error) });
       return;
     }
-    update((d) => {
-      d.sign.notified[confirmerSlot(person.id)] = new Date().toISOString();
-    });
     setOtpResent(person.id);
     if (rowResendTimer.current) window.clearTimeout(rowResendTimer.current);
     rowResendTimer.current = window.setTimeout(() => setOtpResent(null), 2500);
   };
 
-  const recordDeskOath = (person: PhoneConfirmer) => {
-    setDeskOath(person);
-    flow.go("oath");
-  };
-
   /**
    * An uploaded copy is the complaint *after* every party has signed it, so it settles
-   * the whole sheet rather than the uploader's own row — and each complainant has
-   * confirmed by OTP on their own device, with their oath where the state asks for one,
-   * before this can be pressed.
+   * the whole sheet rather than the uploader's own row — and each complainant's OTP is
+   * in before this can be pressed. Where the state asks for an oath, the complainants
+   * not at this keyboard get their link now.
    */
   const submitSignedCopy = () => {
     if (!sign.signedCopy || !allConfirmed) return;
@@ -834,6 +813,7 @@ function SignFlowBody({
     update((d) => {
       for (const s of everyone) d.sign.signed[s.id] = { at, with: "paper" };
       d.sign.mode = "upload";
+      for (const s of othersOwingOath) d.sign.notified[s.id] = at;
     });
     flow.go("uploaded");
   };
@@ -847,31 +827,7 @@ function SignFlowBody({
       }
     });
   };
-  /* The oath of the person at the desk, on the paper path. */
-  const deskSlot = deskOath ? confirmerSlot(deskOath.id) : null;
-  const deskOathVideo: OathVideo | null = deskSlot ? (sign.oaths[deskSlot]?.video ?? null) : null;
-  /** A PoA holder swears for the complainant who appointed them, and the step says whom. */
-  const deskOathFor = (() => {
-    if (!deskOath?.id.startsWith("poa-")) return undefined;
-    const c = draft.complainants.find((x) => `poa-${x.id}` === deskOath.id);
-    return c?.name.trim() || undefined;
-  })();
-  const saveDeskOath = (video: OathVideo) => {
-    if (!deskOath || !deskSlot) return;
-    const at = new Date().toISOString();
-    update((d) => {
-      d.sign.oaths[deskSlot] = { at, video, by: deskOath.name };
-    });
-  };
-  /** On paper the oath is part of the confirmation, so it returns to the upload. */
-  const afterOath = () => {
-    if (deskOath) {
-      setDeskOath(null);
-      flow.go("upload");
-      return;
-    }
-    flow.go(onPaperPath && !youSigned ? "upload" : "sworn");
-  };
+  const afterOath = () => flow.go("sworn");
 
   /* ── the window ────────────────────────────────────────────────────────── */
 
@@ -892,7 +848,7 @@ function SignFlowBody({
     paper: t("signFlowDialog_getItSignedOnPaper"),
     upload: t("signFlowDialog_uploadTheSignedComplaint"),
     uploaded: t("signFlowDialog_signedCopyAccepted"),
-    oath: deskOath ? t("signFlowDialog_recordTheOath") : t("signFlowDialog_takeYourOath"),
+    oath: t("signFlowDialog_takeYourOath"),
     sworn: t("signFlowDialog_oathRecorded"),
   }[flow.stage];
   /* Once the host has acted (sent to scrutiny), the roster stages say so. */
@@ -926,9 +882,7 @@ function SignFlowBody({
     paper: null,
     upload: null,
     uploaded: null,
-    oath: deskOath
-      ? t("signFlowDialog_recordThemReadingTheOath", { name: deskOath.name })
-      : t("signFlowDialog_recordYourselfReadingTheOathIt"),
+    oath: t("signFlowDialog_recordYourselfReadingTheOathIt"),
     sworn: null,
   }[flow.stage];
 
@@ -1024,28 +978,24 @@ function SignFlowBody({
         </Button>
       </>
     ),
-    uploaded: statusActions ?? (
-      <Button type="button" onClick={onClose}>
-        {t("signFlowDialog_done")}
-      </Button>
-    ),
-    oath: deskOath ? (
-      <>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setDeskOath(null);
-            flow.go("upload");
-          }}
-        >
-          {t("common_back")}
-        </Button>
-        <Button type="button" disabled={!deskOathVideo} onClick={afterOath}>
-          {t("signFlowDialog_submitOath")}
-        </Button>
-      </>
-    ) : (
+    uploaded:
+      youSigned && oathOwed ? (
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t("signFlowDialog_illTakeItLater")}
+          </Button>
+          <Button type="button" onClick={() => flow.go("oath")}>
+            {t("signFlowDialog_continueToTheOath")}
+          </Button>
+        </>
+      ) : (
+        (statusActions ?? (
+          <Button type="button" onClick={onClose}>
+            {t("signFlowDialog_done")}
+          </Button>
+        ))
+      ),
+    oath: (
       <>
         <Button type="button" variant="ghost" onClick={onClose}>
           {t("signFlowDialog_illTakeItLater")}
@@ -1280,46 +1230,34 @@ function SignFlowBody({
               otp: otps[person.id] ?? "",
               check: checks[person.id] ?? { status: "idle" },
               confirmed: phoneConfirmed(draft, person),
-              oathTaken: signingRules().oath ? !!sign.oaths[confirmerSlot(person.id)] : undefined,
               resent: otpResent === person.id,
             }))}
             onOtp={typeOtp}
             onResend={(person) => void resendPaperOtp(person)}
-            onRecordOath={recordDeskOath}
           />
         ) : flow.stage === "uploaded" ? (
           <SettledCard
             title={title}
             aside={signedCount}
-            headline="Signed copy accepted"
+            headline={t("signFlowDialog_signedCopyAccepted")}
             rows={everyone}
             footnote={
               outstanding === 0
                 ? (completeNote ?? "You can pay the court fee now.")
-                : `${unlocks} once every signature is in.`
+                : youSigned && oathOwed
+                  ? `Your oath is next. ${unlocks} once every oath is in.`
+                  : othersOwingOath.length === 1
+                    ? t("signFlowDialog_oathLinkToOne", {
+                        name: othersOwingOath[0]?.name ?? "",
+                        unlocks,
+                      })
+                    : t("signFlowDialog_oathLinkToEach", { unlocks })
             }
           />
         ) : flow.stage === "oath" ? (
           <StageColumn>
-            {deskOath ? (
-              <OathCapture
-                key={deskOath.id}
-                name={deskOath.name}
-                forWhom={deskOathFor}
-                value={deskOathVideo}
-                onChange={saveDeskOath}
-              />
-            ) : (
-              <>
-                <StepTrail steps={trail("oath")} />
-                <OathCapture
-                  name={oathName}
-                  forWhom={oathFor}
-                  value={yourOath}
-                  onChange={saveOath}
-                />
-              </>
-            )}
+            <StepTrail steps={trail("oath")} />
+            <OathCapture name={oathName} forWhom={oathFor} value={yourOath} onChange={saveOath} />
           </StageColumn>
         ) : (
           <SettledCard

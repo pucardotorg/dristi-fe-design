@@ -6820,8 +6820,6 @@
   "signFlowDialog_getItSignedOnPaper": "Get it signed on paper",
   "signFlowDialog_sendOtpAndUpload": "{count, plural, one {Send OTP and upload} other {Send OTPs and upload}}",
   "signFlowDialog_submitSignedComplaint": "Submit signed complaint",
-  "signFlowDialog_recordTheOath": "Record the oath",
-  "signFlowDialog_recordThemReadingTheOath": "Record {name} reading the oath. It is kept with the case file.",
   "paperSigningStages_whoSigns": "Who signs",
   "paperSigningStages_signatureCount": "{count, plural, one {# signature} other {# signatures}}",
   "paperSigningStages_otpTo": "OTP to",
@@ -6838,12 +6836,12 @@
   "paperSigningStages_enterTheOtp": "Enter the OTP",
   "paperSigningStages_enterEachOtp": "Enter each OTP",
   "paperSigningStages_sandboxAnySixDigits": "Sandbox: any 6 digits confirms.",
-  "paperSigningStages_recordTheOath": "Record the oath",
-  "paperSigningStages_oathRecorded": "Oath recorded",
   "paperSigningStages_confirmed": "Confirmed",
   "paperSigningStages_checking": "Checking…",
   "paperSigningStages_sentAgain": "Sent again",
   "paperSigningStages_resendOtp": "Resend OTP",
   "paperSigningStages_thatOtpIsWrong": "That OTP is wrong or has expired. Check it, or resend it.",
-  "paperSigningStages_otpConfirmed": "OTP confirmed"
+  "signFlowDialog_oathLinkToOne": "{name} gets a link by SMS to record their oath. {unlocks} once it is in.",
+  "signFlowDialog_oathLinkToEach": "Each complainant gets a link by SMS to record their oath. {unlocks} once every oath is in.",
+  "signLinkScreen_youHaveBeenAskedToTakeYourOath": "You have been asked to take your oath"
 }

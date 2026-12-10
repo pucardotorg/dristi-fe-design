@@ -17,9 +17,9 @@
  *    signed in does that first, and someone new registers through the same flow as
  *    everywhere else (`SignInBlock`).
  * 3. **E-sign** — Aadhaar OTP or DSC, the same cards as the filer's. On a complaint signed
- *    on paper there is no e-signature: the person confirms by the OTP sent to their own
- *    number that they signed the copy being uploaded (`SIG-05`) — here, on their own
- *    device, never on the uploader's screen.
+ *    on paper there is no e-signature, and the OTP for it is now read out and typed in
+ *    on the filer's screen before the copy is submitted (`SIG-05`, efiling v50.51), so a
+ *    paper link carries only the oath. The confirm stage stays for drafts from before.
  * 4. **The oath** — a complainant's, where the state asks for one, recorded by whoever
  *    signs for them: the complainant, their PoA holder or an Institution's representative
  *    (`OathCapture`, `OTH-3`). Advocates never record one.
@@ -210,6 +210,8 @@ function SignLinkBody({
   /** Only a complainant's slot carries an oath, and only where the state asks for one. */
   const needsOath = !!me && me.oathTaken === false;
   const owed = needsConfirm || needsSign || needsOath;
+  /* Signed already — on paper, at the filer's desk — and only the oath left. */
+  const oathOnly = needsOath && !needsConfirm && !needsSign;
   const filed = draft.status === "filed";
 
   // Opened inside the home, the complaint is the litigant's from now on.
@@ -315,7 +317,9 @@ function SignLinkBody({
           <h1 className="text-title text-balance font-semibold">
             {filed
               ? tr("signLinkScreen_thisComplaintHasBeenFiled")
-              : tr("signLinkScreen_youHaveBeenAskedToSign")}
+              : oathOnly
+                ? tr("signLinkScreen_youHaveBeenAskedToTakeYourOath")
+                : tr("signLinkScreen_youHaveBeenAskedToSign")}
           </h1>
           <p className="text-body text-pretty text-muted-foreground">
             {tr("signLinkScreen_filerIsFilingPartiesInThe", {
@@ -554,7 +558,10 @@ function SignLinkWizard({
   };
 
   const title = {
-    why: tr("signLinkScreen_youHaveBeenAskedToSignWhy"),
+    why:
+      needsOath && !needsConfirm && !needsSign
+        ? tr("signLinkScreen_youHaveBeenAskedToTakeYourOath")
+        : tr("signLinkScreen_youHaveBeenAskedToSignWhy"),
     account: tr("signLinkScreen_signInFirst"),
     confirm: tr("signLinkScreen_confirmYouSigned"),
     sign: tr("signLinkScreen_signTheComplaint"),

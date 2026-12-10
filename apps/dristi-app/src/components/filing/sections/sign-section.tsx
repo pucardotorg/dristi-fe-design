@@ -74,12 +74,8 @@ import {
 } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import {
-  confirmationComplete,
-  confirmerSlot,
   feeBill,
   isOutstanding,
-  isYourConfirmation,
-  phoneConfirmers,
   processPlan,
   signatories,
   type AccusedPlan,
@@ -556,26 +552,11 @@ export function SignSection() {
   const yourOathOwed = oathsOwed.some((s) => s.you);
   /** Your oath follows your signature — one act, one CTA. */
   const yourOathAhead = yous.some((s) => s.oathTaken === false);
-  /**
-   * Other people with something still to do, by link. On paper that is the complainants
-   * still to confirm on their own device (with their oath), not the signature rows: the
-   * copy carries the signatures (`SIG-05`).
-   */
-  const paperOthers = React.useMemo(
-    () =>
-      onPaper && !allSigned
-        ? phoneConfirmers(draft).filter(
-            (p) => !isYourConfirmation(p, profile) && !confirmationComplete(draft, p),
-          )
-        : [],
-    [onPaper, allSigned, draft, profile],
-  );
-  /* On paper nobody acts anywhere else: each OTP is read out and typed into the signing
-     window, and the oath is recorded there (owner, 2026-12-09), so there is no one to
-     remind and no link to open. */
-  const othersOutstanding: Signatory[] = onPaper
-    ? []
-    : everyone.filter((s) => !s.you && isOutstanding(s));
+  /* Other people with something still to do, by link. On paper nobody has one until the
+     signed copy is in — each OTP is read out and typed into the signing window (owner,
+     2026-12-09) — and then each complainant's link carries only their oath. */
+  const othersOutstanding: Signatory[] =
+    onPaper && !allSigned ? [] : everyone.filter((s) => !s.you && isOutstanding(s));
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
@@ -834,15 +815,6 @@ export function SignSection() {
   const sandboxSignOthers = () => {
     const at = new Date().toISOString();
     update((d) => {
-      if (onPaper) {
-        // On paper the others confirm, and swear, on their own devices.
-        for (const p of paperOthers) {
-          d.sign.confirmed[p.id] = { mobileTail: p.mobile.replace(/\D/g, "").slice(-4), at };
-          const slot = confirmerSlot(p.id);
-          if (signingRules().oath && !d.sign.oaths[slot]) d.sign.oaths[slot] = { at, video: null };
-        }
-        return;
-      }
       for (const s of everyone) {
         if (s.you) continue;
         if (!d.sign.signed[s.id]) d.sign.signed[s.id] = { at, with: "aadhaar" };

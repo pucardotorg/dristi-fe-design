@@ -8,8 +8,8 @@
  *   complainant with no number on file gets one here, in the row, because leaving the
  *   window for the Complainant section lost the upload.
  * `PaperUploadStage` — the signed copy coming back, and each complainant's OTP, which they
- *   read out and the filer types in (`SIG-05`). Where the state asks for an oath it is
- *   recorded at this desk after the OTP, through the oath stage.
+ *   read out and the filer types in (`SIG-05`). The oath is not taken here: it comes
+ *   later, by each complainant's own link (`OTH-3`).
  *
  * Both take data and callbacks only; `sign-flow-dialog.tsx` holds the state.
  */
@@ -176,8 +176,6 @@ export type OtpRow = {
   otp: string;
   check: OtpCheck;
   confirmed: boolean;
-  /** Undefined while the state asks for no oath. */
-  oathTaken?: boolean;
   resent: boolean;
 };
 
@@ -188,7 +186,6 @@ export function PaperUploadStage({
   rows,
   onOtp,
   onResend,
-  onRecordOath,
 }: {
   file: StoredFileRef | null;
   uploadError: string | null;
@@ -196,7 +193,6 @@ export function PaperUploadStage({
   rows: OtpRow[];
   onOtp: (person: PhoneConfirmer, value: string) => void;
   onResend: (person: PhoneConfirmer) => void;
-  onRecordOath: (person: PhoneConfirmer) => void;
 }) {
   const t = useTranslations();
   const [first] = rows;
@@ -271,7 +267,6 @@ export function PaperUploadStage({
               row={row}
               onOtp={(value) => onOtp(row.person, value)}
               onResend={() => onResend(row.person)}
-              onRecordOath={() => onRecordOath(row.person)}
             />
           ))}
         </ul>
@@ -288,15 +283,13 @@ function OtpRowItem({
   row,
   onOtp,
   onResend,
-  onRecordOath,
 }: {
   row: OtpRow;
   onOtp: (value: string) => void;
   onResend: () => void;
-  onRecordOath: () => void;
 }) {
   const t = useTranslations();
-  const { person, otp, check, confirmed, oathTaken, resent } = row;
+  const { person, otp, check, confirmed, resent } = row;
   const id = `paper-otp-${person.id}`;
   const errorId = `${id}-error`;
   const wrong = check.status === "wrong";
@@ -308,20 +301,13 @@ function OtpRowItem({
           <span className="text-body-compact font-semibold text-foreground">{person.name}</span>
           <span className="text-body-compact font-normal text-muted-foreground tabular-nums">
             •••• {tailOf(person.mobile)}
-            {confirmed && oathTaken === false ? ` · ${t("paperSigningStages_otpConfirmed")}` : null}
           </span>
         </Label>
         {confirmed ? (
-          oathTaken === false ? (
-            <Button type="button" variant="outline" onClick={onRecordOath}>
-              {t("paperSigningStages_recordTheOath")}
-            </Button>
-          ) : (
-            <Badge variant="success">
-              <CheckIcon aria-hidden />
-              {oathTaken ? t("paperSigningStages_oathRecorded") : t("paperSigningStages_confirmed")}
-            </Badge>
-          )
+          <Badge variant="success">
+            <CheckIcon aria-hidden />
+            {t("paperSigningStages_confirmed")}
+          </Badge>
         ) : check.status === "checking" ? (
           <span
             role="status"
