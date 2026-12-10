@@ -1,8 +1,9 @@
 /**
  * Paper signing (`SIG-05`): the complaint is signed by hand, uploaded, and each complainant
  * (or their PoA holder, or an institution's authorised representative) confirms it with an
- * OTP sent to their own number, which they read out and the uploader types in. No link is
- * sent and nothing is done on anyone else's device.
+ * OTP sent to their own number, which they read out and the uploader types in. Advocates
+ * sign by hand only: they are added by bar ID, so there is no number to prove (product,
+ * 2026-12-10).
  *
  * The rows are `phoneConfirmers()`. This module says whose number a row stands for, so a
  * missing one can be added in the signing window itself, and sends and checks the OTP
@@ -60,6 +61,12 @@ export function attachSignedCopy(draft: FilingDraft, copy: StoredFileRef): void 
   draft.sign.confirmed = {};
 }
 
+/** Take the signed copy off the draft, and every confirmation made on it. */
+export function detachSignedCopy(draft: FilingDraft): void {
+  draft.sign.signedCopy = null;
+  draft.sign.confirmed = {};
+}
+
 /**
  * This confirmer has confirmed the signed copy now on the draft. With no copy there is
  * nothing to have confirmed, whatever an earlier opening of the window left behind.
@@ -68,7 +75,7 @@ export function confirmedOnCopy(draft: FilingDraft, person: PhoneConfirmer): boo
   return draft.sign.signedCopy !== null && phoneConfirmed(draft, person);
 }
 
-/** How many confirmations replacing the signed copy now would clear. */
+/** How many confirmations replacing or removing the signed copy now would clear. */
 export function confirmationsOnCopy(draft: FilingDraft): number {
   return phoneConfirmers(draft).filter((p) => confirmedOnCopy(draft, p)).length;
 }

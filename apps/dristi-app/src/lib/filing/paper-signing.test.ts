@@ -8,6 +8,7 @@ import {
   confirmedOnCopy,
   confirmerMobileConflict,
   confirmerNumberField,
+  detachSignedCopy,
   hasSendableNumber,
   setConfirmerMobile,
   verifyConfirmationOtp,
@@ -118,5 +119,15 @@ describe("paper signing: a confirmation belongs to one signed copy", () => {
     attachSignedCopy(d, copy("second"));
     assert.equal(d.sign.signedCopy?.id, "second");
     assert.equal(confirmationsOnCopy(d), 0);
+  });
+
+  it("clears the copy and its confirmations when the copy is removed", () => {
+    const d = confirmedDraft();
+    attachSignedCopy(d, copy("first"));
+    const [person] = phoneConfirmers(d);
+    d.sign.confirmed[person.id] = { mobileTail: "2345", at: "2026-12-10T06:05:00.000Z" };
+    detachSignedCopy(d);
+    assert.equal(d.sign.signedCopy, null);
+    assert.deepEqual(d.sign.confirmed, {});
   });
 });
