@@ -42,6 +42,7 @@ import {
   CopyIcon,
   FlaskConicalIcon,
   PrinterIcon,
+  DownloadIcon,
   SignatureIcon,
   UploadIcon,
   PenOffIcon,
@@ -83,6 +84,7 @@ import {
 } from "@/lib/filing/selectors";
 import { FILINGS_HOME, neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useComplaintDownload } from "@/lib/filing/use-complaint-download";
 import { useTasks } from "@/lib/tasks/store";
 import { refile } from "@/lib/tasks/transitions";
 import type { SignInstrument, Signatory } from "@/lib/filing/types";
@@ -724,6 +726,15 @@ export function SignSection() {
   const printFile = () => {
     if (typeof window !== "undefined") window.print();
   };
+  /* The complaint itself downloads as the backend renders it; a draft with no backend
+     case prints the page. A failure is a toast: this is the page, not a dialog. */
+  const complaint = useComplaintDownload(draft.caseId);
+  const getComplaint = async () => {
+    if (!complaint.download) return printFile();
+    const result = await complaint.download();
+    if (result.status === "not-connected") notify.neutral(tr("complaintPdf_notConnected"));
+    if (result.status === "failed") notify.error(tr("complaintPdf_couldNotLoad"));
+  };
 
   const closeModal = () => setModal(null);
 
@@ -1244,9 +1255,21 @@ export function SignSection() {
           <h2 className="text-body font-semibold text-foreground">
             {tr("signSection_theComplaint")}
           </h2>
-          <Button type="button" variant="outline" size="sm" onClick={printFile}>
-            <PrinterIcon data-icon="inline-start" aria-hidden />
-            {tr("signSection_printOrSaveAsPdf")}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={complaint.state.status === "preparing"}
+            onClick={() => void getComplaint()}
+          >
+            {complaint.download ? (
+              <DownloadIcon data-icon="inline-start" aria-hidden />
+            ) : (
+              <PrinterIcon data-icon="inline-start" aria-hidden />
+            )}
+            {complaint.download
+              ? tr("paperSigningStages_downloadComplaintPdf")
+              : tr("signSection_printOrSaveAsPdf")}
           </Button>
         </div>
 
