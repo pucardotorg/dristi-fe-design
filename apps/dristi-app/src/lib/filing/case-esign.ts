@@ -279,14 +279,14 @@ export type EsignFinish =
   | { kind: "pending"; draftId: string | null };
 
 /** The local draft for a case, if this browser holds one. */
-async function draftForCase(caseId: string): Promise<FilingDraft | null> {
+export async function draftForCase(caseId: string): Promise<FilingDraft | null> {
   if (!caseId) return null;
   const drafts = await getRepository().listDrafts();
   // A draft with no backend case is named by its own id (the sandbox's sample attempts).
   return drafts.find((d) => d.caseId === caseId || (!d.caseId && d.id === caseId)) ?? null;
 }
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
+export function wait(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener(

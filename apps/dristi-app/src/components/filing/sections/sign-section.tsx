@@ -91,11 +91,12 @@ import {
   processPlan,
   signatories,
   type AccusedPlan,
-  type BilledLine,
 } from "@/lib/filing/selectors";
 import { FILINGS_HOME, neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import { useComplaintDownload } from "@/lib/filing/use-complaint-download";
+import { markDraftPaid, readCasePayment } from "@/lib/filing/case-payment";
+import { PAYMENT_RESULT_PARAM } from "@/lib/payments/payment-flow";
+import type { Payment } from "@/lib/payments/types";
 import { useTasks } from "@/lib/tasks/store";
 import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
@@ -141,6 +142,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
+import { CasePaymentDialog } from "@/components/filing/case-payment-dialog";
+import { FeeGroup } from "@/components/filing/fee-group";
 import { useBrowserBackGuard } from "@/components/filing/browser-back-guard";
 import { SectionNotice } from "@/components/filing/notices";
 import { FilingFooter } from "@/components/filing/filing-footer";
@@ -384,73 +387,6 @@ function SignatureSummary({
   );
 }
 
-/* ───────────────────────────── Fees ────────────────────────────────── */
-
-/**
- * One group of the bill: its lines, and what they come to.
- *
- * A line states its rate and its multiplier whenever it is charged more than once
- * ("₹49 × 3 addresses"), so the number on the right can always be accounted for. The
- * group is a well inside the dialog panel, and its total is the only bold thing in it.
- */
-function FeeGroup({
-  title,
-  caption,
-  lines,
-  total,
-  summary = false,
-}: {
-  title: React.ReactNode;
-  caption?: string;
-  lines: BilledLine[];
-  total: number;
-  /** One line — the group's name and its total, no breakdown. */
-  summary?: boolean;
-}) {
-  if (!lines.length) return null;
-  if (summary) {
-    return (
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sunken p-4">
-        <h3 className="text-body-compact font-semibold text-foreground">{title}</h3>
-        <span className="text-body-compact font-semibold tabular-nums">{money(total)}</span>
-      </div>
-    );
-  }
-  return (
-    <div className="flex shrink-0 flex-col gap-3 rounded-lg bg-surface-sunken p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-body-compact font-semibold text-foreground">{title}</h3>
-        <span className="text-body-compact font-semibold tabular-nums">{money(total)}</span>
-      </div>
-      {caption ? <p className="text-caption text-muted-foreground">{caption}</p> : null}
-      <dl className="flex flex-col divide-y divide-hairline">
-        {lines.map((line) => (
-          <div key={line.key} className="flex items-baseline justify-between gap-4 py-2">
-            <dt className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-body-compact text-foreground">
-                {line.label}
-                {line.unitNote ? (
-                  <span className="text-muted-foreground tabular-nums">
-                    {" "}
-                    · {money(line.rate)} × {line.unitNote}
-                  </span>
-                ) : null}
-              </span>
-              {/* What the charge is for — only where a source says so. */}
-              {line.note ? (
-                <span className="text-caption text-muted-foreground">{line.note}</span>
-              ) : null}
-            </dt>
-            <dd className="shrink-0 text-body-compact font-medium tabular-nums">
-              {money(line.amount)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 export function SignSection() {
   const tr = useTranslations();
   const courtText = useCourtText();
@@ -679,6 +615,43 @@ export function SignSection() {
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
+
+  /** The paid bill, recorded on the draft, and its outcome shown. */
+  const recordFiled = (payment: Payment | null) => {
+    const now = new Date().toISOString();
+    update((d) => markDraftPaid(d, payment, now));
+    setModal("success");
+  };
+
+  /*
+   * Back from the payment gateway (`?payment=<id>`, set by `/payments/return`, which has
+   * already waited for the outcome): a paid bill shows "Payment successful"; anything else
+   * opens the pay window, which says what happened. The query is dropped, once.
+   */
+  const [paymentReturn] = React.useState(() => searchParams.get(PAYMENT_RESULT_PARAM));
+  React.useEffect(() => {
+    if (!paymentReturn) return;
+    router.replace(pathname);
+    let live = true;
+    readCasePayment(paymentReturn).then(
+      (payment) => {
+        if (!live) return;
+        if (payment.status === "SUCCESS") {
+          const now = new Date().toISOString();
+          update((d) => markDraftPaid(d, payment, now));
+          setModal("success");
+        } else {
+          setModal("payment");
+        }
+      },
+      () => {
+        if (live) setModal("payment");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [paymentReturn, pathname, router, update]);
 
   /** The bill, derived from this draft — see `feeBill` for what makes it specific. */
   // The selected state's schedule (`CourtSwitch`); Kerala's is the default.
@@ -1932,7 +1905,23 @@ export function SignSection() {
         no switch here any more: what is being paid for was decided on the step before,
         process by process, and this screen only adds it up.
       */}
-      <Dialog open={modal === "payment"} onOpenChange={(open) => !open && closeModal()}>
+      {/*
+        A filing on a backend case pays the bill the backend raised, online through e-GRAS
+        (`CasePaymentDialog`); the window below is the in-browser demo bill, for drafts
+        with no backend case.
+      */}
+      {caseEsign && draft.caseId ? (
+        <CasePaymentDialog
+          open={modal === "payment"}
+          onOpenChange={(open) => !open && closeModal()}
+          caseId={draft.caseId}
+          onFiled={recordFiled}
+        />
+      ) : null}
+      <Dialog
+        open={modal === "payment" && !(caseEsign && draft.caseId)}
+        onOpenChange={(open) => !open && closeModal()}
+      >
         <ChromeDialogContent
           mobileSheet
           style={payFlow.panelStyle}
@@ -2068,19 +2057,14 @@ export function SignSection() {
                 {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
               </Button>
 
-              <DialogFooter className="flex-row items-center sm:justify-between">
-                <GatewayResultMenu value={gateway} onChange={setGateway} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1 sm:flex-none"
-                  onClick={() => setModal("procaddr")}
-                >
-                  {tr("signSection_changeProcessAddress")}
-                </Button>
-              </DialogFooter>
-            </>
-          )}
+          {/*
+            "Change process & address" (which opens the window above) is hidden for now.
+            The backend bills the state's default process rounds at every address of each
+            accused (dristi-be PR 406), and the choice can only be changed while the case
+            is a draft (`PUT /cases/{id}/upfront-processes`, refused once signed). Bring it
+            back, before signing, once upfront process choice is integrated; until then
+            both bills use the defaults.
+          */}
         </ChromeDialogContent>
       </Dialog>
 
