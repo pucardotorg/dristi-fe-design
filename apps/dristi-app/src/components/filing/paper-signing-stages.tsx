@@ -8,8 +8,9 @@
  *   complainant with no number on file gets one here, in the row, because leaving the
  *   window for the Complainant section lost the upload.
  * `PaperUploadStage` — the signed copy coming back, and each complainant's OTP, which they
- *   read out and the filer types in (`SIG-05`). The oath is not taken here: it comes
- *   later, by each complainant's own link (`OTH-3`).
+ *   read out and the filer types in (`SIG-05`). The oath is not taken here: where the
+ *   state has one, its link goes out with the OTP and each complainant records it on
+ *   their own device (`OTH-3`), often while the copy is being scanned.
  *
  * Both take data and callbacks only; `sign-flow-dialog.tsx` holds the state.
  */
@@ -50,6 +51,7 @@ export function PaperSignersStage({
   onMobile,
   conflictFor,
   advocateMobile,
+  oathLink,
   onPrint,
   sending,
   problem,
@@ -64,6 +66,8 @@ export function PaperSignersStage({
   /** Another party already has this row's number, in the Complainant section's words. */
   conflictFor: (confirmerId: string) => string | undefined;
   advocateMobile?: string;
+  /** This person's oath link goes out with their OTP. */
+  oathLink: (person: PhoneConfirmer) => boolean;
   onPrint: () => void;
   sending: boolean;
   problem: PaperProblem | null;
@@ -95,7 +99,9 @@ export function PaperSignersStage({
                     ) : (
                       <>
                         {person.role.startsWith(person.name) ? null : `${person.role} · `}
-                        {t("paperSigningStages_otpTo")}{" "}
+                        {oathLink(person)
+                          ? t("paperSigningStages_otpAndOathLinkTo")
+                          : t("paperSigningStages_otpTo")}{" "}
                         <span className="tabular-nums">•••• {tail}</span>
                       </>
                     )
@@ -132,7 +138,9 @@ export function PaperSignersStage({
           className="flex items-center gap-3 text-body-compact text-muted-foreground"
         >
           <Spinner className="size-5" />
-          {t("paperSigningStages_sendingTheOtp")}
+          {confirmers.some(oathLink)
+            ? t("paperSigningStages_sendingTheOtpAndOathLink")
+            : t("paperSigningStages_sendingTheOtp")}
         </p>
       ) : problem ? (
         <ProblemNotice problem={problem} notConnected={t("paperSigningStages_otpNotConnected")} />
@@ -176,6 +184,8 @@ export type OtpRow = {
   otp: string;
   check: OtpCheck;
   confirmed: boolean;
+  /** Recorded already, on the person's own device, from the link sent with the OTP. */
+  oathRecorded: boolean;
   resent: boolean;
 };
 
@@ -183,6 +193,7 @@ export function PaperUploadStage({
   file,
   uploadError,
   onChoose,
+  withOath,
   rows,
   onOtp,
   onResend,
@@ -190,6 +201,8 @@ export function PaperUploadStage({
   file: StoredFileRef | null;
   uploadError: string | null;
   onChoose: () => void;
+  /** Oath links went out with the OTPs. */
+  withOath: boolean;
   rows: OtpRow[];
   onOtp: (person: PhoneConfirmer, value: string) => void;
   onResend: (person: PhoneConfirmer) => void;
@@ -200,9 +213,13 @@ export function PaperUploadStage({
     <StageColumn>
       {first ? (
         <SectionNotice>
-          {rows.length === 1
-            ? t("paperSigningStages_otpSentToOne", { name: first.person.name })
-            : t("paperSigningStages_otpSentToEach", { count: rows.length })}
+          {withOath
+            ? rows.length === 1
+              ? t("paperSigningStages_otpAndOathLinkSentToOne", { name: first.person.name })
+              : t("paperSigningStages_otpAndOathLinkSentToEach", { count: rows.length })
+            : rows.length === 1
+              ? t("paperSigningStages_otpSentToOne", { name: first.person.name })
+              : t("paperSigningStages_otpSentToEach", { count: rows.length })}
         </SectionNotice>
       ) : null}
 
@@ -289,7 +306,7 @@ function OtpRowItem({
   onResend: () => void;
 }) {
   const t = useTranslations();
-  const { person, otp, check, confirmed, resent } = row;
+  const { person, otp, check, confirmed, oathRecorded, resent } = row;
   const id = `paper-otp-${person.id}`;
   const errorId = `${id}-error`;
   const wrong = check.status === "wrong";
@@ -301,6 +318,7 @@ function OtpRowItem({
           <span className="text-body-compact font-semibold text-foreground">{person.name}</span>
           <span className="text-body-compact font-normal text-muted-foreground tabular-nums">
             •••• {tailOf(person.mobile)}
+            {oathRecorded ? ` · ${t("paperSigningStages_oathRecorded")}` : null}
           </span>
         </Label>
         {confirmed ? (

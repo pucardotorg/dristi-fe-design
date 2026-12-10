@@ -552,11 +552,13 @@ export function SignSection() {
   const yourOathOwed = oathsOwed.some((s) => s.you);
   /** Your oath follows your signature — one act, one CTA. */
   const yourOathAhead = yous.some((s) => s.oathTaken === false);
-  /* Other people with something still to do, by link. On paper nobody has one until the
-     signed copy is in — each OTP is read out and typed into the signing window (owner,
-     2026-12-09) — and then each complainant's link carries only their oath. */
+  /* Other people with something still to do, by link. On paper that is only an oath:
+     each OTP is read out and typed into the signing window, and the oath link goes out
+     with it (owner, 2026-12-10), so before the upload only those already sent count. */
   const othersOutstanding: Signatory[] =
-    onPaper && !allSigned ? [] : everyone.filter((s) => !s.you && isOutstanding(s));
+    onPaper && !allSigned
+      ? everyone.filter((s) => !s.you && s.oathTaken === false && !!sign.notified[s.id])
+      : everyone.filter((s) => !s.you && isOutstanding(s));
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
@@ -817,7 +819,8 @@ export function SignSection() {
     update((d) => {
       for (const s of everyone) {
         if (s.you) continue;
-        if (!d.sign.signed[s.id]) d.sign.signed[s.id] = { at, with: "aadhaar" };
+        // On paper the signatures are the copy's; only the oaths are by link.
+        if (!onPaper && !d.sign.signed[s.id]) d.sign.signed[s.id] = { at, with: "aadhaar" };
         // No recording stands behind this one, and the roster says so.
         if (s.oathTaken === false) d.sign.oaths[s.id] = { at, video: null };
       }

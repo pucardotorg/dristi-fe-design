@@ -56,21 +56,31 @@ second modal.
 ### Oath (states with `oathRequired`: Gujarat)
 
 **Owner decision, 2026-12-10** (replaces the desk oath of 2026-12-09): only the OTP moves
-onto the filer's screen. The oath stays as it was: each complainant (or PoA holder or
-representative) records it on their own device, through the SMS link or their pending
-task (`OTH-3`, §18.3). This matches the PRD, so there is no conflict to raise.
+onto the filer's screen. Each complainant (or PoA holder or representative) records the
+oath on their own device, through the SMS link or their pending task (`OTH-3`, §18.3), as
+before. This matches the PRD, so there is no conflict to raise.
 
-- The window never records another person's oath. An OTP row ends at "Confirmed".
-- On **Submit signed complaint** each complainant not at the keyboard gets their oath link.
-  The outcome says so: "{name} gets a link by SMS to record their oath. The court fee
-  opens once it is in." (or "Each complainant gets…" for several). The roster shows
-  "Oath pending" on those rows.
-- A filer who is also a complainant takes their own oath straight after: the outcome's
-  footer is **I'll take it later** / **Continue to the oath**, as on the e-sign path.
-- The Sign step offers the reminder and the sandbox links again once the copy is in, for
-  the oaths only. Before the upload it offers none: nobody acts by link then.
-- The link screen (`/sign`) already opens on the oath for a complainant whose OTP is in;
-  its confirm-by-OTP stage is now reached only by drafts from before this change.
+**The oath link goes out with the OTP** (owner, same day). Scanning and uploading take
+minutes; the complainant, at the desk with their phone, records the oath in that time, so
+the court fee is often open the moment the copy is submitted.
+
+- Screen 1: the row reads "OTP and oath link to •••• 0000" (just "OTP to" once their oath
+  is in). No extra paragraph: the row carries it.
+- Screen 2: the notice reads "OTP and oath link sent to {name}." A row whose oath is in
+  shows "•••• 0000 · Oath recorded" beside "Confirmed". Submit never waits on an oath.
+- After Submit, an oath still to come is "Oath pending" on the roster, and the outcome
+  says "{name} has a link by SMS to record their oath. The court fee opens once it is in."
+- A filer who is also a complainant gets no link: they take their oath here after the
+  upload (**I'll take it later** / **Continue to the oath**, as on the e-sign path).
+- The Sign step lists anyone with an oath link out (reminder, sandbox links) from the
+  moment it is sent.
+- `/sign` on paper offers only the oath, titled "You have been asked to take your oath".
+  Its old confirm-by-OTP stage is removed.
+- Two SMS, sent together: the OTP and the link. Indian SMS rules (TRAI DLT) keep OTP
+  messages to their own templates, so the link should not ride inside the OTP message.
+  Engineering to confirm.
+- Switching back to e-signing keeps a recorded oath: it affirms the complaint's contents,
+  which have not changed. Editing the case already clears oaths (`discardSignatures`).
 
 ## Illustration
 
@@ -89,8 +99,8 @@ language. Screen 1 only, small, with no meaning that depends on it (`aria-hidden
 - A number added in the window writes to the field the Complainant section edits. Against
   the backend the case is frozen at this point, so the number cannot reach the case; a
   missing number should be caught before signing (`validateCase`). Engineering to decide.
-- The Sign step behind the window offers "Send a reminder" and the sandbox "open their
-  link" on paper only once the signed copy is in, for the oaths still owed.
+- `sendSigningOtp` sends the oath link with the OTP where the state has an oath (its
+  contract comment says so); against the backend both are "not connected yet".
 
 - Sandbox: Send OTP writes nothing outside the draft; any 6 digits confirms. A hint saying
   so shows only when `IS_SANDBOX`.

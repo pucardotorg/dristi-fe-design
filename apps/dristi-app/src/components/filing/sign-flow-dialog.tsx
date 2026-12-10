@@ -74,6 +74,7 @@ import {
 import { useProfile } from "@/lib/filing/profile";
 import {
   advocateMobileIssue,
+  confirmerSlot,
   filingAdvocateMobile,
   isOutstanding,
   oathTakerName,
@@ -518,6 +519,18 @@ function SignFlowBody({
         !conflictFor(p.id) &&
         !advocateMobileIssue(p.mobile, advocateMobile),
     );
+  /**
+   * Where the state asks for an oath, each complainant not at this keyboard gets their
+   * oath link with their OTP, so they can record it while the copy is scanned (owner,
+   * 2026-12-10). The filer's own oath follows the upload, here.
+   */
+  const getsOathLink = (p: PhoneConfirmer) =>
+    signingRules().oath && !yous.some((s) => s.id === confirmerSlot(p.id));
+  const oathRecorded = (p: PhoneConfirmer) => !!sign.oaths[confirmerSlot(p.id)];
+  /** The link still has a use: their oath is not in yet. */
+  const oathLinkDue = (p: PhoneConfirmer) => getsOathLink(p) && !oathRecorded(p);
+  /** Whether the OTPs just sent took oath links with them, as the upload says. */
+  const [sentWithOath, setSentWithOath] = React.useState(false);
   /** Confirmers still to give their OTP: the ones the paper stage sends one to. */
   const otpOwed = confirmRows.filter((p) => !phoneConfirmed(draft, p));
 
@@ -734,8 +747,9 @@ function SignFlowBody({
   };
 
   /**
-   * Send each OTP still owed, then turn to the upload. The OTPs go out now, while the
-   * signed copy is in hand, so they are fresh when they are read out.
+   * Send each OTP still owed, with the oath link where one is due, then turn to the
+   * upload. The OTPs go out now, while the signed copy is in hand, so they are fresh when
+   * they are read out.
    */
   const sendOtpsAndContinue = async () => {
     if (!numbersReady || paperSend.status === "sending") return;
@@ -747,7 +761,14 @@ function SignFlowBody({
         setPaperSend({ status: "problem", problem: problemOf(error) });
         return;
       }
+      const now = new Date().toISOString();
+      update((d) => {
+        for (const p of otpOwed) {
+          if (oathLinkDue(p)) d.sign.notified[confirmerSlot(p.id)] = now;
+        }
+      });
     }
+    setSentWithOath(otpOwed.some(oathLinkDue));
     setPaperSend({ status: "idle" });
     setOtps({});
     setChecks({});
@@ -804,8 +825,8 @@ function SignFlowBody({
   /**
    * An uploaded copy is the complaint *after* every party has signed it, so it settles
    * the whole sheet rather than the uploader's own row — and each complainant's OTP is
-   * in before this can be pressed. Where the state asks for an oath, the complainants
-   * not at this keyboard get their link now.
+   * in before this can be pressed. The oaths do not hold it up: their links went out
+   * with the OTPs.
    */
   const submitSignedCopy = () => {
     if (!sign.signedCopy || !allConfirmed) return;
@@ -813,7 +834,6 @@ function SignFlowBody({
     update((d) => {
       for (const s of everyone) d.sign.signed[s.id] = { at, with: "paper" };
       d.sign.mode = "upload";
-      for (const s of othersOwingOath) d.sign.notified[s.id] = at;
     });
     flow.go("uploaded");
   };
@@ -1216,6 +1236,7 @@ function SignFlowBody({
             onMobile={setMobile}
             conflictFor={conflictFor}
             advocateMobile={advocateMobile}
+            oathLink={oathLinkDue}
             onPrint={onPrint}
             sending={paperSend.status === "sending"}
             problem={paperSend.status === "problem" ? paperSend.problem : null}
@@ -1225,11 +1246,13 @@ function SignFlowBody({
             file={sign.signedCopy}
             uploadError={uploadError}
             onChoose={chooseSignedCopy}
+            withOath={sentWithOath}
             rows={confirmRows.map((person) => ({
               person,
               otp: otps[person.id] ?? "",
               check: checks[person.id] ?? { status: "idle" },
               confirmed: phoneConfirmed(draft, person),
+              oathRecorded: getsOathLink(person) && oathRecorded(person),
               resent: otpResent === person.id,
             }))}
             onOtp={typeOtp}

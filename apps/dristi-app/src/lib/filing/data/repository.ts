@@ -165,7 +165,10 @@ export interface CaseFilingRepository {
      and typed in on the uploader's screen. `signatoryId` is the complainant-side signatory
      slot (`confirmerSlot`, "sig-c-…"); the case holds the number it is sent to. */
 
-  /** Send the confirmation OTP to this signatory's number (frozen cases only). */
+  /**
+   * Send the confirmation OTP to this signatory's number (frozen cases only), and where
+   * the state asks for an oath, their oath link with it, as a separate SMS.
+   */
   sendSigningOtp(caseId: string, signatoryId: string): Promise<void>;
   /** Whether `otp` is the one last sent to this signatory: `false` when wrong or expired. */
   verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean>;
