@@ -350,10 +350,14 @@ function CaseFileReady({
               <CaseFileIndex {...indexProps} />
             </nav>
           </div>
-          {/* Under the thumb, riding the bottom of the panel while the list scrolls. */}
+          {/* Under the thumb: zero height, so it never moves the list; the bar floats
+              over the bottom of the panel while the list scrolls (the filings list's
+              touch bar). */}
           {selectBar ? (
-            <div className="sticky bottom-0 bg-background px-4 pt-2 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))]">
-              {selectBar}
+            <div className="pointer-events-none sticky bottom-0 z-10 h-0">
+              <div className="absolute inset-x-4 bottom-[calc(--spacing(4)+env(safe-area-inset-bottom))]">
+                {selectBar}
+              </div>
             </div>
           ) : null}
         </SheetContent>
@@ -375,7 +379,6 @@ function CaseFileReady({
               <CaseFileIndex {...indexProps} />
             </nav>
           </ScrollArea>
-          {selectBar}
         </div>
         <Separator
           orientation="vertical"
@@ -434,6 +437,13 @@ function CaseFileReady({
           <DocumentPane caseId={record.id} node={selected} pane={pane} view={view} />
         </div>
       </Card>
+      {/* On the desk the bar floats at the bottom right of the window, over the open
+          document and clear of the list, wherever the page is scrolled. */}
+      {selectBar ? (
+        <div className="pointer-events-none fixed right-6 bottom-6 z-30 hidden max-w-[calc(100vw---spacing(12))] md:pointer-fine:block md:landscape:block">
+          {selectBar}
+        </div>
+      ) : null}
       <MarkEvidenceDialog
         caseId={record.id}
         documents={marking}
@@ -766,9 +776,11 @@ function scrollNodeIntoIndex(node: HTMLElement) {
 }
 
 /**
- * What to do with the ticked documents, in the selection bar's grammar (the filings
- * list's): the count and Clear, then the acts. Download is everyone's; Mark as evidence
- * only a seat that marks evidence. Pressed with nothing ticked, it says what is missing.
+ * What to do with the ticked documents, in the filings list's floating selection bar's
+ * grammar: the count and Clear on the left, the acts on the right. It rises when the
+ * first document is ticked and sinks when none is, with the bottom sheets' travel and
+ * curve; reduced motion keeps the fade only. Download is everyone's; Mark as evidence
+ * only a seat that marks evidence.
  */
 function CaseFileSelectBar({
   count,
@@ -786,42 +798,47 @@ function CaseFileSelectBar({
   onMark?: () => void;
 }) {
   const t = useTranslations();
+  const shown = count > 0 || Boolean(error);
   return (
     <div
       role="region"
       aria-label={t("casesCaseFile_selectedDocuments")}
-      className="flex shrink-0 flex-col gap-2 rounded-lg border border-hairline bg-card p-3"
+      inert={!shown || undefined}
+      className={cn(
+        "pointer-events-auto flex flex-col gap-2 rounded-xl border border-hairline bg-card px-4 py-3 shadow-modal transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity",
+        !shown &&
+          "translate-y-[calc(100%+--spacing(8))] opacity-0 duration-200 motion-reduce:translate-y-0",
+      )}
     >
-      <p
-        className="flex flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground"
-        aria-live="polite"
-      >
-        <span className="tabular-nums">
-          {t("casesCaseFile_countSelected", { count: String(count) })}
-        </span>
-        {count > 0 ? (
+      {error ? <FieldError role="alert">{error}</FieldError> : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p
+          className="flex flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground"
+          aria-live="polite"
+        >
+          <span className="tabular-nums">
+            {t("casesCaseFile_countSelected", { count: String(count) })}
+          </span>
           <Button variant="link" className="h-auto p-0 font-normal underline" onClick={onClear}>
             {t("casesCaseFile_clear")}
           </Button>
-        ) : null}
-      </p>
-      {error ? <FieldError role="alert">{error}</FieldError> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={onMark ? "outline" : "default"}
-          disabled={busy}
-          onClick={onDownload}
-        >
-          <DownloadIcon data-icon="inline-start" aria-hidden />
-          {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
-        </Button>
-        {onMark ? (
-          <Button type="button" size="sm" onClick={onMark}>
-            {t("casesCaseFile_markAsEvidence")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant={onMark ? "outline" : "default"}
+            disabled={busy}
+            onClick={onDownload}
+          >
+            <DownloadIcon data-icon="inline-start" aria-hidden />
+            {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
           </Button>
-        ) : null}
+          {onMark ? (
+            <Button type="button" onClick={onMark}>
+              {t("casesCaseFile_markAsEvidence")}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </div>
   );
