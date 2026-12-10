@@ -14,13 +14,17 @@ export type CaseFileState =
   | { status: "not-connected" }
   | { status: "error" };
 
-/** A case's case file documents, read through the cases repository. */
-export function useCaseFile(caseId: string): CaseFileState {
+/**
+ * A case's case file documents, read through the cases repository. `enabled` false
+ * waits to read (a dialog that is closed), answering loading meanwhile.
+ */
+export function useCaseFile(caseId: string, enabled = true): CaseFileState {
   /* The last answer and the case it was for, so a new case reads as loading until its
      own answer arrives, without resetting state inside the effect. */
   const [answer, setAnswer] = React.useState<{ caseId: string; state: CaseFileState } | null>(null);
 
   React.useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     getCasesRepository()
       .getCaseFile(caseId)
@@ -40,7 +44,7 @@ export function useCaseFile(caseId: string): CaseFileState {
     return () => {
       cancelled = true;
     };
-  }, [caseId]);
+  }, [caseId, enabled]);
 
   return answer?.caseId === caseId ? answer.state : { status: "loading" };
 }

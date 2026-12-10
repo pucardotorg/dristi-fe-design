@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { nextEvidenceNumber } from "./evidence-marks";
+import { nextEvidenceNumber, nextEvidenceNumbers } from "./evidence-marks";
 
 describe("evidence numbers (DSB-13, DSB-14)", () => {
   it("counts each side on its own, from 1", () => {
@@ -17,5 +17,10 @@ describe("evidence numbers (DSB-13, DSB-14)", () => {
 
   it("ignores what is not an evidence number", () => {
     assert.equal(nextEvidenceNumber(["DOC-4", "PW-1", "P12x"], "P"), "P1");
+  });
+
+  it("numbers several documents marked together one after another (CFL-24)", () => {
+    assert.deepEqual(nextEvidenceNumbers(["P1", "P3", "D1"], "P", 2), ["P4", "P5"]);
+    assert.deepEqual(nextEvidenceNumbers([], "D", 1), ["D1"]);
   });
 });

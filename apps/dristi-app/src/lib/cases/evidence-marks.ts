@@ -51,6 +51,22 @@ export function nextEvidenceNumber(
   return `${side}${highest + 1}`;
 }
 
+/**
+ * The numbers several documents take when marked together for one side (CFL-24): one
+ * after another, in the order given.
+ */
+export function nextEvidenceNumbers(
+  taken: (string | null | undefined)[],
+  side: EvidenceSide,
+  count: number,
+): string[] {
+  const numbers: string[] = [];
+  for (let index = 0; index < count; index++) {
+    numbers.push(nextEvidenceNumber([...taken, ...numbers], side));
+  }
+  return numbers;
+}
+
 /** Mark it; a document is marked once. */
 export function markEvidence(caseId: string, documentId: string, number: string): void {
   const key = evidenceMarksKey(caseId);

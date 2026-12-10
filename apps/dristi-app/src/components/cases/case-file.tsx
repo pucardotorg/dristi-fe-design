@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import { useCaseRouter } from "@/components/cases/case-reader";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
+  DownloadIcon,
   EllipsisVerticalIcon,
   PanelLeftOpenIcon,
   UnplugIcon,
@@ -16,6 +17,8 @@ import { DocumentPreviewActions } from "@/components/cases/document-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
 import { BranchElbow, BranchStem } from "@/components/chrome/tree-branch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -37,25 +40,25 @@ import {
   fileNumberLabel,
   findNode,
   firstLeaf,
+  flattenLeaves,
   isCaseFileFolder,
   type CaseFileNode,
   type CaseFileView,
 } from "@/lib/cases/case-file";
-import { caseFileDigitalPane, caseFileRegisterDocumentId } from "@/lib/cases/case-file-digital";
+import { caseFileDigitalPane } from "@/lib/cases/case-file-digital";
+import { caseFileBaseId, isMarkableCaseFileDoc } from "@/lib/cases/case-file-format";
 import {
-  caseFileBaseId,
-  caseFileTree,
-  isMarkableCaseFileDoc,
-  stateExhibits,
-} from "@/lib/cases/case-file-format";
-import { useSessionValue } from "@/lib/cases/demo-session";
-import { documentsFile } from "@/lib/cases/documents";
-import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
-import { MarkEvidenceDialog, useCanMarkEvidence } from "@/components/cases/mark-evidence-dialog";
+  MarkEvidenceDialog,
+  useCanMarkEvidence,
+  type MarkTarget,
+} from "@/components/cases/mark-evidence-dialog";
+import { useCaseFileTree } from "@/components/cases/use-case-file-tree";
+import { buildCaseFileBundle, saveBlob } from "@/lib/cases/case-file-bundle";
+import { caseFileBundleTree } from "@/lib/cases/case-file-download";
 import { type ComplaintPane } from "@/lib/cases/complaint";
-import { type CaseFileDocument, type CaseRecord } from "@/lib/cases/types";
+import { partiesLabel, type CaseFileDocument, type CaseRecord } from "@/lib/cases/types";
 import { useCaseFile } from "@/lib/cases/use-case-file";
-import { useCourt } from "@/components/court/court-provider";
+import { useCaseNumber, useCourtText } from "@/components/court/court-provider";
 import { PageOutcome, StatusLine } from "@/components/feedback";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -150,63 +153,117 @@ function CaseFileReady({
 }) {
   const t = useTranslations();
   const router = useCaseRouter();
-  const { court } = useCourt();
+  const caseNumberText = useCaseNumber();
+  const courtText = useCourtText();
 
-  /* Marking from the case file (DSB-20): a leaf that is a row of the
-     Documents register, not yet marked, for a seat that marks evidence. */
+  /* Marking from the case file (DSB-20), for a seat that marks evidence. */
   const canMark = useCanMarkEvidence();
-  const marksRaw = useSessionValue(evidenceMarksKey(record.id));
-  const marks = useMemo(() => parseEvidenceMarks(marksRaw), [marksRaw]);
-  const register = useMemo(() => {
-    try {
-      return documentsFile(record).documents.map((document) => ({
-        ...document,
-        evidenceNumber: marks[document.id] ?? document.evidenceNumber,
-      }));
-    } catch {
-      return [];
-    }
-  }, [record, marks]);
-  const [marking, setMarking] = useState<{ id: string; title: string } | null>(null);
-  /**
-   * What marking a document marks, and the number it already has. One that is a
-   * Documents row is marked there, so both places show it; anything else is marked as
-   * the case file item itself. A copy (CFL-04) resolves to the document it shows.
-   */
-  const evidenceTarget = useCallback(
-    (nodeId: string, title?: string) => {
-      const baseId = caseFileBaseId(nodeId);
-      const id = caseFileRegisterDocumentId(baseId);
-      const document = id ? register.find((item) => item.id === id) : undefined;
-      if (document) {
-        return {
-          key: document.id,
-          title: title ?? document.title,
-          number: document.evidenceNumber,
-        };
-      }
-      const key = `casefile:${baseId}`;
-      return { key, title: title ?? baseId, number: marks[key] ?? null };
-    },
-    [register, marks],
-  );
+  const { tree, register, marks, evidenceTarget, exhibitFor } = useCaseFileTree(record, documents);
+  const [marking, setMarking] = useState<MarkTarget[] | null>(null);
+  /* Only the categories in case-file.md §1.2 can be marked (CFL-22), and only once. */
+  const markable = (nodeId: string) =>
+    canMark &&
+    isMarkableCaseFileDoc(documents, nodeId) &&
+    !evidenceTarget(nodeId).number &&
+    !exhibitFor(caseFileBaseId(nodeId));
 
-  /* The state's format (case-file.md §6.2), with each document's exhibit number in its
-     name and Exhibits built from the numbers given (CFL-09, CFL-31). */
-  const storedExhibit = useCallback(
-    (id: string) => evidenceTarget(id).number ?? undefined,
-    [evidenceTarget],
+  /* Several documents at once (CFL-24, CFL-26): Select puts a tick box on every
+     document in the index, and a bar under it acts on the ticked ones. */
+  const [selecting, setSelecting] = useState(false);
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set());
+  const [selectError, setSelectError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  /* In the order the index shows them, which is the order they take numbers in. */
+  const tickedLeaves = flattenLeaves(tree).filter((leaf) => ticked.has(leaf.id));
+
+  function stopSelecting() {
+    setSelecting(false);
+    setTicked(new Set());
+    setSelectError(null);
+  }
+
+  function toggleTicked(id: string) {
+    setSelectError(null);
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function downloadTicked() {
+    if (tickedLeaves.length === 0) {
+      setSelectError(t("casesCaseFile_tickAtLeastOneDocument"));
+      return;
+    }
+    setDownloading(true);
+    setSelectError(null);
+    try {
+      // One PDF in the case file's own order and numbers, as the full download is.
+      const number = caseNumberText(record.caseNumber);
+      const hasParties = record.parties.complainant.length > 0 && record.parties.accused.length > 0;
+      const blob = await buildCaseFileBundle(
+        caseFileBundleTree(tree, ({ leaf }) => ticked.has(leaf.id)),
+        {
+          caseNumber: number,
+          title: courtText(hasParties ? partiesLabel(record) : record.caseNumber),
+          court: courtText(record.court),
+        },
+      );
+      saveBlob(blob, `${number.replace(/[^\w-]+/g, "-")}-selected-documents.pdf`);
+      stopSelecting();
+    } catch {
+      setSelectError(t("casesCaseFile_theDocumentsCouldNotBeDownloaded"));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  function markTicked() {
+    if (tickedLeaves.length === 0) {
+      setSelectError(t("casesCaseFile_tickAtLeastOneDocument"));
+      return;
+    }
+    const blocked = tickedLeaves.find((leaf) => !markable(leaf.id));
+    if (blocked) {
+      setSelectError(t("casesCaseFile_labelCantBeMarkedAsEvidence", { label: blocked.label }));
+      return;
+    }
+    // A document ticked in two places (CFL-04) is marked once.
+    const targets = new Map<string, MarkTarget>();
+    for (const leaf of tickedLeaves) {
+      const target = evidenceTarget(leaf.id, leaf.label);
+      if (!targets.has(target.key))
+        targets.set(target.key, { id: target.key, title: target.title });
+    }
+    setMarking([...targets.values()]);
+  }
+
+  const selectToggle = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-pressed={selecting}
+      onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
+    >
+      {selecting ? t("common_cancel") : t("casesCaseFile_select")}
+    </Button>
   );
-  const tree = useMemo(
-    () => caseFileTree(court, documents, storedExhibit, (key, values) => t(key, values)),
-    [court, documents, storedExhibit, t],
-  );
-  /* The number each document shows, the sample case's own included, so one that
-     already has a number is not offered Mark as evidence again (CFL-31). */
-  const exhibitFor = useMemo(
-    () => stateExhibits(court, documents, storedExhibit),
-    [court, documents, storedExhibit],
-  );
+  const selectBar = selecting ? (
+    <CaseFileSelectBar
+      count={tickedLeaves.length}
+      error={selectError}
+      busy={downloading}
+      onClear={() => {
+        setTicked(new Set());
+        setSelectError(null);
+      }}
+      onDownload={downloadTicked}
+      onMark={canMark ? markTicked : undefined}
+    />
+  ) : null;
   const asked = findNode(tree, docId);
   const shownId = asked && !isCaseFileFolder(asked) ? docId : (firstLeaf(tree)?.id ?? docId);
   const selected = findNode(tree, shownId);
@@ -247,19 +304,13 @@ function CaseFileReady({
     onSelect: selectDoc,
     onFolderOpenChange: setFolderOpen,
     evidence: {
-      /* Only the categories in case-file.md §1.2 can be marked (CFL-22). */
-      canMark: (nodeId: string) =>
-        canMark &&
-        isMarkableCaseFileDoc(documents, nodeId) &&
-        !evidenceTarget(nodeId).number &&
-        !exhibitFor(caseFileBaseId(nodeId)),
+      canMark: markable,
       onMark: (nodeId: string) => {
         const target = evidenceTarget(nodeId, findNode(tree, nodeId)?.label);
-        if (!target.number && !exhibitFor(caseFileBaseId(nodeId))) {
-          setMarking({ id: target.key, title: target.title });
-        }
+        if (markable(nodeId)) setMarking([{ id: target.key, title: target.title }]);
       },
     },
+    selection: selecting ? { selected: ticked, onToggle: toggleTicked } : undefined,
   };
 
   /* On the desk layout the tab row stays put under the top bar
@@ -292,12 +343,19 @@ function CaseFileReady({
               {t("casesCaseFile_caseFile")}
             </SheetTitle>
             <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
+            <div className="-ml-3">{selectToggle}</div>
           </SheetHeader>
           <div className="px-4 pb-6">
             <nav aria-label={t("casesCaseFile_caseFile")}>
               <CaseFileIndex {...indexProps} />
             </nav>
           </div>
+          {/* Under the thumb, riding the bottom of the panel while the list scrolls. */}
+          {selectBar ? (
+            <div className="sticky bottom-0 bg-background px-4 pt-2 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))]">
+              {selectBar}
+            </div>
+          ) : null}
         </SheetContent>
       </Sheet>
 
@@ -308,14 +366,16 @@ function CaseFileReady({
         <div className="hidden min-h-0 w-72 shrink-0 flex-col gap-2 overflow-hidden p-4 md:pointer-fine:flex md:landscape:flex">
           {/* The row height of the document's title bar beside it, so the two
               headings and the PDF/Digital switch share one centre line. */}
-          <h2 className="flex min-h-10 shrink-0 items-center px-2 text-body font-semibold">
-            {t("casesCaseFile_caseFile")}
-          </h2>
+          <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 pl-2">
+            <h2 className="text-body font-semibold">{t("casesCaseFile_caseFile")}</h2>
+            {selectToggle}
+          </div>
           <ScrollArea type="always" className="min-h-0 flex-1">
             <nav aria-label={t("casesCaseFile_caseFile")}>
               <CaseFileIndex {...indexProps} />
             </nav>
           </ScrollArea>
+          {selectBar}
         </div>
         <Separator
           orientation="vertical"
@@ -376,13 +436,14 @@ function CaseFileReady({
       </Card>
       <MarkEvidenceDialog
         caseId={record.id}
-        document={marking}
+        documents={marking}
         /* Every number given in the case, from any tab: a submitted document
            marked from Documents is not in the case file's own list. */
         taken={[...register.map((document) => document.evidenceNumber), ...Object.values(marks)]}
         onOpenChange={(open) => {
           if (!open) setMarking(null);
         }}
+        onMarked={stopSelecting}
       />
     </div>
   );
@@ -401,6 +462,7 @@ export function CaseFileIndex({
   onSelect,
   onFolderOpenChange,
   evidence,
+  selection,
   depth = 0,
 }: {
   nodes: CaseFileNode[];
@@ -416,6 +478,11 @@ export function CaseFileIndex({
   evidence?: {
     canMark: (id: string) => boolean;
     onMark: (id: string) => void;
+  };
+  /** Ticking documents to act on several at once (CFL-24, CFL-26); absent when not selecting. */
+  selection?: {
+    selected: Set<string>;
+    onToggle: (id: string) => void;
   };
   depth?: number;
 }) {
@@ -469,6 +536,7 @@ export function CaseFileIndex({
                     onSelect={onSelect}
                     onFolderOpenChange={onFolderOpenChange}
                     evidence={evidence}
+                    selection={selection}
                     depth={depth + 1}
                   />
                 ) : (
@@ -489,95 +557,139 @@ export function CaseFileIndex({
               onOpenChange={(open) => onFolderOpenChange(node.id, open)}
             >
               <div className={cn(rowShell, "relative")}>
-                {/* DET-12. The row's actions twice over: on a ⋮ at its right end,
-                    where they can be seen (owner, Oct 26), and on right-click,
-                    the menu key or a long press. Marking is the court's;
-                    everyone with access to the case can download. */}
-                <div className="relative">
-                  <ContextMenu>
-                    <ContextMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-current={selectedId === node.id ? "page" : undefined}
-                        /* CFL-03: a document with documents linked to it opens and shows
-                           them; clicked again while open, it hides them. */
-                        aria-expanded={node.children ? openIds.has(node.id) : undefined}
-                        onClick={() => {
-                          if (!node.children) return onSelect(node.id);
-                          if (selectedId === node.id) {
-                            onFolderOpenChange(node.id, !openIds.has(node.id));
-                          } else {
-                            onSelect(node.id);
-                            onFolderOpenChange(node.id, true);
-                          }
-                        }}
-                        className={cn(
-                          rowClass,
-                          depthPad[Math.min(depth, depthPad.length - 1)],
-                          "pr-12",
-                          selectedId === node.id && "bg-accent font-medium hover:bg-accent",
-                        )}
-                      >
-                        <IndexLabel number={node.number} label={node.label} />
-                        {node.children ? (
-                          <>
-                            <ChevronDownIcon
-                              className="pointer-events-none mt-0.5 size-4 shrink-0 text-muted-foreground group-aria-expanded/file-row:hidden"
-                              aria-hidden
-                            />
-                            <ChevronUpIcon
-                              className="pointer-events-none mt-0.5 hidden size-4 shrink-0 text-muted-foreground group-aria-expanded/file-row:inline"
-                              aria-hidden
-                            />
-                          </>
-                        ) : null}
-                      </button>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent>
-                      {evidence?.canMark(node.id) ? (
-                        <>
-                          <ContextMenuItem onSelect={() => evidence.onMark(node.id)}>
-                            {t("casesCaseFile_markAsEvidence")}
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                        </>
-                      ) : null}
-                      <ContextMenuItem asChild>
-                        <a href={node.href} download>
-                          {t("casesCaseFile_download")}
-                        </a>
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                {selection ? (
+                  /* Selecting: the whole row ticks the document; a document with
+                     documents linked to it keeps a chevron to show them. */
+                  <div className="relative">
+                    <label
+                      className={cn(
+                        rowClass,
+                        "cursor-pointer justify-start",
+                        depthPad[Math.min(depth, depthPad.length - 1)],
+                        node.children && "pr-12",
+                        selection.selected.has(node.id) && "bg-accent hover:bg-accent",
+                      )}
+                    >
+                      <Checkbox
+                        checked={selection.selected.has(node.id)}
+                        onCheckedChange={() => selection.onToggle(node.id)}
+                        className="mt-0.5"
+                      />
+                      <IndexLabel number={node.number} label={node.label} />
+                    </label>
+                    {node.children ? (
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
                         className="absolute top-1 right-1 text-muted-foreground md:pointer-fine:top-0.5 md:landscape:top-0.5"
-                        aria-label={t("casesCaseFile_actionsForLabel", { label: node.label })}
+                        aria-expanded={openIds.has(node.id)}
+                        aria-label={t("casesCaseFile_documentsLinkedToLabel", {
+                          label: node.label,
+                        })}
+                        onClick={() => onFolderOpenChange(node.id, !openIds.has(node.id))}
                       >
-                        <EllipsisVerticalIcon aria-hidden />
+                        {openIds.has(node.id) ? (
+                          <ChevronUpIcon aria-hidden />
+                        ) : (
+                          <ChevronDownIcon aria-hidden />
+                        )}
                       </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="min-w-44">
-                      {evidence?.canMark(node.id) ? (
-                        <>
-                          <DropdownMenuItem onSelect={() => evidence.onMark(node.id)}>
-                            {t("casesCaseFile_markAsEvidence")}
+                    ) : null}
+                  </div>
+                ) : (
+                  <>
+                    {/* DET-12. The row's actions twice over: on a ⋮ at its right end,
+                      where they can be seen (owner, Oct 26), and on right-click,
+                      the menu key or a long press. Marking is the court's;
+                      everyone with access to the case can download. */}
+                    <div className="relative">
+                      <ContextMenu>
+                        <ContextMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-current={selectedId === node.id ? "page" : undefined}
+                            /* CFL-03: a document with documents linked to it opens and shows
+                             them; clicked again while open, it hides them. */
+                            aria-expanded={node.children ? openIds.has(node.id) : undefined}
+                            onClick={() => {
+                              if (!node.children) return onSelect(node.id);
+                              if (selectedId === node.id) {
+                                onFolderOpenChange(node.id, !openIds.has(node.id));
+                              } else {
+                                onSelect(node.id);
+                                onFolderOpenChange(node.id, true);
+                              }
+                            }}
+                            className={cn(
+                              rowClass,
+                              depthPad[Math.min(depth, depthPad.length - 1)],
+                              "pr-12",
+                              selectedId === node.id && "bg-accent font-medium hover:bg-accent",
+                            )}
+                          >
+                            <IndexLabel number={node.number} label={node.label} />
+                            {node.children ? (
+                              <>
+                                <ChevronDownIcon
+                                  className="pointer-events-none mt-0.5 size-4 shrink-0 text-muted-foreground group-aria-expanded/file-row:hidden"
+                                  aria-hidden
+                                />
+                                <ChevronUpIcon
+                                  className="pointer-events-none mt-0.5 hidden size-4 shrink-0 text-muted-foreground group-aria-expanded/file-row:inline"
+                                  aria-hidden
+                                />
+                              </>
+                            ) : null}
+                          </button>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent>
+                          {evidence?.canMark(node.id) ? (
+                            <>
+                              <ContextMenuItem onSelect={() => evidence.onMark(node.id)}>
+                                {t("casesCaseFile_markAsEvidence")}
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                            </>
+                          ) : null}
+                          <ContextMenuItem asChild>
+                            <a href={node.href} download>
+                              {t("casesCaseFile_download")}
+                            </a>
+                          </ContextMenuItem>
+                        </ContextMenuContent>
+                      </ContextMenu>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="absolute top-1 right-1 text-muted-foreground md:pointer-fine:top-0.5 md:landscape:top-0.5"
+                            aria-label={t("casesCaseFile_actionsForLabel", { label: node.label })}
+                          >
+                            <EllipsisVerticalIcon aria-hidden />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-44">
+                          {evidence?.canMark(node.id) ? (
+                            <>
+                              <DropdownMenuItem onSelect={() => evidence.onMark(node.id)}>
+                                {t("casesCaseFile_markAsEvidence")}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          ) : null}
+                          <DropdownMenuItem asChild>
+                            <a href={node.href} download>
+                              {t("casesCaseFile_download")}
+                            </a>
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      ) : null}
-                      <DropdownMenuItem asChild>
-                        <a href={node.href} download>
-                          {t("casesCaseFile_download")}
-                        </a>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </>
+                )}
                 {/* A document's stem down to the documents linked to it (owner, Dec 7). */}
                 {openIds.has(node.id) && node.children?.length ? (
                   <BranchStem x={branchX(depth)} className={BRANCH_STEM_TOP} />
@@ -592,6 +704,7 @@ export function CaseFileIndex({
                     onSelect={onSelect}
                     onFolderOpenChange={onFolderOpenChange}
                     evidence={evidence}
+                    selection={selection}
                     depth={depth + 1}
                   />
                 </CollapsibleContent>
@@ -650,6 +763,68 @@ function scrollNodeIntoIndex(node: HTMLElement) {
   const scroller = viewport instanceof HTMLElement ? viewport : node.closest("nav");
   if (!(scroller instanceof HTMLElement)) return;
   glideToTop(scroller, node);
+}
+
+/**
+ * What to do with the ticked documents, in the selection bar's grammar (the filings
+ * list's): the count and Clear, then the acts. Download is everyone's; Mark as evidence
+ * only a seat that marks evidence. Pressed with nothing ticked, it says what is missing.
+ */
+function CaseFileSelectBar({
+  count,
+  error,
+  busy,
+  onClear,
+  onDownload,
+  onMark,
+}: {
+  count: number;
+  error: string | null;
+  busy: boolean;
+  onClear: () => void;
+  onDownload: () => void;
+  onMark?: () => void;
+}) {
+  const t = useTranslations();
+  return (
+    <div
+      role="region"
+      aria-label={t("casesCaseFile_selectedDocuments")}
+      className="flex shrink-0 flex-col gap-2 rounded-lg border border-hairline bg-card p-3"
+    >
+      <p
+        className="flex flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground"
+        aria-live="polite"
+      >
+        <span className="tabular-nums">
+          {t("casesCaseFile_countSelected", { count: String(count) })}
+        </span>
+        {count > 0 ? (
+          <Button variant="link" className="h-auto p-0 font-normal underline" onClick={onClear}>
+            {t("casesCaseFile_clear")}
+          </Button>
+        ) : null}
+      </p>
+      {error ? <FieldError role="alert">{error}</FieldError> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={onMark ? "outline" : "default"}
+          disabled={busy}
+          onClick={onDownload}
+        >
+          <DownloadIcon data-icon="inline-start" aria-hidden />
+          {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
+        </Button>
+        {onMark ? (
+          <Button type="button" size="sm" onClick={onMark}>
+            {t("casesCaseFile_markAsEvidence")}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 function IndexLabel({ number, label }: { number: string; label: string }) {
