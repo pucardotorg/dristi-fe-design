@@ -51,17 +51,19 @@ stays **Sign on paper** on both screens; the stepper says where. The outcome say
 OTP, since they are added by bar ID and name and can be removed if wrong). Every party
 signs the paper, so screen 1 no longer lists signatories: it lists the complainants, the
 only people the OTP asks anything of. Each screen is two plain sections on the dialog's
-own surface, rows in a hairline frame, no card in the modal, one line of copy a section.
+own warm surface, each heading with one line of copy, and what the filer acts on (the
+rows, the file, the drop zone) on a white lifted panel (`PANEL_CLASS`). Sections sit 40px
+apart on both screens; the upload's message line lives inside that gap.
 Remove sits beside Replace; replacing or removing a copy with an OTP in play asks first
 (a confirm over the window) and then says "The earlier OTPs no longer count" in a toast.
 
 ### 1. Print and sign
 
-- "Print the complaint and have every party sign it by hand." and **Download complaint
-  PDF** (outline: the footer's Continue is the one primary), with a tick once used in
-  this window. It downloads `getComplaintPdf` for the case (the seeded sandbox samples get
+- **Print the complaint**, "Every party signs it by hand.", and **Download complaint PDF**
+  (outline: the footer's Continue is the one primary), with a tick once used in this
+  window. It downloads `getComplaintPdf` for the case (the seeded sandbox samples get
   the sample PDF); a draft with no case prints the page and says **Print or save as PDF**.
-  Not connected yet and failed take the line above the button. Not gated.
+  Not connected yet and failed take the section's line. Not gated.
 - **Complainants confirm by OTP**: "After you upload, each gets an OTP and a link to
   record their oath." (without the oath where the state asks none: "…an OTP to confirm
   their signature."). Rows: name, **You**, "PoA holder for {name}" or "For {name}" when
