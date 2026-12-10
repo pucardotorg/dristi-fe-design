@@ -31,8 +31,9 @@
  * `sign` — the link is out; now the filer's own instrument, Aadhaar OTP or their DSC.
  * `otp` / `dsc` — that instrument, doing its one job.
  * `done` — what just happened, resolving in the same scene as the act.
- * `paper` — who signs the printed copy, and the copy to print. A missing number is added
- *   in the row (`paper-signing-stages.tsx`).
+ * `paper` — the complaint PDF to print, then who signs it. A missing number is added in
+ *   the row (`paper-signing-stages.tsx`). Moving on says the paper is signed, because it
+ *   sends the OTPs.
  * `upload` — the signed copy coming back, and each complainant's (or their PoA holder's
  *   or representative's) OTP, sent by SMS and read out to the filer, who types it in
  *   (`SIG-05`, efiling v50.51). The OTP needs no link (owner, 2026-12-09).
@@ -83,6 +84,7 @@ import {
   signatories,
 } from "@/lib/filing/selectors";
 import { useFiling } from "@/lib/filing/store";
+import { useComplaintDownload } from "@/lib/filing/use-complaint-download";
 import type {
   OathVideo,
   PaperFallbackReason,
@@ -366,6 +368,18 @@ function SignFlowBody({
   const { profile } = useProfile();
   const conflictMessage = useMobileConflictMessage();
   const { pick, input } = useFilePicker();
+  const complaint = useComplaintDownload(draft.caseId);
+  const [printed, setPrinted] = React.useState(false);
+  const copy = {
+    state: complaint.state,
+    got: printed || complaint.state.status === "done",
+    onGet: () => {
+      if (complaint.download) return void complaint.download();
+      onPrint();
+      setPrinted(true);
+    },
+    printOnly: !complaint.download,
+  };
   const flow = useStagedFlow<Stage>({
     order: ORDER[start],
     scene: SCENES,
@@ -979,8 +993,8 @@ function SignFlowBody({
           onClick={() => void sendOtpsAndContinue()}
         >
           {otpOwed.length === 0
-            ? t("signFlowDialog_continueToUpload")
-            : t("signFlowDialog_sendOtpAndUpload", { count: otpOwed.length })}
+            ? t("signFlowDialog_itsSignedContinue")
+            : t("signFlowDialog_itsSignedSendOtps", { count: otpOwed.length })}
         </Button>
       </>
     ),
@@ -1237,7 +1251,7 @@ function SignFlowBody({
             conflictFor={conflictFor}
             advocateMobile={advocateMobile}
             oathLink={oathLinkDue}
-            onPrint={onPrint}
+            copy={copy}
             sending={paperSend.status === "sending"}
             problem={paperSend.status === "problem" ? paperSend.problem : null}
           />
@@ -1246,6 +1260,7 @@ function SignFlowBody({
             file={sign.signedCopy}
             uploadError={uploadError}
             onChoose={chooseSignedCopy}
+            copy={copy}
             withOath={sentWithOath}
             rows={confirmRows.map((person) => ({
               person,
