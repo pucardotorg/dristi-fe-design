@@ -4,18 +4,20 @@
  * **Paper signing, as two stages of the signing window** (owner, 2026-12-09; brief
  * `docs/design/proposals/paper-signing-otp.md`).
  *
- * `PaperSignersStage` — the complaint PDF to download and print, then who signs it, and
- *   why the complainants get an OTP and the filer does not (`SIG-05`). A complainant with
- *   no number on file gets one here, in the row, because leaving the window for the
- *   Complainant section lost the upload. Nothing is sent from this stage.
- * `PaperUploadStage` — the signed copy coming back, and each complainant's OTP, sent from
- *   their row when the filer is ready to type it, read out and typed in (`SIG-05`). The
- *   oath is not taken here: where the state has one, its link goes out with the OTP and
- *   each complainant records it on their own device (`OTH-3`).
+ * `PaperSignersStage` — the complaint PDF to download and print, then who signs it,
+ *   grouped by what each kind does: complainants (or their PoA holder or authorised
+ *   representative) confirm by OTP after the upload (`SIG-05`), advocates sign only. The
+ *   rule is said once per group, so the rows read the same for one person or six. A
+ *   complainant with no number on file gets one here, in the row. Nothing is sent from
+ *   this stage.
+ * `PaperUploadStage` — the signed copy coming back, then each complainant's OTP, sent
+ *   from their row when the filer is ready to type it (`SIG-05`). An OTP confirms the
+ *   signature on one copy: the rows wait for a copy, and replacing it clears them, asked
+ *   in the card first (owner, 2026-12-10). The oath is not taken here: where the state has
+ *   one, its link goes out with the OTP (`OTH-3`).
  *
- * Redesigned on 2026-12-10 (owner): the download is an action on both stages, never a
- * file row; the OTP is sent at the row, not from the first stage's footer, so it is fresh
- * when it is read out and a click-through texts nobody; Submit names what is missing.
+ * Every message takes a line that is already there, so nothing shifts when it changes;
+ * the stage's one primary is the window's footer (owner, 2026-12-10).
  *
  * Both take data and callbacks only; `sign-flow-dialog.tsx` holds the state.
  */
@@ -121,8 +123,9 @@ function DownloadIcons({ copy }: { copy: ComplaintCopy }) {
 
 /**
  * The first stage's lead: the action that gets the complaint, never drawn as a file (a
- * file row read as a copy already uploaded, owner 2026-12-10). Filled until it has been
- * used. The line under it says what to do with the copy, or what went wrong getting it.
+ * file row read as a copy already uploaded, owner 2026-12-10). Outline, so the footer's
+ * Continue stays the stage's one primary; a tick once it has been used. The line under it
+ * says what to do with the copy, or what went wrong getting it.
  */
 function ComplaintDownload({ copy }: { copy: ComplaintCopy }) {
   const t = useTranslations();
@@ -131,14 +134,18 @@ function ComplaintDownload({ copy }: { copy: ComplaintCopy }) {
     <div className="flex flex-col gap-2">
       <Button
         type="button"
-        variant={copy.got ? "outline" : "default"}
+        variant="outline"
         size="lg"
         className="w-full"
         disabled={copy.state.status === "preparing"}
         onClick={copy.onGet}
         aria-describedby="paper-copy-line"
       >
-        <DownloadIcons copy={copy} />
+        {copy.got && copy.state.status !== "preparing" ? (
+          <CheckIcon data-icon="inline-start" className="text-success-ink" aria-hidden />
+        ) : (
+          <DownloadIcons copy={copy} />
+        )}
         {copy.printOnly
           ? t("paperSigningStages_printOrSaveAsPdf")
           : t("paperSigningStages_downloadComplaintPdf")}
@@ -211,51 +218,45 @@ export function PaperSignersStage({
   copy: ComplaintCopy;
 }) {
   const t = useTranslations();
-  const [onlyConfirmer] = confirmers;
   return (
     <StageColumn>
       {trail}
       <ComplaintDownload copy={copy} />
 
+      {/* Grouped by what each person does, said once per group: the rows carry only who
+          they are, so the window reads the same for one complainant or six. */}
       <Card variant="raised" size="sm" className="gap-0 py-0">
-        <div className="flex flex-col gap-1 p-4">
-          <h3 className="text-body font-semibold">{t("paperSigningStages_whoSigns")}</h3>
-          {/* Why the complainants get an OTP and the filer does not (`SIG-05`), and that
-              it comes at the upload, not now. */}
-          <p className="text-body-compact text-muted-foreground">
-            {confirmers.length === 1 && onlyConfirmer
-              ? t("paperSigningStages_otpPurposeOne", { name: onlyConfirmer.name })
-              : t("paperSigningStages_otpPurposeEach")}
-          </p>
-        </div>
-        <ul className="border-t border-hairline px-4">
+        <SignerGroup
+          title={
+            confirmers.length === 1
+              ? t("paperSigningStages_complainant")
+              : t("paperSigningStages_complainants")
+          }
+          rule={
+            confirmers.some(oathLink)
+              ? t("paperSigningStages_complainantsRuleWithOath")
+              : t("paperSigningStages_complainantsRule")
+          }
+        >
           {confirmers.map((person) => {
             const tail = tailOf(person.mobile);
             const askNumber = needsNumber.has(person.id);
+            const actsFor = actsForText(t, person);
             return (
-              <li key={person.id} className="flex flex-col gap-3 border-b border-hairline py-3">
+              <li
+                key={person.id}
+                className="flex flex-col gap-3 border-b border-hairline py-3 last:border-b-0"
+              >
                 <SignerName
                   name={person.name}
                   you={isYou(person.id)}
                   detail={
                     askNumber || !tail ? (
-                      person.role
+                      actsFor
                     ) : (
                       <>
-                        {/* On a phone the delivery takes its own line, whole: wrapped
-                            after the role, the masked number was left alone below. */}
-                        {person.role.startsWith(person.name) ? null : (
-                          <>
-                            {person.role}
-                            <span className="hidden sm:inline"> · </span>
-                          </>
-                        )}
-                        <span className="block whitespace-nowrap sm:inline">
-                          {oathLink(person)
-                            ? t("paperSigningStages_otpAndOathLinkTo")
-                            : t("paperSigningStages_otpTo")}{" "}
-                          <span className="tabular-nums">•••• {tail}</span>
-                        </span>
+                        {actsFor ? `${actsFor} · ` : null}
+                        <span className="whitespace-nowrap tabular-nums">•••• {tail}</span>
                       </>
                     )
                   }
@@ -272,15 +273,58 @@ export function PaperSignersStage({
               </li>
             );
           })}
-          {advocates.map((a) => (
-            <li key={a.id} className="border-b border-hairline py-3 last:border-b-0">
-              <SignerName name={a.name} you={isYou(a.id)} detail={a.role} />
-            </li>
-          ))}
-        </ul>
+        </SignerGroup>
+        {advocates.length > 0 ? (
+          <SignerGroup
+            className="border-t border-hairline"
+            title={
+              advocates.length === 1
+                ? t("paperSigningStages_advocate")
+                : t("paperSigningStages_advocates")
+            }
+            rule={t("paperSigningStages_advocatesRule")}
+          >
+            {advocates.map((a) => (
+              <li key={a.id} className="border-b border-hairline py-3 last:border-b-0">
+                <SignerName name={a.name} you={isYou(a.id)} detail={a.role} />
+              </li>
+            ))}
+          </SignerGroup>
+        ) : null}
       </Card>
     </StageColumn>
   );
+}
+
+/** One kind of signatory, with what that kind does said once, above its rows. */
+function SignerGroup({
+  title,
+  rule,
+  className,
+  children,
+}: {
+  title: string;
+  rule: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={cn("flex flex-col", className)}>
+      <div className="flex flex-col gap-0.5 px-4 pt-4 pb-1">
+        <h3 className="text-body font-semibold">{title}</h3>
+        <p className="text-body-compact text-muted-foreground">{rule}</p>
+      </div>
+      <ul className="px-4 pb-1">{children}</ul>
+    </section>
+  );
+}
+
+/** Whom a confirmer signs for, when it is not themselves; nothing for a complainant in person. */
+function actsForText(t: ReturnType<typeof useTranslations>, person: PhoneConfirmer): string | null {
+  if (!person.actsFor) return null;
+  return person.actsFor.capacity === "poa"
+    ? t("paperSigningStages_poaHolderFor", { name: person.actsFor.name })
+    : t("paperSigningStages_signsFor", { name: person.actsFor.name });
 }
 
 function SignerName({
@@ -303,7 +347,7 @@ function SignerName({
           </span>
         ) : null}
       </p>
-      <p className="text-body-compact text-muted-foreground">{detail}</p>
+      {detail ? <p className="text-body-compact text-muted-foreground">{detail}</p> : null}
     </div>
   );
 }
@@ -330,7 +374,10 @@ export type OtpRow = {
   otp: string;
   check: OtpCheck;
   send: OtpSend;
+  /** Confirmed on the signed copy now attached. */
   confirmed: boolean;
+  /** When, for the row's line. */
+  confirmedAt: string | null;
   /** Their oath link goes out with the OTP. */
   withOath: boolean;
   /** Recorded already, on the person's own device, from the link sent with the OTP. */
@@ -354,8 +401,10 @@ export function PaperUploadStage({
   file,
   uploadError,
   onChoose,
+  confirmations,
   copy,
   rows,
+  advocatesSignOnly,
   onSend,
   onOtp,
   refusal,
@@ -365,7 +414,11 @@ export function PaperUploadStage({
   file: StoredFileRef | null;
   uploadError: string | null;
   onChoose: () => void;
+  /** Confirmations on the attached copy, which replacing it clears: asked first. */
+  confirmations: number;
   copy: ComplaintCopy;
+  /** Advocates signed the copy too, and are not confirmed: said under the rows. */
+  advocatesSignOnly: boolean;
   rows: OtpRow[];
   /** Send, or send again, this person's OTP (and their oath link with it). */
   onSend: (person: PhoneConfirmer) => void;
@@ -373,7 +426,6 @@ export function PaperUploadStage({
   refusal: UploadRefusal;
 }) {
   const t = useTranslations();
-  const [first] = rows;
   const fileMissing = refusal.tried && !file;
   const fileRefused = refusal.refused === "file";
   /* The slot's own hint line carries what went wrong, in its place. */
@@ -382,12 +434,49 @@ export function PaperUploadStage({
     : fileMissing
       ? t("paperSigningStages_uploadTheSignedComplaintToSubmit")
       : null;
+  /* Replacing a copy that has confirmations on it takes them away: asked in the card
+     itself, not in a second window. */
+  const [askReplace, setAskReplace] = React.useState(false);
+  const keepRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (askReplace) keepRef.current?.focus();
+  }, [askReplace]);
+  const replace = () => {
+    if (confirmations > 0) setAskReplace(true);
+    else onChoose();
+  };
   return (
     <StageColumn>
       {trail}
       <div className="flex flex-col gap-2">
         <StatusFieldControl attempt={fileRefused ? refusal.attempt : 0}>
-          {file ? (
+          {file && askReplace ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised sm:flex-row sm:items-center">
+              <p className="min-w-0 flex-1 text-body-compact text-foreground">
+                {t("paperSigningStages_replacingCancelsConfirmations")}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  ref={keepRef}
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setAskReplace(false)}
+                >
+                  {t("paperSigningStages_keepThisCopy")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setAskReplace(false);
+                    onChoose();
+                  }}
+                >
+                  {t("paperSigningStages_replaceCopy")}
+                </Button>
+              </div>
+            </div>
+          ) : file ? (
             <div className="flex items-center gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised">
               <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
@@ -402,7 +491,7 @@ export function PaperUploadStage({
                     : `${file.ext}${formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}`}
                 </MessageLine>
               </div>
-              <Button type="button" variant="ghost" className="-me-2" onClick={onChoose}>
+              <Button type="button" variant="ghost" className="-me-2" onClick={replace}>
                 {t("paperSigningStages_replace")}
               </Button>
             </div>
@@ -433,16 +522,10 @@ export function PaperUploadStage({
       </div>
 
       <Card variant="raised" size="sm" className="gap-0 py-0">
-        <div className="flex flex-col gap-1 p-4">
-          <h3 className="text-body font-semibold">
-            {rows.length === 1
-              ? t("paperSigningStages_confirmTheSignature")
-              : t("paperSigningStages_confirmTheSignatures")}
-          </h3>
+        <div className="flex flex-col gap-0.5 p-4">
+          <h3 className="text-body font-semibold">{t("paperSigningStages_confirmByOtp")}</h3>
           <p className="text-body-compact text-muted-foreground">
-            {rows.length === 1 && first
-              ? t("paperSigningStages_sendTheOtpWhenOne", { name: first.person.name })
-              : t("paperSigningStages_sendTheOtpWhenEach")}
+            {t("paperSigningStages_confirmByOtpHint")}
           </p>
           {IS_SANDBOX ? (
             <p className="text-body-compact text-muted-foreground">
@@ -455,6 +538,7 @@ export function PaperUploadStage({
             <OtpRowItem
               key={row.person.id}
               row={row}
+              locked={!file}
               onSend={() => onSend(row.person)}
               onOtp={(value) => onOtp(row.person, value)}
               missing={refusal.rows.has(row.person.id) && !row.confirmed}
@@ -462,6 +546,11 @@ export function PaperUploadStage({
             />
           ))}
         </ul>
+        {advocatesSignOnly ? (
+          <p className="border-t border-hairline px-4 py-3 text-body-compact text-muted-foreground">
+            {t("paperSigningStages_advocatesNotConfirmed")}
+          </p>
+        ) : null}
       </Card>
     </StageColumn>
   );
@@ -480,12 +569,15 @@ function useSentAt(at: string | null): string {
  */
 function OtpRowItem({
   row,
+  locked,
   onSend,
   onOtp,
   missing,
   attempt,
 }: {
   row: OtpRow;
+  /** No signed copy yet: there is nothing to confirm, so nothing is sent. */
+  locked: boolean;
   onSend: () => void;
   onOtp: (value: string) => void;
   /** Submit was pressed while this row was not confirmed. */
@@ -494,9 +586,10 @@ function OtpRowItem({
   attempt: number | undefined;
 }) {
   const t = useTranslations();
-  const { person, otp, check, send, confirmed, withOath, oathRecorded } = row;
+  const { person, otp, check, send, confirmed, confirmedAt, withOath, oathRecorded } = row;
   const sentAtIso = send.status === "sent" ? send.at : null;
   const sentAt = useSentAt(sentAtIso);
+  const confirmedTime = useSentAt(confirmedAt);
   /* The button that sent it is gone once it has: the boxes take the focus, ready for
      the digits being read out. */
   const otpRef = React.useRef<HTMLInputElement>(null);
@@ -515,43 +608,50 @@ function OtpRowItem({
 
   /* One line, always there until the row is confirmed: what has happened, or what is
      wrong. Swapping its words never moves the rows below. */
-  const line: { tone: "muted" | "error"; text: string } = wrong
-    ? { tone: "error", text: t("paperSigningStages_otpIncorrect") }
-    : check.status === "problem"
-      ? check.problem.kind === "not-connected"
-        ? { tone: "muted", text: t("paperSigningStages_otpNotConnected") }
-        : { tone: "error", text: check.problem.message }
-      : missing
-        ? {
-            tone: "error",
-            text: sent
-              ? t("paperSigningStages_enterTheOtpToConfirm")
-              : t("paperSigningStages_sendTheOtpToConfirm"),
-          }
-        : checking
-          ? { tone: "muted", text: t("paperSigningStages_checking") }
-          : sending
-            ? { tone: "muted", text: t("paperSigningStages_sending") }
-            : sent
-              ? {
-                  tone: "muted",
-                  text: t(
-                    send.again
-                      ? withOath
-                        ? "paperSigningStages_otpAndOathLinkSentAgainAt"
-                        : "paperSigningStages_sentAgainAt"
-                      : withOath
-                        ? "paperSigningStages_otpAndOathLinkSentAt"
-                        : "paperSigningStages_sentAt",
-                    { time: sentAt },
-                  ),
-                }
-              : {
-                  tone: "muted",
-                  text: withOath
-                    ? t("paperSigningStages_otpAndOathLinkNotSent")
-                    : t("paperSigningStages_otpNotSent"),
-                };
+  const line: { tone: "muted" | "error"; text: string } = confirmed
+    ? { tone: "muted", text: t("paperSigningStages_confirmedAt", { time: confirmedTime }) }
+    : locked
+      ? {
+          tone: missing ? "error" : "muted",
+          text: t("paperSigningStages_uploadTheCopyFirst"),
+        }
+      : wrong
+        ? { tone: "error", text: t("paperSigningStages_otpIncorrect") }
+        : check.status === "problem"
+          ? check.problem.kind === "not-connected"
+            ? { tone: "muted", text: t("paperSigningStages_otpNotConnected") }
+            : { tone: "error", text: check.problem.message }
+          : missing
+            ? {
+                tone: "error",
+                text: sent
+                  ? t("paperSigningStages_enterTheOtpToConfirm")
+                  : t("paperSigningStages_sendTheOtpToConfirm"),
+              }
+            : checking
+              ? { tone: "muted", text: t("paperSigningStages_checking") }
+              : sending
+                ? { tone: "muted", text: t("paperSigningStages_sending") }
+                : sent
+                  ? {
+                      tone: "muted",
+                      text: t(
+                        send.again
+                          ? withOath
+                            ? "paperSigningStages_otpAndOathLinkSentAgainAt"
+                            : "paperSigningStages_sentAgainAt"
+                          : withOath
+                            ? "paperSigningStages_otpAndOathLinkSentAt"
+                            : "paperSigningStages_sentAt",
+                        { time: sentAt },
+                      ),
+                    }
+                  : {
+                      tone: "muted",
+                      text: withOath
+                        ? t("paperSigningStages_otpAndOathLinkNotSent")
+                        : t("paperSigningStages_otpNotSent"),
+                    };
 
   return (
     <li className="flex flex-col gap-3 border-b border-hairline py-4 last:border-b-0">
@@ -585,7 +685,7 @@ function OtpRowItem({
             <Button
               type="button"
               variant="outline"
-              disabled={sending}
+              disabled={sending || locked}
               onClick={onSend}
               aria-invalid={missing || undefined}
               aria-describedby={lineId}
@@ -597,41 +697,41 @@ function OtpRowItem({
         )}
       </div>
 
-      {confirmed ? null : (
-        <div className="flex flex-col gap-2">
-          {sent ? (
-            <StatusFieldControl attempt={attempt ?? 0}>
-              <InputOTP
-                ref={otpRef}
-                id={id}
-                maxLength={6}
-                value={otp}
-                onChange={onOtp}
-                disabled={checking}
-                aria-invalid={invalid || undefined}
-                aria-describedby={lineId}
-                containerClassName="gap-2"
-              >
-                <InputOTPGroup className="gap-2">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <InputOTPSlot
-                      key={i}
-                      index={i}
-                      aria-invalid={invalid || undefined}
-                      className="size-11 rounded-lg border border-input text-body font-semibold tabular-nums"
-                    />
-                  ))}
-                </InputOTPGroup>
-              </InputOTP>
-            </StatusFieldControl>
-          ) : null}
-          <div aria-live="polite">
-            <MessageLine id={lineId} tone={line.tone} attempt={attempt}>
-              {line.text}
-            </MessageLine>
-          </div>
+      {/* The line stays once confirmed, and so do the digits, locked: the rows below
+          never jump as one confirms. Reopened, a confirmed row has no digits to show. */}
+      <div className="flex flex-col gap-2">
+        {sent && !(confirmed && otp.length === 0) ? (
+          <StatusFieldControl attempt={attempt ?? 0}>
+            <InputOTP
+              ref={otpRef}
+              id={id}
+              maxLength={6}
+              value={otp}
+              onChange={onOtp}
+              disabled={checking || confirmed}
+              aria-invalid={invalid || undefined}
+              aria-describedby={lineId}
+              containerClassName="gap-2"
+            >
+              <InputOTPGroup className="gap-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <InputOTPSlot
+                    key={i}
+                    index={i}
+                    aria-invalid={invalid || undefined}
+                    className="size-11 rounded-lg border border-input text-body font-semibold tabular-nums"
+                  />
+                ))}
+              </InputOTPGroup>
+            </InputOTP>
+          </StatusFieldControl>
+        ) : null}
+        <div aria-live="polite">
+          <MessageLine id={lineId} tone={line.tone} attempt={attempt}>
+            {line.text}
+          </MessageLine>
         </div>
-      )}
+      </div>
     </li>
   );
 }
