@@ -4,7 +4,7 @@
  * **Paper signing, as two stages of the signing window** (owner, 2026-12-09; brief
  * `docs/design/proposals/paper-signing-otp.md`).
  *
- * `PaperSignersStage` — who has to sign the printed copy, and the copy to print. A
+ * `PaperSignersStage` — the complaint PDF to print, first, and who has to sign it. A
  *   complainant with no number on file gets one here, in the row, because leaving the
  *   window for the Complainant section lost the upload.
  * `PaperUploadStage` — the signed copy coming back, and each complainant's OTP, which they
@@ -12,16 +12,18 @@
  *   state has one, its link goes out with the OTP and each complainant records it on
  *   their own device (`OTH-3`), often while the copy is being scanned.
  *
+ * The PDF leads the first stage and is still offered on the second (owner, 2026-12-10):
+ * a filer who clicked through without it reached the upload with no way back to the copy.
+ *
  * Both take data and callbacks only; `sign-flow-dialog.tsx` holds the state.
  */
 
 import * as React from "react";
-import { CheckIcon, FileTextIcon, PrinterIcon, UploadIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon, FileTextIcon, PrinterIcon, UploadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { MobileField } from "@/components/filing/mobile-field";
 import { SectionNotice } from "@/components/filing/notices";
-import { SignedCopyArt } from "@/components/filing/signed-copy-art";
 import { StageColumn } from "@/components/filing/sign-stages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +34,9 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { IS_SANDBOX } from "@/lib/data/source";
 import { formatBytes } from "@/lib/filing/files";
+import type { ComplaintDownloadState } from "@/lib/filing/use-complaint-download";
 import type { PhoneConfirmer, StoredFileRef } from "@/lib/filing/types";
+import { cn } from "@/lib/utils";
 
 /** The tail of a number, for display: a row never repeats the whole number back. */
 function tailOf(mobile: string): string {
@@ -41,6 +45,69 @@ function tailOf(mobile: string): string {
 
 /** A problem the window reports in place: not connected yet is its own state, not a failure. */
 export type PaperProblem = { kind: "not-connected" } | { kind: "failed"; message: string };
+
+/** The unsigned complaint, to print and sign. */
+export type ComplaintCopy = {
+  state: ComplaintDownloadState;
+  /** Downloaded or printed in this window: the filled action steps back. */
+  got: boolean;
+  /** Downloads the PDF, or prints the page where there is no case on the backend yet. */
+  onGet: () => void;
+  printOnly: boolean;
+};
+
+/**
+ * The complaint as a file. It leads the first stage, its action filled until it has been
+ * downloaded; on the upload stage it sits quietly above the slot for the signed copy.
+ */
+function ComplaintFileRow({ copy, lead }: { copy: ComplaintCopy; lead: boolean }) {
+  const t = useTranslations();
+  const { state, got, onGet, printOnly } = copy;
+  const preparing = state.status === "preparing";
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        className={cn(
+          "flex items-center gap-3 rounded-xl border border-hairline",
+          lead ? "bg-card p-4 shadow-raised" : "px-4 py-3",
+        )}
+      >
+        <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-body-compact font-medium">{t("complaintPdf_title")}</p>
+          <p className="text-body-compact text-muted-foreground">
+            {t("paperSigningStages_unsignedCopy")}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant={!lead ? "ghost" : got ? "outline" : "default"}
+          className={lead ? undefined : "-me-2"}
+          disabled={preparing}
+          onClick={onGet}
+        >
+          {preparing ? (
+            <Spinner data-icon="inline-start" aria-hidden />
+          ) : printOnly ? (
+            <PrinterIcon data-icon="inline-start" aria-hidden />
+          ) : (
+            <DownloadIcon data-icon="inline-start" aria-hidden />
+          )}
+          {printOnly ? t("paperSigningStages_print") : t("paperSigningStages_download")}
+        </Button>
+      </div>
+      {state.status === "not-connected" ? (
+        <SectionNotice announce="polite" still={false}>
+          {t("complaintPdf_notConnected")}
+        </SectionNotice>
+      ) : state.status === "failed" ? (
+        <SectionNotice variant="warning" announce="polite" still={false}>
+          {t("complaintPdf_couldNotLoad")}
+        </SectionNotice>
+      ) : null}
+    </div>
+  );
+}
 
 /* ───────────────────────────── 1. Get it signed ────────────────────────── */
 
@@ -52,7 +119,7 @@ export function PaperSignersStage({
   conflictFor,
   advocateMobile,
   oathLink,
-  onPrint,
+  copy,
   sending,
   problem,
 }: {
@@ -68,7 +135,7 @@ export function PaperSignersStage({
   advocateMobile?: string;
   /** This person's oath link goes out with their OTP. */
   oathLink: (person: PhoneConfirmer) => boolean;
-  onPrint: () => void;
+  copy: ComplaintCopy;
   sending: boolean;
   problem: PaperProblem | null;
 }) {
@@ -76,7 +143,7 @@ export function PaperSignersStage({
   const count = confirmers.length + advocates.length;
   return (
     <StageColumn>
-      <SignedCopyArt />
+      <ComplaintFileRow copy={copy} lead />
 
       <Card variant="raised" size="sm" className="gap-0 py-0">
         <div className="flex items-baseline justify-between gap-4 p-4">
@@ -135,11 +202,6 @@ export function PaperSignersStage({
           ))}
         </ul>
       </Card>
-
-      <Button type="button" variant="outline" size="lg" className="w-full" onClick={onPrint}>
-        <PrinterIcon data-icon="inline-start" aria-hidden />
-        {t("paperSigningStages_printOrSaveAsPdf")}
-      </Button>
 
       {sending ? (
         <p
@@ -202,6 +264,7 @@ export function PaperUploadStage({
   file,
   uploadError,
   onChoose,
+  copy,
   withOath,
   rows,
   onOtp,
@@ -210,6 +273,7 @@ export function PaperUploadStage({
   file: StoredFileRef | null;
   uploadError: string | null;
   onChoose: () => void;
+  copy: ComplaintCopy;
   /** Oath links went out with the OTPs. */
   withOath: boolean;
   rows: OtpRow[];
@@ -233,6 +297,7 @@ export function PaperUploadStage({
       ) : null}
 
       <div className="flex flex-col gap-2">
+        <ComplaintFileRow copy={copy} lead={false} />
         {file ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised">
             <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
