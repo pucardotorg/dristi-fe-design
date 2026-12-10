@@ -66,6 +66,9 @@ import { storeUpload } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { discardStoredFile } from "@/lib/filing/files";
 import {
+  attachSignedCopy,
+  confirmationsOnCopy,
+  confirmedOnCopy,
   confirmerMobileConflict,
   hasSendableNumber,
   sendConfirmationOtps,
@@ -79,7 +82,6 @@ import {
   filingAdvocateMobile,
   isOutstanding,
   oathTakerName,
-  phoneConfirmed,
   phoneConfirmers,
   signatories,
 } from "@/lib/filing/selectors";
@@ -494,7 +496,10 @@ function SignFlowBody({
      not a mistake, and stays a plain close. */
   const guard = useDiscardGuard(
     (flow.stage === "otp" && otp.length > 0) ||
-      (flow.stage === "upload" && Object.values(otps).some((v) => v.length > 0)),
+      (flow.stage === "upload" &&
+        Object.entries(otps).some(
+          ([id, typed]) => typed.length > 0 && !(sign.signedCopy && sign.confirmed[id]),
+        )),
     onClose,
   );
   React.useEffect(
@@ -523,7 +528,8 @@ function SignFlowBody({
 
   const confirmRows = React.useMemo(() => phoneConfirmers(draft), [draft]);
   /* The upload waits on every OTP, not on the oaths: those come later, by link. */
-  const allConfirmed = confirmRows.length > 0 && confirmRows.every((p) => phoneConfirmed(draft, p));
+  const allConfirmed =
+    confirmRows.length > 0 && confirmRows.every((p) => confirmedOnCopy(draft, p));
   /* A row with no number when the paper stage first showed it keeps its field after a
      number is typed, so the row does not change shape under the person typing. */
   const missingNumbers = confirmRows.filter((p) => !hasSendableNumber(p)).map((p) => p.id);
@@ -738,9 +744,12 @@ function SignFlowBody({
       setUploadError(t("signFlowDialog_weCouldntStoreThatFileIn"));
       return;
     }
-    update((d) => {
-      d.sign.signedCopy = ref;
-    });
+    update((d) => attachSignedCopy(d, ref));
+    /* The OTPs confirmed the copy that is gone: every row starts again on this one. */
+    setSends({});
+    setOtps({});
+    setChecks({});
+    setOpenRows(new Set());
     if (previous) discardStoredFile(previous.id);
   };
 
@@ -798,8 +807,8 @@ function SignFlowBody({
     update((d) => {
       d.sign.confirmed[person.id] = { mobileTail: tail, at: new Date().toISOString() };
     });
+    /* The digits stay in the locked boxes: the row keeps its height as it confirms. */
     setCheck(person.id, { status: "idle" });
-    setOtps((all) => ({ ...all, [person.id]: "" }));
   };
 
   /**
@@ -842,7 +851,7 @@ function SignFlowBody({
    */
   const submitSignedCopy = () => {
     if (!sign.signedCopy || !allConfirmed) {
-      const open = confirmRows.filter((p) => !phoneConfirmed(draft, p));
+      const open = confirmRows.filter((p) => !confirmedOnCopy(draft, p));
       const firstOpen = open[0];
       setOpenRows(new Set(open.map((p) => p.id)));
       setSubmitTried(true);
@@ -886,7 +895,7 @@ function SignFlowBody({
           : t("signFlowDialog_outForSignature"),
     fallback: t("signFlowDialog_unableToESign"),
     paper: t("signFlowDialog_getItSignedOnPaper"),
-    upload: t("signFlowDialog_uploadTheSignedComplaint"),
+    upload: t("signFlowDialog_getItSignedOnPaper"),
     uploaded: t("signFlowDialog_signedCopyAccepted"),
     oath: t("signFlowDialog_takeYourOath"),
     sworn: t("signFlowDialog_oathRecorded"),
@@ -1257,13 +1266,16 @@ function SignFlowBody({
             file={sign.signedCopy}
             uploadError={uploadError}
             onChoose={chooseSignedCopy}
+            confirmations={confirmationsOnCopy(draft)}
             copy={copy}
+            advocatesSignOnly={advocates.length > 0}
             rows={confirmRows.map((person) => ({
               person,
               otp: otps[person.id] ?? "",
               check: checks[person.id] ?? { status: "idle" },
               send: sends[person.id] ?? { status: "unsent" },
-              confirmed: phoneConfirmed(draft, person),
+              confirmed: confirmedOnCopy(draft, person),
+              confirmedAt: sign.confirmed[person.id]?.at ?? null,
               withOath: oathLinkDue(person),
               oathRecorded: getsOathLink(person) && oathRecorded(person),
             }))}

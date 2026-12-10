@@ -36,6 +36,10 @@ in orientation docs until PUCAR confirms them.
   often can it be resent? The PRD does not say. The upload screen sends it from the
   complainant's row when they are ready to read it out, shows when it was sent and offers
   Resend, but shows no countdown until the backend sets a validity (2026-12-10).
+- Paper signing, a confirmation's scope (`SIG-05`): does the OTP confirm the signature on
+  one uploaded copy, or the person, for any copy? The window assumes the copy: replacing
+  it clears every confirmation, and none is taken before a copy is attached. The backend
+  would need to record which copy each confirmation was made on.
 
 ## Evidence still needed
 

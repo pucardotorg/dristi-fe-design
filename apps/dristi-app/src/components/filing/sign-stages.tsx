@@ -104,7 +104,8 @@ export function SettledCard({
                   <p className="text-body-compact text-muted-foreground">{s.role}</p>
                 </div>
                 {s.status === "signed" && s.oathTaken === false ? (
-                  <Badge variant="secondary">{t("signStages_oathPending")}</Badge>
+                  /* Signed is true already; the oath is what waits (owner, 2026-12-10). */
+                  <Badge variant="secondary">{t("signStages_signedOathPending")}</Badge>
                 ) : s.status === "signed" ? (
                   <Badge variant="success">
                     <CheckIcon aria-hidden />

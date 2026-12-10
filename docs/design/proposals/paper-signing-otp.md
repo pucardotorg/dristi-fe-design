@@ -38,21 +38,30 @@ a draft with no case at all says **Print or save as PDF**. The window is titled 
 on paper**; the e-sign fallback's button says **Continue on paper**, since it opens the
 first screen, not the upload.
 
+**Restructure, 2026-12-10** (owner: two primaries, copy that does not scale to several
+complainants and advocates, things still not working). One primary per screen, the
+footer's. Signatories are grouped by what each kind does, the rule said once per group,
+so one complainant or six read the same. An OTP confirms the signature on one copy: the
+rows wait for a copy, and replacing it clears every confirmation, asked in the card
+first. A confirmed row keeps its digits, locked, so nothing below it moves. The title
+stays **Sign on paper** on both screens; the stepper says where. The outcome says
+**Signed · oath pending** for a complainant, not just "Oath pending".
+
 ### 1. Print and sign
 
-- **Download complaint PDF**, full width, filled until it has been used in this window,
-  then outline, with "Print it and have each signatory below sign by hand." under it. It
+- **Download complaint PDF**, full width, outline (the footer's Continue is the one
+  primary), with a tick once used in this window, and "Print it and have each signatory below sign by hand." under it. It
   downloads `getComplaintPdf` for the case (the seeded sandbox samples get the sample
   PDF); a draft with no case prints the page and says **Print or save as PDF**. Not
   connected yet and failed replace the line under it. Not gated: the filer may have
   printed it earlier.
-- **Signatories**, with one line that says why the complainants get an OTP and the filer
-  does not (`SIG-05`) and that it comes at the upload: "After you upload the signed copy,
-  {name} confirms their signature with an OTP." The copy never says "verify identity": an
-  OTP proves the number on record, not who holds it.
-- Rows: each complainant, or their PoA holder or authorised representative (`SIG-03`),
-  then the advocate on record. The person at the keyboard is marked **You**. A
-  complainant row shows where the OTP goes, `•••• 0000`. **A row with no number takes it
+- Two groups in one card, each with its rule said once (`SIG-05`):
+  **Complainants** ("Complainant" for one): "Confirm by OTP after you upload. The oath
+  link goes with it." **Advocates**: "Sign by hand only. No OTP." The copy never says
+  "verify identity": an OTP proves the number on record, not who holds it.
+- Rows carry only who: name, **You** for the person at the keyboard, and for a
+  complainant `•••• 0000`, after "PoA holder for {name}" or "For {name}" when they sign
+  for someone (`SIG-03`). Advocates keep "Advocate for {name}". **A row with no number takes it
   inline** (the Complainant section's validation); changing a number later still voids
   that person's confirmation (`phoneConfirmed`). The signature count is gone.
 - Primary: **Continue to upload**, disabled until every row has a number (the missing
@@ -65,8 +74,15 @@ first screen, not the upload.
 - The upload area: **Select the signed complaint**, then the chosen file with Replace.
   Same formats and size. Under it, a link: **Download the unsigned complaint**, for anyone
   who skipped screen 1.
-- **Confirm the signature** ("Confirm the signatures" with several): "Send the OTP when
-  {name} can read it out to you. Entering it confirms their signature."
+- **Confirm by OTP**: "Send the OTP when they can read it out to you. Entering it confirms
+  their signature on this copy." Under the rows: "Advocates sign by hand only and are not
+  confirmed by OTP."
+- **The rows wait for the copy.** Until one is attached, Send OTP is disabled and each
+  row's line says "Upload the signed copy first." An OTP confirms the signature on one
+  copy (`attachSignedCopy`, `confirmedOnCopy`): attaching a copy clears every
+  confirmation, and Replace on a copy with confirmations asks in the card first
+  ("Replacing the copy cancels the confirmations so far…", Keep this copy / Replace
+  copy). A confirmation left by an earlier opening with no copy counts for nothing.
 - Each row has its own **Send OTP**. It sends the OTP, and the oath link where one is due.
   The boxes then open and take the focus, with "OTP and oath link sent at 11:38 AM" under
   them, and **Resend OTP** at the row's right ("…sent again at …" after a resend). Sending
@@ -74,7 +90,8 @@ first screen, not the upload.
   upload. How long an OTP stays valid is not decided (open question), so there is no
   countdown.
 - Each OTP is checked as its sixth digit goes in: no Confirm button. A right one turns the
-  row to "Confirmed"; a wrong or expired one turns the row's line red: "This OTP is
+  row to "Confirmed" with its digits locked in the boxes and "Signature confirmed at …"
+  under them, so the row keeps its height; a wrong or expired one turns the row's line red: "This OTP is
   incorrect or has expired. Check it or resend." OTP boxes are 44px.
 - Primary: **Submit signed complaint**, always enabled. Pressed with something missing,
   it says what, in the lines already there (DS refusal motion, `feedback-states`): "Upload
