@@ -7048,7 +7048,7 @@
   "paperSigningStages_mobileForTheOtp": "Mobile number for the OTP",
   "paperSigningStages_otpNotConnected": "Sending and checking this OTP isn’t connected to the backend yet.",
   "paperSigningStages_replace": "Replace",
-  "paperSigningStages_fileFormats": "PDF, JPG, PNG or WebP · up to 15 MB",
+  "paperSigningStages_fileFormats": "PDF, JPG, PNG or WebP · up to 15 MB",
   "paperSigningStages_confirmed": "Confirmed",
   "paperSigningStages_checking": "Checking…",
   "paperSigningStages_resendOtp": "Resend OTP",

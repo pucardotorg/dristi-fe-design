@@ -43,14 +43,19 @@ import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { toNationalMobile } from "@/lib/auth/mobile";
 import { formatBytes } from "@/lib/filing/files";
 import type { ComplaintDownloadState } from "@/lib/filing/use-complaint-download";
 import type { PhoneConfirmer, StoredFileRef } from "@/lib/filing/types";
 import { cn } from "@/lib/utils";
 
-/** The tail of a number, for display: a row never repeats the whole number back. */
-function tailOf(mobile: string): string {
-  return mobile.replace(/\D/g, "").slice(-4);
+/**
+ * A number as the product writes it elsewhere (`+91 9847012233`). Shown whole: the filer
+ * is checking that each OTP goes to the right phone (owner, 2026-12-10).
+ */
+function displayMobile(mobile: string): string {
+  const national = toNationalMobile(mobile);
+  return national ? `+91 ${national}` : "";
 }
 
 /** A problem the window reports in place: not connected yet is its own state, not a failure. */
@@ -153,27 +158,38 @@ function ComplaintDownloadLink({ copy }: { copy: ComplaintCopy }) {
 /** A section of a paper stage: a heading, what it asks in one line, then its content. */
 function PaperSection({
   title,
-  aside,
   line,
+  aside,
+  stackAside = false,
   children,
 }: {
   title: string;
+  line: React.ReactNode;
+  /** The section's own action, beside its heading on both screens. */
   aside?: React.ReactNode;
-  line?: React.ReactNode;
-  children: React.ReactNode;
+  /** A button, not a link: at phone width it goes under the text, full width. */
+  stackAside?: boolean;
+  children?: React.ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
-        <div className="flex items-baseline justify-between gap-4">
-          <h3 className="text-body font-semibold">{title}</h3>
-          {aside}
-        </div>
-        {typeof line === "string" ? (
-          <p className="text-body-compact text-muted-foreground">{line}</p>
-        ) : (
-          line
+      <div
+        className={cn(
+          "flex gap-x-4 gap-y-3",
+          stackAside
+            ? "flex-col sm:flex-row sm:items-center sm:justify-between"
+            : "items-center justify-between",
         )}
+      >
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 className="text-body font-semibold">{title}</h3>
+          {typeof line === "string" ? (
+            <p className="text-body-compact text-muted-foreground">{line}</p>
+          ) : (
+            line
+          )}
+        </div>
+        {aside}
       </div>
       {children}
     </section>
@@ -228,7 +244,7 @@ export function PaperSignersStage({
   return (
     <StageColumn>
       {trail}
-      <div className={cn("flex flex-col", SECTION_GAP)}>
+      <div className={cn("flex flex-col pt-2", SECTION_GAP)}>
         <PaperSection
           title={t("paperSigningStages_printTheComplaint")}
           line={
@@ -244,24 +260,26 @@ export function PaperSignersStage({
               )}
             </div>
           }
-        >
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full self-start sm:w-auto"
-            disabled={copy.state.status === "preparing"}
-            onClick={copy.onGet}
-          >
-            {copy.got && copy.state.status !== "preparing" ? (
-              <CheckIcon data-icon="inline-start" className="text-success-ink" aria-hidden />
-            ) : (
-              <DownloadIcons copy={copy} />
-            )}
-            {copy.printOnly
-              ? t("paperSigningStages_printOrSaveAsPdf")
-              : t("paperSigningStages_downloadComplaintPdf")}
-          </Button>
-        </PaperSection>
+          stackAside
+          aside={
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0 max-sm:w-full"
+              disabled={copy.state.status === "preparing"}
+              onClick={copy.onGet}
+            >
+              {copy.got && copy.state.status !== "preparing" ? (
+                <CheckIcon data-icon="inline-start" className="text-success-ink" aria-hidden />
+              ) : (
+                <DownloadIcons copy={copy} />
+              )}
+              {copy.printOnly
+                ? t("paperSigningStages_printOrSaveAsPdf")
+                : t("paperSigningStages_downloadComplaintPdf")}
+            </Button>
+          }
+        />
 
         <PaperSection
           title={t("paperSigningStages_complainantsConfirmByOtp")}
@@ -273,18 +291,14 @@ export function PaperSignersStage({
         >
           <ul className={ROW_LIST}>
             {confirmers.map((person) => {
-              const tail = tailOf(person.mobile);
               const askNumber = needsNumber.has(person.id);
               return (
                 <li key={person.id} className="flex flex-col gap-3 px-4 py-3">
-                  <div className="flex items-start justify-between gap-4">
-                    <PersonName person={person} you={isYou(person.id)} />
-                    {!askNumber && tail ? (
-                      <span className="shrink-0 text-body-compact text-muted-foreground tabular-nums">
-                        •••• {tail}
-                      </span>
-                    ) : null}
-                  </div>
+                  <PersonName
+                    person={person}
+                    you={isYou(person.id)}
+                    mobile={askNumber ? "" : person.mobile}
+                  />
                   {askNumber ? (
                     <MobileField
                       label={t("paperSigningStages_mobileForTheOtp")}
@@ -312,21 +326,27 @@ function actsForText(t: ReturnType<typeof useTranslations>, person: PhoneConfirm
     : t("paperSigningStages_signsFor", { name: person.actsFor.name });
 }
 
-/** A confirmer's name, "You" on the filer's own row, and whom they sign for. */
+/**
+ * A confirmer's name, "You" on the filer's own row, and one line under it: whom they sign
+ * for, their number, then whatever the row adds. The same two lines on both screens, so a
+ * person reads the same wherever they appear.
+ */
 function PersonName({
   person,
   you,
-  detail,
+  mobile,
+  extra,
 }: {
   person: PhoneConfirmer;
   you: boolean;
-  /** Replaces the acts-for line (the upload stage puts the number and status there). */
-  detail?: React.ReactNode;
+  /** Left out while the row is asking for it. */
+  mobile: string;
+  extra?: React.ReactNode;
 }) {
   const t = useTranslations();
-  const actsFor = actsForText(t, person);
+  const facts = [actsForText(t, person), displayMobile(mobile)].filter(Boolean).join(" · ");
   return (
-    <div className="min-w-0">
+    <div className="flex min-w-0 flex-col gap-0.5">
       <p className="text-body-compact font-semibold text-foreground">
         {person.name}
         {you ? (
@@ -335,8 +355,12 @@ function PersonName({
           </span>
         ) : null}
       </p>
-      {detail ??
-        (actsFor ? <p className="text-body-compact text-muted-foreground">{actsFor}</p> : null)}
+      {facts || extra ? (
+        <p className="text-body-compact text-muted-foreground tabular-nums">
+          {facts}
+          {extra}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -432,9 +456,10 @@ export function PaperUploadStage({
   return (
     <StageColumn>
       {trail}
-      <div className="flex flex-col">
+      <div className="flex flex-col pt-2">
         <PaperSection
           title={t("paperSigningStages_signedComplaint")}
+          line={t("paperSigningStages_fileFormats")}
           aside={<ComplaintDownloadLink copy={copy} />}
         >
           <StatusFieldControl attempt={fileRefused ? refusal.attempt : 0}>
@@ -462,14 +487,11 @@ export function PaperUploadStage({
                 onClick={onChoose}
                 data-invalid={fileError ? true : undefined}
                 aria-describedby={fileError ? "paper-file-line" : undefined}
-                className="flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-input bg-card px-6 py-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-card px-4 py-4.5 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
               >
-                <UploadIcon className="mb-1 size-5 text-muted-foreground" aria-hidden />
+                <UploadIcon className="size-5 text-muted-foreground" aria-hidden />
                 <span className="text-body-compact font-medium text-foreground">
                   {t("paperSigningStages_selectTheSignedComplaint")}
-                </span>
-                <span className="text-body-compact text-muted-foreground">
-                  {t("paperSigningStages_fileFormats")}
                 </span>
               </button>
             )}
@@ -604,16 +626,16 @@ function OtpRowItem({
           <PersonName
             person={person}
             you={you}
-            detail={
-              <p className="text-body-compact text-muted-foreground tabular-nums">
-                •••• {tailOf(person.mobile)}
+            mobile={person.mobile}
+            extra={
+              <>
                 {oathRecorded ? ` · ${t("paperSigningStages_oathRecorded")}` : null}
                 {notSent ? (
                   <span id={lineId} className="text-destructive-ink">
                     {` · ${t("paperSigningStages_notSent")}`}
                   </span>
                 ) : null}
-              </p>
+              </>
             }
           />
         </Label>
@@ -634,12 +656,13 @@ function OtpRowItem({
           >
             {t("paperSigningStages_resendOtp")}
           </Button>
-        ) : (
+        ) : locked ? null : (
+          /* No copy yet: no disabled button in every row, the section's line says why. */
           <StatusFieldControl attempt={attempt ?? 0}>
             <Button
               type="button"
               variant="outline"
-              disabled={sending || locked}
+              disabled={sending}
               onClick={onSend}
               aria-invalid={notSent || undefined}
               aria-describedby={notSent ? lineId : undefined}
