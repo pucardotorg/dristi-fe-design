@@ -98,11 +98,20 @@ export function PaperSignersStage({
                       person.role
                     ) : (
                       <>
-                        {person.role.startsWith(person.name) ? null : `${person.role} · `}
-                        {oathLink(person)
-                          ? t("paperSigningStages_otpAndOathLinkTo")
-                          : t("paperSigningStages_otpTo")}{" "}
-                        <span className="tabular-nums">•••• {tail}</span>
+                        {/* On a phone the delivery takes its own line, whole: wrapped
+                            after the role, the masked number was left alone below. */}
+                        {person.role.startsWith(person.name) ? null : (
+                          <>
+                            {person.role}
+                            <span className="hidden sm:inline"> · </span>
+                          </>
+                        )}
+                        <span className="block whitespace-nowrap sm:inline">
+                          {oathLink(person)
+                            ? t("paperSigningStages_otpAndOathLinkTo")
+                            : t("paperSigningStages_otpTo")}{" "}
+                          <span className="tabular-nums">•••• {tail}</span>
+                        </span>
                       </>
                     )
                   }
