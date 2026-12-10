@@ -410,7 +410,7 @@ function SignFlowBody({
   const { profile } = useProfile();
   const conflictMessage = useMobileConflictMessage();
   const { pick, input } = useFilePicker();
-  const complaint = useComplaintDownload(draft.caseId);
+  const complaint = useComplaintDownload(draft);
   const [printed, setPrinted] = React.useState(false);
   const copy = {
     state: complaint.state,
