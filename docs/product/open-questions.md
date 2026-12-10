@@ -32,6 +32,10 @@ in orientation docs until PUCAR confirms them.
   expires. How long should this be kept, and should it be cleared when the filing leaves
   the draft stage? Another device starts from the first step, with no ticks and nothing
   dismissed.
+- Paper signing, the complainant's OTP (`SIG-05`): how long does it stay valid, and how
+  often can it be resent? The PRD does not say. The upload screen sends it from the
+  complainant's row when they are ready to read it out, shows when it was sent and offers
+  Resend, but shows no countdown until the backend sets a validity (2026-12-10).
 
 ## Evidence still needed
 
