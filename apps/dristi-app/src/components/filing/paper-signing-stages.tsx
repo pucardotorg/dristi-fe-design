@@ -21,17 +21,22 @@
  */
 
 import * as React from "react";
-import { CheckIcon, DownloadIcon, FileTextIcon, PrinterIcon, UploadIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CircleXIcon,
+  DownloadIcon,
+  FileTextIcon,
+  PrinterIcon,
+  UploadIcon,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { StatusFieldControl, StatusFieldError } from "@/components/feedback";
+import { StatusFieldControl } from "@/components/feedback";
 import { MobileField } from "@/components/filing/mobile-field";
-import { SectionNotice } from "@/components/filing/notices";
 import { StageColumn } from "@/components/filing/sign-stages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FieldError } from "@/components/ui/field";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
@@ -60,44 +65,115 @@ export type ComplaintCopy = {
 };
 
 /**
- * The action that gets the complaint, never drawn as a file: a file row read as a copy
- * already uploaded (owner, 2026-12-10). It leads the first stage, filled until it has
- * been used; on the upload stage it is a link under the slot, for anyone who skipped it.
+ * A one-line message that keeps its place: the hint a control always carries, swapped
+ * for an error or a status when there is one, so the window never shifts under the
+ * person (owner, 2026-12-10). An error drops in with the feedback kit's motion, again on
+ * each new `attempt`.
  */
-function ComplaintDownload({ copy, quiet = false }: { copy: ComplaintCopy; quiet?: boolean }) {
-  const t = useTranslations();
-  const { state, got, onGet, printOnly } = copy;
-  const preparing = state.status === "preparing";
+function MessageLine({
+  id,
+  tone = "muted",
+  attempt,
+  className,
+  children,
+}: {
+  id?: string;
+  tone?: "muted" | "error";
+  attempt?: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={cn("flex flex-col gap-2", quiet && "items-start")}>
+    <p
+      id={id}
+      key={tone === "error" ? `error-${attempt ?? 0}` : "hint"}
+      className={cn(
+        "flex min-h-6 items-start gap-1.5 text-body-compact tabular-nums",
+        tone === "error" ? "fb-drop text-destructive-ink" : "text-muted-foreground",
+        className,
+      )}
+    >
+      {tone === "error" ? (
+        <CircleXIcon className="mt-1 size-3.5 shrink-0" strokeWidth={2.4} aria-hidden />
+      ) : null}
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** What went wrong getting the complaint, in the line under its action. */
+function useDownloadProblem(copy: ComplaintCopy): string | null {
+  const t = useTranslations();
+  if (copy.state.status === "not-connected") return t("paperSigningStages_downloadNotConnected");
+  if (copy.state.status === "failed") return t("paperSigningStages_downloadFailed");
+  return null;
+}
+
+function DownloadIcons({ copy }: { copy: ComplaintCopy }) {
+  return copy.state.status === "preparing" ? (
+    <Spinner data-icon="inline-start" aria-hidden />
+  ) : copy.printOnly ? (
+    <PrinterIcon data-icon="inline-start" aria-hidden />
+  ) : (
+    <DownloadIcon data-icon="inline-start" aria-hidden />
+  );
+}
+
+/**
+ * The first stage's lead: the action that gets the complaint, never drawn as a file (a
+ * file row read as a copy already uploaded, owner 2026-12-10). Filled until it has been
+ * used. The line under it says what to do with the copy, or what went wrong getting it.
+ */
+function ComplaintDownload({ copy }: { copy: ComplaintCopy }) {
+  const t = useTranslations();
+  const problem = useDownloadProblem(copy);
+  return (
+    <div className="flex flex-col gap-2">
       <Button
         type="button"
-        variant={quiet ? "link" : got ? "outline" : "default"}
-        size={quiet ? "sm" : "lg"}
-        className={quiet ? "h-auto px-0 py-1 text-body-compact" : "w-full"}
-        disabled={preparing}
-        onClick={onGet}
+        variant={copy.got ? "outline" : "default"}
+        size="lg"
+        className="w-full"
+        disabled={copy.state.status === "preparing"}
+        onClick={copy.onGet}
+        aria-describedby="paper-copy-line"
       >
-        {preparing ? (
-          <Spinner data-icon="inline-start" aria-hidden />
-        ) : printOnly ? (
-          <PrinterIcon data-icon="inline-start" aria-hidden />
-        ) : (
-          <DownloadIcon data-icon="inline-start" aria-hidden />
-        )}
-        {printOnly
-          ? t("paperSigningStages_printTheComplaint")
+        <DownloadIcons copy={copy} />
+        {copy.printOnly
+          ? t("paperSigningStages_printOrSaveAsPdf")
           : t("paperSigningStages_downloadComplaintPdf")}
       </Button>
-      {state.status === "not-connected" ? (
-        <SectionNotice announce="polite" still={false}>
-          {t("complaintPdf_notConnected")}
-        </SectionNotice>
-      ) : state.status === "failed" ? (
-        <SectionNotice variant="warning" announce="polite" still={false}>
-          {t("complaintPdf_couldNotLoad")}
-        </SectionNotice>
-      ) : null}
+      <MessageLine
+        id="paper-copy-line"
+        tone={problem ? "error" : "muted"}
+        className="justify-center text-center"
+      >
+        {problem ?? t("paperSigningStages_printAndHaveEveryoneSign")}
+      </MessageLine>
+    </div>
+  );
+}
+
+/** The upload stage's way back to the copy, for anyone who skipped the first stage. */
+function ComplaintDownloadLink({ copy }: { copy: ComplaintCopy }) {
+  const t = useTranslations();
+  const problem = useDownloadProblem(copy);
+  return (
+    <div className="flex min-h-6 flex-wrap items-center gap-x-3">
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto px-0 py-0.5 text-body-compact"
+        disabled={copy.state.status === "preparing"}
+        onClick={copy.onGet}
+      >
+        <DownloadIcons copy={copy} />
+        {copy.printOnly
+          ? t("paperSigningStages_printOrSaveAsPdf")
+          : t("paperSigningStages_downloadTheUnsignedComplaint")}
+      </Button>
+      {problem ? <MessageLine tone="error">{problem}</MessageLine> : null}
     </div>
   );
 }
@@ -232,18 +308,6 @@ function SignerName({
   );
 }
 
-function ProblemNotice({ problem, notConnected }: { problem: PaperProblem; notConnected: string }) {
-  return problem.kind === "not-connected" ? (
-    <SectionNotice announce="polite" still={false}>
-      {notConnected}
-    </SectionNotice>
-  ) : (
-    <SectionNotice variant="warning" announce="polite" still={false}>
-      {problem.message}
-    </SectionNotice>
-  );
-}
-
 /* ───────────────────────────── 2. Upload and confirm ───────────────────── */
 
 /** Where one person's OTP stands, beyond what the draft already says (confirmed or not). */
@@ -312,22 +376,33 @@ export function PaperUploadStage({
   const [first] = rows;
   const fileMissing = refusal.tried && !file;
   const fileRefused = refusal.refused === "file";
+  /* The slot's own hint line carries what went wrong, in its place. */
+  const fileError = uploadError
+    ? uploadError
+    : fileMissing
+      ? t("paperSigningStages_uploadTheSignedComplaintToSubmit")
+      : null;
   return (
     <StageColumn>
       {trail}
       <div className="flex flex-col gap-2">
         <StatusFieldControl attempt={fileRefused ? refusal.attempt : 0}>
           {file ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised">
+            <div className="flex items-center gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised">
               <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body-compact font-medium">{file.name}</p>
-                <p className="text-body-compact text-muted-foreground tabular-nums">
-                  {file.ext}
-                  {formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}
-                </p>
+                <MessageLine
+                  id="paper-file-line"
+                  tone={uploadError ? "error" : "muted"}
+                  className="min-h-0"
+                >
+                  {uploadError
+                    ? uploadError
+                    : `${file.ext}${formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}`}
+                </MessageLine>
               </div>
-              <Button type="button" variant="ghost" onClick={onChoose}>
+              <Button type="button" variant="ghost" className="-me-2" onClick={onChoose}>
                 {t("paperSigningStages_replace")}
               </Button>
             </div>
@@ -335,51 +410,39 @@ export function PaperUploadStage({
             <button
               type="button"
               onClick={onChoose}
-              data-invalid={fileMissing || undefined}
-              aria-describedby={fileMissing ? "paper-file-error" : undefined}
-              className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-card p-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
+              data-invalid={fileError ? true : undefined}
+              aria-describedby="paper-file-line"
+              className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-input bg-card px-6 py-5 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
             >
               <UploadIcon className="size-6 text-muted-foreground" aria-hidden />
               <span className="text-body-compact font-medium text-foreground">
-                {t("paperSigningStages_chooseTheSignedComplaint")}
+                {t("paperSigningStages_selectTheSignedComplaint")}
               </span>
-              <span className="text-body-compact text-muted-foreground">
-                {t("paperSigningStages_fileFormats")}
-              </span>
+              <MessageLine
+                id="paper-file-line"
+                tone={fileError ? "error" : "muted"}
+                attempt={fileRefused ? refusal.attempt : undefined}
+                className="justify-center"
+              >
+                {fileError ?? t("paperSigningStages_fileFormats")}
+              </MessageLine>
             </button>
           )}
         </StatusFieldControl>
-        {fileMissing ? (
-          <StatusFieldError
-            attempt={fileRefused ? refusal.attempt : undefined}
-            still={!fileRefused}
-          >
-            <span id="paper-file-error">{t("paperSigningStages_addTheSignedComplaint")}</span>
-          </StatusFieldError>
-        ) : null}
-        {uploadError ? (
-          <SectionNotice
-            variant="destructive"
-            announce="assertive"
-            title={t("paperSigningStages_thatFileWasntAdded")}
-          >
-            {uploadError}
-          </SectionNotice>
-        ) : null}
-        <ComplaintDownload copy={copy} quiet />
+        <ComplaintDownloadLink copy={copy} />
       </div>
 
       <Card variant="raised" size="sm" className="gap-0 py-0">
         <div className="flex flex-col gap-1 p-4">
           <h3 className="text-body font-semibold">
             {rows.length === 1
-              ? t("paperSigningStages_confirmTheComplainant")
-              : t("paperSigningStages_confirmEachComplainant")}
+              ? t("paperSigningStages_confirmTheSignature")
+              : t("paperSigningStages_confirmTheSignatures")}
           </h3>
           <p className="text-body-compact text-muted-foreground">
             {rows.length === 1 && first
-              ? t("paperSigningStages_anOtpConfirmsOne", { name: first.person.name })
-              : t("paperSigningStages_anOtpConfirmsEach")}
+              ? t("paperSigningStages_sendTheOtpWhenOne", { name: first.person.name })
+              : t("paperSigningStages_sendTheOtpWhenEach")}
           </p>
           {IS_SANDBOX ? (
             <p className="text-body-compact text-muted-foreground">
@@ -443,22 +506,56 @@ function OtpRowItem({
     if (sentAtIso && sentAtIso !== sentOnArrival.current) otpRef.current?.focus();
   }, [sentAtIso]);
   const id = `paper-otp-${person.id}`;
-  const errorId = `${id}-error`;
+  const lineId = `${id}-line`;
   const sent = send.status === "sent";
+  const sending = send.status === "sending";
+  const checking = check.status === "checking";
   const wrong = check.status === "wrong";
   const invalid = wrong || missing;
 
-  const missingLine = missing ? (
-    <StatusFieldError attempt={attempt} still={attempt === undefined}>
-      <span id={errorId}>
-        {sent ? t("paperSigningStages_enterTheOtpFirst") : t("paperSigningStages_sendTheOtpFirst")}
-      </span>
-    </StatusFieldError>
-  ) : null;
+  /* One line, always there until the row is confirmed: what has happened, or what is
+     wrong. Swapping its words never moves the rows below. */
+  const line: { tone: "muted" | "error"; text: string } = wrong
+    ? { tone: "error", text: t("paperSigningStages_otpIncorrect") }
+    : check.status === "problem"
+      ? check.problem.kind === "not-connected"
+        ? { tone: "muted", text: t("paperSigningStages_otpNotConnected") }
+        : { tone: "error", text: check.problem.message }
+      : missing
+        ? {
+            tone: "error",
+            text: sent
+              ? t("paperSigningStages_enterTheOtpToConfirm")
+              : t("paperSigningStages_sendTheOtpToConfirm"),
+          }
+        : checking
+          ? { tone: "muted", text: t("paperSigningStages_checking") }
+          : sending
+            ? { tone: "muted", text: t("paperSigningStages_sending") }
+            : sent
+              ? {
+                  tone: "muted",
+                  text: t(
+                    send.again
+                      ? withOath
+                        ? "paperSigningStages_otpAndOathLinkSentAgainAt"
+                        : "paperSigningStages_sentAgainAt"
+                      : withOath
+                        ? "paperSigningStages_otpAndOathLinkSentAt"
+                        : "paperSigningStages_sentAt",
+                    { time: sentAt },
+                  ),
+                }
+              : {
+                  tone: "muted",
+                  text: withOath
+                    ? t("paperSigningStages_otpAndOathLinkNotSent")
+                    : t("paperSigningStages_otpNotSent"),
+                };
 
   return (
     <li className="flex flex-col gap-3 border-b border-hairline py-4 last:border-b-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex items-center justify-between gap-4">
         <Label htmlFor={sent ? id : undefined} className="flex min-w-0 flex-col items-start gap-0">
           <span className="text-body-compact font-semibold text-foreground">{person.name}</span>
           <span className="text-body-compact font-normal text-muted-foreground tabular-nums">
@@ -471,26 +568,16 @@ function OtpRowItem({
             <CheckIcon aria-hidden />
             {t("paperSigningStages_confirmed")}
           </Badge>
-        ) : send.status === "sending" ? (
-          <span
-            role="status"
-            className="flex h-10 items-center gap-2 text-body-compact text-muted-foreground"
-          >
-            <Spinner className="size-4" />
-            {t("paperSigningStages_sending")}
-          </span>
-        ) : check.status === "checking" ? (
-          <span
-            role="status"
-            className="flex h-10 items-center gap-2 text-body-compact text-muted-foreground"
-          >
-            <Spinner className="size-4" />
-            {t("paperSigningStages_checking")}
-          </span>
         ) : sent ? (
           /* Beside the name, not after the boxes: at phone width the boxes fill the row,
              and a ghost button wrapped under them sat indented by its own padding. */
-          <Button type="button" variant="ghost" className="-me-4" onClick={onSend}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="-me-4"
+            disabled={checking}
+            onClick={onSend}
+          >
             {t("paperSigningStages_resendOtp")}
           </Button>
         ) : (
@@ -498,73 +585,52 @@ function OtpRowItem({
             <Button
               type="button"
               variant="outline"
+              disabled={sending}
               onClick={onSend}
               aria-invalid={missing || undefined}
-              aria-describedby={missing ? errorId : undefined}
+              aria-describedby={lineId}
             >
+              {sending ? <Spinner data-icon="inline-start" aria-hidden /> : null}
               {t("paperSigningStages_sendOtp")}
             </Button>
           </StatusFieldControl>
         )}
       </div>
 
-      {confirmed ? null : sent ? (
+      {confirmed ? null : (
         <div className="flex flex-col gap-2">
-          <StatusFieldControl attempt={attempt ?? 0}>
-            <InputOTP
-              ref={otpRef}
-              id={id}
-              maxLength={6}
-              value={otp}
-              onChange={onOtp}
-              disabled={check.status === "checking"}
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? errorId : undefined}
-              containerClassName="gap-2"
-            >
-              <InputOTPGroup className="gap-2">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <InputOTPSlot
-                    key={i}
-                    index={i}
-                    aria-invalid={invalid || undefined}
-                    className="size-11 rounded-lg border border-input text-body font-semibold tabular-nums"
-                  />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          </StatusFieldControl>
-          {wrong ? (
-            <FieldError id={errorId}>{t("paperSigningStages_thatOtpIsWrong")}</FieldError>
-          ) : check.status === "problem" ? (
-            <ProblemNotice
-              problem={check.problem}
-              notConnected={t("paperSigningStages_otpNotConnected")}
-            />
-          ) : missingLine ? (
-            missingLine
-          ) : (
-            <p className="text-body-compact text-muted-foreground tabular-nums">
-              {t(
-                send.again
-                  ? withOath
-                    ? "paperSigningStages_otpAndOathLinkSentAgainAt"
-                    : "paperSigningStages_sentAgainAt"
-                  : withOath
-                    ? "paperSigningStages_otpAndOathLinkSentAt"
-                    : "paperSigningStages_sentAt",
-                { time: sentAt },
-              )}
-            </p>
-          )}
+          {sent ? (
+            <StatusFieldControl attempt={attempt ?? 0}>
+              <InputOTP
+                ref={otpRef}
+                id={id}
+                maxLength={6}
+                value={otp}
+                onChange={onOtp}
+                disabled={checking}
+                aria-invalid={invalid || undefined}
+                aria-describedby={lineId}
+                containerClassName="gap-2"
+              >
+                <InputOTPGroup className="gap-2">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <InputOTPSlot
+                      key={i}
+                      index={i}
+                      aria-invalid={invalid || undefined}
+                      className="size-11 rounded-lg border border-input text-body font-semibold tabular-nums"
+                    />
+                  ))}
+                </InputOTPGroup>
+              </InputOTP>
+            </StatusFieldControl>
+          ) : null}
+          <div aria-live="polite">
+            <MessageLine id={lineId} tone={line.tone} attempt={attempt}>
+              {line.text}
+            </MessageLine>
+          </div>
         </div>
-      ) : check.status === "problem" ? (
-        <ProblemNotice
-          problem={check.problem}
-          notConnected={t("paperSigningStages_otpNotConnected")}
-        />
-      ) : (
-        missingLine
       )}
     </li>
   );

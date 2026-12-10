@@ -984,7 +984,7 @@ function SignFlowBody({
           disabled={!fallbackReason || committing}
           onClick={() => void continueToPaper()}
         >
-          {t("signFlowDialog_continueToUpload")}
+          {t("signFlowDialog_continueOnPaper")}
         </Button>
       </>
     ),
@@ -1109,7 +1109,7 @@ function SignFlowBody({
                       otherSigners === 1 ? "that request" : "those requests"
                     }${
                       anySigned ? " and voids the signatures already collected" : ""
-                    } — the PDF you upload has to carry every signature by hand.`}
+                    }. The copy you upload must carry every signature by hand.`}
               </SectionNotice>
             ) : null}
             <PaperFallbackQuestion
