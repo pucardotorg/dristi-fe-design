@@ -127,6 +127,13 @@ export type CourtProfile = {
    */
   singleCourt: string | null;
   /**
+   * Whether Download case file offers the whole file as one PDF (case-file.md CFL-15: "a
+   * court can choose not to offer this option"). No state has said it turns it off: the
+   * values below are prototype settings so both paths can be shown, as `signing.oath`'s
+   * are, not a decision about any state.
+   */
+  caseFileSinglePdf: boolean;
+  /**
    * How Take cognizance splits its queue, and so which act each tab recommends.
    * `"delay"` is Kerala's: in time or late. `"case-type"` is Gujarat's: by the type the
    * case was registered as — criminal case, inquiry or miscellaneous application — with
@@ -156,6 +163,7 @@ export const COURT_PROFILES: Record<CourtId, CourtProfile> = {
     fees: KERALA_FEES,
     aiMode: "on",
     singleCourt: null,
+    caseFileSinglePdf: true,
     cognizanceSplit: "delay",
     registrationTypes: [{ code: null, name: "Criminal complaint" }],
     orderTypes: {
@@ -179,6 +187,7 @@ export const COURT_PROFILES: Record<CourtId, CourtProfile> = {
     fees: GUJARAT_FEES,
     aiMode: "on",
     singleCourt: null,
+    caseFileSinglePdf: true,
     cognizanceSplit: "case-type",
     registrationTypes: [
       { code: "eCC", name: "Criminal Case" },
@@ -210,6 +219,7 @@ export const COURT_PROFILES: Record<CourtId, CourtProfile> = {
     aiMode: "off",
     // One 24×7 ON Court for the whole deployment (owner, 2026-10-12 and 2026-10-13).
     singleCourt: "24×7 ON Court",
+    caseFileSinglePdf: false,
     cognizanceSplit: "delay",
     registrationTypes: [{ code: "NACT", name: "NACT" }],
     orderTypes: {

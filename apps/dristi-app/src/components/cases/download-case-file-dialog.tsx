@@ -5,7 +5,7 @@ import * as React from "react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StatusLine, notify } from "@/components/feedback";
-import { useCaseNumber, useCourtText } from "@/components/court/court-provider";
+import { useCaseNumber, useCourt, useCourtText } from "@/components/court/court-provider";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -76,7 +76,12 @@ export function DownloadCaseFileDialog({
   court: string;
 }) {
   const t = useTranslations();
-  const [format, setFormat] = React.useState<Format>("pdf");
+  /* CFL-15: a court may leave the one PDF out; the separate files are then the default. */
+  const offersPdf = useCourt().profile.caseFileSinglePdf;
+  const formats = FORMATS.filter((item) => offersPdf || item.value !== "pdf");
+  const defaultFormat: Format = offersPdf ? "pdf" : "zip";
+  const [chosenFormat, setFormat] = React.useState<Format>(defaultFormat);
+  const format: Format = !offersPdf && chosenFormat === "pdf" ? "zip" : chosenFormat;
   /* Ids of the sections, or sub-sections, picked (`choiceIds`). */
   const [picked, setPicked] = React.useState<Set<string>>(() => new Set());
   /* CFL-11: kinds of linked document left out of every section. */
@@ -101,9 +106,9 @@ export function DownloadCaseFileDialog({
   const localText = useCourtText();
   /* The choices outlive a close, so discarding is what puts them back. */
   const guard = useDiscardGuard(
-    !preparing && (format !== "pdf" || picked.size > 0 || leftOut.size > 0),
+    !preparing && (format !== defaultFormat || picked.size > 0 || leftOut.size > 0),
     () => {
-      setFormat("pdf");
+      setFormat(defaultFormat);
       setPicked(new Set());
       setLeftOut(new Set());
       setMissing(false);
@@ -199,7 +204,7 @@ export function DownloadCaseFileDialog({
             aria-label={t("downloadCaseFileDialog_whatToDownload")}
             className="flex flex-col gap-1"
           >
-            {FORMATS.map((item) => (
+            {formats.map((item) => (
               <div key={item.value} className="flex min-h-8 items-center gap-2">
                 <RadioGroupItem value={item.value} id={`download-${item.value}`} />
                 <Label htmlFor={`download-${item.value}`}>{translateText(t, item.label)}</Label>
