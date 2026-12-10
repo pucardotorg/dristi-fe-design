@@ -251,8 +251,9 @@ function CaseFileReady({
       {selecting ? t("common_cancel") : t("casesCaseFile_select")}
     </Button>
   );
-  const selectBar = selecting ? (
+  const selectBar = (compact: boolean) => (
     <CaseFileSelectBar
+      compact={compact}
       count={tickedLeaves.length}
       error={selectError}
       busy={downloading}
@@ -263,7 +264,7 @@ function CaseFileReady({
       onDownload={downloadTicked}
       onMark={canMark ? markTicked : undefined}
     />
-  ) : null;
+  );
   const asked = findNode(tree, docId);
   const shownId = asked && !isCaseFileFolder(asked) ? docId : (firstLeaf(tree)?.id ?? docId);
   const selected = findNode(tree, shownId);
@@ -337,27 +338,31 @@ function CaseFileReady({
             <ChevronRightIcon aria-hidden className="text-muted-foreground" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="w-full overflow-y-auto p-0 sm:max-w-sm">
-          <SheetHeader>
-            <SheetTitle className="text-title-s font-semibold">
-              {t("casesCaseFile_caseFile")}
-            </SheetTitle>
-            <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
-            <div className="-ml-3">{selectToggle}</div>
+        {/* Only the list scrolls: the heading, with Select beside it, stays put
+            above it, and the close button with it (owner, Dec 10). */}
+        <SheetContent side="left" className="w-full gap-0 overflow-hidden p-0 sm:max-w-sm">
+          <SheetHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-hairline pr-14">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <SheetTitle className="text-title-s font-semibold">
+                {t("casesCaseFile_caseFile")}
+              </SheetTitle>
+              <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
+            </div>
+            <div className="shrink-0">{selectToggle}</div>
           </SheetHeader>
-          <div className="px-4 pb-6">
+          {/* Room under the last row while selecting, so the bar never covers it. */}
+          <div
+            className={cn("min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6", selecting && "pb-48")}
+          >
             <nav aria-label={t("casesCaseFile_caseFile")}>
               <CaseFileIndex {...indexProps} />
             </nav>
           </div>
-          {/* Under the thumb: zero height, so it never moves the list; the bar floats
-              over the bottom of the panel while the list scrolls (the filings list's
-              touch bar). */}
-          {selectBar ? (
-            <div className="pointer-events-none sticky bottom-0 z-10 h-0">
-              <div className="absolute inset-x-4 bottom-[calc(--spacing(4)+env(safe-area-inset-bottom))]">
-                {selectBar}
-              </div>
+          {/* Under the thumb, floating over the list clear of the panel's bottom edge
+              (the filings list's touch bar). */}
+          {selecting ? (
+            <div className="pointer-events-none absolute inset-x-4 bottom-[calc(--spacing(8)+env(safe-area-inset-bottom))] z-10">
+              {selectBar(true)}
             </div>
           ) : null}
         </SheetContent>
@@ -385,11 +390,13 @@ function CaseFileReady({
           className="hidden self-stretch bg-hairline md:pointer-fine:block md:landscape:block"
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-4">
-          {/* One wrapping row at every width: the name on the left, the switch
-              and the two actions at the far end. When a long name leaves no
-              room they drop to their own line and still keep the far end
-              (owner, Sept 21: stacked on the left they read as stray). */}
-          <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2">
+          {/* On the desk, one wrapping row: the name on the left, the switch and the
+              two actions at the far end; when a long name leaves no room they drop
+              to their own line and keep the far end (owner, Sept 21). Under a
+              finger the panel is too narrow to share: the switch and actions take
+              the top line, switch left and actions right, and the name sits under
+              them at full width (owner, Dec 10). */}
+          <div className="flex shrink-0 flex-col-reverse gap-3 md:pointer-fine:flex-row md:pointer-fine:flex-wrap md:pointer-fine:items-center md:pointer-fine:justify-between md:pointer-fine:gap-2 md:landscape:flex-row md:landscape:flex-wrap md:landscape:items-center md:landscape:justify-between md:landscape:gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <h2 className="min-w-0 text-body font-semibold">
                 {selected && !isCaseFileFolder(selected)
@@ -407,7 +414,7 @@ function CaseFileReady({
               ) : null}
             </div>
             {isLeaf ? (
-              <div className="ml-auto flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 md:pointer-fine:ml-auto md:pointer-fine:justify-start md:landscape:ml-auto md:landscape:justify-start">
                 <DocumentViewSwitch
                   view={view}
                   onViewChange={(next) => {
@@ -439,9 +446,9 @@ function CaseFileReady({
       </Card>
       {/* On the desk the bar floats at the bottom right of the window, over the open
           document and clear of the list, wherever the page is scrolled. */}
-      {selectBar ? (
+      {selecting ? (
         <div className="pointer-events-none fixed right-6 bottom-6 z-30 hidden max-w-[calc(100vw---spacing(12))] md:pointer-fine:block md:landscape:block">
-          {selectBar}
+          {selectBar(false)}
         </div>
       ) : null}
       <MarkEvidenceDialog
@@ -783,6 +790,7 @@ function scrollNodeIntoIndex(node: HTMLElement) {
  * only a seat that marks evidence.
  */
 function CaseFileSelectBar({
+  compact,
   count,
   error,
   busy,
@@ -790,6 +798,8 @@ function CaseFileSelectBar({
   onDownload,
   onMark,
 }: {
+  /** In the side panel: the count and Clear on one line, the acts sharing the next. */
+  compact: boolean;
   count: number;
   error: string | null;
   busy: boolean;
@@ -799,6 +809,41 @@ function CaseFileSelectBar({
 }) {
   const t = useTranslations();
   const shown = count > 0 || Boolean(error);
+  const download = (
+    <Button
+      type="button"
+      variant={onMark ? "outline" : "default"}
+      disabled={busy}
+      onClick={onDownload}
+    >
+      <DownloadIcon data-icon="inline-start" aria-hidden />
+      {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
+    </Button>
+  );
+  const mark = onMark ? (
+    <Button type="button" onClick={onMark} className={cn(compact && "flex-1")}>
+      {t("casesCaseFile_markAsEvidence")}
+    </Button>
+  ) : null;
+  /* In the side panel's width both labels do not fit beside each other: with Mark as
+     evidence there, Download keeps only its icon and Mark takes the rest of the line. */
+  const compactDownload = onMark ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      disabled={busy}
+      onClick={onDownload}
+      aria-label={busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
+    >
+      <DownloadIcon aria-hidden />
+    </Button>
+  ) : (
+    <Button type="button" disabled={busy} onClick={onDownload} className="flex-1">
+      <DownloadIcon data-icon="inline-start" aria-hidden />
+      {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
+    </Button>
+  );
   return (
     <div
       role="region"
@@ -806,14 +851,23 @@ function CaseFileSelectBar({
       inert={!shown || undefined}
       className={cn(
         "pointer-events-auto flex flex-col gap-2 rounded-xl border border-hairline bg-card px-4 py-3 shadow-modal transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity",
+        compact && "gap-3",
         !shown &&
           "translate-y-[calc(100%+--spacing(8))] opacity-0 duration-200 motion-reduce:translate-y-0",
       )}
     >
       {error ? <FieldError role="alert">{error}</FieldError> : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-x-6 gap-y-2",
+          compact && "flex-col items-stretch",
+        )}
+      >
         <p
-          className="flex flex-wrap items-center gap-x-3 text-body-compact text-muted-foreground"
+          className={cn(
+            "flex items-center gap-x-3 text-body-compact text-muted-foreground",
+            compact && "justify-between",
+          )}
           aria-live="polite"
         >
           <span className="tabular-nums">
@@ -823,22 +877,17 @@ function CaseFileSelectBar({
             {t("casesCaseFile_clear")}
           </Button>
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={onMark ? "outline" : "default"}
-            disabled={busy}
-            onClick={onDownload}
-          >
-            <DownloadIcon data-icon="inline-start" aria-hidden />
-            {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
-          </Button>
-          {onMark ? (
-            <Button type="button" onClick={onMark}>
-              {t("casesCaseFile_markAsEvidence")}
-            </Button>
-          ) : null}
-        </div>
+        {compact ? (
+          <div className="flex gap-2">
+            {compactDownload}
+            {mark}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {download}
+            {mark}
+          </div>
+        )}
       </div>
     </div>
   );
