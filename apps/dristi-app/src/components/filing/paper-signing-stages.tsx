@@ -36,6 +36,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { StatusFieldControl } from "@/components/feedback";
 import { MobileField } from "@/components/filing/mobile-field";
+import { PANEL_CLASS } from "@/components/shell/panel";
 import { StageColumn } from "@/components/filing/sign-stages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -168,15 +169,25 @@ function PaperSection({
           <h3 className="text-body font-semibold">{title}</h3>
           {aside}
         </div>
-        {line ? <p className="text-body-compact text-muted-foreground">{line}</p> : null}
+        {typeof line === "string" ? (
+          <p className="text-body-compact text-muted-foreground">{line}</p>
+        ) : (
+          line
+        )}
       </div>
       {children}
     </section>
   );
 }
 
-/** Rows on the dialog's own surface: a hairline frame, never a card in a card. */
-const ROW_LIST = "divide-y divide-hairline rounded-xl border border-hairline";
+/**
+ * The window's body is the warm canvas, so what the filer acts on sits on it as a white
+ * panel (the product's lifted-panel recipe), not as an outline on beige.
+ */
+const PANEL = cn("rounded-xl border bg-card", PANEL_CLASS);
+const ROW_LIST = cn(PANEL, "divide-y divide-hairline");
+/** Between a stage's two sections; the upload's message line sits inside this space. */
+const SECTION_GAP = "gap-10";
 
 /* ───────────────────────────── 1. Print and sign ───────────────────────── */
 
@@ -217,20 +228,27 @@ export function PaperSignersStage({
   return (
     <StageColumn>
       {trail}
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col items-start gap-3">
-          {/* The ask and what went wrong getting the copy share one line. */}
-          <div aria-live="polite" className="w-full">
-            {problem ? (
-              <MessageLine tone="error">{problem}</MessageLine>
-            ) : (
-              <p className="text-body">{t("paperSigningStages_printAndHaveEveryPartySign")}</p>
-            )}
-          </div>
+      <div className={cn("flex flex-col", SECTION_GAP)}>
+        <PaperSection
+          title={t("paperSigningStages_printTheComplaint")}
+          line={
+            <div aria-live="polite">
+              {problem ? (
+                <MessageLine tone="error" className="min-h-0">
+                  {problem}
+                </MessageLine>
+              ) : (
+                <p className="text-body-compact text-muted-foreground">
+                  {t("paperSigningStages_everyPartySignsByHand")}
+                </p>
+              )}
+            </div>
+          }
+        >
           <Button
             type="button"
             variant="outline"
-            className="w-full sm:w-auto"
+            className="w-full self-start sm:w-auto"
             disabled={copy.state.status === "preparing"}
             onClick={copy.onGet}
           >
@@ -243,7 +261,7 @@ export function PaperSignersStage({
               ? t("paperSigningStages_printOrSaveAsPdf")
               : t("paperSigningStages_downloadComplaintPdf")}
           </Button>
-        </div>
+        </PaperSection>
 
         <PaperSection
           title={t("paperSigningStages_complainantsConfirmByOtp")}
@@ -421,7 +439,7 @@ export function PaperUploadStage({
         >
           <StatusFieldControl attempt={fileRefused ? refusal.attempt : 0}>
             {file ? (
-              <div className="flex items-center gap-3 rounded-xl border border-hairline py-2 ps-4 pe-2">
+              <div className={cn(PANEL, "flex items-center gap-3 py-2 ps-4 pe-2")}>
                 <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-body-compact font-medium">{file.name}</p>
@@ -444,7 +462,7 @@ export function PaperUploadStage({
                 onClick={onChoose}
                 data-invalid={fileError ? true : undefined}
                 aria-describedby={fileError ? "paper-file-line" : undefined}
-                className="flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-input px-6 py-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
+                className="flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-input bg-card px-6 py-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20"
               >
                 <UploadIcon className="mb-1 size-5 text-muted-foreground" aria-hidden />
                 <span className="text-body-compact font-medium text-foreground">
@@ -457,7 +475,7 @@ export function PaperUploadStage({
             )}
           </StatusFieldControl>
         </PaperSection>
-        <div className="mt-1 min-h-6" aria-live="polite">
+        <div className="mt-1.5 min-h-6" aria-live="polite">
           {problem ? (
             <MessageLine
               id="paper-file-line"
@@ -469,7 +487,7 @@ export function PaperUploadStage({
           ) : null}
         </div>
 
-        <div className="mt-3">
+        <div className="mt-2.5">
           <PaperSection
             title={t("paperSigningStages_confirmByOtp")}
             line={
