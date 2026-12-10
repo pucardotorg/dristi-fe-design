@@ -393,4 +393,13 @@ describe("signing in the sandbox", () => {
     await api.addParty(caseId, "complainants", complainantBodies(complainant())[0]);
     await rejectsWith(api.getComplaintPdf(caseId), 400, "E07005");
   });
+
+  it("answers a seeded sample draft, which has no case, with the sample PDF", async (t) => {
+    const api = sandbox();
+    const pdf = new Blob(["%PDF-"], { type: "application/pdf" });
+    t.mock.method(globalThis, "fetch", async () => new Response(pdf));
+    const got = await api.getComplaintPdf("sample-draft-7");
+    assert.equal(got.type, "application/pdf");
+    await rejectsWith(api.getComplaintPdf("not-a-case"), 404);
+  });
 });

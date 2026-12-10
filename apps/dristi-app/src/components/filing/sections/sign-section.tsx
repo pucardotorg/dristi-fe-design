@@ -728,7 +728,7 @@ export function SignSection() {
   };
   /* The complaint itself downloads as the backend renders it; a draft with no backend
      case prints the page. A failure is a toast: this is the page, not a dialog. */
-  const complaint = useComplaintDownload(draft.caseId);
+  const complaint = useComplaintDownload(draft);
   const getComplaint = async () => {
     if (!complaint.download) return printFile();
     const result = await complaint.download();

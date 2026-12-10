@@ -320,6 +320,14 @@ export type SandboxCase = {
 
 /** The sample PDF the sandbox shows for every complaint: no PDF is rendered here. */
 const SAMPLE_COMPLAINT_PDF = "/case-file/01-complaint.pdf";
+/** The ids `sample-drafts.ts` seeds its drafts under. */
+const SAMPLE_DRAFT_PREFIX = "sample-draft-";
+
+async function fetchSampleComplaint(): Promise<Blob> {
+  const response = await fetch(SAMPLE_COMPLAINT_PDF);
+  if (!response.ok) throw refused(500, "The complaint PDF could not be built.", "E04011");
+  return response.blob();
+}
 
 /** Where the sandbox keeps its cases. */
 export type CaseStore = {
@@ -1074,6 +1082,9 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async getComplaintPdf(caseId: string): Promise<Blob> {
     return this.serial(async () => {
+      /* A seeded sample draft (`sample-drafts.ts`) was never sent to a case, so it has no
+         case id; it asks by its draft id and gets the sample PDF, as a case would. */
+      if (caseId.startsWith(SAMPLE_DRAFT_PREFIX)) return fetchSampleComplaint();
       const errors = missingPieces(await this.forRead(caseId));
       if (errors.length > 0) {
         throw new ApiError({
@@ -1084,9 +1095,7 @@ export class SandboxCaseFiling implements CaseFilingRepository {
           fieldErrors: Object.fromEntries(errors.map((e) => [e.field, [e.message]])),
         });
       }
-      const response = await fetch(SAMPLE_COMPLAINT_PDF);
-      if (!response.ok) throw refused(500, "The complaint PDF could not be built.", "E04011");
-      return response.blob();
+      return fetchSampleComplaint();
     });
   }
 
