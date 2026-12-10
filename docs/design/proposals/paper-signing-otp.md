@@ -23,26 +23,36 @@ second modal.
 
 ### 1. Get it signed
 
-- Small illustration at the top, in the bulk filing language (see Illustration).
+- **The complaint PDF leads the screen** as a file card: "Complaint PDF · Unsigned copy"
+  with a filled **Download** button (owner, 2026-12-10, after a review by Anshumanth: a
+  filer could read screen 1 as information, click through, and reach the upload with no
+  way to get the copy). The button drops to outline once the PDF is downloaded in this
+  window. It downloads `getComplaintPdf` for the case; a draft with no backend case yet
+  prints the page instead, and the button says **Print**. Not connected yet and failed
+  show under the card. This card replaced the illustration.
 - Title, then the list of everyone whose hand signature must be on the PDF: each
   complainant, or their PoA holder or authorised representative (`SIG-03`), and the
   advocate on record. Plain rows, no warning banner: it is the step, not an alert.
-- A large outline **Print or save as PDF** button (the print action, which also saves the
-  PDF). It stays outline: the one teal action in the view is Send.
 - A "Who signs" card with the count of signatures.
 - Each complainant row (the people `phoneConfirmers()` returns) shows the number the OTP
   goes to as `•••• 0000`. **A row with no number takes it inline**: a mobile field that
   saves to that person's record in the draft (complainant, PoA holder or representative,
   whichever `phoneConfirmers()` reads), with the Complainant section's own validation.
   Changing a number later still voids that person's confirmation (`phoneConfirmed`).
-- Primary: **Send OTP and upload** ("Send OTPs and upload" with more than one complainant).
-  Disabled until every row has a number; the missing rows are what say why.
+- Primary: **It's signed — send the OTP** ("…send the OTPs" with more than one; "It's
+  signed — continue" when no OTP is owed). It names the checkpoint, because pressing it
+  texts the complainants: it is not a "next". Disabled until every row has a number; the
+  missing rows are what say why. It is not gated on the download: the filer may have
+  printed the copy earlier.
 - Secondary: **Choose another way** (back to e-signing), as today.
 
 ### 2. Upload and confirm
 
 - A neutral notice: "OTP sent to Ragini Thakkar." ("An OTP has been sent to each of the N
   people below." when there are several). Not a warning. The number is on each row.
+- The complaint PDF again, quiet (no fill, a ghost **Download**), right above the upload
+  area: the copy going out next to the copy coming back, and a way back to it for anyone
+  who skipped screen 1.
 - The upload area: drop zone, then the chosen file with Replace. Same formats and size.
 - **Enter the OTP**: one 6-digit field per complainant, labelled with their name and
   `•••• 0000`, with **Resend OTP** at the row's right. Scanning and uploading take
@@ -83,6 +93,9 @@ the court fee is often open the moment the copy is submitted.
   which have not changed. Editing the case already clears oaths (`discardSignatures`).
 
 ## Illustration
+
+Removed on 2026-12-10: the complaint file card took its place on screen 1. Kept for the
+record:
 
 Bulk filing draws its pictures in code, not image files: hairline paper on a tinted
 panel, text as placeholder bars (`components/bulk/format-choice.tsx` `SheetArt`,
