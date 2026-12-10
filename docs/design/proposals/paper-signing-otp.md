@@ -14,7 +14,7 @@ losing the upload. The link-to-another-device model needs a paragraph of copy to
 
 `SIG-05` (v50.51, 2026-12-04) already moves the OTP onto the uploader's screen: each
 complainant gets an OTP by SMS and the filer types it in. Nothing in this window opens or
-manages a link any more.
+manages a link for the OTP any more; the oath keeps its link (see Oath).
 
 ## Flow
 
@@ -50,22 +50,27 @@ second modal.
 - Each OTP is checked as its sixth digit goes in: no Confirm button. A right one turns the
   row to "Confirmed"; a wrong or expired one is a field error on that row; the file stays.
 - Primary: **Submit signed complaint**, enabled once the file is in and every row is
-  confirmed (with its oath, where the state has one).
+  confirmed. It does not wait on any oath.
 - Back returns to screen 1 without losing the file.
 
 ### Oath (states with `oathRequired`: Gujarat)
 
-**Owner decision, 2026-12-09:** the oath is recorded in this window, right after the OTP,
-with the complainant (or PoA holder or representative) at the advocate's desk, using the
-existing `OathCapture`. The window moves to it as soon as that person's OTP is right; Back
-returns to the upload and the row then offers **Record the oath**. A confirmation is
-complete only with its oath (`OTH-3` `[DERIVED]`), so Submit waits for both.
+**Owner decision, 2026-12-10** (replaces the desk oath of 2026-12-09): only the OTP moves
+onto the filer's screen. The oath stays as it was: each complainant (or PoA holder or
+representative) records it on their own device, through the SMS link or their pending
+task (`OTH-3`, §18.3). This matches the PRD, so there is no conflict to raise.
 
-**Conflict to raise with the PM:** `OTH-3` and §18.3, both `[OWNER]` in the PRD, say the
-oath is recorded on the person's **own device**, through the SMS link, **not** on the
-uploader's screen. This brief departs from that. The PRD-compliant alternative is to keep
-the SMS link for the oath only, with a row status ("Oath pending") on screen 2. Build the
-owner's version; the PR names the departure.
+- The window never records another person's oath. An OTP row ends at "Confirmed".
+- On **Submit signed complaint** each complainant not at the keyboard gets their oath link.
+  The outcome says so: "{name} gets a link by SMS to record their oath. The court fee
+  opens once it is in." (or "Each complainant gets…" for several). The roster shows
+  "Oath pending" on those rows.
+- A filer who is also a complainant takes their own oath straight after: the outcome's
+  footer is **I'll take it later** / **Continue to the oath**, as on the e-sign path.
+- The Sign step offers the reminder and the sandbox links again once the copy is in, for
+  the oaths only. Before the upload it offers none: nobody acts by link then.
+- The link screen (`/sign`) already opens on the oath for a complainant whose OTP is in;
+  its confirm-by-OTP stage is now reached only by drafts from before this change.
 
 ## Illustration
 
@@ -84,15 +89,15 @@ language. Screen 1 only, small, with no meaning that depends on it (`aria-hidden
 - A number added in the window writes to the field the Complainant section edits. Against
   the backend the case is frozen at this point, so the number cannot reach the case; a
   missing number should be caught before signing (`validateCase`). Engineering to decide.
-- The Sign step behind the window no longer offers "Send a reminder" or the sandbox "open
-  their link" on paper: nobody acts anywhere else.
+- The Sign step behind the window offers "Send a reminder" and the sandbox "open their
+  link" on paper only once the signed copy is in, for the oaths still owed.
 
 - Sandbox: Send OTP writes nothing outside the draft; any 6 digits confirms. A hint saying
   so shows only when `IS_SANDBOX`.
 - Backend: no endpoint sends or checks this OTP yet. Against the backend, Send OTP shows
   "not connected yet" (`isNotIntegratedError`) and the copy never says an SMS went out.
-- Removed: "Sandbox: open their link", "Resend link", and the paragraph about links. The
-  `/sign` link screen stays for e-signing; this window no longer points to it.
+- Removed from this window: "Sandbox: open their link", "Resend link", and the paragraph
+  about links. The `/sign` link screen stays for e-signing and for the paper oath.
 - The SMS text (case named, "share only if you signed this complaint") is backend copy in
   the Notifications table. Engineering and PM own it; the PR asks for it.
 
