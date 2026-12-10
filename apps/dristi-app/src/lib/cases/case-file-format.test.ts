@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { flattenLeaves, type CaseFileNode } from "./case-file";
-import { caseFileBaseId, caseFileTree, isMarkableCaseFileDoc } from "./case-file-format";
+import {
+  caseFileBaseId,
+  caseFileTree,
+  isMarkableCaseFileDoc,
+  stateExhibits,
+} from "./case-file-format";
 import { SandboxCasesRepository } from "./data/sandbox";
 import type { CaseFileDocument } from "./types";
 
@@ -218,5 +223,15 @@ describe("case file sandbox data", () => {
       ["exhibitsThroughWitness CW2", 1],
       ["exhibitsThroughWitness DW1", 3],
     ]);
+  });
+
+  it("knows the sample case's own exhibit numbers, so they are not marked again", () => {
+    const sample: CaseFileDocument[] = [
+      { id: "legal-demand-notice", category: "original-filing", name: "Notice", href: "/n.pdf" },
+      { id: "cheque", category: "original-filing", name: "Cheque", href: "/f.pdf" },
+    ];
+    const exhibitFor = stateExhibits("kerala", sample, none);
+    assert.equal(exhibitFor("legal-demand-notice"), "Ext.P3");
+    assert.equal(exhibitFor("cheque"), undefined);
   });
 });

@@ -42,7 +42,12 @@ import {
   type CaseFileView,
 } from "@/lib/cases/case-file";
 import { caseFileDigitalPane, caseFileRegisterDocumentId } from "@/lib/cases/case-file-digital";
-import { caseFileBaseId, caseFileTree, isMarkableCaseFileDoc } from "@/lib/cases/case-file-format";
+import {
+  caseFileBaseId,
+  caseFileTree,
+  isMarkableCaseFileDoc,
+  stateExhibits,
+} from "@/lib/cases/case-file-format";
 import { useSessionValue } from "@/lib/cases/demo-session";
 import { documentsFile } from "@/lib/cases/documents";
 import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
@@ -188,15 +193,19 @@ function CaseFileReady({
 
   /* The state's format (case-file.md §6.2), with each document's exhibit number in its
      name and Exhibits built from the numbers given (CFL-09, CFL-31). */
+  const storedExhibit = useCallback(
+    (id: string) => evidenceTarget(id).number ?? undefined,
+    [evidenceTarget],
+  );
   const tree = useMemo(
-    () =>
-      caseFileTree(
-        court,
-        documents,
-        (id) => evidenceTarget(id).number ?? undefined,
-        (key, values) => t(key, values),
-      ),
-    [court, documents, evidenceTarget, t],
+    () => caseFileTree(court, documents, storedExhibit, (key, values) => t(key, values)),
+    [court, documents, storedExhibit, t],
+  );
+  /* The number each document shows, the sample case's own included, so one that
+     already has a number is not offered Mark as evidence again (CFL-31). */
+  const exhibitFor = useMemo(
+    () => stateExhibits(court, documents, storedExhibit),
+    [court, documents, storedExhibit],
   );
   const asked = findNode(tree, docId);
   const shownId = asked && !isCaseFileFolder(asked) ? docId : (firstLeaf(tree)?.id ?? docId);
@@ -240,10 +249,15 @@ function CaseFileReady({
     evidence: {
       /* Only the categories in case-file.md §1.2 can be marked (CFL-22). */
       canMark: (nodeId: string) =>
-        canMark && isMarkableCaseFileDoc(documents, nodeId) && !evidenceTarget(nodeId).number,
+        canMark &&
+        isMarkableCaseFileDoc(documents, nodeId) &&
+        !evidenceTarget(nodeId).number &&
+        !exhibitFor(caseFileBaseId(nodeId)),
       onMark: (nodeId: string) => {
         const target = evidenceTarget(nodeId, findNode(tree, nodeId)?.label);
-        if (!target.number) setMarking({ id: target.key, title: target.title });
+        if (!target.number && !exhibitFor(caseFileBaseId(nodeId))) {
+          setMarking({ id: target.key, title: target.title });
+        }
       },
     },
   };

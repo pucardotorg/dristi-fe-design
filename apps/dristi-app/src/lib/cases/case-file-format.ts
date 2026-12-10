@@ -246,9 +246,10 @@ function sequenceOf(exhibit: string): { sequence: string; group: string; n: numb
  * - Punjab & Haryana: the complainant's documents CW1/n and the accused's DW1/n.
  *   E1, E2 … is a fallback, so nothing is put in it.
  * The sample case's own exhibits come from SAMPLE_EXHIBITS; a document marked in the
- * demo takes the next number in its sequence after them.
+ * demo takes the next number in its sequence after them. Exported so Mark as evidence
+ * can tell a document that already has a number, whichever way it got it (CFL-31).
  */
-function stateExhibits(
+export function stateExhibits(
   court: CourtId,
   documents: CaseFileDocument[],
   stored: ExhibitFor,
