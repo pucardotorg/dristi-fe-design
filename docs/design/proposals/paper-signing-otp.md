@@ -47,58 +47,53 @@ first. A confirmed row keeps its digits, locked, so nothing below it moves. The 
 stays **Sign on paper** on both screens; the stepper says where. The outcome says
 **Signed · oath pending** for a complainant, not just "Oath pending".
 
+**Simplify, 2026-12-10** (owner: a simple modal drawn as one; product: advocates need no
+OTP, since they are added by bar ID and name and can be removed if wrong). Every party
+signs the paper, so screen 1 no longer lists signatories: it lists the complainants, the
+only people the OTP asks anything of. Each screen is two plain sections on the dialog's
+own surface, rows in a hairline frame, no card in the modal, one line of copy a section.
+Remove sits beside Replace; replacing or removing a copy with an OTP in play asks first
+(a confirm over the window) and then says "The earlier OTPs no longer count" in a toast.
+
 ### 1. Print and sign
 
-- **Download complaint PDF**, full width, outline (the footer's Continue is the one
-  primary), with a tick once used in this window, and "Print it and have each signatory below sign by hand." under it. It
-  downloads `getComplaintPdf` for the case (the seeded sandbox samples get the sample
-  PDF); a draft with no case prints the page and says **Print or save as PDF**. Not
-  connected yet and failed replace the line under it. Not gated: the filer may have
-  printed it earlier.
-- Two groups in one card, each with its rule said once (`SIG-05`):
-  **Complainants** ("Complainant" for one): "Confirm by OTP after you upload. The oath
-  link goes with it." **Advocates**: "Sign by hand only. No OTP." The copy never says
-  "verify identity": an OTP proves the number on record, not who holds it.
-- Rows carry only who: name, **You** for the person at the keyboard, and for a
-  complainant `•••• 0000`, after "PoA holder for {name}" or "For {name}" when they sign
-  for someone (`SIG-03`). Advocates keep "Advocate for {name}". **A row with no number takes it
-  inline** (the Complainant section's validation); changing a number later still voids
-  that person's confirmation (`phoneConfirmed`). The signature count is gone.
-- Primary: **Continue to upload**, disabled until every row has a number (the missing
-  rows say why). **Nothing is sent from this screen**, so a click-through texts nobody and
-  Back never sends twice.
-- Secondary: **Choose another way** (back to e-signing).
+- "Print the complaint and have every party sign it by hand." and **Download complaint
+  PDF** (outline: the footer's Continue is the one primary), with a tick once used in
+  this window. It downloads `getComplaintPdf` for the case (the seeded sandbox samples get
+  the sample PDF); a draft with no case prints the page and says **Print or save as PDF**.
+  Not connected yet and failed take the line above the button. Not gated.
+- **Complainants confirm by OTP**: "After you upload, each gets an OTP and a link to
+  record their oath." (without the oath where the state asks none: "…an OTP to confirm
+  their signature."). Rows: name, **You**, "PoA holder for {name}" or "For {name}" when
+  they sign for someone (`SIG-03`), and `•••• 0000` at the right. **A row with no number
+  takes it inline** (the Complainant section's validation); changing a number later still
+  voids that person's confirmation (`phoneConfirmed`). Advocates are not listed.
+- Primary: **Continue to upload**, disabled until every row has a number. **Nothing is
+  sent from this screen.** Secondary: **Choose another way** (back to e-signing).
 
 ### 2. Upload and confirm
 
-- The upload area: **Select the signed complaint**, then the chosen file with Replace.
-  Same formats and size. Under it, a link: **Download the unsigned complaint**, for anyone
-  who skipped screen 1.
-- **Confirm by OTP**: "Send the OTP when they can read it out to you. Entering it confirms
-  their signature on this copy." Under the rows: "Advocates sign by hand only and are not
-  confirmed by OTP."
-- **The rows wait for the copy.** Until one is attached, Send OTP is disabled and each
-  row's line says "Upload the signed copy first." An OTP confirms the signature on one
-  copy (`attachSignedCopy`, `confirmedOnCopy`): attaching a copy clears every
-  confirmation, and Replace on a copy with confirmations asks in the card first
-  ("Replacing the copy cancels the confirmations so far…", Keep this copy / Replace
-  copy). A confirmation left by an earlier opening with no copy counts for nothing.
-- Each row has its own **Send OTP**. It sends the OTP, and the oath link where one is due.
-  The boxes then open and take the focus, with "OTP and oath link sent at 11:38 AM" under
-  them, and **Resend OTP** at the row's right ("…sent again at …" after a resend). Sending
-  at the row keeps the OTP fresh: sent from screen 1, it aged through the scan and the
-  upload. How long an OTP stays valid is not decided (open question), so there is no
-  countdown.
-- Each OTP is checked as its sixth digit goes in: no Confirm button. A right one turns the
-  row to "Confirmed" with its digits locked in the boxes and "Signature confirmed at …"
-  under them, so the row keeps its height; a wrong or expired one turns the row's line red: "This OTP is
-  incorrect or has expired. Check it or resend." OTP boxes are 44px.
-- Primary: **Submit signed complaint**, always enabled. Pressed with something missing,
-  it says what, in the lines already there (DS refusal motion, `feedback-states`): "Upload
-  the signed complaint to submit." on the drop zone, and "Send the OTP to confirm this
-  signature." or "Enter the OTP to confirm this signature." on each open row. The first
-  missing thing takes the focus. Sending a row's OTP clears its error. It never
-  waits on an oath.
+- **Signed complaint**, with **Unsigned copy** (download) at the end of the heading row
+  for anyone who skipped screen 1. Then **Select the signed complaint** (same formats and
+  size), or the chosen file with **Replace** and **Remove**. Under it, a line kept for
+  what went wrong ("Upload the signed complaint to submit."), so nothing moves when it
+  appears.
+- **Confirm by OTP**: "Enter the OTP sent to each complainant's mobile." Until a copy is
+  attached it says "Upload the signed copy first, then send each OTP." and every Send OTP
+  is disabled. An OTP confirms the signature on one copy (`attachSignedCopy`,
+  `confirmedOnCopy`): a new or removed copy clears every confirmation, asked first when
+  an OTP was sent or confirmed.
+- A row before sending is a name, `•••• 0000` and **Send OTP**: nothing else to read. It
+  sends the OTP, and the oath link where one is due; the boxes open and take the focus,
+  with "OTP and oath link sent at 11:38 AM" under them and **Resend OTP** at the right.
+  How long an OTP stays valid is not decided (open question), so there is no countdown.
+- Each OTP is checked as its sixth digit goes in: no Confirm button. A right one shows
+  **Confirmed** at the right, its digits locked and "Signature confirmed at …" under
+  them, so the row keeps its height; a wrong or expired one turns that line red.
+- Primary: **Submit signed complaint**, always enabled. Pressed with something missing, it
+  says what in place (DS refusal motion): the line under the upload, "Not sent" beside an
+  unsent row's number (its Send OTP shakes), "Enter the OTP to confirm." under a sent
+  one. The first missing thing takes the focus. It never waits on an oath.
 - Back returns to screen 1 without losing the file or the OTPs sent.
 
 The Sign step's own "Print or save as PDF" beside the complaint is **Download complaint
