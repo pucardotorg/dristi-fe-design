@@ -13,8 +13,8 @@ import { isIndianMobile, toNationalMobile } from "@/lib/auth/mobile";
 
 import { getCaseFilingRepository } from "./data";
 import { mobileConflicts, type MobileOwner } from "./mobile-conflicts";
-import { confirmerSlot } from "./selectors";
-import type { FilingDraft, PhoneConfirmer } from "./types";
+import { confirmerSlot, phoneConfirmed, phoneConfirmers } from "./selectors";
+import type { FilingDraft, PhoneConfirmer, StoredFileRef } from "./types";
 
 /** The draft field a confirmer's number is kept in. */
 export type ConfirmerNumberField =
@@ -48,6 +48,29 @@ export function setConfirmerMobile(draft: FilingDraft, confirmerId: string, mobi
   if (field.kind === "poa-holder") c.poaHolder.mobile = mobile;
   else if (field.kind === "representative") c.rep.mobile = mobile;
   else c.mobile = mobile;
+}
+
+/**
+ * Put a signed copy on the draft, the first or a replacement. An OTP confirms the
+ * signature on one copy, so a new copy clears every confirmation: each is taken again on
+ * it (owner, 2026-12-10). Call inside the store's `update`.
+ */
+export function attachSignedCopy(draft: FilingDraft, copy: StoredFileRef): void {
+  draft.sign.signedCopy = copy;
+  draft.sign.confirmed = {};
+}
+
+/**
+ * This confirmer has confirmed the signed copy now on the draft. With no copy there is
+ * nothing to have confirmed, whatever an earlier opening of the window left behind.
+ */
+export function confirmedOnCopy(draft: FilingDraft, person: PhoneConfirmer): boolean {
+  return draft.sign.signedCopy !== null && phoneConfirmed(draft, person);
+}
+
+/** How many confirmations replacing the signed copy now would clear. */
+export function confirmationsOnCopy(draft: FilingDraft): number {
+  return phoneConfirmers(draft).filter((p) => confirmedOnCopy(draft, p)).length;
 }
 
 /**

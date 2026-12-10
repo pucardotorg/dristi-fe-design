@@ -3,6 +3,9 @@ import { describe, it } from "node:test";
 
 import { blankComplainant, createBlankDraft } from "./blank";
 import {
+  attachSignedCopy,
+  confirmationsOnCopy,
+  confirmedOnCopy,
   confirmerMobileConflict,
   confirmerNumberField,
   hasSendableNumber,
@@ -77,5 +80,43 @@ describe("paper signing: the OTP on a draft with no backend case", () => {
     const [person] = phoneConfirmers(d);
     assert.equal(await verifyConfirmationOtp(d, person, "000000"), true);
     assert.equal(await verifyConfirmationOtp(d, person, "12345"), false);
+  });
+});
+
+describe("paper signing: a confirmation belongs to one signed copy", () => {
+  const copy = (id: string) => ({
+    id,
+    name: `${id}.pdf`,
+    size: 2000,
+    type: "application/pdf",
+    ext: "PDF",
+  });
+
+  function confirmedDraft(): FilingDraft {
+    const d = draft();
+    d.complainants[0].mobile = "9847012345";
+    const [person] = phoneConfirmers(d);
+    d.sign.confirmed[person.id] = { mobileTail: "2345", at: "2026-12-10T06:00:00.000Z" };
+    return d;
+  }
+
+  it("counts nothing as confirmed while no copy is attached", () => {
+    const d = confirmedDraft();
+    const [person] = phoneConfirmers(d);
+    assert.equal(confirmedOnCopy(d, person), false);
+    assert.equal(confirmationsOnCopy(d), 0);
+  });
+
+  it("clears every confirmation when a copy is attached or replaced", () => {
+    const d = confirmedDraft();
+    attachSignedCopy(d, copy("first"));
+    const [person] = phoneConfirmers(d);
+    assert.equal(confirmedOnCopy(d, person), false);
+
+    d.sign.confirmed[person.id] = { mobileTail: "2345", at: "2026-12-10T06:05:00.000Z" };
+    assert.equal(confirmationsOnCopy(d), 1);
+    attachSignedCopy(d, copy("second"));
+    assert.equal(d.sign.signedCopy?.id, "second");
+    assert.equal(confirmationsOnCopy(d), 0);
   });
 });
