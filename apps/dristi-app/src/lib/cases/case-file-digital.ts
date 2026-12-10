@@ -3,6 +3,15 @@
  * Complaint tab uses, filled from existing dummy packs. A paper with no
  * structured fixture stays undefined; the UI must not invent the filing.
  */
+import {
+  applicationsFile,
+  filingStatusLabel,
+  submissionTypeLabel,
+  submittedByName as applicationRaisedBy,
+  submittedBySideLabel as applicationSide,
+  type Submission,
+  type SubmissionPerson,
+} from "./applications";
 import { complaintPane, type ComplaintField, type ComplaintPane } from "./complaint";
 import { CASES } from "./fixtures";
 import {
@@ -74,6 +83,19 @@ export function caseFileRegisterDocumentId(docId: string): string | undefined {
   return DOCUMENT_BY_DOC[docId] ?? ON_REGISTER[docId];
 }
 
+/**
+ * Case file leaf → Applications register id (CFL-21): an application is generated from
+ * the form filled in, so it can be read as that form's data, as the complaint is.
+ */
+const APPLICATION_BY_DOC: Record<string, string> = {
+  "application-production-return-memo": "sub-1001-returned",
+  "application-withdrawal": "sub-1001-withdrawal",
+  "application-additional-witnesses": "sub-1001-draft",
+  "application-bail": "sub-1001-bail",
+  "application-advancement": "sub-1001-reschedule",
+  "objection-advancement": "sub-1001-objection",
+};
+
 /** Case file leaf → hearing deposition ids, in file order. */
 const DEPOSITIONS_BY_DOC: Record<string, string[]> = {
   "witness-deposition-pw1": ["DEP-PW1-001", "DEP-PW1-002"],
@@ -121,6 +143,18 @@ export function caseFileDigitalPane(record: CaseRecord, docId: string): Complain
     const file = ordersFile(source);
     const order = file.orders.find((item) => item.id === orderId);
     return order ? orderPane(file.court, order) : undefined;
+  }
+
+  const applicationId = APPLICATION_BY_DOC[docId];
+  if (applicationId) {
+    const file = applicationsFile(source);
+    const submission = file.submissions.find((item) => item.id === applicationId);
+    if (!submission) return undefined;
+    const peopleById = new Map(file.people.map((person) => [person.id, person]));
+    const objectsTo = submission.objectionToId
+      ? file.submissions.find((item) => item.id === submission.objectionToId)
+      : undefined;
+    return applicationPane(submission, peopleById, objectsTo);
   }
 
   const filingId = DOCUMENT_BY_DOC[docId];
@@ -181,6 +215,44 @@ function orderPane(court: string, order: OrderRecord): ComplaintPane {
       field("Date issued", formatCaseDate(order.issuedOn)),
       field("Court", court),
       ...(order.partiesDisplay ? [field("Parties", order.partiesDisplay)] : []),
+    ],
+  };
+}
+
+/**
+ * The application as the data it was filed with: what the Applications register holds
+ * for it, in the record's order (who, when, what became of it), and what it asks the
+ * court, in the filer's words.
+ */
+function applicationPane(
+  submission: Submission,
+  peopleById: Map<string, SubmissionPerson>,
+  objectsTo: Submission | undefined,
+): ComplaintPane {
+  const date = (term: string, value: string | null) =>
+    value ? [field(term, formatCaseDate(value))] : [];
+  return {
+    title: submission.title,
+    badges: [filingStatusLabel(submission.status)],
+    fields: [
+      ...(submission.applicationNumber
+        ? [idField("Application number", submission.applicationNumber)]
+        : []),
+      field("Type", submissionTypeLabel(submission.type)),
+      field("Raised by", applicationRaisedBy(submission, peopleById)),
+      field("Side", applicationSide(submission, peopleById)),
+      ...date("Created on", submission.addedOn),
+      ...date("Submitted on", submission.submittedOn),
+      ...date("Taken up on", submission.onboardedOn),
+      ...date("Decision on", submission.decisionOn),
+      ...(objectsTo ? [field("Objection to", objectsTo.title)] : []),
+      ...(submission.linkedOrder ? [field("Linked order", submission.linkedOrder.label)] : []),
+    ],
+    blocks: [
+      ...(submission.request ? [{ title: "What it asks", body: submission.request }] : []),
+      ...(submission.courtResult
+        ? [{ title: "What the court decided", body: submission.courtResult }]
+        : []),
     ],
   };
 }
