@@ -21,13 +21,15 @@ export type ComplaintDownloadState =
  */
 export function useComplaintDownload(caseId: string | undefined): {
   state: ComplaintDownloadState;
-  download: (() => Promise<void>) | null;
+  /** Answers where it ended, for a host that reports it its own way (a toast on a page). */
+  download: (() => Promise<ComplaintDownloadState>) | null;
 } {
   const [state, setState] = React.useState<ComplaintDownloadState>({ status: "idle" });
 
-  const download = React.useCallback(async () => {
-    if (!caseId) return;
+  const download = React.useCallback(async (): Promise<ComplaintDownloadState> => {
+    if (!caseId) return { status: "idle" };
     setState({ status: "preparing" });
+    let next: ComplaintDownloadState;
     try {
       const pdf = await getCaseFilingRepository().getComplaintPdf(caseId);
       const url = URL.createObjectURL(pdf);
@@ -37,10 +39,12 @@ export function useComplaintDownload(caseId: string | undefined): {
       link.click();
       // Revoked later, not at once: Safari still reads the URL after the click returns.
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setState({ status: "done" });
+      next = { status: "done" };
     } catch (error: unknown) {
-      setState(isNotIntegratedError(error) ? { status: "not-connected" } : { status: "failed" });
+      next = isNotIntegratedError(error) ? { status: "not-connected" } : { status: "failed" };
     }
+    setState(next);
+    return next;
   }, [caseId]);
 
   return { state, download: caseId ? download : null };
