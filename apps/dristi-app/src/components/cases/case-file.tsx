@@ -243,8 +243,7 @@ function CaseFileReady({
   const selectToggle = (
     <Button
       type="button"
-      variant="ghost"
-      size="sm"
+      variant="outline"
       aria-pressed={selecting}
       onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
     >
