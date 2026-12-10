@@ -392,15 +392,16 @@ function CaseFileReady({
           className="hidden self-stretch bg-hairline md:pointer-fine:block md:landscape:block"
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-4">
-          {/* On the desk, one wrapping row: the name on the left, the switch and the
-              two actions at the far end; when a long name leaves no room they drop
-              to their own line and keep the far end (owner, Sept 21). Under a
-              finger the panel is too narrow to share: the switch and actions take
-              the top line, switch left and actions right, and the name sits under
-              them at full width (owner, Dec 10). */}
-          <div className="flex shrink-0 flex-col-reverse gap-3 md:pointer-fine:flex-row md:pointer-fine:flex-wrap md:pointer-fine:items-center md:pointer-fine:justify-between md:pointer-fine:gap-2 md:landscape:flex-row md:landscape:flex-wrap md:landscape:items-center md:landscape:justify-between md:landscape:gap-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <h2 className="min-w-0 text-body font-semibold">
+          {/* On the desk, one line: the name on the left, level with the switch and
+              the two actions at the far right, any badges under the name. When a
+              long name leaves no room, the switch and actions move up to a line of
+              their own above it (wrap-reverse), never below. On tablets and phones
+              the switch and actions always take the top line and the name sits
+              under them at full width (owner, Dec 10). */}
+          <div className="flex shrink-0 flex-col-reverse gap-3 md:pointer-fine:flex-row md:pointer-fine:flex-wrap-reverse md:pointer-fine:items-end md:pointer-fine:gap-x-4 md:landscape:flex-row md:landscape:flex-wrap-reverse md:landscape:items-end md:landscape:gap-x-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 md:pointer-fine:min-w-[min(100%,18rem)] md:landscape:min-w-[min(100%,18rem)]">
+              {/* pt-2 sets the name's first line level with the 40px controls. */}
+              <h2 className="min-w-0 text-body font-semibold md:pointer-fine:pt-2 md:landscape:pt-2">
                 {selected && !isCaseFileFolder(selected)
                   ? selected.label
                   : t("casesCaseFile_caseFile")}
@@ -416,7 +417,7 @@ function CaseFileReady({
               ) : null}
             </div>
             {isLeaf ? (
-              <div className="flex items-center justify-between gap-2 md:pointer-fine:ml-auto md:pointer-fine:justify-start md:landscape:ml-auto md:landscape:justify-start">
+              <div className="flex flex-wrap items-center justify-between gap-2 md:ml-auto md:justify-end-safe">
                 <DocumentViewSwitch
                   view={view}
                   onViewChange={(next) => {
