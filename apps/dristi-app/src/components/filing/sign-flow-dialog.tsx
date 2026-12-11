@@ -60,7 +60,16 @@ import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-gu
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
 import { isNotIntegratedError } from "@/lib/data/source";
 import { AADHAAR_SIGNING_METHOD, DSC_SIGNING_METHOD, type SigningMethod } from "@/lib/esign/types";
-import { beginCaseEsign, listSigningMethods, signCaseWithDsc } from "@/lib/filing/case-esign";
+import {
+  beginCaseEsign,
+  beginSandboxEsign,
+  listSigningMethods,
+  readEsignAttempt,
+  retryCaseEsign,
+  signCaseWithDsc,
+} from "@/lib/filing/case-esign";
+import { retriesSameAttempt, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
@@ -782,11 +791,31 @@ function SignFlowBody({
     if (!caseId || esignBusy) return;
     setEsign({ status: "opening" });
     try {
-      const started = await beginCaseEsign(caseId, draft, profile, AADHAAR_SIGNING_METHOD);
-      if (started.kind !== "redirect") {
-        // An Aadhaar attempt the backend answers with DSC fields can't be posted to C-DAC.
-        const problem = started.kind === "client-signature" ? "bad-provider" : started.kind;
-        setEsign({ status: "blocked", problem, instrument: "aadhaar" });
+      await openNewAttempt(caseId);
+    } catch (error) {
+      blockedBy(error);
+    }
+  };
+
+  /*
+   * "Try again" on an attempt C-DAC closed without a signature: the same transaction, sent
+   * to C-DAC again through the backend's retry, so the backend keeps one attempt per
+   * signature rather than a new one each time (backend team, 2026-12-02). Signed at C-DAC
+   * but not added to the case: only the recording is tried again. An attempt left by the
+   * browser's Back (still PENDING, which the retry refuses), a lapsed one, or a backend
+   * without the retry connected yet starts a new attempt (`retriesSameAttempt`).
+   */
+  const tryAgain = async () => {
+    const id = sign.esignAttempt?.transactionId;
+    if ((!draft.caseId && !IS_SANDBOX) || esignBusy) return;
+    if (attemptOutcome === "not-recorded" && id) {
+      router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
+      return;
+    }
+    setEsign({ status: "opening" });
+    try {
+      if (!id || !attemptOutcome || !retriesSameAttempt(attemptOutcome)) {
+        await openAttempt();
         return;
       }
       let form: Awaited<ReturnType<typeof retryCaseEsign>>;
@@ -829,7 +858,7 @@ function SignFlowBody({
         router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
         return;
       }
-      // Still kept on the draft: "Try again" sends this same attempt.
+      // Still open: C-DAC has not reported, so the window keeps saying so.
       if (now !== "unfinished") setAttemptOutcome(now);
     } catch (error) {
       setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });

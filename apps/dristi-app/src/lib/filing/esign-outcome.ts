@@ -11,7 +11,8 @@ import type { TransactionStatus } from "@/lib/esign/types";
 
 /**
  * - `unfinished`: the person left C-DAC's page before signing (Back, a closed page).
- * - `failed`: C-DAC reported a failure, including a cancel on its page.
+ * - `failed`: C-DAC reported a failure, including a cancel on its page: C-DAC sends no
+ *   cancel code of its own, only "NA" (backend, 2026-12-11).
  * - `expired`: the attempt ran out of time.
  * - `pending`: C-DAC has not reported yet.
  * - `not-recorded`: signed at C-DAC, but the signature could not be added to the case.
@@ -25,6 +26,17 @@ const OUTCOMES: readonly EsignOutcome[] = [
   "pending",
   "not-recorded",
 ];
+
+/**
+ * Whether "Try again" sends the same attempt back to C-DAC (the backend's `_retry`) rather
+ * than starting a new one. Only an attempt C-DAC closed without a signature can be
+ * retried. One left by the browser's Back stays PENDING, because C-DAC sends no callback,
+ * so `_retry` refuses it; and a lapsed one is past its time limit (15 minutes by default,
+ * configurable). Both start a new attempt (backend, 2026-12-11).
+ */
+export function retriesSameAttempt(outcome: EsignOutcome): boolean {
+  return outcome === "failed";
+}
 
 /** The `?esign=` the landing route sends back to Sign, or `null` for anything else. */
 export function parseEsignOutcome(value: string | null): EsignOutcome | "signed" | null {

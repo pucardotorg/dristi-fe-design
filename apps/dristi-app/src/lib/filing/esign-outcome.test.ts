@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { outcomeOfFinish, outcomeOnArrival, parseEsignOutcome } from "./esign-outcome";
+import {
+  outcomeOfFinish,
+  outcomeOnArrival,
+  parseEsignOutcome,
+  retriesSameAttempt,
+} from "./esign-outcome";
 
 test("reads only the outcomes Sign knows from ?esign=", () => {
   assert.equal(parseEsignOutcome("signed"), "signed");
@@ -28,4 +33,11 @@ test("an attempt still open on arrival is one the person left unfinished", () =>
   assert.equal(outcomeOnArrival("FAILURE"), "failed");
   assert.equal(outcomeOnArrival("EXPIRED"), "expired");
   assert.equal(outcomeOnArrival("SUCCESS"), "finish");
+});
+
+test("retries only an attempt C-DAC closed; Back and a lapsed attempt start a new one", () => {
+  assert.equal(retriesSameAttempt("failed"), true);
+  // Left by the browser's Back: C-DAC sends no callback, so it stays PENDING and _retry refuses it.
+  assert.equal(retriesSameAttempt("unfinished"), false);
+  assert.equal(retriesSameAttempt("expired"), false);
 });
