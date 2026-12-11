@@ -18,6 +18,7 @@
  */
 
 import { isApiError } from "@/lib/api";
+import { IS_SANDBOX } from "@/lib/data/source";
 import { getRepository as getEsignRepository, type EsignRepository } from "@/lib/esign/data";
 import {
   isSettled,
@@ -282,8 +283,11 @@ export type EsignFinish =
 export async function draftForCase(caseId: string): Promise<FilingDraft | null> {
   if (!caseId) return null;
   const drafts = await getRepository().listDrafts();
-  // A draft with no backend case is named by its own id (the sandbox's sample attempts).
-  return drafts.find((d) => d.caseId === caseId || (!d.caseId && d.id === caseId)) ?? null;
+  // A draft with no backend case is named by its own id: only the sandbox's sample
+  // attempts do that, so against the backend only a draft on that case matches.
+  return (
+    drafts.find((d) => d.caseId === caseId || (IS_SANDBOX && !d.caseId && d.id === caseId)) ?? null
+  );
 }
 
 export function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -335,8 +339,9 @@ export async function finishCaseEsign(
   }
 
   // No backend case to record on: only the sandbox opens such attempts, and the Sign step
-  // marks the signature on the draft itself.
-  if (draft && !draft.caseId) return { kind: "signed", draftId };
+  // marks the signature on the draft itself. Against the backend a signature counts only
+  // once it is recorded on the case, below.
+  if (IS_SANDBOX && draft && !draft.caseId) return { kind: "signed", draftId };
 
   const cases = getCaseFilingRepository();
   const pkg = await cases.getSigningPackage(caseId, signal);
