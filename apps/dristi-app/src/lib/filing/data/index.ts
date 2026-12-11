@@ -113,16 +113,19 @@ export function newCaseFileNumber(): string {
   return `KL-${serial}-${new Date().getFullYear()}`;
 }
 
-/** Store an upload and return the reference the draft keeps. */
-export async function storeUpload(file: File): Promise<StoredFileRef> {
+/** The reference a draft keeps for a picked file, under a new id. */
+export function fileRefFor(file: File): StoredFileRef {
   const ext = (file.name.split(".").pop() || "").toUpperCase().slice(0, 5) || "FILE";
-  const ref: StoredFileRef = {
-    id: newId("f"),
-    name: file.name,
-    size: file.size,
-    type: file.type,
-    ext,
-  };
+  return { id: newId("f"), name: file.name, size: file.size, type: file.type, ext };
+}
+
+/**
+ * Store an upload in this browser and return the reference the draft keeps. Only for files
+ * the backend has no place for yet (an oath recording, a paper-signed copy): a case document
+ * is sent to the case and never stored here (`holdUpload`).
+ */
+export async function storeUpload(file: File): Promise<StoredFileRef> {
+  const ref = fileRefFor(file);
   const stored: StoredFile = { ...ref, blob: file, createdAt: new Date().toISOString() };
   await getRepository().putFile(stored);
   return ref;

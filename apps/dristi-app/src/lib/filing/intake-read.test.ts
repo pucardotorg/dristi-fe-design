@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 
 import { blankComplainant, createBlankDraft } from "./blank";
 import { SandboxCaseFiling, memoryCaseStore } from "./data/indexeddb";
-import { CASE_FILE_PREFIX, caseFileRef, intakeFromCase, rivalsInSlot } from "./intake-read";
+import {
+  CASE_FILE_PREFIX,
+  caseFileRef,
+  caseFileSource,
+  intakeFromCase,
+  rivalsInSlot,
+} from "./intake-read";
 import { complainantBodies } from "./parties";
 import { findIntakeSlot } from "./selectors";
 import type { Intake } from "./types";
@@ -263,6 +269,53 @@ describe("rivalsInSlot — one document per slot", () => {
   it("names the other unlinked document where there is one slot of its kind", async () => {
     const { read, documents, intake, keep, ids } = await withSecondUpload("PROOF_OF_TRANSACTION");
     assert.deepEqual(rivalsInSlot(read, documents, intake, "sl", keep), [ids.ledger]);
+  });
+});
+
+describe("the document stream", () => {
+  it("streams back the file uploaded, and lists the document without it", async () => {
+    const api = sandbox();
+    const { caseId } = await api.startDraft();
+    const sent = pdf("the bytes");
+    const { caseDocumentId } = await api.uploadDocument(
+      caseId,
+      sent,
+      "a.pdf",
+      "PROOF_OF_TRANSACTION",
+    );
+    const back = await api.getDocumentFile(caseId, caseDocumentId);
+    assert.equal(await back.text(), "the bytes");
+    const [listed] = await api.listDocuments(caseId);
+    assert.equal("file" in listed, false);
+    await assert.rejects(api.getDocumentFile(caseId, "no-such-document"));
+  });
+});
+
+describe("caseFileSource", () => {
+  const ref = (id: string) => ({ id, name: "a.pdf", size: 1, type: "application/pdf", ext: "PDF" });
+
+  it("reads a file saved on the case from its document", () => {
+    const draft = createBlankDraft("d1");
+    draft.caseId = "case-1";
+    Object.assign(slot(draft.intake, "sl"), { file: ref("local-1"), caseDocumentId: "doc-1" });
+    assert.deepEqual(caseFileSource(draft, "local-1"), {
+      caseId: "case-1",
+      caseDocumentId: "doc-1",
+    });
+    // Read back from the case: the file names its document.
+    assert.deepEqual(caseFileSource(draft, `${CASE_FILE_PREFIX}doc-2`), {
+      caseId: "case-1",
+      caseDocumentId: "doc-2",
+    });
+  });
+
+  it("reads a file not on the case yet from this browser", () => {
+    const draft = createBlankDraft("d1");
+    draft.caseId = "case-1";
+    Object.assign(slot(draft.intake, "sl"), { file: ref("uploading"), syncing: true });
+    assert.equal(caseFileSource(draft, "uploading"), null);
+    draft.caseId = undefined;
+    assert.equal(caseFileSource(draft, `${CASE_FILE_PREFIX}doc-2`), null);
   });
 });
 

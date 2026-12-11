@@ -30,15 +30,19 @@ import {
   type UnsavedDocument,
 } from "./case-documents";
 import { caseFilingErrorMessage, documentPatch, type CaseDocumentMeta } from "./data/cases-api";
-import { getCaseFilingRepository, storeUpload } from "./data";
-import { discardStoredFile, getFileBlob } from "./files";
+import { getCaseFilingRepository } from "./data";
+import {
+  forgetFile,
+  getCaseDocumentBlob,
+  getFileBlob,
+  holdUpload,
+  rememberCaseDocument,
+} from "./files";
 import { heldDocumentIds, rivalsInSlot } from "./intake-read";
 import { readability } from "./readability";
 import { findDocumentRow, findIntakeSlot } from "./selectors";
 import { useFiling } from "./store";
 import type { FilingDraft, StoredFileRef, SyncedFile } from "./types";
-
-const STORE_FAILED = "We couldn't store that file in this browser. Please try again.";
 
 /** The filing store's `update`: a change to the draft, as a recipe. */
 export type DraftUpdate = (recipe: (draft: FilingDraft) => void) => void;
@@ -186,7 +190,7 @@ export function discardDocuments(draft: DocumentsDraft, targets: DocumentTarget[
     nextRun(draft, target);
     const record = findSynced(draft, target);
     if (!record) continue;
-    if (record.file) discardStoredFile(record.file.id);
+    if (record.file) forgetFile(record.file.id);
     removeFromCase(draft.caseId, [record]);
   }
 }
@@ -282,6 +286,8 @@ export function useCaseDocuments(): CaseDocuments {
           removeFromCase(caseId, [saved]);
           return;
         }
+        // What was just sent is the case's copy: showing it needs no download.
+        rememberCaseDocument({ caseId, caseDocumentId: saved.caseDocumentId }, blob);
         patch(target, (r) => {
           r.syncing = false;
           r.caseDocumentId = saved.caseDocumentId;
@@ -321,19 +327,14 @@ export function useCaseDocuments(): CaseDocuments {
 
   const attachFile = React.useCallback(
     async (target: DocumentTarget, file: File): Promise<string | null> => {
-      // A pick, not a run: until this file is stored, the one on the target stays — and
-      // keeps uploading — so a failure here leaves it as it was.
+      // A pick, not a run: until this file is read, the one on the target stays — and
+      // keeps uploading. The file is held in memory only, and sent to the case.
       const isLatestPick = turn(picks, turnKey(latest(), target));
-      let ref: StoredFileRef;
-      try {
-        ref = await storeUpload(file);
-      } catch {
-        return STORE_FAILED;
-      }
-      // Is it legible? An advisory only: a poor scan is kept and warned about, never refused.
-      const quality = await readability(file);
+      const ref = holdUpload(file);
+      // A slot's file is checked at intake; a custom row's is checked here.
+      const quality = target.kind === "row" ? await readability(file) : null;
       if (!isLatestPick()) {
-        discardStoredFile(ref.id);
+        forgetFile(ref.id);
         return null;
       }
       discard([target]);
@@ -378,14 +379,22 @@ export function useCaseDocuments(): CaseDocuments {
   );
 
   /**
-   * Save a target's file to the case again, from the copy in this browser, replacing any
-   * saved copy. `meta` carries a change not yet in the draft.
+   * Save a target's file to the case again, replacing any saved copy: from the copy in this
+   * browser, or from the case's own copy when the file was read back from the case (another
+   * browser uploaded it). `meta` carries a change not yet in the draft.
    */
   const resave = React.useCallback(
     async (target: DocumentTarget, meta?: CaseDocumentMeta) => {
-      const ref = findSynced(latest(), target)?.file;
+      const held = findSynced(latest(), target);
+      const ref = held?.file;
       if (!caseId || !ref) return;
-      const blob = await getFileBlob(ref.id);
+      const savedId = held.caseDocumentId;
+      const blob =
+        (await getFileBlob(ref.id)) ??
+        (savedId
+          ? // Unreadable for now: left as it is, the same as a file the case no longer has.
+            await getCaseDocumentBlob({ caseId, caseDocumentId: savedId }).catch(() => null)
+          : null);
       const record = findSynced(latest(), target);
       if (!blob || !record || record.file?.id !== ref.id) return;
       nextRun(latest(), target);

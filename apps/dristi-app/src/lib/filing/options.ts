@@ -188,6 +188,22 @@ export const RETURN_REASONS: Option[] = [
   { value: "stale-cheque", label: "Cheque post-dated / stale" },
 ];
 
+/**
+ * The local return-reason code mapped to the backend's `ReturnReason` enum value. Every
+ * design option now has a backend value (the enum gained `SIGNATURE_DIFFERS` and
+ * `AMOUNT_MISMATCH`), so an unknown code maps to `null` only as a defensive fallback.
+ */
+export const RETURN_REASON_VALUE: Record<string, string> = {
+  "funds-insufficient": "FUNDS_INSUFFICIENT",
+  "exceeds-arrangement": "EXCEEDS_ARRANGEMENT",
+  "account-closed": "ACCOUNT_CLOSED",
+  "payment-stopped": "PAYMENT_STOPPED_BY_DRAWER",
+  "refer-to-drawer": "REFER_TO_DRAWER",
+  "stale-cheque": "POST_DATED_OR_STALE",
+  "signature-differs": "SIGNATURE_DIFFERS",
+  "amount-mismatch": "AMOUNT_MISMATCH",
+};
+
 /** Reasons that squarely attract S-138 — anything else shows the check-applicability warning. */
 export const S138_SAFE_REASONS = new Set(["funds-insufficient", "exceeds-arrangement"]);
 
@@ -226,6 +242,16 @@ export const NATURE_OF_DEBT: Option[] = [
   { value: "other", label: "Other liability" },
 ];
 
+/** Local nature-of-debt code → backend `NatureOfDebt` enum value (every option maps). */
+export const NATURE_OF_DEBT_VALUE: Record<string, string> = {
+  loan: "LOAN_OR_ADVANCE_REPAYMENT",
+  goods: "GOODS_SUPPLIED",
+  services: "SERVICES_RENDERED",
+  business: "BUSINESS_OR_TRADE_TRANSACTION",
+  borrowed: "BORROWED_MONEY_REPAYMENT",
+  other: "OTHER_LIABILITY",
+};
+
 export const MODE_OF_SERVICE: Option[] = [
   { value: "rpad", label: "Registered post (RPAD)" },
   { value: "speed", label: "Speed post" },
@@ -234,6 +260,16 @@ export const MODE_OF_SERVICE: Option[] = [
   { value: "hand", label: "Hand delivery" },
   { value: "fax", label: "Fax" },
 ];
+
+/** Local mode-of-service code → backend `ModeOfService` enum value (every option maps). */
+export const MODE_OF_SERVICE_VALUE: Record<string, string> = {
+  rpad: "REGISTERED_POST",
+  speed: "SPEED_POST",
+  courier: "COURIER",
+  email: "EMAIL",
+  hand: "HAND_DELIVERY",
+  fax: "FAX",
+};
 
 export const NON_DELIVERY_REASONS: Option[] = [
   { value: "not-available", label: "Addressee not available" },
@@ -265,6 +301,12 @@ export const PAYMENT_STATUS: Option[] = [
 ];
 
 /* ───────────────────────────── ADR & prayer ────────────────────────── */
+
+/** Local payment-status code → the backend's `PaymentStatus` enum value. */
+export const PAYMENT_STATUS_VALUE: Record<"none" | "part", string> = {
+  none: "NO_PAYMENT_MADE",
+  part: "PART_PAYMENT",
+};
 
 export const INTERIM_RELIEF_TEMPLATE = [
   "<p>It is, therefore, most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
@@ -527,4 +569,18 @@ export function policeStationsFor(court: CourtId): string[] {
   return court === "punjab-haryana"
     ? [...POLICE_STATIONS, ...PUNJAB_AND_HARYANA_STATIONS]
     : POLICE_STATIONS;
+}
+
+/** Panchkula's pincodes all start 134 (Haryana). */
+const PANCHKULA_PIN = /^134\d{3}$/;
+
+/**
+ * The sandbox's suggestions for an address with this pincode. The backend lists the
+ * stations of the pincode's district; the sandbox has one list, so it offers that for any
+ * pincode, adding Panchkula only for an address in Panchkula. No pincode, no suggestions.
+ */
+export function policeStationsNear(pincode: string): string[] {
+  const pin = pincode.replace(/\D/g, "");
+  if (pin.length !== 6) return [];
+  return PANCHKULA_PIN.test(pin) ? policeStationsFor("punjab-haryana") : POLICE_STATIONS;
 }

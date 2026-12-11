@@ -15,7 +15,14 @@
 import { isApiError } from "@/lib/api";
 
 import { caseFilingCopy as copy } from "../content";
-import type { CaseStatus, CaseSummary, IntakeDocType } from "../types";
+import type {
+  BankBranch,
+  CaseStatus,
+  CaseSummary,
+  DropDownEntry,
+  DropDownName,
+  IntakeDocType,
+} from "../types";
 import { partyFieldMessage } from "./party-field-errors";
 
 /** Registered case-filing error codes this file branches on (spec §7). */
@@ -513,4 +520,124 @@ export function isEvidenceGone(error: unknown): boolean {
     error.kind === "http" &&
     (error.status === 404 || error.hasCode(E_EVIDENCE_NOT_ON_CASE))
   );
+}
+
+/** A location as the `/locations` routes return it: only the fields read here. */
+export type LocationBody = {
+  code?: unknown;
+  name?: unknown;
+  location_type?: unknown;
+};
+
+/** The district code in a pincode's ancestor chain, or `null` when it has none. */
+export function districtCodeOf(
+  ancestors: readonly LocationBody[] | null | undefined,
+): string | null {
+  const district = ancestors?.find((a) => a.location_type === "district");
+  return typeof district?.code === "string" ? district.code : null;
+}
+
+/** The stations' names, trimmed, without blanks or repeats, in alphabetical order. */
+export function stationNames(rows: readonly LocationBody[]): string[] {
+  const names = rows
+    .map((r) => (typeof r.name === "string" ? r.name.trim() : ""))
+    .filter((n) => n.length > 0);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+/** A bank location as `GET /locations/code/{ifsc}` returns it (spec 0007 §8). */
+export type BankLocationBody = {
+  code?: unknown;
+  name?: unknown;
+  additional_attributes?: unknown;
+};
+
+/**
+ * A bank location read as a branch, or `null` when the body is not one. Its name is
+ * `<BANK> - <BRANCH>`, split at the first " - ": a branch name may hold one itself, a bank
+ * name does not. A name with no separator is all bank.
+ */
+export function toBankBranch(body: BankLocationBody | null | undefined): BankBranch | null {
+  if (typeof body?.code !== "string" || typeof body.name !== "string") return null;
+  const name = body.name.trim();
+  const at = name.indexOf(" - ");
+  const attributes =
+    body.additional_attributes && typeof body.additional_attributes === "object"
+      ? (body.additional_attributes as Record<string, unknown>)
+      : {};
+  return {
+    ifsc: body.code,
+    bank: at < 0 ? name : name.slice(0, at).trim(),
+    branch: at < 0 ? "" : name.slice(at + 3).trim(),
+    address: typeof attributes.address === "string" ? attributes.address : null,
+  };
+}
+
+/**
+ * Where each drop-down's options live in public configuration
+ * (`GET /public-configuration/{set}/{key}`; seeded by dristi-be
+ * `data/seed/core/public_configurations.toml`).
+ */
+export const DROP_DOWN_CONFIG: Record<DropDownName, { set: string; key: string }> = {
+  entityType: { set: "efiling", key: "entity_type_drop_down" },
+  returnReason: { set: "efiling_cheque_bounce", key: "return_reason_drop_down" },
+  natureOfDebt: { set: "efiling_cheque_bounce", key: "nature_of_debt_drop_down" },
+  modeOfService: { set: "efiling_cheque_bounce", key: "mode_of_service_drop_down" },
+  nonDeliveryReason: { set: "efiling_cheque_bounce", key: "non_delivery_reason_drop_down" },
+  paymentStatus: { set: "efiling_cheque_bounce", key: "payment_status_drop_down" },
+};
+
+export const DROP_DOWN_NAMES: readonly DropDownName[] = [
+  "entityType",
+  "returnReason",
+  "natureOfDebt",
+  "modeOfService",
+  "nonDeliveryReason",
+  "paymentStatus",
+];
+
+/** One public configuration entry (`PublicConfigurationSerializer`). */
+export type PublicConfigurationBody = {
+  value_type?: unknown;
+  config_value?: unknown;
+};
+
+/**
+ * A drop-down's options from its configuration entry: a JSON `{code: label}` object, in
+ * display order. `null` when the entry is not one, so the form keeps its own options.
+ */
+export function toDropDownEntries(
+  body: PublicConfigurationBody | null | undefined,
+): DropDownEntry[] | null {
+  if (body?.value_type !== "json" || typeof body.config_value !== "string") return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(body.config_value);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  // The codes are upper-case words, never integers, so the object keeps the backend's order.
+  const entries = Object.entries(value).flatMap(([code, label]) =>
+    typeof label === "string" && label.trim() ? [{ code, label: label.trim() }] : [],
+  );
+  return entries.length ? entries : null;
+}
+
+/**
+ * The switch for the "natively digital" question (dristi-be spec 0034): on for Kerala, and a
+ * state without the row has it off.
+ */
+export const NATIVELY_DIGITAL_CONFIG = {
+  set: "ui_efiling",
+  key: "natively_digital_document_submission_on",
+} as const;
+
+/**
+ * A boolean configuration entry read as on or off. Only a boolean entry saying so is on: any
+ * other value, like a missing row, is off.
+ */
+export function toConfigBoolean(body: PublicConfigurationBody | null | undefined): boolean {
+  if (body?.value_type !== "boolean" || typeof body.config_value !== "string") return false;
+  return ["true", "1", "yes", "on"].includes(body.config_value.trim().toLowerCase());
 }

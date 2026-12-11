@@ -57,6 +57,7 @@ import { draftTitle, oathTakerName, signatories } from "@/lib/filing/selectors";
 import { useLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { ensureSampleDrafts } from "@/lib/filing/sample-drafts";
 import { FilingProvider, useFiling } from "@/lib/filing/store";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import type { OathVideo, SignInstrument, Signatory } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -168,6 +169,7 @@ function SignLinkBody({
   const courtText = useCourtText();
   const router = useRouter();
   const { draft, update } = useFiling();
+  const { nativelyDigital } = useFilingSettings();
   // The app-wide language, so a choice made here is kept in the cookie.
   const { locale, setLocale } = useLocale();
   const accountName = useLocalStorageValue(ACCOUNT_NAME_KEY);
@@ -344,7 +346,7 @@ function SignLinkBody({
             aria-label={tr("signLinkScreen_complaintDocument")}
             className="max-h-[70vh] overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <CourtDocument draft={draft} />
+            <CourtDocument draft={draft} nativelyDigital={nativelyDigital} />
           </div>
         </section>
       </main>

@@ -24,15 +24,9 @@ import { getCaseFilingRepository } from "@/lib/filing/data";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { neighbours, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
-import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
-import { FilePreviewDialog } from "@/components/filing/upload/file-preview-dialog";
-import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
-import {
-  participantSteps,
-  stepForValidationField,
-  type ValidationError,
-} from "@/lib/filing/validation";
-import { type SectionToFinish } from "@/components/filing/sections-to-finish";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
+import type { FilingDraft } from "@/lib/filing/types";
+import type { ValidationError } from "@/lib/filing/validation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -496,6 +490,7 @@ function affidavitParagraphs(draft: FilingDraft): string[] {
 export function PreviewSection() {
   const t = useTranslations();
   const courtText = useCourtText();
+  const { nativelyDigital } = useFilingSettings();
   const { draft, hrefFor, steps } = useFiling();
   const { prev, next } = neighbours("preview");
   const router = useRouter();
@@ -1081,7 +1076,7 @@ export function PreviewSection() {
             {signAhead && draft.caseId ? (
               <ComplaintPdf caseId={draft.caseId} />
             ) : (
-              <CourtDocument draft={draft} />
+              <CourtDocument draft={draft} nativelyDigital={nativelyDigital} />
             )}
           </TabsContent>
         </Tabs>

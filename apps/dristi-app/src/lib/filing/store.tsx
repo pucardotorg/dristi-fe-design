@@ -291,6 +291,11 @@ export function FilingProvider({
   return <FilingContext.Provider value={value}>{children}</FilingContext.Provider>;
 }
 
+/** The open draft's store, or `null` outside one (a file shown with no draft around it). */
+export function useOptionalFiling(): FilingContextValue | null {
+  return React.useContext(FilingContext);
+}
+
 export function useFiling(): FilingContextValue {
   const ctx = React.useContext(FilingContext);
   if (!ctx) throw new Error("useFiling must be used inside <FilingProvider>");

@@ -3,13 +3,85 @@
 /**
  * Reading uploaded files back for display: object URLs for images, page-1 renders for
  * PDFs, and a hook that gives a screen a displayable image for any stored file.
- * Everything is browser-only and cached by file id for the life of the tab.
+ *
+ * A document saved on the backend case is read from the case
+ * (`CaseFilingRepository.getDocumentFile`, the document stream), so every browser shows
+ * what the case holds. A file not on the case yet (still uploading, or its upload failed)
+ * is read from this browser, and so is a saved one the case can't be reached for. Cached
+ * for the life of the tab.
  */
 
 import * as React from "react";
 
-import { getRepository } from "./data";
+import { isApiError } from "@/lib/api";
+
+import { fileRefFor, getCaseFilingRepository, getRepository } from "./data";
+import { caseFileSource, type CaseFileSource } from "./intake-read";
+import { useOptionalFiling } from "./store";
 import type { StoredFileRef } from "./types";
+
+export type { CaseFileSource };
+
+function caseKey(source: CaseFileSource): string {
+  return `case:${source.caseId}:${source.caseDocumentId}`;
+}
+
+const caseBlobCache = new Map<string, Promise<Blob | null>>();
+
+/**
+ * A saved document's file from the case; `null` when the case no longer has it (404).
+ * Any other failure rejects, so a network or server error is never mistaken for a missing
+ * document, and is not cached: the next read tries again.
+ */
+export function getCaseDocumentBlob(source: CaseFileSource): Promise<Blob | null> {
+  const key = caseKey(source);
+  let p = caseBlobCache.get(key);
+  if (!p) {
+    p = getCaseFilingRepository()
+      .getDocumentFile(source.caseId, source.caseDocumentId)
+      .catch((error: unknown) => {
+        caseBlobCache.delete(key);
+        if (isApiError(error) && error.status === 404) return null;
+        throw error;
+      });
+    caseBlobCache.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * Keep the bytes just uploaded as the case's copy of the document, so showing it does not
+ * download what this browser sent a moment ago.
+ */
+export function rememberCaseDocument(source: CaseFileSource, blob: Blob) {
+  caseBlobCache.set(caseKey(source), Promise.resolve(blob));
+}
+
+/**
+ * The file's bytes: from the case when it is saved there, else from this browser. `null`
+ * when neither has it. A case that can't be reached falls back to this browser's copy;
+ * with none here, the failure rejects rather than reading as a missing file.
+ */
+function readFile(id: string, source: CaseFileSource | null): Promise<Blob | null> {
+  return readCaseThenHere(source ? () => getCaseDocumentBlob(source) : null, () => getFileBlob(id));
+}
+
+/** `readFile`'s order, apart from where the bytes come from. */
+export async function readCaseThenHere(
+  fromCase: (() => Promise<Blob | null>) | null,
+  fromHere: () => Promise<Blob | null>,
+): Promise<Blob | null> {
+  if (!fromCase) return fromHere();
+  try {
+    const blob = await fromCase();
+    if (blob) return blob;
+  } catch (error) {
+    const here = await fromHere();
+    if (here) return here;
+    throw error;
+  }
+  return fromHere();
+}
 
 export function isPdfRef(ref: StoredFileRef | null | undefined): boolean {
   return !!ref && (ref.type === "application/pdf" || ref.ext === "PDF");
@@ -53,7 +125,23 @@ export function readVideoDuration(file: File): Promise<number | null> {
 
 const blobCache = new Map<string, Promise<Blob | null>>();
 
+/**
+ * Case documents picked in this tab, held in memory while they upload and until the tab
+ * closes: never written to this browser's storage. Once on the case, a document is read
+ * from there (`getCaseDocumentBlob`).
+ */
+const heldFiles = new Map<string, Blob>();
+
+/** Hold a picked case document in memory and return the reference the draft keeps. */
+export function holdUpload(file: File): StoredFileRef {
+  const ref = fileRefFor(file);
+  heldFiles.set(ref.id, file);
+  return ref;
+}
+
 export function getFileBlob(id: string): Promise<Blob | null> {
+  const held = heldFiles.get(id);
+  if (held) return Promise.resolve(held);
   let p = blobCache.get(id);
   if (!p) {
     p = getRepository()
@@ -66,6 +154,7 @@ export function getFileBlob(id: string): Promise<Blob | null> {
 }
 
 export function forgetFile(id: string) {
+  heldFiles.delete(id);
   blobCache.delete(id);
   const url = urlCache.get(id);
   if (url) {
@@ -83,15 +172,21 @@ export function discardStoredFile(id: string) {
 
 const urlCache = new Map<string, string>();
 
+/** Object URL for a blob, made once per key. */
+function urlFor(key: string, blob: Blob): string {
+  const hit = urlCache.get(key);
+  if (hit) return hit;
+  const url = URL.createObjectURL(blob);
+  urlCache.set(key, url);
+  return url;
+}
+
 /** Object URL for the raw bytes (images render directly; PDFs open in an iframe). */
 export async function getFileUrl(id: string): Promise<string | null> {
   const hit = urlCache.get(id);
   if (hit) return hit;
   const blob = await getFileBlob(id);
-  if (!blob) return null;
-  const url = URL.createObjectURL(blob);
-  urlCache.set(id, url);
-  return url;
+  return blob ? urlFor(id, blob) : null;
 }
 
 /* ───────────────────────────── PDF rendering ───────────────────────────── */
@@ -189,6 +284,8 @@ export function renderPdfFirstPage(
 export type FilePreview =
   | { status: "loading" }
   | { status: "missing" }
+  /** The case couldn't be read and this browser has no copy: worth trying again. */
+  | { status: "failed"; retry: () => void }
   | {
       status: "ready";
       kind: "image" | "pdf" | "other";
@@ -281,47 +378,70 @@ export function useFilePages(ref: StoredFileRef | null | undefined): FilePages {
 
 /**
  * A displayable picture of a stored file: the image itself, page 1 of a PDF, or nothing
- * (unsupported type). `fileUrl` is the raw object URL for "open original".
+ * (unsupported type). `fileUrl` is the raw object URL for "open original". Inside a draft,
+ * a file saved on the case is read from the case.
  */
 export function useFilePreview(ref: StoredFileRef | null | undefined): FilePreview {
   const id = ref?.id ?? null;
   const type = ref?.type ?? "";
   const ext = ref?.ext ?? "";
-  // Keyed by file id so a new ref reads as "loading" without resetting state in the effect.
-  const [result, setResult] = React.useState<{ id: string; preview: FilePreview } | null>(null);
+  const draft = useOptionalFiling()?.draft ?? null;
+  const source = draft && id ? caseFileSource(draft, id) : null;
+  const sourceCaseId = source?.caseId ?? null;
+  const sourceDocumentId = source?.caseDocumentId ?? null;
+  // Keyed by file id and attempt, so a new ref or a retry reads as "loading" without
+  // resetting state in the effect.
+  const [result, setResult] = React.useState<{
+    id: string;
+    attempt: number;
+    preview: FilePreview;
+  } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+  const retry = React.useCallback(() => setAttempt((n) => n + 1), []);
 
   React.useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    const onCase =
+      sourceCaseId && sourceDocumentId
+        ? { caseId: sourceCaseId, caseDocumentId: sourceDocumentId }
+        : null;
+    // The case's copy and this browser's are kept apart: either may be the one read.
+    const key = onCase ? caseKey(onCase) : id;
+    const show = (preview: FilePreview) => setResult({ id, attempt, preview });
     (async () => {
-      const blob = await getFileBlob(id);
-      if (cancelled) return;
-      if (!blob) {
-        setResult({ id, preview: { status: "missing" } });
+      let blob: Blob | null;
+      try {
+        blob = await readFile(id, onCase);
+      } catch {
+        if (!cancelled) show({ status: "failed", retry });
         return;
       }
-      const fileUrl = await getFileUrl(id);
       if (cancelled) return;
+      if (!blob) {
+        show({ status: "missing" });
+        return;
+      }
+      const fileUrl = urlFor(key, blob);
       if (type.startsWith("image/")) {
-        setResult({ id, preview: { status: "ready", kind: "image", imageUrl: fileUrl, fileUrl } });
+        show({ status: "ready", kind: "image", imageUrl: fileUrl, fileUrl });
         return;
       }
       if (type === "application/pdf" || ext === "PDF") {
-        const page = await renderPdfFirstPage(blob, { cacheId: id });
+        const page = await renderPdfFirstPage(blob, { cacheId: key });
         if (cancelled) return;
-        setResult({
-          id,
-          preview: { status: "ready", kind: "pdf", imageUrl: page?.dataUrl ?? null, fileUrl },
-        });
+        show({ status: "ready", kind: "pdf", imageUrl: page?.dataUrl ?? null, fileUrl });
         return;
       }
-      setResult({ id, preview: { status: "ready", kind: "other", imageUrl: null, fileUrl } });
+      show({ status: "ready", kind: "other", imageUrl: null, fileUrl });
     })();
     return () => {
       cancelled = true;
     };
-  }, [id, type, ext]);
+  }, [id, type, ext, sourceCaseId, sourceDocumentId, attempt, retry]);
 
   if (!id) return { status: "missing" };
-  return result && result.id === id ? result.preview : { status: "loading" };
+  return result && result.id === id && result.attempt === attempt
+    ? result.preview
+    : { status: "loading" };
 }

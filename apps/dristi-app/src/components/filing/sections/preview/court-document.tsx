@@ -101,7 +101,17 @@ function DocP({ children, className }: { children: React.ReactNode; className?: 
 
 /* ───────────────────────────── The document ────────────────────────── */
 
-export function CourtDocument({ draft }: { draft: FilingDraft }) {
+export function CourtDocument({
+  draft,
+  nativelyDigital = true,
+}: {
+  draft: FilingDraft;
+  /**
+   * Whether the list of documents has its "Natively digital" column: the state's switch
+   * (`useFilingSettings`), which the complaint PDF follows too. Shown unless a screen says.
+   */
+  nativelyDigital?: boolean;
+}) {
   const t = useTranslations();
   const courtText = useCourtText();
   const complainant = complainantSummary(draft.complainants[0]);
@@ -766,7 +776,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
           <colgroup>
             <col className="w-12" />
             <col />
-            {NATIVELY_DIGITAL ? <col className="w-32" /> : null}
+            {nativelyDigital ? <col className="w-32" /> : null}
           </colgroup>
           <thead>
             <tr>
@@ -776,8 +786,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
               <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
                 {t("previewCourtDocument_documentName")}
               </th>
-              {/* Off where the deployment does not ask for it (`nativelyDigitalColumn`). */}
-              {NATIVELY_DIGITAL ? (
+              {nativelyDigital ? (
                 <th className="border border-paper-border bg-paper-muted px-3 py-2 text-left text-body-compact font-semibold text-paper-muted-foreground">
                   {t("previewCourtDocument_nativelyDigital")}
                 </th>
@@ -798,7 +807,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
                       </span>
                     ) : null}
                   </DocCell>
-                  {NATIVELY_DIGITAL ? (
+                  {nativelyDigital ? (
                     <DocCell>
                       {d.digital ? t("previewCourtDocument_yes") : t("previewCourtDocument_no")}
                     </DocCell>
@@ -807,7 +816,7 @@ export function CourtDocument({ draft }: { draft: FilingDraft }) {
               ))
             ) : (
               <tr>
-                <DocCell span={NATIVELY_DIGITAL ? 3 : 2}>
+                <DocCell span={nativelyDigital ? 3 : 2}>
                   {t("previewCourtDocument_noDocumentsHaveBeenUploadedYet")}
                 </DocCell>
               </tr>

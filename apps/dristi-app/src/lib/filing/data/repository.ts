@@ -16,7 +16,16 @@
  */
 
 import type { EvidenceType } from "../evidence";
-import type { CaseStatus, CaseSummary, FilingDraft, SigningPackage, StoredFileRef } from "../types";
+import type {
+  BankBranch,
+  CaseStatus,
+  CaseSummary,
+  DropDownLists,
+  FilingDraft,
+  FilingSettings,
+  SigningPackage,
+  StoredFileRef,
+} from "../types";
 import type { ValidationResult } from "../validation";
 import type {
   AddedParty,
@@ -85,6 +94,8 @@ export interface CaseFilingRepository {
   deleteDocument(caseId: string, caseDocumentId: string): Promise<void>;
   /** Every document on the case, with its file's name and size and what it is linked to. */
   listDocuments(caseId: string, signal?: AbortSignal): Promise<CaseDocumentRead[]>;
+  /** A saved document's file, to show or download it. */
+  getDocumentFile(caseId: string, caseDocumentId: string, signal?: AbortSignal): Promise<Blob>;
 
   /** Add a complainant, an accused or a witness (creating the case on its first save). */
   addParty(caseId: string, role: PartyRole, party: PartyInput | WitnessInput): Promise<AddedParty>;
@@ -144,6 +155,29 @@ export interface CaseFilingRepository {
    * changed first. Every page: a filer's list is short enough to read whole.
    */
   listCases(statuses: readonly CaseStatus[], signal?: AbortSignal): Promise<CaseSummary[]>;
+
+  /**
+   * The bank branch with this IFSC, to fill bank details, or `null` when none is known (the
+   * filer then types them). The code is never checked against this: branches open between
+   * data releases.
+   */
+  findBankBranch(ifsc: string, signal?: AbortSignal): Promise<BankBranch | null>;
+
+  /**
+   * The names of the active police stations in the district this 6-digit pincode is in, to
+   * suggest for an address; empty when the pincode or its district is not known. Only a
+   * suggestion: the filer may type a station that is not listed.
+   */
+  listPoliceStations(pincode: string, signal?: AbortSignal): Promise<string[]>;
+
+  /**
+   * The options of the form's drop-downs, as the backend's configuration lists them. A
+   * drop-down it does not list is absent, and the form keeps its own options for it.
+   */
+  getDropDowns(signal?: AbortSignal): Promise<DropDownLists>;
+
+  /** The state's switches for the filing form, from the backend's configuration. */
+  getFilingSettings(signal?: AbortSignal): Promise<FilingSettings>;
 
   /* Signing (dristi-be PR 355). */
 

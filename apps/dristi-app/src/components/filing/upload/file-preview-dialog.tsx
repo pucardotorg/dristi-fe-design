@@ -10,6 +10,7 @@ import * as React from "react";
 import { FileTextIcon } from "lucide-react";
 
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
+import { StatusLine } from "@/components/feedback";
 
 import { useFilePreview } from "@/lib/filing/files";
 import type { StoredFileRef } from "@/lib/filing/types";
@@ -29,6 +30,20 @@ function FilePreview({ file }: { file: StoredFileRef }) {
   const t = useTranslations();
   const preview = useFilePreview(file);
   if (preview.status === "loading") return <Skeleton className="h-64 w-full rounded-lg" />;
+  if (preview.status === "failed") {
+    return (
+      <StatusLine
+        tone="error"
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={preview.retry}>
+            {t("filePreviewDialog_tryAgain")}
+          </Button>
+        }
+      >
+        {t("filePreviewDialog_couldNotLoad")}
+      </StatusLine>
+    );
+  }
   if (preview.status === "ready" && preview.imageUrl) {
     return (
       <div className="overflow-hidden rounded-lg bg-surface-sunken">

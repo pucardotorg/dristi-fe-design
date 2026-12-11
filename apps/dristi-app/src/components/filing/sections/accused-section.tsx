@@ -16,7 +16,8 @@ import { InfoIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankAccused } from "@/lib/filing/blank";
-import { ACCUSED_ENTITY_TYPES, ACCUSED_TYPES } from "@/lib/filing/options";
+import { ACCUSED_TYPES } from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   accusedComplete,
   accusedContactUnknownDeclared,
@@ -67,6 +68,7 @@ import { useTranslations } from "next-intl";
 
 export function AccusedSection() {
   const t = useTranslations();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const router = useRouter();
@@ -245,7 +247,7 @@ export function AccusedSection() {
                   <OptionSelect
                     value={a.entType}
                     onValueChange={(v) => setField("entType", v)}
-                    options={ACCUSED_ENTITY_TYPES}
+                    options={dropDowns.entityType}
                     placeholder={t("accusedSection_selectType")}
                   />
                 </FormField>

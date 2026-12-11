@@ -4,8 +4,7 @@ import * as React from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { blankAddressBlock, blankContact, blankRepresentative } from "@/lib/filing/blank";
-import { useCourt } from "@/components/court/court-provider";
-import { policeStationsFor } from "@/lib/filing/options";
+import { usePoliceStations } from "@/lib/filing/use-police-stations";
 import type { AddressBlock, Contact, Representative } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/components/filing/address-fields";
@@ -125,6 +124,44 @@ export function ContactList({
 }
 
 /**
+ * The police station an address falls under. The backend suggests the stations of the
+ * district the address's pincode is in; the field stays open to any name, so an empty or
+ * failed list only says why there is nothing to pick.
+ */
+function PoliceStationCombo({
+  value,
+  onChange,
+  pincode,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  pincode: string;
+}) {
+  const t = useTranslations();
+  const stations = usePoliceStations(pincode);
+  const emptyLabel =
+    stations.status === "no-pincode"
+      ? t("repeatLists_enterThePincodeForStations")
+      : stations.status === "loading"
+        ? t("repeatLists_loadingStations")
+        : stations.status === "failed"
+          ? t("repeatLists_couldNotLoadStations")
+          : stations.status === "not-connected"
+            ? t("repeatLists_stationsNotConnected")
+            : t("repeatLists_noStationByThatName");
+  return (
+    <ComboField
+      value={value}
+      onChange={onChange}
+      items={stations.status === "ready" ? stations.stations : []}
+      placeholder={t("repeatLists_searchStations")}
+      emptyLabel={emptyLabel}
+      ariaLabel={t("repeatLists_policeStation")}
+    />
+  );
+}
+
+/**
  * "Address N" blocks: address fields and the police station the address falls under.
  *
  * The latitude/longitude field that used to sit beside the station is gone. Nobody knows
@@ -149,7 +186,6 @@ export function AddressBlockList({
   policeOptional?: boolean;
 }) {
   const t = useTranslations();
-  const { court } = useCourt();
   const setAt = (i: number, patch: Partial<AddressBlock>) =>
     onChange(blocks.map((b, k) => (k === i ? { ...b, ...patch } : b)));
 
@@ -183,13 +219,10 @@ export function AddressBlockList({
               optional={policeOptional && !optional}
               help={t("repeatLists_theStationThisAddressFallsUnder")}
             >
-              <ComboField
+              <PoliceStationCombo
                 value={b.police}
                 onChange={(v: string) => setAt(i, { police: v })}
-                items={policeStationsFor(court)}
-                placeholder={t("repeatLists_searchStations")}
-                emptyLabel={t("repeatLists_noStationByThatName")}
-                ariaLabel={t("repeatLists_policeStation")}
+                pincode={b.addr.pin}
               />
             </FormField>
           </HalfWidth>
@@ -228,7 +261,6 @@ export function RepresentativeList({
   advocateMobile?: string;
 }) {
   const t = useTranslations();
-  const { court } = useCourt();
   const setAt = (i: number, patch: Partial<Representative>) =>
     onChange(reps.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
@@ -297,13 +329,10 @@ export function RepresentativeList({
               required
               help={t("repeatLists_theStationThisAddressFallsUnder")}
             >
-              <ComboField
+              <PoliceStationCombo
                 value={r.police ?? ""}
                 onChange={(v: string) => setAt(i, { police: v })}
-                items={policeStationsFor(court)}
-                placeholder={t("repeatLists_searchStations")}
-                emptyLabel={t("repeatLists_noStationByThatName")}
-                ariaLabel={t("repeatLists_policeStation")}
+                pincode={r.addr.pin}
               />
             </FormField>
           </HalfWidth>

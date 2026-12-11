@@ -8,6 +8,8 @@ import {
   caseFilingErrorMessage,
   documentPatch,
   isCaseNotYetSaved,
+  toBankBranch,
+  toConfigBoolean,
 } from "./data/cases-api";
 import { createCaseFilingApi } from "./data/http";
 
@@ -195,6 +197,194 @@ describe("document links", () => {
   it("patches a notice paper's link, and null removes it", () => {
     assert.deepEqual(documentPatch({ caseEvidenceId: "ev-1" }), { case_evidence_id: "ev-1" });
     assert.deepEqual(documentPatch({ caseEvidenceId: undefined }), { case_evidence_id: null });
+  });
+});
+
+describe("findBankBranch", () => {
+  it("asks for an active bank location by its IFSC, uppercased", async () => {
+    const { cases, calls } = setup(() =>
+      Response.json({
+        code: "AUBL0002670",
+        name: "AU Small Finance Bank - M G ROAD KOCHI",
+        additional_attributes: { address: "MG ROAD, KOCHI" },
+        meta: META,
+      }),
+    );
+    const branch = await cases.findBankBranch(" aubl0002670 ");
+    assert.equal(
+      calls[0].url,
+      "/api/v1/locations/code/AUBL0002670?location_type=bank&is_active=true",
+    );
+    assert.deepEqual(branch, {
+      ifsc: "AUBL0002670",
+      bank: "AU Small Finance Bank",
+      branch: "M G ROAD KOCHI",
+      address: "MG ROAD, KOCHI",
+    });
+  });
+
+  it("finds nothing for a code that is not a known, open branch", async () => {
+    const { cases } = setup(() =>
+      Response.json(
+        { errors: [{ code: "E00404", message: "Not found." }], meta: META },
+        { status: 404 },
+      ),
+    );
+    assert.equal(await cases.findBankBranch("SBIN0000000"), null);
+  });
+});
+
+describe("listPoliceStations", () => {
+  const notFound = () =>
+    Response.json(
+      { errors: [{ code: "E00404", message: "Not found." }], meta: META },
+      { status: 404 },
+    );
+
+  it("finds the pincode's district, then lists its active stations by name", async () => {
+    const { cases, calls } = setup((call) => {
+      if (call.url.includes("/ancestors")) {
+        return Response.json({
+          data: [
+            { code: "IN", name: "India", location_type: "country" },
+            { code: "IN_KL", name: "Kerala", location_type: "state" },
+            { code: "IN_KL_TSR", name: "Thrissur", location_type: "district" },
+          ],
+          meta: META,
+        });
+      }
+      return Response.json({
+        count: 3,
+        next: null,
+        previous: null,
+        results: [
+          { code: "15996003", name: "VIYYUR ", location_type: "police_station" },
+          { code: "15996001", name: "THRISSUR EAST", location_type: "police_station" },
+          { code: "15996004", name: "VIYYUR", location_type: "police_station" },
+        ],
+        meta: META,
+      });
+    });
+    const stations = await cases.listPoliceStations(" 680 001 ");
+    assert.equal(calls[0].url, "/api/v1/locations/code/PIN_680001/ancestors?is_active=true");
+    assert.equal(
+      calls[1].url,
+      "/api/v1/locations?parent_code=IN_KL_TSR&location_type=police_station&is_active=true&page_size=100&page=1",
+    );
+    assert.deepEqual(stations, ["THRISSUR EAST", "VIYYUR"]);
+  });
+
+  it("reads every page of a large district", async () => {
+    const { cases, calls } = setup((call) => {
+      if (call.url.includes("/ancestors")) {
+        return Response.json({
+          data: [{ code: "IN_KL_KZD", location_type: "district" }],
+          meta: META,
+        });
+      }
+      const first = call.url.includes("page=1");
+      return Response.json({
+        count: 2,
+        next: first ? "/api/v1/locations?page=2" : null,
+        previous: null,
+        results: [{ name: first ? "KOZHIKODE TOWN" : "FEROKE" }],
+        meta: META,
+      });
+    });
+    assert.deepEqual(await cases.listPoliceStations("673001"), ["FEROKE", "KOZHIKODE TOWN"]);
+    assert.equal(calls.length, 3);
+  });
+
+  it("suggests nothing for an unknown pincode, and asks nothing for an incomplete one", async () => {
+    const { cases, calls } = setup(notFound);
+    assert.deepEqual(await cases.listPoliceStations("999999"), []);
+    assert.deepEqual(await cases.listPoliceStations("6800"), []);
+    assert.equal(calls.length, 1);
+  });
+
+  it("passes on a failure that is not a missing pincode", async () => {
+    const { cases } = setup(() => new Response("", { status: 503 }));
+    await assert.rejects(cases.listPoliceStations("680001"));
+  });
+});
+
+describe("getDropDowns", () => {
+  it("asks for each drop-down by its set and key, and leaves out one not listed", async () => {
+    const { cases, calls } = setup((call) => {
+      if (call.url.endsWith("/efiling_cheque_bounce/return_reason_drop_down")) {
+        return Response.json({
+          config_set: "efiling_cheque_bounce",
+          config_key: "return_reason_drop_down",
+          value_type: "json",
+          config_value: '{"ACCOUNT_CLOSED": "Account closed"}',
+          meta: META,
+        });
+      }
+      return Response.json(
+        { errors: [{ code: "E00404", message: "Not found." }], meta: META },
+        { status: 404 },
+      );
+    });
+    const lists = await cases.getDropDowns();
+    assert.deepEqual(lists, {
+      returnReason: [{ code: "ACCOUNT_CLOSED", label: "Account closed" }],
+    });
+    assert.equal(calls.length, 6);
+    assert.ok(
+      calls.some((c) => c.url === "/api/v1/public-configuration/efiling/entity_type_drop_down"),
+    );
+  });
+});
+
+describe("getFilingSettings", () => {
+  it("reads the natively digital switch from public configuration", async () => {
+    const { cases, calls } = setup(() =>
+      Response.json({ value_type: "boolean", config_value: "true", meta: META }),
+    );
+    assert.deepEqual(await cases.getFilingSettings(), { nativelyDigital: true });
+    assert.equal(
+      calls[0].url,
+      "/api/v1/public-configuration/ui_efiling/natively_digital_document_submission_on",
+    );
+  });
+
+  it("reads a switch with no row as off", async () => {
+    const { cases } = setup(() =>
+      Response.json(
+        { errors: [{ code: "E00404", message: "Not found." }], meta: META },
+        { status: 404 },
+      ),
+    );
+    assert.deepEqual(await cases.getFilingSettings(), { nativelyDigital: false });
+  });
+});
+
+describe("toConfigBoolean", () => {
+  it("is on only for a boolean entry that says so", () => {
+    assert.equal(toConfigBoolean({ value_type: "boolean", config_value: "true" }), true);
+    assert.equal(toConfigBoolean({ value_type: "boolean", config_value: " On " }), true);
+    assert.equal(toConfigBoolean({ value_type: "boolean", config_value: "false" }), false);
+    assert.equal(toConfigBoolean({ value_type: "string", config_value: "true" }), false);
+    assert.equal(toConfigBoolean(null), false);
+  });
+});
+
+describe("toBankBranch", () => {
+  it("splits the name at the first separator: a branch may hold one, a bank does not", () => {
+    const branch = toBankBranch({ code: "X", name: "Bank - Main Road - East" });
+    assert.equal(branch?.bank, "Bank");
+    assert.equal(branch?.branch, "Main Road - East");
+    assert.equal(branch?.address, null);
+  });
+
+  it("reads a name with no separator as the bank, and refuses a body that is not a bank", () => {
+    assert.deepEqual(toBankBranch({ code: "X", name: "Some Bank" }), {
+      ifsc: "X",
+      bank: "Some Bank",
+      branch: "",
+      address: null,
+    });
+    assert.equal(toBankBranch({ name: "No code" }), null);
   });
 });
 

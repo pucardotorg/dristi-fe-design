@@ -16,7 +16,8 @@ import { TriangleAlertIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankComplainant } from "@/lib/filing/blank";
-import { ENTITY_TYPES, GENDER_OPTIONS } from "@/lib/filing/options";
+import { GENDER_OPTIONS } from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   advocateMobileClashes,
   firstComplainantClash,
@@ -95,6 +96,7 @@ const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
 
 export function ComplainantSection() {
   const t = useTranslations();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("complainant");
@@ -535,7 +537,7 @@ export function ComplainantSection() {
                     <OptionSelect
                       value={c.entType}
                       onValueChange={(v) => set("entType", v)}
-                      options={ENTITY_TYPES}
+                      options={dropDowns.complainantEntityType}
                       placeholder={t("complainantSection_selectType")}
                     />
                   </FormField>

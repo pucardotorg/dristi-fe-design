@@ -1,23 +1,20 @@
 "use client";
 
 /**
- * Reference lookups the form offers — real public endpoints, no keys:
+ * Reference lookups the form offers:
  *
- *   - IFSC → bank + branch     https://ifsc.razorpay.com/<code>
+ *   - IFSC → bank + branch     the case filing repository's `findBankBranch` (the backend's
+ *                              bank locations; the sandbox asks the public IFSC directory)
  *   - PIN  → district + state  https://api.postalpincode.in/pincode/<pin>
  *
  * Both are best-effort: on a network failure the person just types the value. The bar
- * council has no public registry, so advocate names are typed. Engineering swaps these
- * for the court's own services behind the same signatures.
+ * council has no public registry, so advocate names are typed.
  */
 
-export type IfscResult = {
-  ifsc: string;
-  bank: string;
-  branch: string;
-  city: string;
-  state: string;
-};
+import { getCaseFilingRepository } from "./data";
+import type { BankBranch } from "./types";
+
+export type IfscResult = BankBranch;
 
 const ifscCache = new Map<string, Promise<IfscResult | null>>();
 
@@ -46,19 +43,8 @@ export function lookupIfsc(code: string): Promise<IfscResult | null> {
   if (!IFSC_PATTERN.test(ifsc)) return Promise.resolve(null);
   let p = ifscCache.get(ifsc);
   if (!p) {
-    p = fetch(`https://ifsc.razorpay.com/${ifsc}`, { headers: { accept: "application/json" } })
-      .then(async (res) => {
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`IFSC lookup failed (${res.status})`);
-        const j = (await res.json()) as Record<string, string>;
-        return {
-          ifsc,
-          bank: j.BANK ?? "",
-          branch: j.BRANCH ?? "",
-          city: j.CITY ?? "",
-          state: titleCase(j.STATE ?? ""),
-        };
-      })
+    p = getCaseFilingRepository()
+      .findBankBranch(ifsc)
       .catch((e) => {
         ifscCache.delete(ifsc);
         throw e;
@@ -137,11 +123,4 @@ export function lookupPin(pin: string): Promise<PinResult | null> {
     pinCache.set(p6, p);
   }
   return p;
-}
-
-function titleCase(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/\b([a-z])/g, (m) => m.toUpperCase())
-    .replace(/\bAnd\b/g, "and");
 }

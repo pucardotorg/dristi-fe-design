@@ -13,7 +13,8 @@ import { CreditCardIcon } from "lucide-react";
 
 import { blankCheque } from "@/lib/filing/blank";
 import { accountNumberInvalid, type IfscResult } from "@/lib/filing/lookups";
-import { RETURN_REASONS, S138_SAFE_REASONS } from "@/lib/filing/options";
+import { S138_SAFE_REASONS } from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   chequeComplete,
   chequeNumberIssue,
@@ -62,6 +63,7 @@ function indexOfId(cheques: { id: string }[], id: string): number | null {
 
 export function ChequeSection() {
   const t = useTranslations();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const removeRecord = useRemoveCaseRecord();
   const { prev, next } = neighbours("cheque");
@@ -368,7 +370,7 @@ export function ChequeSection() {
                 <OptionSelect
                   value={cheque.returnReason}
                   onValueChange={(v) => editField("returnReason", v)}
-                  options={RETURN_REASONS}
+                  options={dropDowns.returnReason}
                   placeholder={t("chequeSection_selectReason")}
                   ariaLabel={t("chequeSection_returnReason")}
                 />

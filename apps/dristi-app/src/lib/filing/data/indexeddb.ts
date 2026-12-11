@@ -33,13 +33,19 @@ import { IS_SANDBOX } from "@/lib/data/source";
 
 import { migrateDraft } from "../blank";
 import { isDemoDraftId } from "../demo-drafts";
+import { builtInDropDowns } from "../drop-downs";
+import { withoutCaseDocuments } from "../draft-documents";
 import { progressKey, progressOf, type StoredDraft } from "../draft-progress";
 import type { EvidenceType } from "../evidence";
 import { JURISDICTION_SECTION } from "../case-details-read";
+import { policeStationsNear } from "../options";
 import { sameMobile } from "../selectors";
 import type {
+  BankBranch,
   CaseStatus,
   CaseSummary,
+  DropDownLists,
+  FilingSettings,
   FilingDraft,
   PackagePlaceholder,
   PackageSignatory,
@@ -48,6 +54,7 @@ import type {
 import type { ValidationError, ValidationResult } from "../validation";
 import {
   ADVOCATE_SEARCH_MIN_LENGTH,
+  DROP_DOWN_NAMES,
   newestFirst,
   type AddedParty,
   type AddedPoaHolder,
@@ -181,8 +188,9 @@ function readable(record: DraftRecord): FilingDraft | null {
   delete stored.owner;
   try {
     // A record saved while progress was kept apart lacks the deprecated progress fields:
-    // they get their defaults (progress itself is read by `useDraftProgress`).
-    return migrateDraft({ ...stored, ...progressOf(stored, null) });
+    // they get their defaults (progress itself is read by `useDraftProgress`). One saved
+    // before documents moved to the case still names them: they are read from the case.
+    return withoutCaseDocuments(migrateDraft({ ...stored, ...progressOf(stored, null) }));
   } catch (err) {
     console.warn("[filing] skipping a draft this build cannot read", record?.id, err);
     return null;
@@ -243,7 +251,8 @@ export class IndexedDbFilingRepository implements FilingRepository {
     // Keep the owner it has; ask who is signed in only for a draft no one has claimed yet,
     // so the autosave on every edit does not call the backend.
     const owner = (await database.get("drafts", draft.id))?.owner ?? (await signedInMobile());
-    const record: DraftRecord = draft;
+    // A draft with a backend case keeps no document information here: the case has it.
+    const record: DraftRecord = withoutCaseDocuments(draft);
     await database.put("drafts", owner ? { ...record, owner } : record);
   }
 
@@ -288,6 +297,8 @@ export type SandboxDocument = {
   /** Missing on documents stored before the sandbox kept them. */
   file_name?: string;
   file_size?: number;
+  /** The uploaded file, which `getDocumentFile` streams back. Missing on older documents. */
+  file?: Blob;
 };
 
 /** One case as the sandbox stores it. */
@@ -695,6 +706,7 @@ export class SandboxCaseFiling implements CaseFilingRepository {
         display_name: meta.displayName?.trim() || null,
         file_name: fileName,
         file_size: file.size,
+        file,
       };
       c.documents.push(doc);
       await this.save(c);
@@ -744,12 +756,66 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async listDocuments(caseId: string): Promise<CaseDocumentRead[]> {
     const c = await this.forRead(caseId);
+    // The file itself is not listed: `getDocumentFile` streams it.
     return c.documents.map((d) => ({
-      ...d,
+      case_document_id: d.case_document_id,
+      document_type: d.document_type,
+      case_participant_id: d.case_participant_id,
+      case_evidence_id: d.case_evidence_id,
+      is_digital: d.is_digital,
+      display_name: d.display_name,
       // Uploaded before the sandbox kept them: a name the list can still show.
       file_name: d.file_name ?? "Document",
       file_size: d.file_size ?? 0,
     }));
+  }
+
+  /** As the backend seeds it for Kerala: the natively digital question is asked. */
+  async getFilingSettings(): Promise<FilingSettings> {
+    return { nativelyDigital: true };
+  }
+
+  /** The form's own lists, in the backend's codes: the configuration the backend seeds. */
+  async getDropDowns(): Promise<DropDownLists> {
+    return builtInDropDowns(DROP_DOWN_NAMES);
+  }
+
+  /**
+   * The sandbox has no bank registry of its own, so it asks the public IFSC directory the
+   * backend's branches come from (razorpay/ifsc). A network failure throws, as the backend's
+   * would; an unknown code is `null`.
+   */
+  async findBankBranch(ifsc: string, signal?: AbortSignal): Promise<BankBranch | null> {
+    const code = ifsc.trim().toUpperCase();
+    const res = await fetch(`https://ifsc.razorpay.com/${encodeURIComponent(code)}`, {
+      headers: { accept: "application/json" },
+      signal,
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`IFSC lookup failed (${res.status})`);
+    const body: unknown = await res.json();
+    const field = (key: string) => {
+      const value = body && typeof body === "object" ? Reflect.get(body, key) : undefined;
+      return typeof value === "string" ? value : "";
+    };
+    return {
+      ifsc: code,
+      bank: field("BANK"),
+      branch: field("BRANCH"),
+      address: field("ADDRESS") || null,
+    };
+  }
+
+  async listPoliceStations(pincode: string): Promise<string[]> {
+    return policeStationsNear(pincode);
+  }
+
+  async getDocumentFile(caseId: string, caseDocumentId: string): Promise<Blob> {
+    const c = await this.forRead(caseId);
+    const doc = c.documents.find((d) => d.case_document_id === caseDocumentId);
+    // Uploaded before the sandbox kept files: the backend would have it, the sandbox doesn't.
+    if (!doc?.file) throw notFound("document");
+    return doc.file;
   }
 
   async addParty(

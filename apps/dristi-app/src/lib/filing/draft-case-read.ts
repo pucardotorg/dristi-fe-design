@@ -24,6 +24,7 @@ import {
   noticesFromCase,
 } from "./case-details-read";
 import type { CaseDocumentRead, CaseRead } from "./data/cases-api";
+import { documentsFromCase } from "./draft-documents";
 import { intakeFromCase } from "./intake-read";
 import type { Complainant, FilingDraft, StepId, UserProfile } from "./types";
 
@@ -120,4 +121,6 @@ export function applyCaseToDraft(
   draft.intake = intakeFromCase(read, documents, draft.intake, {
     heldAtRead: context.heldAtRead,
   });
+  // After the checklist: a row for a slot reads its document from the slot.
+  draft.documents = documentsFromCase(draft, documents, context.heldAtRead);
 }

@@ -29,10 +29,38 @@ import {
   type EvidenceRead,
 } from "./data/cases-api";
 import { intakeSlots } from "./selectors";
-import type { Intake, IntakeDocType, IntakeGroup, IntakeSlot, StoredFileRef } from "./types";
+import type {
+  FilingDraft,
+  Intake,
+  IntakeDocType,
+  IntakeGroup,
+  IntakeSlot,
+  StoredFileRef,
+  SyncedFile,
+} from "./types";
 
 /** The prefix of a slot's file id when the file is on the case, not in this browser. */
 export const CASE_FILE_PREFIX = "case-document:";
+
+/** A document saved on the backend case: its file is read from there. */
+export type CaseFileSource = { caseId: string; caseDocumentId: string };
+
+/**
+ * Where the draft keeps `fileId` saved on the case, if it does: the slot or list row holding
+ * that file, once it is on the case. A file read back from the case names its document.
+ */
+export function caseFileSource(draft: FilingDraft, fileId: string): CaseFileSource | null {
+  const caseId = draft.caseId;
+  if (!caseId) return null;
+  const records: SyncedFile[] = [
+    ...intakeSlots(draft.intake),
+    ...draft.documents.flatMap((group) => group.docs),
+  ];
+  const caseDocumentId =
+    records.find((r) => r.file?.id === fileId && r.caseDocumentId)?.caseDocumentId ??
+    (fileId.startsWith(CASE_FILE_PREFIX) ? fileId.slice(CASE_FILE_PREFIX.length) : undefined);
+  return caseDocumentId ? { caseId, caseDocumentId } : null;
+}
 
 const MIME_BY_EXT: Record<string, string> = {
   PDF: "application/pdf",

@@ -11,12 +11,7 @@
 import * as React from "react";
 
 import { blankNotice } from "@/lib/filing/blank";
-import {
-  MODE_OF_SERVICE,
-  NATURE_OF_DEBT,
-  NON_DELIVERY_REASONS,
-  PAYMENT_STATUS,
-} from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   natureDebtOtherNeeded,
   noticeComplete,
@@ -65,6 +60,7 @@ function indexOfId(notices: { id: string }[], id: string): number | null {
 
 export function DemandNoticeSection() {
   const t = useTranslations();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const removeRecord = useRemoveCaseRecord();
   const { prev, next } = neighbours("demand-notice");
@@ -203,7 +199,7 @@ export function DemandNoticeSection() {
                 <OptionSelect
                   value={notice.natureDebt}
                   onValueChange={(v) => editField("natureDebt", v)}
-                  options={NATURE_OF_DEBT}
+                  options={dropDowns.natureOfDebt}
                   ariaLabel={t("demandNoticeSection_natureOfDebtOrOtherLiability")}
                 />
               </FormField>
@@ -248,7 +244,7 @@ export function DemandNoticeSection() {
                 <OptionSelect
                   value={notice.modeService}
                   onValueChange={(v) => editField("modeService", v)}
-                  options={MODE_OF_SERVICE}
+                  options={dropDowns.modeOfService}
                   ariaLabel={t("demandNoticeSection_modeOfService")}
                 />
               </FormField>
@@ -342,7 +338,7 @@ export function DemandNoticeSection() {
                     <OptionSelect
                       value={notice.nonDeliveryReason}
                       onValueChange={(v) => set("nonDeliveryReason", v)}
-                      options={NON_DELIVERY_REASONS}
+                      options={dropDowns.nonDeliveryReason}
                       ariaLabel={t("demandNoticeSection_reasonForNonDelivery")}
                     />
                   </FormField>
@@ -366,8 +362,8 @@ export function DemandNoticeSection() {
                 <OptionSelect
                   value={notice.paymentStatus}
                   onValueChange={(v) => set("paymentStatus", v as DemandNotice["paymentStatus"])}
-                  options={PAYMENT_STATUS}
-                  ariaLabel={t(copy.paymentQuestion)}
+                  options={dropDowns.paymentStatus}
+                  ariaLabel={t("demandNoticeSection_hasTheDrawerAccusedMadeFull")}
                 />
               </FormField>
             </HalfWidth>
