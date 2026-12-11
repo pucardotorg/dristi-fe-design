@@ -7,17 +7,17 @@
  * summary is drawn from the draft, and its Complaint PDF is fetched on an incomplete
  * filing too, with blanks printing as they are (owner, 2026-11-30 and 2026-12-03; the
  * e-filing PRD §5 gates Preview, see `docs/product/open-questions.md`). Only signing and
- * paying need everything in place. A filing saved on the backend case is checked again
- * there and frozen with the copy everyone signs. A complete case opened from the steps
- * menu instead has no signing copy yet: the step's own "Continue to signing" prepares it,
- * so freezing stays an act the filer chooses, never a side effect of opening a step. The
- * rail's lock means an incomplete filing never gets here, so the step does not check
- * completeness again (owner, 2026-11-30).
+ * paying need everything in place. A filing saved on the backend case is checked there
+ * when Sign is asked for (`readyForSigning`), and the backend's answer decides: what this
+ * device finds left is only a hint for it, so a rule here that differs from the backend's,
+ * or a backend field not mapped back into the draft, can't hold a ready case on Preview
+ * (backend review, 2026-12-11). It is locked with the copy everyone signs only once a way
+ * to sign is chosen (`lockForSigning`).
  */
 
-import { sectionComplete } from "./selectors";
-import type { FilingDraft } from "./types";
-import type { SigningPackageState } from "./use-signing-package";
+import { signsOnBackend } from "./signing-package";
+import type { FilingDraft, UserProfile } from "./types";
+import { whatsLeft } from "./whats-left";
 
 /**
  * Something has gone out for signature, been signed or uploaded signed. From then on the
@@ -40,14 +40,18 @@ export function documentsLocked(draft: FilingDraft): boolean {
 }
 
 /**
- * True while Sign stays locked: the filing is not complete (Preview's rule) and nothing has
- * gone out for signature yet. A complaint already sent, signed, uploaded, filed or returned
- * by scrutiny keeps its Sign step, so signatures in progress are never hidden.
+ * True while Sign stays locked on this device: something is left (`whatsLeft`, the list
+ * Preview and the steps menu show: unfinished sections and FIL-06, the filer not on the
+ * case) and nothing has gone out for signature yet. A complaint already sent, signed,
+ * uploaded, filed or returned by scrutiny keeps its Sign step, so signatures in progress
+ * are never hidden. A case on the backend is never locked here: the backend is asked on
+ * the way in.
  */
-export function signStepLocked(draft: FilingDraft): boolean {
+export function signStepLocked(draft: FilingDraft, profile: UserProfile | null): boolean {
   if (draft.status === "filed" || draft.scrutinyReturn) return false;
   if (signingStarted(draft)) return false;
-  return !sectionComplete(draft, "preview");
+  if (signsOnBackend(draft)) return false;
+  return whatsLeft(draft, profile).length > 0;
 }
 
 /** What the step's signing action shows. */

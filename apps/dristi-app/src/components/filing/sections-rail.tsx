@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
+import { useProfile } from "@/lib/filing/profile";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
 import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
@@ -169,6 +170,7 @@ function StepRow({
 }) {
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
+  const { profile } = useProfile();
   const { progress } = useDraftProgress();
   const blocked = useLeaveBlocked();
   const issues = useFieldPolicy()?.countFor(step.id) ?? 0;
@@ -180,7 +182,7 @@ function StepRow({
    * opens what is left as a dialog; nothing opens under the row on hover, which pushed the
    * menu about (owner, 2026-12-03).
    */
-  const signLocked = signStepLocked(draft);
+  const signLocked = signStepLocked(draft, profile);
   if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
     return <LockedStepRow step={step} onNavigate={onNavigate} />;
   }
@@ -232,6 +234,7 @@ function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () 
   const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
+  const { profile } = useProfile();
   const blocked = useLeaveBlocked();
   const reasonId = React.useId();
   const [asking, setAsking] = React.useState(false);
@@ -239,7 +242,7 @@ function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () 
   const Icon = step.icon;
   /* Pay fees is paid on Sign, so once Sign opens, its row goes there. */
   const sign = hrefFor("sign");
-  const opensSign = !!step.placeholder && !signStepLocked(draft);
+  const opensSign = !!step.placeholder && !signStepLocked(draft, profile);
   const content = (
     <>
       <Icon aria-hidden />
