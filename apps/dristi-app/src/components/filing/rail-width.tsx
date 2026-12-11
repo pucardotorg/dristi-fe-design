@@ -27,8 +27,12 @@ const WIDTH_KEY = "dristi.filing.railWidth";
  * readable beside "Add file" (about 360px, the mockup's measure).
  */
 export const RAIL_MIN = 360;
-/** The form column's floor: two-column field rows and their margins stay whole. */
-const FORM_MIN = 640;
+/**
+ * The form column's floor: two-column field rows and their margins stay whole. At 560
+ * they still do, and the rail docks beside the form from 1280px, so the filer can read the
+ * cheque while typing on most laptops instead of in a sheet over the form (2026-12-11).
+ */
+const FORM_MIN = 560;
 const KEY_STEP = 16;
 
 /** The room the window leaves the rail once the form has its floor. */
