@@ -9,6 +9,7 @@
 import type { EsignFinish } from "./case-esign";
 import type { EsignAttempt } from "./types";
 import type { TransactionStatus } from "@/lib/esign/types";
+import type { PaperFallbackReason } from "./types";
 
 /**
  * - `unfinished`: the person left C-DAC's page before signing (Back, a closed page).
@@ -81,4 +82,17 @@ export function outcomeOnArrival(status: TransactionStatus): EsignOutcome | "fin
   if (status === "FAILURE") return "failed";
   if (status === "EXPIRED") return "expired";
   return "unfinished";
+}
+
+/**
+ * The reason "Unable to e-sign?" starts on when the filer turns to paper from an attempt's
+ * outcome: the window has just said what went wrong, so it isn't asked again blank. Only
+ * a fair reading is given, and it stays selected for the filer to change: a lapsed request
+ * is most often an OTP that never came; no answer, or a signature that couldn't be added,
+ * is the service. A cancel or a Back says nothing about why, so it gets none (2026-12-11).
+ */
+export function paperReasonAfter(outcome: EsignOutcome): PaperFallbackReason | null {
+  if (outcome === "expired") return "otp-not-received";
+  if (outcome === "pending" || outcome === "not-recorded") return "server-not-responding";
+  return null;
 }

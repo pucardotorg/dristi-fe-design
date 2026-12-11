@@ -68,7 +68,7 @@ import {
   retryCaseEsign,
   signCaseWithDsc,
 } from "@/lib/filing/case-esign";
-import { reopensAt, retriesSameAttempt, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { paperReasonAfter, type EsignOutcome } from "@/lib/filing/esign-outcome";
 import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
@@ -527,6 +527,14 @@ function SignFlowBody({
     const saved = sign.paperFallback?.reason;
     return saved && fallbackReasons.some((r) => r.id === saved) ? saved : "";
   });
+  /** To paper from an attempt's outcome: the reason it points to starts selected. */
+  const paperFromAttempt = () => {
+    const guess = attemptOutcome ? paperReasonAfter(attemptOutcome) : null;
+    if (!fallbackReason && guess && fallbackReasons.some((r) => r.id === guess)) {
+      setFallbackReason(guess);
+    }
+    flow.go("fallback");
+  };
   /** Requests already out on the digital path, which turning to paper withdraws. */
   const requested = sign.mode === "digital" && sign.requestedAt !== null;
   const anySigned = sign.mode === "digital" && everyone.some((s) => s.status === "signed");
@@ -1302,7 +1310,7 @@ function SignFlowBody({
         </>
       ) : (
         <>
-          <Button type="button" variant="outline" onClick={() => flow.go("fallback")}>
+          <Button type="button" variant="outline" onClick={paperFromAttempt}>
             {t("esignOutcome_uploadASignedCopyInstead")}
           </Button>
           <Button
