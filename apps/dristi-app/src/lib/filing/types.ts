@@ -602,7 +602,15 @@ export type SignatureRecord = {
 };
 
 /** One Aadhaar e-sign attempt, as the backend named it when it opened. */
-export type EsignAttempt = { transactionId: string; startedAt: string };
+export type EsignAttempt = {
+  transactionId: string;
+  startedAt: string;
+  /**
+   * When the backend lets the attempt go, if it said. Until then it refuses a new attempt
+   * for the same signer (backend, 2026-12-11).
+   */
+  expiresAt?: string;
+};
 
 export type SignState = {
   /**

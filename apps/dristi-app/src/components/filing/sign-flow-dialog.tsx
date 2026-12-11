@@ -68,7 +68,7 @@ import {
   retryCaseEsign,
   signCaseWithDsc,
 } from "@/lib/filing/case-esign";
-import { retriesSameAttempt, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { reopensAt, retriesSameAttempt, type EsignOutcome } from "@/lib/filing/esign-outcome";
 import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
@@ -739,6 +739,7 @@ function SignFlowBody({
       d.sign.esignAttempt = {
         transactionId: started.transactionId,
         startedAt: new Date().toISOString(),
+        expiresAt: started.expiresAt,
       };
     });
     await flush();
@@ -757,6 +758,7 @@ function SignFlowBody({
       d.sign.esignAttempt = {
         transactionId: started.transactionId,
         startedAt: new Date().toISOString(),
+        expiresAt: started.expiresAt,
       };
     });
     await flush();
@@ -864,6 +866,34 @@ function SignFlowBody({
       setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
     }
   };
+
+  /*
+   * Left by the browser's Back: the attempt stays open at the backend, which refuses a new
+   * one for the same signer until it expires (backend, 2026-12-11). Until then the window
+   * says when Aadhaar e-sign reopens; at that time it reads the attempt again, which by
+   * then has usually lapsed ("expired", with its own Try again).
+   */
+  const [now, setNow] = React.useState(() => new Date());
+  const reopen = attemptOutcome ? reopensAt(attemptOutcome, sign.esignAttempt, now) : null;
+  const reopenTime = reopen?.getTime() ?? null;
+  const openAttemptId = sign.esignAttempt?.transactionId ?? null;
+  React.useEffect(() => {
+    if (reopenTime === null || !openAttemptId) return;
+    const timer = window.setTimeout(
+      () => {
+        setNow(new Date());
+        readEsignAttempt(openAttemptId).then(
+          (then) => {
+            if (then !== "unfinished" && then !== "finish") setAttemptOutcome(then);
+          },
+          // Unread: the button is back either way, and the backend answers the press.
+          () => undefined,
+        );
+      },
+      Math.max(0, reopenTime - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [reopenTime, openAttemptId]);
 
   const startDsc = async () => {
     const caseId = draft.caseId;
@@ -1277,7 +1307,7 @@ function SignFlowBody({
           </Button>
           <Button
             type="button"
-            disabled={esign.status === "opening"}
+            disabled={esign.status === "opening" || reopen !== null}
             onClick={() => void tryAgain()}
           >
             {esign.status === "opening" ? <Spinner data-icon="inline-start" aria-hidden /> : null}
@@ -1327,7 +1357,13 @@ function SignFlowBody({
               titleFrom="dialog"
               focusTitle
               title={title}
-              body={attemptCopy(t, attemptOutcome).body}
+              body={
+                reopen
+                  ? t("esignOutcome_unfinishedWaitBody", {
+                      time: new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(reopen),
+                    })
+                  : attemptCopy(t, attemptOutcome).body
+              }
               surface="card"
             />
             {esign.status === "blocked" ? (

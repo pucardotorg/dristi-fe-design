@@ -7,6 +7,7 @@
  */
 
 import type { EsignFinish } from "./case-esign";
+import type { EsignAttempt } from "./types";
 import type { TransactionStatus } from "@/lib/esign/types";
 
 /**
@@ -36,6 +37,23 @@ const OUTCOMES: readonly EsignOutcome[] = [
  */
 export function retriesSameAttempt(outcome: EsignOutcome): boolean {
   return outcome === "failed";
+}
+
+/**
+ * When Aadhaar e-sign can be started again after the person left C-DAC's page, or `null`
+ * if it can be now. The attempt they left is still open, and the backend refuses a new one
+ * for the same signer until the old one expires (backend, 2026-12-11). An attempt saved
+ * without an expiry (before the draft kept it) gets no wait: the backend's answer decides.
+ */
+export function reopensAt(
+  outcome: EsignOutcome,
+  attempt: EsignAttempt | null | undefined,
+  now: Date,
+): Date | null {
+  if (outcome !== "unfinished" || !attempt?.expiresAt) return null;
+  const at = new Date(attempt.expiresAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return at.getTime() > now.getTime() ? at : null;
 }
 
 /** The `?esign=` the landing route sends back to Sign, or `null` for anything else. */

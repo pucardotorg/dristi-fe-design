@@ -7037,6 +7037,7 @@
   "esignSandbox_orGoBack": "Or press the browser's Back to leave without finishing, as someone might on C-DAC's page.",
   "esignOutcome_unfinishedTitle": "Your signature isn't finished",
   "esignOutcome_unfinishedBody": "You left Aadhaar e-sign before signing, so nothing was signed.",
+  "esignOutcome_unfinishedWaitBody": "You left Aadhaar e-sign before signing, so nothing was signed. You can start it again at {time}.",
   "esignOutcome_failedTitle": "The complaint wasn't signed",
   "esignOutcome_failedBody": "Aadhaar e-sign was cancelled or didn't go through, so nothing was signed.",
   "esignOutcome_expiredTitle": "The signing request ran out of time",
