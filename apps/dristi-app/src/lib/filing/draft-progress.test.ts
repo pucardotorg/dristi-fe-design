@@ -35,7 +35,8 @@ describe("draft progress lives apart from the draft", () => {
 
   it("opens a draft with no progress anywhere on the first step, nothing dismissed", () => {
     const progress = progressOf({}, null);
-    assert.equal(progress.lastStep, "upload");
+    // The intake screen is retired: a new draft opens on Complainant.
+    assert.equal(progress.lastStep, "complainant");
     assert.equal(progress.visited, undefined);
     assert.deepEqual(progress.dismissed, { advocateInfo: false, accusedAddress: false });
   });
@@ -77,10 +78,10 @@ describe("opening steps and dismissing notices", () => {
   });
 
   it("starts the record of a draft from before steps were tracked from what it walked", () => {
-    const legacy = progressOf({ lastStep: "complainant" }, null);
-    assert.equal(sectionOpened(legacy, "upload"), true);
+    const legacy = progressOf({ lastStep: "advocate" }, null);
+    assert.equal(sectionOpened(legacy, "complainant"), true);
     assert.equal(sectionOpened(legacy, "cheque"), false);
-    assert.deepEqual(openedStep(legacy, "cheque").visited, ["upload", "complainant", "cheque"]);
+    assert.deepEqual(openedStep(legacy, "cheque").visited, ["complainant", "advocate", "cheque"]);
   });
 
   it("dismisses one notice and leaves the rest", () => {
