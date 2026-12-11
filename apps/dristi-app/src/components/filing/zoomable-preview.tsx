@@ -63,6 +63,11 @@ const PILL =
   "flex items-center gap-0.5 rounded-full border border-hairline bg-card p-1 shadow-raised";
 /** The pill's readout (the zoom, the page): a value, so foreground, with steady digits. */
 const READOUT = "min-w-12 px-1 text-center text-body-compact text-foreground tabular-nums";
+/** The page pill is a counter more than a control, so it sits smaller and tighter than the
+ *  zoom pill (owner, 2026-12-11); on a phone its buttons keep 44px targets. */
+const PAGE_PILL =
+  "flex items-center rounded-full border border-hairline bg-card p-0.5 shadow-raised";
+const PAGE_READOUT = "min-w-9 text-center text-body-compact text-foreground tabular-nums";
 
 /** Each page's place down the stack, in page pixels. */
 type Geometry = { width: number; tops: number[]; heights: number[] };
@@ -140,10 +145,18 @@ export function ZoomablePreview({
   /** The zoom pill's height, measured: it grows to 44px buttons on a phone. */
   const pill = React.useRef<HTMLDivElement>(null);
   const [pillH, setPillH] = React.useState(0);
+  /** The page pill's height, measured the same way: it is smaller than the zoom pill. */
+  const [pagePillH, setPagePillH] = React.useState(0);
+  const pagePill = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(() => setPagePillH(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const many = pages.length > 1;
-  const reserve = (on: boolean) => (on && pillH ? PILL_OFFSET + pillH + PILL_GAP : INSET);
-  const padTop = reserve(many);
-  const padBottom = reserve(true);
+  const reserve = (h: number) => (h ? PILL_OFFSET + h + PILL_GAP : INSET);
+  const padTop = many ? reserve(pagePillH) : INSET;
+  const padBottom = reserve(pillH);
   const pad = React.useMemo<Pad>(() => ({ top: padTop, bottom: padBottom }), [padTop, padBottom]);
 
   // The frame's size follows the rail and the sheet, so it is measured, not assumed.
@@ -419,22 +432,25 @@ export function ZoomablePreview({
         <div
           role="group"
           aria-label={t("zoomablePreview_pages")}
-          className={cn(PILL, "absolute top-3 left-3")}
+          ref={pagePill}
+          className={cn(PAGE_PILL, "absolute top-3 left-3")}
         >
           <ToolButton
+            compact
             label={t("zoomablePreview_previousPage")}
             disabled={current === 0}
             onClick={() => goPage(current - 1)}
           >
             <ChevronLeftIcon aria-hidden />
           </ToolButton>
-          <span aria-live="polite" className={READOUT}>
+          <span aria-live="polite" className={PAGE_READOUT}>
             {t("zoomablePreview_pageOfShort", {
               page: String(current + 1),
               count: String(pages.length),
             })}
           </span>
           <ToolButton
+            compact
             label={t("zoomablePreview_nextPage")}
             disabled={current >= pages.length - 1}
             onClick={() => goPage(current + 1)}
@@ -516,9 +532,12 @@ function ToolButton({
   label,
   disabled,
   onClick,
+  compact,
   children,
 }: {
   label: string;
+  /** The page pill's smaller buttons. */
+  compact?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -529,7 +548,7 @@ function ToolButton({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size={compact ? "icon-xs" : "icon"}
           className="rounded-full max-sm:size-11"
           aria-label={label}
           disabled={disabled}
