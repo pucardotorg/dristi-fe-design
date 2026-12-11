@@ -971,9 +971,10 @@ export function sectionComplete(draft: FilingDraft, step: StepId): boolean {
 
 /**
  * Where a section stands in the rail: `done` once it is complete and has been opened,
- * `started` once opened but not complete, and `untouched` before anyone opens it — a
- * section that happens to be complete by default (the pre-written prayer, the optional
- * witnesses) is not done until the person has seen it.
+ * `started` once opened but not complete (or, after Preview, unfinished at all), and
+ * `untouched` before anyone opens it — a section that happens to be complete by default
+ * (the pre-written prayer, the optional witnesses) is not done until the person has seen
+ * it.
  */
 export type SectionState = "done" | "started" | "untouched";
 
@@ -983,7 +984,19 @@ export function sectionState(
   progress: DraftProgress,
 ): SectionState {
   if (step === "sign" && draft.status === "filed") return "done";
-  if (!sectionOpened(progress, step)) return "untouched";
+  // Preview reads everything else and is not a section to finish: beside the count of
+  // what is left, an "in progress" mark on it read as one more thing to do. A tick once
+  // everything is complete, otherwise no mark.
+  if (step === "preview") {
+    return sectionOpened(progress, step) && sectionComplete(draft, step) ? "done" : "untouched";
+  }
+  if (!sectionOpened(progress, step)) {
+    // Once Preview has been opened, every unfinished section is part of what is left (the
+    // dialog lists it), so the rail marks it in progress, not as not yet seen.
+    const listedAsLeft =
+      sectionOpened(progress, "preview") && incompleteSections(draft).includes(step);
+    return listedAsLeft ? "started" : "untouched";
+  }
   return sectionComplete(draft, step) ? "done" : "started";
 }
 

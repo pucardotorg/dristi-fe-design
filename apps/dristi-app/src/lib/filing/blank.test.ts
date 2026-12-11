@@ -258,6 +258,20 @@ describe("draftProgress — only what the person has done", () => {
     assert.ok(draftProgress(draft, draft) > 0);
   });
 
+  it("after Preview, marks every unfinished section as in progress, as the dialog lists it", () => {
+    const draft = createBlankDraft("draft-after-preview");
+    draft.visited = ["complainant", "preview"];
+    assert.equal(sectionState(draft, "documents", draft), "started");
+    // Complete by default but never opened: still not news.
+    assert.equal(sectionState(draft, "adr-prayer", draft), "untouched");
+  });
+
+  it("gives Preview no in-progress mark, only a tick once everything is complete", () => {
+    const draft = createBlankDraft("draft-preview-mark");
+    draft.visited = ["preview"];
+    assert.equal(sectionState(draft, "preview", draft), "untouched");
+  });
+
   it("reads a draft saved before sections were tracked as walked up to where it was left", () => {
     const draft = createBlankDraft("draft-legacy-progress");
     delete draft.visited;
