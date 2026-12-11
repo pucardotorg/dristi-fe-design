@@ -193,16 +193,13 @@ export function DocumentsSection() {
       <FilingFooter
         backHref={hrefFor("witnesses")}
         continueHref={hrefFor("affidavit")}
-        // The one count, one convention: required documents in place, of those required.
+        // Said as every step's pill says it, "N … left", not as a share done (2026-12-11).
         pill={
           total > 0 && done < total ? (
             <CountPill onClick={goToFirstMissingSlot}>
-              {t.rich("documentsSection_doneOfTotalRequired", {
-                done: String(done),
-                total: String(total),
-                // The pill is one weight: the number is not set apart.
-                strong: (chunks) => chunks,
-              })}
+              {total - done === 1
+                ? t("missingFields_oneDocumentLeft")
+                : t("missingFields_countDocumentsLeft", { count: String(total - done) })}
             </CountPill>
           ) : undefined
         }
