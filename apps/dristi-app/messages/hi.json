@@ -3626,8 +3626,6 @@
   "formField_moreAboutThisField": "इस फ़ील्ड के बारे में अधिक",
   "missingFields_oneFieldIncomplete": "1 field incomplete",
   "missingFields_countFieldsIncomplete": "{count} fields incomplete",
-  "missingFields_oneFieldLeft": "1 field left",
-  "missingFields_countFieldsLeft": "{count} fields left",
   "missingFields_oneDocumentLeft": "1 document left",
   "missingFields_countDocumentsLeft": "{count} documents left",
   "missingFields_oneFieldAndOneDocumentLeft": "1 field and 1 document left",
@@ -7231,8 +7229,8 @@
   "slotRow_tooLarge": "{file} · {size} is over the {limit} MB limit",
   "slotRow_tryAgain": "Try again",
   "slotRow_view": "View",
-  "slotRow_wrongType": "{file} · Choose a photo (JPG, PNG, WEBP, HEIC) or a PDF",
   "whatsLeft_missingNames": "Missing: {names}",
   "whatsLeft_requiredFieldsEmpty": "Required fields are still empty",
-  "whatsLeft_finishToSign": "Finish what’s left to sign"
+  "whatsLeft_finishToSign": "Finish what’s left to sign",
+  "slotRow_wrongType": "{file} · Choose a photo (JPG, PNG, WEBP, HEIC) or a PDF"
 }
