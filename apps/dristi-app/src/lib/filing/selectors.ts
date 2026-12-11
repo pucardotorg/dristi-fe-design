@@ -1,7 +1,7 @@
 /** Derived reads over the draft — pure functions so screens and the shell agree. */
 
 import { isIndianMobile, toNationalMobile } from "@/lib/auth/mobile";
-import { signingRules } from "./config";
+import { advocateSigning, signingRules } from "./config";
 import { mobileFieldCopy } from "./content";
 import {
   addDays,
@@ -581,6 +581,8 @@ export function signatories(
   oath: boolean = signingRules().oath,
   /** Whether every advocate signs as themselves, or one per complainant (`config.ts`). */
   everyAdvocate: boolean = signingRules().everyAdvocate,
+  /** Whether advocates sign at all (`FF_ADVOCATE_SIGNING`). Off: no advocate slots. */
+  advocatesSign: boolean = advocateSigning(),
 ): { complainants: Signatory[]; advocates: Signatory[] } {
   const signedOf = (id: string): Signatory["status"] =>
     draft.sign.signed[id] ? "signed" : "pending";
@@ -622,34 +624,39 @@ export function signatories(
    * complainant that any one of their advocates may fill: the row names the slot, and
    * the system does not know which of them will sign.
    */
-  const advocates: Signatory[] = everyAdvocate
-    ? everyAdvocateRows(draft, myBar, signedOf, signedWith)
-    : draft.complainants.flatMap((c, i) => {
-        if (isPartyInPerson(c)) return [];
-        const acting = advocatesForComplainant(draft.advocates, i);
-        if (!acting.length) return [];
-        const id = `sig-a-${c.id}`;
-        const role =
-          acting.length === 1
-            ? "Advocate on record"
-            : `Any one of ${acting.length} advocates on record`;
-        const you = !!myBar && acting.some((a) => a.barNumber.trim().toUpperCase() === myBar);
-        return [
-          {
-            id,
-            name: `Advocate for Complainant ${i + 1}`,
-            role,
-            status: signedOf(id),
-            signedWith: signedWith(id),
-            you,
-          },
-        ];
-      });
+  const advocates: Signatory[] = !advocatesSign
+    ? []
+    : everyAdvocate
+      ? everyAdvocateRows(draft, myBar, signedOf, signedWith)
+      : draft.complainants.flatMap((c, i) => {
+          if (isPartyInPerson(c)) return [];
+          const acting = advocatesForComplainant(draft.advocates, i);
+          if (!acting.length) return [];
+          const id = `sig-a-${c.id}`;
+          const role =
+            acting.length === 1
+              ? "Advocate on record"
+              : `Any one of ${acting.length} advocates on record`;
+          const you = !!myBar && acting.some((a) => a.barNumber.trim().toUpperCase() === myBar);
+          return [
+            {
+              id,
+              name: `Advocate for Complainant ${i + 1}`,
+              role,
+              status: signedOf(id),
+              signedWith: signedWith(id),
+              you,
+            },
+          ];
+        });
 
   const anyYou = [...complainants, ...advocates].some((s) => s.you);
+  // With advocates not signing, an advocate or clerk at this keyboard has nothing to sign:
+  // they send the links, and are never taken for the first complainant.
+  const advocateOffice = profile?.role === "ADVOCATE" || profile?.role === "CLERK";
   if (!anyYou) {
     if (advocates[0]) advocates[0].you = true;
-    else if (complainants[0]) complainants[0].you = true;
+    else if (complainants[0] && (advocatesSign || !advocateOffice)) complainants[0].you = true;
   }
   return { complainants, advocates };
 }

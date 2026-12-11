@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import { createBlankDraft } from "./blank";
-import { setSigningRules } from "./config";
+import { setAdvocateSigning, setSigningRules } from "./config";
 import { addDays, addMonths } from "./format";
 import {
   applyQueueFilters,
@@ -24,6 +24,10 @@ import {
 } from "./queue";
 import { signatories } from "./selectors";
 import type { CaseSummary, FilingDraft } from "./types";
+
+// These cases include advocates who sign; `FF_ADVOCATE_SIGNING` is off by default.
+before(() => setAdvocateSigning(true));
+after(() => setAdvocateSigning(false));
 
 const TODAY = "2026-08-31";
 

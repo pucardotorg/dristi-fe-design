@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { setSigningRules } from "./config";
+import { setAdvocateSigning, setSigningRules } from "./config";
 
 import {
   ADVOCATE_LINK_SAMPLES,
@@ -12,6 +12,10 @@ import {
 import { complaintsNaming } from "./linked-complaints";
 import { asSignedIn } from "./profile";
 import { sameMobile, signatories } from "./selectors";
+
+// These cases include advocates who sign; `FF_ADVOCATE_SIGNING` is off by default.
+before(() => setAdvocateSigning(true));
+after(() => setAdvocateSigning(false));
 
 /* The oath and per-advocate signing are Gujarat's rules (`config.ts`); this sample is
    checked under them. */

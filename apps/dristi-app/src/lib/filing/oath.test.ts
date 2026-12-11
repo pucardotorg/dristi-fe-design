@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 import { createBlankDraft, migrateDraft } from "./blank";
+import { setAdvocateSigning } from "./config";
 import {
   carryOverOaths,
   confirmationComplete,
@@ -13,7 +14,11 @@ import {
   signatories,
   signingComplete,
 } from "./selectors";
-import type { FilingDraft } from "./types";
+import type { FilingDraft, UserProfile } from "./types";
+
+// These rules are about advocates who sign; `FF_ADVOCATE_SIGNING` is off by default.
+before(() => setAdvocateSigning(true));
+after(() => setAdvocateSigning(false));
 
 /** One complainant with one advocate on record — the commonest shape of a filing. */
 function draftWithAdvocate(): FilingDraft {
@@ -189,5 +194,44 @@ describe("outside Gujarat", () => {
     assert.equal(advocates.length, 1);
     assert.equal(advocates[0].role, "Any one of 2 advocates on record");
     assert.equal(advocates[0].oathTaken, undefined);
+  });
+});
+
+describe("advocates not signing (FF_ADVOCATE_SIGNING off)", () => {
+  before(() => setAdvocateSigning(false));
+  after(() => setAdvocateSigning(true));
+
+  const advocate: UserProfile = {
+    role: "ADVOCATE",
+    name: "Anjali Nair",
+    mobile: "9847000001",
+    email: "",
+    barNumber: "K/123/2010",
+  };
+
+  it("lists no advocate, and opens the court fee once the complainants sign", () => {
+    const d = draftWithAdvocate();
+    const { complainants, advocates } = signatories(d, null);
+    assert.deepEqual(advocates, []);
+    assert.equal(signingComplete(d, null), false);
+
+    for (const s of complainants) d.sign.signed[s.id] = { at, with: "aadhaar" };
+    assert.equal(signingComplete(d, null), true);
+  });
+
+  it("never takes the advocate at the keyboard for the first complainant", () => {
+    const { complainants } = signatories(draftWithAdvocate(), advocate);
+    assert.equal(complainants[0].you, false);
+  });
+
+  it("still finds the complainant at the keyboard by their mobile", () => {
+    const litigant: UserProfile = { ...advocate, role: "LITIGANT", mobile: "9847012345" };
+    const { complainants } = signatories(draftWithAdvocate(), litigant);
+    assert.equal(complainants[0].you, true);
+  });
+
+  it("brings the advocate slots back when switched on", () => {
+    const { advocates } = signatories(draftWithAdvocate(), null, false, false, true);
+    assert.equal(advocates.length, 1);
   });
 });

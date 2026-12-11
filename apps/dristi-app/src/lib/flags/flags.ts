@@ -72,6 +72,11 @@ export const FLAGS = {
     description:
       "Home's Your cases section (litigant and advocate) and the advocate's full home (hearings and the rest).",
   },
+  FF_ADVOCATE_SIGNING: {
+    source: "alpha-release",
+    description:
+      "Advocates as signatories: their rows on the Sign step, their place in the signed count, and the court fee waiting on them.",
+  },
   FF_PROVAKIL_DEMO: {
     source: "alpha-release",
     description: "The Provakil (demo) section in Settings.",
