@@ -1,0 +1,82 @@
+/**
+ * Feature flags: the one list of features that can be switched off (issue #94).
+ *
+ * To add a flag, add one entry below; its name becomes a `FlagName` automatically. Nothing
+ * else in this folder needs to change. How values are worked out lives in `./resolve.ts`,
+ * reading them on the server in `./server.ts`.
+ *
+ * Each feature has its own flag, so it can later be switched on its own. For now every flag
+ * follows `FF_ALPHA_RELEASE`: on in the alpha deployment, off everywhere else. The value is
+ * read on the server at request time, so one Docker image serves both.
+ *
+ * Flags only decide what the UI shows and calls. They are not a permission check.
+ */
+
+/** Where a flag's value comes from. More sources (the backend's flag list) come later. */
+export type FlagSource = "alpha-release";
+
+export type FlagDefinition = {
+  source: FlagSource;
+  /** What the flag hides when it is off. */
+  description: string;
+};
+
+export const FLAGS = {
+  FF_BULK_EFILING: {
+    source: "alpha-release",
+    description: "Bulk filing: the dashboard card and every /filings/bulk screen.",
+  },
+  FF_PSS_FILING: {
+    source: "alpha-release",
+    description: "Section 25, PSS Act: its row on the Start filing card and /filings/new/pss-act.",
+  },
+  FF_SEARCH: {
+    source: "alpha-release",
+    description: "The rail's Search row and its Ctrl+K / ⌘K shortcut.",
+  },
+  FF_CASES: {
+    source: "alpha-release",
+    description: "Cases: its rail row and every /cases screen.",
+  },
+  FF_TAKE_ACTION: {
+    source: "alpha-release",
+    description: "Take action: its rail row and every /tasks screen.",
+  },
+  FF_CALENDAR: {
+    source: "alpha-release",
+    description: "Calendar: its rail row (no screen yet).",
+  },
+  FF_RAISE_APPLICATION: {
+    source: "alpha-release",
+    description: "Raise application: its rail row and /raise-application.",
+  },
+  FF_VAKALATNAMA: {
+    source: "alpha-release",
+    description: "Vakalatnama: its rail row and every /vakalatnama screen.",
+  },
+  FF_JOIN_CASE: {
+    source: "alpha-release",
+    description:
+      "Join a case: its rail row, the Join cards and dialogs on Home, /join-case and the summons link /join/….",
+  },
+  FF_PEOPLE: {
+    source: "alpha-release",
+    description: "People: its rail row and every /people screen.",
+  },
+  FF_NOTIFICATIONS: {
+    source: "alpha-release",
+    description: "The notifications bell in the top bar.",
+  },
+  FF_HOME_CASES: {
+    source: "alpha-release",
+    description:
+      "Home's Your cases section (litigant and advocate) and the advocate's full home (hearings and the rest).",
+  },
+  FF_PROVAKIL_DEMO: {
+    source: "alpha-release",
+    description: "The Provakil (demo) section in Settings.",
+  },
+} as const satisfies Record<string, FlagDefinition>;
+
+/** Every flag the app knows: the names in `FLAGS`. A misspelt name fails the type check. */
+export type FlagName = keyof typeof FLAGS;

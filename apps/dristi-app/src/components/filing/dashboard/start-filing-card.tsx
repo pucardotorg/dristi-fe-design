@@ -6,9 +6,8 @@ import { ArrowLeftRightIcon, BanknoteIcon, ChevronRightIcon, FilePlus2Icon } fro
 
 import { CASE_TYPE, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { NEW_FILING, NEW_PSS_FILING } from "@/lib/filing/steps";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useFlag } from "@/components/flags/flags-provider";
 import { useTranslations } from "next-intl";
 
 /**
@@ -131,6 +130,7 @@ export function EntryOption({
 export function StartFilingCard() {
   const t = useTranslations();
   const titleId = React.useId();
+  const pssFiling = useFlag("FF_PSS_FILING");
   return (
     <Card variant="raised" aria-labelledby={titleId} className="gap-6 p-6">
       <EntryHead
@@ -148,16 +148,16 @@ export function StartFilingCard() {
             title={CASE_TYPE.title}
             caption={t("startFilingCard_dishonouredChequesAbout40Minutes")}
           />
-        </li>
-        <li>
-          <EntryOption
-            href={NEW_PSS_FILING}
-            icon={ArrowLeftRightIcon}
-            title={PSS_CASE_TYPE.title}
-            caption={t("startFilingCard_dishonouredNachEcsOrUpi")}
-          />
-        </li>
-      </ul>
+          {pssFiling ? (
+            <CaseTypeRow
+              href={NEW_PSS_FILING}
+              icon={ArrowLeftRightIcon}
+              title={PSS_CASE_TYPE.title}
+              caption={t("startFilingCard_comingSoon")}
+            />
+          ) : null}
+        </ul>
+      </CardContent>
     </Card>
   );
 }

@@ -30,6 +30,7 @@ import { StartFilingCard } from "./start-filing-card";
 import { PAGE_GROUND, PAGE_GUTTER, PAGE_SUBTITLE, PAGE_TITLE } from "@/components/shell/page-frame";
 import { cn } from "@/lib/utils";
 import { useCourt } from "@/components/court/court-provider";
+import { useFlag } from "@/components/flags/flags-provider";
 import { bulkFetch, type BatchSummary } from "@/components/bulk/api";
 import { toLongDate } from "@/lib/filing/format";
 import { useTranslations } from "next-intl";
@@ -77,6 +78,15 @@ function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: B
 }
 
 /**
+ * The bulk card with the batch it shows. Its own component so that, with bulk filing off
+ * (`FF_BULK_EFILING`), not rendering it also skips the `/api/bulk/batches` read.
+ */
+function BulkImportPanel() {
+  const { batch, needAction } = useLatestBatch();
+  return <BulkImportCard batch={batch} needAction={needAction} />;
+}
+
+/**
  * File a case — the entry to e-filing and the state of everything already filed.
  *
  * Two decisions shape this screen. The entry points sit above the fold and are the only
@@ -89,7 +99,7 @@ export function FilingsDashboard() {
   const t = useTranslations();
   // What a pending payment costs follows the selected state's schedule (Settings).
   const courtFees = useCourt().profile.fees;
-  const { batch: latestBatch, needAction, all: batches } = useLatestBatch();
+  const bulkFiling = useFlag("FF_BULK_EFILING");
   const mounted = useMounted();
   const { profile } = useProfile();
   // Drafts come from the backend case list. Signing and payment still read this browser's
@@ -168,7 +178,7 @@ export function FilingsDashboard() {
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
         <StartFilingCard />
-        <BulkImportCard batch={latestBatch} needAction={needAction} />
+        {bulkFiling ? <BulkImportPanel /> : null}
       </div>
 
       {/* Gated on the drafts read only. Cases are a static import and the tasks store
