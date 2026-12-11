@@ -71,11 +71,11 @@ export function FilingShell({
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
-          <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-            {steps ? <SectionsTrigger /> : null}
-            {banner}
-            <MissingFieldsProvider>{children}</MissingFieldsProvider>
-          </main>
+        <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
+          <SectionsTrigger />
+          {banner}
+          <MissingFieldsProvider>{children}</MissingFieldsProvider>
+        </main>
 
           {/* Zero-width until a source or signing rail mounts into it. */}
           <div ref={setSlot} className="flex shrink-0" />

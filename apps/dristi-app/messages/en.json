@@ -4865,6 +4865,7 @@
   "previewSection_filingSummary": "Filing summary",
   "previewSection_finalRelief": "Final relief",
   "previewSection_fixSection": "Fix<span> {section}</span>",
+  "previewSection_goToTitle": "Go to {title}",
   "previewSection_incomplete": "Incomplete",
   "previewSection_interimRelief": "Interim relief",
   "previewSection_jurisdictionLimitation": "Jurisdiction & limitation",

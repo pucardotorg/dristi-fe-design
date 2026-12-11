@@ -59,10 +59,11 @@ import {
 import { signingRules } from "@/lib/filing/config";
 import {
   lockForSigning,
+  readEsignAttempt,
   returnCaseToDraft as reopenCaseOnBackend,
-  type ReturnToDraftResult,
 } from "@/lib/filing/case-esign";
-import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { parseEsignOutcome, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import {
   applySigningPackage,
@@ -72,6 +73,8 @@ import {
   voidedSlots,
 } from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
@@ -698,6 +701,23 @@ export function SignSection() {
     onPaper && !allSigned
       ? everyone.filter((s) => !s.you && s.oathTaken === false && !!sign.notified[s.id])
       : everyone.filter((s) => !s.you && isOutstanding(s));
+  /*
+   * Sandbox only: back signed from the stand-in C-DAC page on a draft with no backend case
+   * (a sample draft). Nothing recorded the signature on a case, so it is marked here, as
+   * the pretend OTP does.
+   */
+  const markedSampleSignature = React.useRef(false);
+  React.useEffect(() => {
+    if (!IS_SANDBOX || !esignReturn || draft.caseId || markedSampleSignature.current) return;
+    if (yous.length === 0) return;
+    markedSampleSignature.current = true;
+    const at = new Date().toISOString();
+    const ids = yous.map((s) => s.id);
+    update((d) => {
+      for (const id of ids) d.sign.signed[id] ??= { at, with: "aadhaar" };
+    });
+  }, [esignReturn, draft.caseId, yous, update]);
+
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
@@ -914,7 +934,8 @@ export function SignSection() {
     !onPaper &&
     everyone.length > 0 &&
     !allSigned &&
-    !frozenOnBackend;
+    !frozenOnBackend &&
+    !lockedHere;
   /** Asked already on this visit — a close is not undone by a re-render. */
   const askedThisVisit = React.useRef(false);
   React.useEffect(() => {
@@ -1678,6 +1699,7 @@ export function SignSection() {
         }}
         onPrint={printFile}
         justSigned={returnOutcome ? "aadhaar" : undefined}
+        esignOutcome={esignOutcome ?? undefined}
         onCommit={commitToSigning}
         onSigned={afterSignature}
       />

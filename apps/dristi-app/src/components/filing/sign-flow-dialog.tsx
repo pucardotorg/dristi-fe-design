@@ -54,11 +54,19 @@
  */
 
 import * as React from "react";
-import { CheckIcon, FileXIcon, RefreshCwIcon, SignatureIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  CheckIcon,
+  ClockIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  SignatureIcon,
+  UploadIcon,
+} from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
-import { isNotIntegratedError } from "@/lib/data/source";
+import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
 import { AADHAAR_SIGNING_METHOD, DSC_SIGNING_METHOD, type SigningMethod } from "@/lib/esign/types";
 import {
   beginCaseEsign,
@@ -68,7 +76,7 @@ import {
   retryCaseEsign,
   signCaseWithDsc,
 } from "@/lib/filing/case-esign";
-import { paperReasonAfter, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { reopensAt, retriesSameAttempt, type EsignOutcome } from "@/lib/filing/esign-outcome";
 import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
 import { signingRules } from "@/lib/filing/config";
 import { storeUpload } from "@/lib/filing/data";
@@ -158,10 +166,10 @@ type Stage =
   | "done"
   | "fallback"
   | "paper"
-  | "upload"
   | "uploaded"
   | "oath"
-  | "sworn";
+  | "sworn"
+  | "attempt";
 
 /**
  * Every stage, in the order the act moves through them — read by `useStagedFlow` for the
@@ -225,31 +233,21 @@ const ORDER: Record<SignFlowStart, readonly Stage[]> = {
     "dsc",
     "done",
   ],
-  paper: [
-    "paper",
-    "upload",
-    "uploaded",
-    "oath",
-    "sworn",
-    "choose",
+  paper: ["paper", "uploaded", "oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback"],
+  oath: ["oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback", "paper", "uploaded"],
+  /* Back from Aadhaar e-sign without a signature: the outcome first, then the way on. */
+  attempt: [
+    "attempt",
     "sign",
     "otp",
     "dsc",
     "done",
-    "fallback",
-  ],
-  oath: [
     "oath",
     "sworn",
-    "choose",
-    "sign",
-    "otp",
-    "dsc",
-    "done",
     "fallback",
     "paper",
-    "upload",
     "uploaded",
+    "choose",
   ],
 };
 
@@ -326,6 +324,7 @@ export function SignFlowDialog({
   unlocks,
   outcome,
   justSigned,
+  esignOutcome,
   onCommit,
   onSigned,
 }: {
@@ -384,6 +383,7 @@ export function SignFlowDialog({
           unlocks={unlocks}
           outcome={outcome}
           justSigned={justSigned}
+          esignOutcome={esignOutcome}
           onCommit={onCommit}
           onSigned={onSigned}
         />
@@ -404,6 +404,7 @@ function SignFlowBody({
   unlocks = "The court fee opens",
   outcome,
   justSigned,
+  esignOutcome,
   onCommit,
   onSigned,
 }: {
@@ -415,11 +416,12 @@ function SignFlowBody({
   unlocks?: string;
   outcome?: { title: string; headline: string; footnote: string };
   justSigned?: SignInstrument;
+  esignOutcome?: EsignOutcome;
   onCommit?: (mode: CommitMode) => Promise<string | null>;
   onSigned?: (instrument: SignInstrument) => Promise<void>;
 }) {
   const t = useTranslations();
-  const { draft, update } = useFiling();
+  const { draft, update, hrefFor, flush } = useFiling();
   const { profile } = useProfile();
   const conflictMessage = useMobileConflictMessage();
   const { pick, input } = useFilePicker();
@@ -735,9 +737,11 @@ function SignFlowBody({
 
   /** A new attempt on the signed-in person's next box, and off to C-DAC with it. */
   const openNewAttempt = async (caseId: string) => {
-    const started = await beginCaseEsign(caseId, draft, profile);
+    const started = await beginCaseEsign(caseId, draft, profile, AADHAAR_SIGNING_METHOD);
     if (started.kind !== "redirect") {
-      setEsign({ status: "blocked", problem: started.kind });
+      // An Aadhaar attempt the backend answers with DSC fields can't be posted to C-DAC.
+      const problem = started.kind === "client-signature" ? "bad-provider" : started.kind;
+      setEsign({ status: "blocked", problem, instrument: "aadhaar" });
       return;
     }
     // Remembered before the page leaves: C-DAC opens in this tab, and a person who comes
@@ -759,7 +763,7 @@ function SignFlowBody({
   const openSandboxAttempt = async () => {
     const started = await beginSandboxEsign(draft.id);
     if (!started) {
-      setEsign({ status: "blocked", problem: "bad-provider" });
+      setEsign({ status: "blocked", problem: "bad-provider", instrument: "aadhaar" });
       return;
     }
     update((d) => {
@@ -781,7 +785,7 @@ function SignFlowBody({
 
   /** Sandbox only: Aadhaar e-sign through the stand-in C-DAC page, from any draft. */
   const trySandboxAttempt = async () => {
-    if (esign.status === "opening") return;
+    if (esignBusy) return;
     setEsign({ status: "opening" });
     try {
       await openSandboxAttempt();
@@ -791,10 +795,7 @@ function SignFlowBody({
   };
 
   const blockedBy = (error: unknown) =>
-    setEsign({
-      status: "blocked",
-      problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
-    });
+    setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
 
   const startAadhaar = async () => {
     const caseId = draft.caseId;
@@ -837,7 +838,7 @@ function SignFlowBody({
         return;
       }
       if (!form) {
-        setEsign({ status: "blocked", problem: "bad-provider" });
+        setEsign({ status: "blocked", problem: "bad-provider", instrument: "aadhaar" });
         return;
       }
       // The attempt on the draft is still this one; kept "opening" while the page leaves.
@@ -872,6 +873,8 @@ function SignFlowBody({
       if (now !== "unfinished") setAttemptOutcome(now);
     } catch (error) {
       setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -1310,7 +1313,7 @@ function SignFlowBody({
         </>
       ) : (
         <>
-          <Button type="button" variant="outline" onClick={paperFromAttempt}>
+          <Button type="button" variant="outline" onClick={() => flow.go("fallback")}>
             {t("esignOutcome_uploadASignedCopyInstead")}
           </Button>
           <Button
@@ -1377,7 +1380,10 @@ function SignFlowBody({
             {esign.status === "blocked" ? (
               <div className="mx-auto w-full max-w-xl px-4 pb-4 sm:px-6 sm:pb-6">
                 <SectionNotice variant="warning" announce="polite" still={false}>
-                  {esignProblemMessage(t, esign.problem)}
+                  {esignProblemMessage(t, esign.problem, {
+                    instrument: esign.instrument,
+                    detail: esign.detail,
+                  })}
                 </SectionNotice>
               </div>
             ) : null}

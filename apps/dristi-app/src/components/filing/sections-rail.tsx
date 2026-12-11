@@ -7,6 +7,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
+  FilesIcon,
   LockIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { draftProgress, sectionState, type SectionState } from "@/lib/filing/sel
 import { useProfile } from "@/lib/filing/profile";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
+import { signsOnBackend } from "@/lib/filing/signing-package";
 import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useDraftProgress } from "@/lib/filing/use-draft-progress";

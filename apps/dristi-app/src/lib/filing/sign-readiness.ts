@@ -1,5 +1,5 @@
 /**
- * Whether the Sign step can be opened, and whether it can offer signing yet (issue #82).
+ * Whether the Sign step can be opened (issue #82).
  *
  * Signing waits for a complete filing, the way paying waits for signing. Until every
  * section is complete, the steps menu locks Sign and says why; Preview, which lists what
@@ -52,23 +52,4 @@ export function signStepLocked(draft: FilingDraft, profile: UserProfile | null):
   if (signingStarted(draft)) return false;
   if (signsOnBackend(draft)) return false;
   return whatsLeft(draft, profile).length > 0;
-}
-
-/** What the step's signing action shows. */
-export type SignReadiness =
-  /** Nothing stands in the way: the step behaves as it always has. */
-  | { status: "ready" }
-  /** Still reading the case's signing copy; signing is not offered yet. */
-  | { status: "checking" }
-  /** Complete, but not yet frozen with its signing copy. */
-  | { status: "unprepared" };
-
-export function signReadiness(caseEsign: boolean, pkg: SigningPackageState): SignReadiness {
-  // Drafts that never reached the backend, scrutiny corrections and filed cases sign as before.
-  if (!caseEsign) return { status: "ready" };
-  if (pkg.status === "loading" || pkg.status === "idle") return { status: "checking" };
-  // An open package is the proof the case was checked and prepared. A package that could
-  // not be read keeps today's behaviour: the e-sign start reports it.
-  if (pkg.status === "ready" && pkg.pkg === null) return { status: "unprepared" };
-  return { status: "ready" };
 }

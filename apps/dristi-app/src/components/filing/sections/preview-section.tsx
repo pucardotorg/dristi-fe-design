@@ -19,14 +19,20 @@ import { CASE_TYPE, COURT } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
-import { prepareCaseForSigning } from "@/lib/filing/case-esign";
-import { getCaseFilingRepository } from "@/lib/filing/data";
+import { readyForSigning } from "@/lib/filing/case-esign";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
-import { neighbours, type StepId } from "@/lib/filing/steps";
+import { getStep, neighbours, WALK_ORDER, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useFilingSettings } from "@/lib/filing/use-filing-settings";
-import type { FilingDraft } from "@/lib/filing/types";
-import type { ValidationError } from "@/lib/filing/validation";
+import type { FilingDraft, StoredFileRef } from "@/lib/filing/types";
+import { FilePreviewDialog } from "@/components/filing/upload/file-preview-dialog";
+import { SlotThumbnail, ThumbnailWell } from "@/components/filing/upload/thumbnail";
+import {
+  participantSteps,
+  stepForValidationField,
+  type ValidationError,
+} from "@/lib/filing/validation";
+import { type SectionToFinish } from "@/components/filing/sections-to-finish";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +54,6 @@ import { withMissing } from "@/components/filing/missing-fields";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard } from "@/components/filing/form-card";
-import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog";
 import { SectionNotice } from "@/components/filing/notices";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
@@ -534,6 +539,9 @@ export function PreviewSection() {
     .filter((g) => g.docs.length > 0);
 
   const panels = React.useMemo(() => buildPanels(draft), [draft]);
+  // A per-participant validate error names its case_participant_id; the saved ids say which
+  // step it belongs to (`participants.<uuid>` → complainant / accused / witness).
+  const participantStepById = React.useMemo(() => participantSteps(draft), [draft]);
   const panel = editKey ? panels[editKey] : null;
 
   /**
@@ -657,7 +665,7 @@ export function PreviewSection() {
     try {
       const ready = await readyForSigning(caseId);
       if (ready.kind === "incomplete") {
-        setProblems(ready.problems);
+        setFinish(backendFinish(ready.problems));
         return;
       }
       if (continueHref) router.push(continueHref);
@@ -1132,12 +1140,21 @@ export function PreviewSection() {
         </ChromeDialogContent>
       </Dialog>
 
-      {/* ── Continue to sign was blocked: what the court still needs ── */}
-      <MissingDetailsDialog
-        problems={problems}
-        draft={draft}
-        onClose={() => setProblems(null)}
-        onGoTo={(step) => router.push(hrefFor(step))}
+      {/* ── An uploaded file, to look at; changing it happens in Documents ── */}
+      <FilePreviewDialog
+        file={previewDoc?.file ?? null}
+        label={previewDoc?.label ?? ""}
+        onClose={() => setPreviewDoc(null)}
+      />
+
+      {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}
+      <SignGateDialog
+        open={!!finish}
+        onOpenChange={(open) => {
+          if (!open) setFinish(null);
+        }}
+        sections={finish?.sections ?? []}
+        unplaced={finish?.unplaced ?? []}
       />
 
       {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}

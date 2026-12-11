@@ -1148,20 +1148,12 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async getComplaintPdf(caseId: string): Promise<Blob> {
     return this.serial(async () => {
-      /* A seeded sample draft (`sample-drafts.ts`) was never sent to a case, so it has no
-         case id; it asks by its draft id and gets the sample PDF, as a case would. */
-      if (caseId.startsWith(SAMPLE_DRAFT_PREFIX)) return fetchSampleComplaint();
-      const errors = missingPieces(await this.forRead(caseId));
-      if (errors.length > 0) {
-        throw new ApiError({
-          kind: "http",
-          status: 400,
-          message: "The case is not complete yet.",
-          code: "E07005",
-          fieldErrors: Object.fromEntries(errors.map((e) => [e.field, [e.message]])),
-        });
-      }
-      return fetchSampleComplaint();
+      // As the backend does (devs, 2026-12-02): the PDF renders from the saved case
+      // whether or not it is complete; only signing waits for a complete filing.
+      await this.forRead(caseId);
+      const response = await fetch(SAMPLE_COMPLAINT_PDF);
+      if (!response.ok) throw refused(500, "The complaint PDF could not be built.", "E04011");
+      return response.blob();
     });
   }
 

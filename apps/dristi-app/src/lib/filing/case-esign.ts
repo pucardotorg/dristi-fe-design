@@ -36,6 +36,7 @@ import {
 
 import { getCaseFilingRepository, getRepository } from "./data";
 import { outcomeOnArrival, type EsignOutcome } from "./esign-outcome";
+import type { CaseFilingRepository } from "./data/repository";
 import {
   mySignatories,
   nextSignature,

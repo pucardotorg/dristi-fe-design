@@ -191,7 +191,6 @@ export function FormField({
       )}
       data-invalid={error ? true : undefined}
       data-missing-field={missing || undefined}
-      data-flagged={hostIssue || hostFixed ? true : undefined}
     >
       {asGroup ? (
         <FieldTitle className="text-body-compact">{labelBody}</FieldTitle>
