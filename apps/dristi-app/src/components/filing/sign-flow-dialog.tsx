@@ -318,7 +318,7 @@ export function SignFlowDialog({
   open,
   start,
   onOpenChange,
-  onPrint,
+  onDownload,
   statusActions,
   completeNote,
   unlocks,
@@ -343,7 +343,8 @@ export function SignFlowDialog({
    */
   onSigned?: (instrument: SignInstrument) => Promise<void>;
   onOpenChange: (open: boolean) => void;
-  onPrint: () => void;
+  /** Save the backend's complaint PDF, for signing on paper; without it there is none to save. */
+  onDownload?: () => void;
   /** The status stage's footer, in place of Done — a host's own controls (the scrutiny
    *  correction screen: reminder, sandbox, then the send). */
   statusActions?: React.ReactNode;
@@ -377,7 +378,7 @@ export function SignFlowDialog({
           key={`${opening}:${start}`}
           start={start}
           onClose={() => onOpenChange(false)}
-          onPrint={onPrint}
+          onDownload={onDownload}
           statusActions={statusActions}
           completeNote={completeNote}
           unlocks={unlocks}
@@ -398,7 +399,7 @@ export type CommitMode = "digital" | "upload";
 function SignFlowBody({
   start,
   onClose,
-  onPrint,
+  onDownload,
   statusActions,
   completeNote,
   unlocks = "The court fee opens",
@@ -410,7 +411,7 @@ function SignFlowBody({
 }: {
   start: SignFlowStart;
   onClose: () => void;
-  onPrint: () => void;
+  onDownload?: () => void;
   statusActions?: React.ReactNode;
   completeNote?: string;
   unlocks?: string;
@@ -1608,6 +1609,7 @@ function SignFlowBody({
               refused: submitRefused,
               rows: openRows,
             }}
+            onDownload={onDownload}
           />
         ) : flow.stage === "uploaded" ? (
           <SettledCard
@@ -1676,5 +1678,380 @@ function SignFlowBody({
         />
       </StagedOverlay>
     </>
+  );
+}
+
+/* ───────────────────────────── Stages ──────────────────────────────────── */
+
+/**
+ * The paper path: one file that already carries every signature, and each complainant's
+ * own confirmation that the signature against their name is theirs.
+ */
+function PaperStage({
+  file,
+  error,
+  onChoose,
+  rows,
+  confirmedCount,
+  isConfirmed,
+  isOtpIn,
+  isYou,
+  oathOn,
+  linkResent,
+  onResendLink,
+  onRecordOath,
+  linkFor,
+  otpFor,
+  rowOtp,
+  rowResent,
+  onOpenRow,
+  onRowOtp,
+  onResendRow,
+  onConfirmRow,
+  onAddNumber,
+  onDownload,
+}: {
+  file: StoredFileRef | null;
+  error: string | null;
+  onChoose: () => void;
+  rows: PhoneConfirmer[];
+  confirmedCount: number;
+  isConfirmed: (person: PhoneConfirmer) => boolean;
+  /** The OTP alone is in — the oath may still be owed. */
+  isOtpIn: (person: PhoneConfirmer) => boolean;
+  isYou: (person: PhoneConfirmer) => boolean;
+  oathOn: boolean;
+  linkResent: string | null;
+  onResendLink: (person: PhoneConfirmer) => void;
+  onRecordOath: () => void;
+  /** Sandbox: the link this person would get by SMS. */
+  linkFor: (person: PhoneConfirmer) => string;
+  otpFor: string | null;
+  rowOtp: string;
+  rowResent: string | null;
+  onOpenRow: (id: string) => void;
+  onRowOtp: (value: string) => void;
+  onResendRow: (id: string) => void;
+  onConfirmRow: (person: PhoneConfirmer) => void;
+  onAddNumber: () => void;
+  onDownload?: () => void;
+}) {
+  const t = useTranslations();
+  return (
+    <div className="flex flex-col gap-4">
+      <SectionNotice variant="warning" title={t("signFlowDialog_everyPartysSignatureShouldBeOn")}>
+        {t("signFlowDialog_eachComplainantAndTheirAdvocateOn")}
+      </SectionNotice>
+
+      {file ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-hairline bg-card p-4">
+          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-body-compact font-medium">{file.name}</p>
+            <p className="text-body-compact text-muted-foreground tabular-nums">
+              {file.ext}
+              {formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}
+            </p>
+          </div>
+          <Button type="button" variant="ghost" onClick={onChoose}>
+            {t("signFlowDialog_replace")}
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onChoose}
+          className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-card p-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <UploadIcon className="size-8 text-muted-foreground" aria-hidden />
+          <span className="text-body-compact text-muted-foreground">
+            {t.rich("signFlowDialog_chooseTheSignedFileFromMy", {
+              span: (chunks) => (
+                <span className="font-medium text-primary underline underline-offset-2">
+                  {chunks}
+                </span>
+              ),
+            })}
+          </span>
+        </button>
+      )}
+
+      {error ? (
+        <SectionNotice
+          variant="destructive"
+          announce="assertive"
+          title={t("signFlowDialog_thatFileWasntAdded")}
+        >
+          {error}
+        </SectionNotice>
+      ) : null}
+
+      <p className="text-body-compact text-muted-foreground">
+        {t("signFlowDialog_uploadJpgPngJpegWebpOr")}
+      </p>
+
+      {/* The rows carry their own dividers, so the header keeps the card's padding and
+          the list sits inside it — a `gap` between the two left the first row 20px from
+          the sentence above it and the last one 28px from the edge (owner, 2026-09-24). */}
+      <div className="rounded-xl border border-hairline bg-card">
+        <div className="flex flex-col gap-1 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-body font-semibold">
+              {t("signFlowDialog_confirmEachComplainant")}
+            </h3>
+            <span className="text-body-compact font-medium text-muted-foreground tabular-nums">
+              {t("signFlowDialog_confirmedCountOfLengthConfirmed", {
+                confirmedCount: String(confirmedCount),
+                length: String(rows.length),
+              })}
+            </span>
+          </div>
+          <p className="text-body-compact text-muted-foreground">
+            {oathOn
+              ? t("signFlowDialog_eachOneGetsALinkBy")
+              : t("signFlowDialog_eachOneGetsALinkBySms")}
+          </p>
+        </div>
+        <ul className="border-t border-hairline px-4">
+          {rows.map((person, i) => (
+            <ConfirmRow
+              key={person.id}
+              person={person}
+              index={i}
+              confirmed={isConfirmed(person)}
+              otpIn={isOtpIn(person)}
+              you={isYou(person)}
+              oathOn={oathOn}
+              linkResent={linkResent === person.id}
+              onResendLink={() => onResendLink(person)}
+              onRecordOath={onRecordOath}
+              linkHref={linkFor(person)}
+              open={otpFor === person.id}
+              otp={otpFor === person.id ? rowOtp : ""}
+              resent={rowResent === person.id}
+              onOpen={() => onOpenRow(person.id)}
+              onOtp={onRowOtp}
+              onResend={() => onResendRow(person.id)}
+              onConfirm={() => onConfirmRow(person)}
+              onAddNumber={onAddNumber}
+            />
+          ))}
+        </ul>
+      </div>
+
+      {onDownload ? (
+        <p className="flex flex-wrap items-center gap-1 text-body-compact">
+          {t.rich("signFlowDialog_needTheUnsignedDocumentToSign", {
+            button: (chunks) => (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 underline"
+                onClick={onDownload}
+              >
+                {chunks}
+              </Button>
+            ),
+          })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ──────────────────── Phone confirmation (paper path) ──────────────────── */
+
+/** The tail of a number, for display — the row never repeats the whole thing back. */
+function mobileTailOf(mobile: string): string {
+  return mobile.replace(/\D/g, "").slice(-4);
+}
+
+/**
+ * One party on the uploaded copy, and the confirmation that turns "someone says they all
+ * signed" into that person's own word. The OTP only proves the handset; the sentence
+ * beside it is what the person is actually answering, so the two never appear apart.
+ *
+ * Each party confirms on their own device, through the link sent to them by SMS — the
+ * OTP is never entered on the uploader's screen (`SIG-05`, handover §18.3). The one
+ * exception is the uploader's own row: this is already their device. Where the state asks
+ * for an oath, it is recorded with the confirmation, on the same device (`OTH-3`).
+ */
+function ConfirmRow({
+  person,
+  index,
+  confirmed,
+  otpIn,
+  you,
+  oathOn,
+  linkResent,
+  onResendLink,
+  onRecordOath,
+  linkHref,
+  open,
+  otp,
+  resent,
+  onOpen,
+  onOtp,
+  onResend,
+  onConfirm,
+  onAddNumber,
+}: {
+  person: PhoneConfirmer;
+  index: number;
+  confirmed: boolean;
+  otpIn: boolean;
+  you: boolean;
+  oathOn: boolean;
+  linkResent: boolean;
+  onResendLink: () => void;
+  onRecordOath: () => void;
+  linkHref: string;
+  open: boolean;
+  otp: string;
+  resent: boolean;
+  onOpen: () => void;
+  onOtp: (value: string) => void;
+  onResend: () => void;
+  onConfirm: () => void;
+  onAddNumber: () => void;
+}) {
+  const t = useTranslations();
+  const tail = mobileTailOf(person.mobile);
+  const otpId = `confirm-otp-${person.id}`;
+
+  return (
+    <li className="border-b border-hairline py-3 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-caption font-medium text-secondary-foreground tabular-nums"
+        >
+          {index + 1}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-body-compact font-semibold text-foreground">{person.name}</p>
+          <p className="text-body-compact text-muted-foreground">
+            {/* A party with no name of their own is already called "Complainant 1" above;
+                repeating the role would say it twice in one row. */}
+            {person.role.startsWith(person.name) ? null : `${person.role} · `}
+            {tail ? (
+              <span className="tabular-nums">•••• {tail}</span>
+            ) : (
+              t("signFlowDialog_noNumberOnFile")
+            )}
+          </p>
+        </div>
+        {/* One action or one status per row, never both — the action replaces the cue. */}
+        {confirmed ? (
+          <Badge variant="success">
+            <CheckIcon aria-hidden />
+            {t("signFlowDialog_confirmed")}
+          </Badge>
+        ) : !tail ? (
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0 underline"
+            onClick={onAddNumber}
+          >
+            {t("signFlowDialog_addNumber")}
+          </Button>
+        ) : you && otpIn && oathOn ? (
+          <Button type="button" variant="outline" size="sm" onClick={onRecordOath}>
+            {t("signFlowDialog_recordYourOath")}
+          </Button>
+        ) : you ? (
+          open ? null : (
+            <Button type="button" variant="outline" size="sm" onClick={onOpen}>
+              {t("signFlowDialog_sendOtp")}
+            </Button>
+          )
+        ) : (
+          <Badge variant="secondary">
+            {otpIn && oathOn ? t("signFlowDialog_oathPending") : t("signFlowDialog_waiting")}
+          </Badge>
+        )}
+      </div>
+
+      {/* Someone else's confirmation happens on their device; this row only follows it. */}
+      {!you && !confirmed && tail ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 ps-9 text-body-compact text-muted-foreground">
+          <span>
+            {linkResent ? "Link sent again" : "Link sent by SMS"} to{" "}
+            <span className="tabular-nums">•••• {tail}</span>
+          </span>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0 underline"
+            onClick={onResendLink}
+          >
+            {t("signFlowDialog_resendLink")}
+          </Button>
+          {IS_SANDBOX ? (
+            <a
+              href={linkHref}
+              target="_blank"
+              rel="noreferrer"
+              className="text-body-compact font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {t("signFlowDialog_sandboxOpenTheirLink")}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      {you && open && !otpIn && tail ? (
+        <div className="mt-3 flex flex-col gap-3 rounded-lg bg-surface-sunken p-4">
+          <p className="text-body-compact text-muted-foreground">
+            A 6-digit OTP goes to{" "}
+            <strong className="font-semibold text-foreground tabular-nums">•••• {tail}</strong>.
+            Entering it confirms that{" "}
+            <strong className="font-semibold text-foreground">{person.name}</strong> has signed this
+            complaint{oathOn ? ". Your oath is recorded next" : ""}.
+          </p>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={otpId} className="text-body-compact">
+              {t("signFlowDialog_enterOtp")}
+            </Label>
+            <InputOTP
+              id={otpId}
+              maxLength={6}
+              value={otp}
+              onChange={onOtp}
+              containerClassName="gap-2"
+              // Opening a row reveals the field below the fold; focus follows the action
+              // so it scrolls into view and a keyboard user lands on it.
+              autoFocus
+            >
+              <InputOTPGroup className="gap-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <InputOTPSlot
+                    key={i}
+                    index={i}
+                    className="size-10 rounded-lg border border-input"
+                  />
+                ))}
+              </InputOTPGroup>
+            </InputOTP>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0 underline"
+              onClick={onResend}
+            >
+              {resent ? t("signFlowDialog_sentAgain") : t("signFlowDialog_resendOtp")}
+            </Button>
+            <Button type="button" size="sm" disabled={otp.length < 6} onClick={onConfirm}>
+              {t("signFlowDialog_confirm")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </li>
   );
 }

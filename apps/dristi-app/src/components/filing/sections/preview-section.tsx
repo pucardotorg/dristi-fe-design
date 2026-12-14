@@ -11,7 +11,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckIcon, PencilLineIcon, PrinterIcon, TriangleAlertIcon } from "lucide-react";
+import { CheckIcon, PencilLineIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { joinDot } from "@/lib/filing/format";
@@ -21,6 +21,9 @@ import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selec
 import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { readyForSigning } from "@/lib/filing/case-esign";
 import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { useComplaintPdfDownload } from "@/lib/filing/use-complaint-pdf-download";
+import { notify } from "@/components/feedback";
+import { DownloadPdfButton } from "@/components/filing/download-pdf-button";
 import { getStep, neighbours, WALK_ORDER, type StepId } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useFilingSettings } from "@/lib/filing/use-filing-settings";
@@ -590,11 +593,6 @@ export function PreviewSection() {
     (s) => s.you && s.oathTaken === false,
   );
 
-  /** The browser's print dialog — which is also how a PDF is saved. */
-  const printFile = () => {
-    if (typeof window !== "undefined") window.print();
-  };
-
   const signAhead = steps.includes("sign");
   /*
    * A draft not on the backend has no server to ask, so what is left here decides, and Sign
@@ -639,6 +637,15 @@ export function PreviewSection() {
       unplaced,
     };
   };
+  /*
+   * The backend's own PDF, saved as a file: printing the page would bring the screen around
+   * it. Only a draft saved to the backend has one (the same drafts that show it below).
+   */
+  const pdf = useComplaintPdfDownload(signAhead ? draft.caseId : undefined, (error) =>
+    notify.error(t("previewSection_couldntDownloadThePdf"), {
+      description: caseFilingErrorMessage(error),
+    }),
+  );
   const continueHref = next ? hrefFor(next) : undefined;
 
   /**
@@ -706,10 +713,15 @@ export function PreviewSection() {
                 {t("previewSection_complaintPdf")}
               </TabsTrigger>
             </TabsList>
-            <Button type="button" variant="outline" onClick={printFile} className="sm:mb-2">
-              <PrinterIcon data-icon="inline-start" aria-hidden />
-              {t("previewSection_printOrSaveAsPdf")}
-            </Button>
+            {pdf.download ? (
+              <DownloadPdfButton
+                onDownload={pdf.download}
+                downloading={pdf.downloading}
+                className="sm:mb-2"
+              >
+                {t("previewSection_downloadPdf")}
+              </DownloadPdfButton>
+            ) : null}
           </div>
 
           {/* ── Synopsis ── */}
