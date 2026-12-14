@@ -17,8 +17,7 @@
 import type { FeeSchedule } from "@/lib/court/fees";
 import { CASES } from "@/lib/cases/fixtures";
 import type { CaseRecord } from "@/lib/cases/types";
-import type { Case as TaskCase, Task } from "@/lib/tasks/types";
-import { fixHref } from "@/lib/tasks/routes";
+import type { ReturnedFiling } from "./data/repository";
 
 import { daysBetween, money, toDisplayDate } from "./format";
 import {
@@ -72,6 +71,7 @@ export type QueueRow = {
   caseType?: string;
   /** When the draft was last touched. Drafts only. */
   progress?: { savedOn: string };
+
   /**
    * Whether the signed-in profile still has a signature to add. Pending-signature rows
    * only — this is what a bulk sign can actually act on: you cannot sign for a party who
@@ -80,7 +80,8 @@ export type QueueRow = {
   youPending?: boolean;
   /** The court fee still owed, in rupees. Pending-payment rows only — for the bulk total. */
   amount?: number;
-  action: { label: string; href: string };
+  /** Absent on rows that have no destination yet — the row is then inert (non-clickable). */
+  action?: { label: string; href: string };
   /** When this row needs attention — ascending puts the most pressing first. */
   urgencyAt: string;
   /** When this row last moved — descending puts the freshest first. */
@@ -496,46 +497,90 @@ export function scrutinyRows(today: string, cases: CaseRecord[] = CASES): QueueR
 }
 
 /**
+ * Cases in UNDER_SCRUTINY, from the backend case list (`useCaseList`). The fixture-based
+ * `scrutinyRows` remains for the sandbox; this one is for API mode.
+ */
+export function scrutinySummaryRows(cases: CaseSummary[], today: string): QueueRow[] {
+  return cases.map((c) => {
+    const parties = c.partyTitle ?? "";
+    const filed = c.filedAt?.slice(0, 10) ?? "";
+    const days = daysBetween(filed, today);
+    const ref = c.filingNumber || undefined;
+    return {
+      id: c.id,
+      ref,
+      parties,
+      court: "",
+      info: {
+        lead: filed ? toDisplayDate(filed) : "",
+        sub:
+          days !== null && days >= 0
+            ? `In scrutiny ${days} ${days === 1 ? "day" : "days"}`
+            : undefined,
+        tone: "default" as InfoTone,
+      },
+      urgencyAt: filed,
+      recencyAt: filed,
+      caseType: CASE_TYPE.label,
+      haystack: `${parties} ${ref ?? c.id}`.toLowerCase(),
+    };
+  });
+}
+
+/**
+ * Registered cases, from the backend case list (`useCaseList`). Court and hearing details
+ * are not yet in `CaseSummary`; they show once engineering adds them to the cases endpoint.
+ */
+export function registeredSummaryRows(cases: CaseSummary[]): QueueRow[] {
+  return cases.map((c) => {
+    const parties = c.partyTitle ?? "";
+    const ref = c.filingNumber || undefined;
+    return {
+      id: c.id,
+      ref,
+      parties,
+      court: "",
+      info: { lead: "Registered", sub: undefined, tone: "default" as InfoTone },
+      urgencyAt: NO_URGENCY,
+      recencyAt: c.updatedAt.slice(0, 10),
+      caseType: CASE_TYPE.label,
+      haystack: `${parties} ${ref ?? c.id}`.toLowerCase(),
+    };
+  });
+}
+
+/**
  * Filings scrutiny sent back. These are tasks, not cases: the defect list, the fix-by
  * deadline and the fix route all belong to `lib/tasks`, and the row links straight into
  * the existing fix flow rather than restating it here.
  */
-export function returnedRows(tasks: Task[], cases: TaskCase[]): QueueRow[] {
-  const byId = new Map(cases.map((c) => [c.id, c]));
-  return tasks
-    .filter(
-      (task) =>
-        task.kind === "returned" &&
-        task.returned !== undefined &&
-        // Only filings made in DRISTI have a draft to correct. A returned application
-        // with no draft would open on a dead end, so it stays on the task list alone.
-        !!task.draftId &&
-        (task.status === "open" || task.status === "draft" || task.status === "ready"),
-    )
-    .map((task) => {
-      const c = byId.get(task.caseId);
-      const count = task.returned?.defects.length ?? 0;
-      const due = task.dueAt ? task.dueAt.slice(0, 10) : "";
-      const parties = c?.parties ?? task.title;
-      return {
-        id: task.id,
-        ref: c?.stNumber || c?.cnr || task.id.toUpperCase(),
-        parties,
-        court: c?.court ?? "",
-        // The column is headed Defects, so the cell is the number alone, as a chip.
-        info: {
-          lead: String(count),
-          sub: due ? `Fix by ${toDisplayDate(due)}` : undefined,
-          tone: "danger" as InfoTone,
-        },
-        count,
-        action: { label: "Fix defects", href: fixHref(task.id) },
-        urgencyAt: due || NO_URGENCY,
-        recencyAt: task.returned?.at.slice(0, 10) ?? task.createdAt.slice(0, 10),
-        caseType: CASE_TYPE.label,
-        haystack: `${parties} ${c?.stNumber ?? ""} ${c?.cnr ?? ""} ${c?.court ?? ""}`.toLowerCase(),
-      };
-    });
+/**
+ * The "Returned from scrutiny" rows, from the filing repository's returned list
+ * (`useReturnedFilings`) rather than the tasks store — the tab shows the filer's cases
+ * scrutiny sent back, with the number of items flagged as the Defects chip. "Fix defects"
+ * navigates to the correction view by the row's id (the case id against the backend).
+ */
+export function returnedFilingRows(filings: ReturnedFiling[]): QueueRow[] {
+  return filings.map((filing) => {
+    const parties = filing.parties || filing.filingNumber || filing.id;
+    return {
+      id: filing.id,
+      ref: filing.filingNumber || filing.id.toUpperCase(),
+      parties,
+      court: "",
+      // The column is headed Defects, so the cell is the number alone, as a chip.
+      info: { lead: String(filing.defectCount), tone: "danger" as InfoTone },
+      count: filing.defectCount,
+      action: {
+        label: "Fix defects",
+        href: `/filings/returned/${encodeURIComponent(filing.id)}`,
+      },
+      urgencyAt: NO_URGENCY,
+      recencyAt: NO_URGENCY,
+      caseType: filing.caseType,
+      haystack: `${parties} ${filing.filingNumber}`.toLowerCase(),
+    };
+  });
 }
 
 /**

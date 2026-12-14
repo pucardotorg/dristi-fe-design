@@ -50,6 +50,13 @@ export type CorrectionValue = {
    */
   showAll: boolean;
   /**
+   * Whether every field is unlocked for editing, regardless of whether it was flagged.
+   *
+   * True for a registration send-back (REF-02), where the judge opens the entire filing
+   * for the advocate to correct — no individual fields are marked.
+   */
+  unlockAll?: boolean;
+  /**
    * A document slot lending the panel its file picker.
    *
    * The flagged row is display-only and replacement happens in the panel's card (v3.2), but
@@ -71,6 +78,16 @@ export function CorrectionProvider({
   children: React.ReactNode;
 }) {
   return <CorrectionContext.Provider value={value}>{children}</CorrectionContext.Provider>;
+}
+
+/**
+ * Render children as in the ordinary filing flow, inside a correction screen. A card's own
+ * editor (a structured address) reuses the form's inputs, which in the correction posture hide
+ * or lock every field that is not a flagged one; the card is where the correction is *made*,
+ * so its controls must not be read as another field of the record.
+ */
+export function CorrectionSuspended({ children }: { children: React.ReactNode }) {
+  return <CorrectionContext.Provider value={null}>{children}</CorrectionContext.Provider>;
 }
 
 /** The correction posture, or `null` in the ordinary filing flow. */

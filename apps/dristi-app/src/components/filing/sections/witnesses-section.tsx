@@ -31,7 +31,7 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { useMobileConflictMessage } from "@/components/filing/mobile-field";
-import { CorrectionInstance } from "@/components/filing/posture";
+import { CorrectionInstance, useCorrectionInstanceRequest } from "@/components/filing/posture";
 import { TextField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import { AddressBlockList, ContactList } from "@/components/filing/repeat-lists";
@@ -59,6 +59,20 @@ export function WitnessesSection() {
   // A party with the advocate's own number stops the step the same way.
   const clashAt = partyClashAt ?? advocateMobileClashes(draft, advocateMobile).witness;
   const conflictMessage = useMobileConflictMessage();
+
+  useCorrectionInstanceRequest("witnesses", (instance) => {
+    const wit = draft.witnesses[instance];
+    if (wit) setActiveId(wit.id);
+  });
+
+  const ageError = (() => {
+    const v = w?.age.trim() ?? "";
+    if (!v) return undefined;
+    if (!/^\d+$/.test(v)) return t("witnessesSection_ageMustBeANumber");
+    const n = Number(v);
+    return n < 1 || n > 150 ? t("witnessesSection_ageMustBeBetween1And150") : undefined;
+  })();
+
   /** A number a complainant or accused already has stops the step; the filer is taken to it. */
   const showClash = () => {
     if (clashAt !== undefined) setActiveId(draft.witnesses[clashAt].id);
@@ -183,7 +197,7 @@ export function WitnessesSection() {
             </FormField>
 
             <HalfWidth>
-              <FormField label={t("witnessesSection_age")} optional>
+              <FormField label={t("witnessesSection_age")} name="age" optional error={ageError}>
                 <TextField
                   value={w.age}
                   onChange={(v) => setField("age", v)}
@@ -193,7 +207,7 @@ export function WitnessesSection() {
               </FormField>
             </HalfWidth>
 
-            <FormField label={t("witnessesSection_whatWillThisWitnessProve")} optional>
+            <FormField label={t("witnessesSection_whatWillThisWitnessProve")} name="prove" optional>
               <Textarea
                 value={w.prove}
                 onChange={(e) => setField("prove", e.target.value)}

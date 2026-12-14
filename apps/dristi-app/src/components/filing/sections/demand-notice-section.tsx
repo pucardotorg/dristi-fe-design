@@ -418,9 +418,26 @@ export function DemandNoticeSection() {
         onConfirm={confirmRemove}
       />
 
-      {documents.slots.input}
-      {documents.slots.live}
-      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
+      <SourcePanel
+        open={sourceOpen}
+        onOpenChange={setSourceOpen}
+        title={sourceSlot?.label ?? DOC_LABELS[sourceDoc]}
+        chips={uploadedDocs.map((doc) => ({
+          id: doc,
+          label: slots[doc]?.file?.name ?? slots[doc]?.label ?? DOC_LABELS[doc],
+          active: doc === sourceDoc,
+          onClick: () => setSourceDoc(doc),
+        }))}
+        file={sourceSlot?.file ?? null}
+        backendDoc={
+          sourceSlot?.caseDocumentId && draft.caseId
+            ? { caseId: draft.caseId, caseDocumentId: sourceSlot.caseDocumentId }
+            : undefined
+        }
+        uploadHref={hrefFor("upload")}
+        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
+        note={t("demandNoticeSection_shownFromYourUploadedDocument")}
+      />
     </>
   );
 }

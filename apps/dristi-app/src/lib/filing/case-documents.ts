@@ -85,7 +85,7 @@ export type DocumentsDraft = Pick<
  * The documents the backend files under a party (its `PARTY_DOCUMENT_ROLES`): the
  * complainant's own, and their PoA holder's identity proof, filed under the PoA holder.
  */
-const PARTY_DOC_TYPES: ReadonlySet<IntakeDocType> = new Set([
+export const PARTY_DOC_TYPES: ReadonlySet<IntakeDocType> = new Set([
   "id-proof",
   "vakalatnama",
   "poa",
@@ -93,7 +93,7 @@ const PARTY_DOC_TYPES: ReadonlySet<IntakeDocType> = new Set([
 ]);
 
 /** A demand notice's papers, linked to its evidence row (the backend's `EVIDENCE_DOCUMENT_TYPES`). */
-const NOTICE_PAPER_TYPES: ReadonlySet<IntakeDocType> = new Set([
+export const NOTICE_PAPER_TYPES: ReadonlySet<IntakeDocType> = new Set([
   "dispatch-proof",
   "delivery-proof",
   "notice-reply",

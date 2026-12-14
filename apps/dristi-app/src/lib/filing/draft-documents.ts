@@ -13,6 +13,7 @@
  * Pure, so it is tested without rendering.
  */
 
+import { isCorrectionDraft } from "./correction-draft";
 import type { CaseDocumentRead } from "./data/cases-api";
 import { caseFileRef } from "./intake-read";
 import { intakeSlots, resolveIntakeSlot } from "./selectors";
@@ -53,9 +54,13 @@ function emptiedIntake(intake: Intake): Intake {
  * An own row not on the case keeps its name, so a row typed but not uploaded stays.
  */
 export function withoutCaseDocuments<
-  T extends Pick<FilingDraft, "caseId" | "intake" | "documents">,
+  T extends Pick<FilingDraft, "id" | "caseId" | "intake" | "documents">,
 >(draft: T): T {
-  if (!draft.caseId) return draft;
+  // A correction draft's documents are re-linked from the case each time the draft opens
+  // (ensureCorrectionDraft), but unlike the normal filing flow there is no CaseCatchUp to
+  // restore them after the FilingProvider loads. Keep them so the form UI shows the filed
+  // documents on each slot.
+  if (!draft.caseId || isCorrectionDraft(draft)) return draft;
   const documents: DocumentGroup[] = draft.documents.map((group) => ({
     ...group,
     docs: group.docs
@@ -88,7 +93,7 @@ export function documentsFromCase(
   documents: CaseDocumentRead[],
   heldAtRead?: ReadonlySet<string>,
 ): DocumentGroup[] {
-  const byId = new Map(documents.map((d) => [d.case_document_id, d]));
+  const byId = new Map(documents.map((d) => [d.caseDocumentId, d]));
   const onSlots = new Set(intakeSlots(draft.intake).flatMap((s) => s.caseDocumentId ?? []));
   const gone = (doc: CaseDocument) =>
     !!doc.caseDocumentId &&
@@ -103,7 +108,7 @@ export function documentsFromCase(
         if (doc.custom || !doc.intakeKey) return doc;
         const slot = resolveIntakeSlot(draft.intake, doc.intakeKey);
         const onCase = slot?.caseDocumentId ? byId.get(slot.caseDocumentId) : undefined;
-        return onCase ? { ...doc, digital: onCase.is_digital === true } : doc;
+        return onCase ? { ...doc, digital: onCase.isDigital === true } : doc;
       }),
   }));
 
@@ -111,18 +116,18 @@ export function documentsFromCase(
   const added: CaseDocument[] = documents
     .filter(
       (d) =>
-        d.document_type === OWN_ROW_TYPE &&
-        !shown.has(d.case_document_id) &&
-        !onSlots.has(d.case_document_id),
+        d.documentType === OWN_ROW_TYPE &&
+        !shown.has(d.caseDocumentId) &&
+        !onSlots.has(d.caseDocumentId),
     )
     .map((d) => ({
-      id: `doc-case-${d.case_document_id}`,
-      name: d.display_name?.trim() || d.file_name,
+      id: `doc-case-${d.caseDocumentId}`,
+      name: d.displayName?.trim() || d.fileName,
       required: false,
       file: caseFileRef(d),
-      caseDocumentId: d.case_document_id,
+      caseDocumentId: d.caseDocumentId,
       quality: null,
-      digital: d.is_digital === true,
+      digital: d.isDigital === true,
       custom: true,
     }));
   if (added.length === 0) return groups;

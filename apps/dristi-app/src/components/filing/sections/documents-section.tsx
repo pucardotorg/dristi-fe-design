@@ -342,18 +342,50 @@ export function DocumentsSection() {
         }
       />
 
-      {/* The thumbnail opens the section panel's viewer beside the list: the same
-          Replace and Remove, not a second list. */}
-      <SourcePanel
-        viewer
-        items={all.filter((x) => x.file)}
-        slots={slots}
-        accessOf={() => (locked || correction ? "read" : "edit")}
-        activeId={viewing}
-        onActiveChange={setViewing}
-        open={!!viewing}
-        onOpenChange={(open) => {
-          if (!open) setViewing(null);
+      <FilePreviewDialog
+        file={previewFile}
+        label={previewDoc?.name || t("documentsSection_thisDocument")}
+        caseId={draft.caseId}
+        onClose={() => setPreviewId(null)}
+        onReplace={() => {
+          if (previewId) uploadDoc(previewId);
+        }}
+        onDelete={() => {
+          if (previewId) askRemoveDoc(previewId);
+        }}
+      >
+        {previewDoc?.quality === "bad" ? (
+          <Alert variant="warning">
+            <TriangleAlertIcon aria-hidden />
+            <AlertDescription>
+              {t("documentsSection_thisScanLooksBlurryOrCropped")}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {previewDoc?.quality === "good" ? (
+          <Alert variant="success">
+            <CheckIcon aria-hidden />
+            <AlertDescription>
+              {t("documentsSection_thisDocumentIsClearAndReadable")}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </FilePreviewDialog>
+
+      <ConfirmDialog
+        note={t("documentsSection_thisCannotBeUndone")}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Remove ${deleteTarget?.name || "this document"}`}
+        description={
+          deleteTarget?.hasFile
+            ? t("documentsSection_areYouSureYouWantTo")
+            : t("documentsSection_areYouSureYouWantToRemove")
+        }
+        confirmLabel={t("documentsSection_yesRemove")}
+        onConfirm={() => {
+          setDeleteOpen(false);
+          if (deleteTarget) removeDoc(deleteTarget.id);
         }}
       />
     </>

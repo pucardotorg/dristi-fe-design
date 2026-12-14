@@ -65,14 +65,12 @@ function cheque(): ChequeDetails {
 
 function scan(id: string): CaseDocumentRead {
   return {
-    case_document_id: id,
-    document_type: "BOUNCED_CHEQUE",
-    case_participant_id: null,
-    case_evidence_id: null,
-    file_name: "cheque.pdf",
-    file_size: 2048,
-    is_digital: false,
-    display_name: null,
+    caseDocumentId: id,
+    documentType: "BOUNCED_CHEQUE",
+    caseParticipantId: null,
+    caseEvidenceId: null,
+    fileName: "cheque.pdf",
+    fileSize: 2048,
   };
 }
 

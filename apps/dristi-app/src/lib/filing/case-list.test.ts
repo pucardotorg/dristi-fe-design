@@ -28,6 +28,7 @@ describe("toCaseSummary", () => {
       createdAt: "2026-10-02T10:00:00Z",
       updatedAt: "2026-10-03T10:00:00Z",
       filedAt: null,
+      filingNumber: null,
     });
   });
 

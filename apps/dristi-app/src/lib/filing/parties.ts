@@ -74,7 +74,9 @@ function phone(value: string): string | undefined {
 
 function age(value: string): number | undefined {
   const v = value.trim();
-  return /^\d+$/.test(v) ? Number(v) : undefined;
+  if (!/^\d+$/.test(v)) return undefined;
+  const n = Number(v);
+  return n >= 1 && n <= 150 ? n : undefined;
 }
 
 function gender(value: Gender): PersonInput["gender"] {
@@ -694,7 +696,7 @@ export function poaHolderBody(c: Complainant, isSelf = false): PoaHolderBody | n
 }
 
 /** The case's copy of the holder: everything PATCH may change for them. */
-function poaHolderPatch(body: PoaHolderBody, before?: PoaHolderBody): ParticipantPatch {
+export function poaHolderPatch(body: PoaHolderBody, before?: PoaHolderBody): ParticipantPatch {
   return {
     // `null` clears a name cleared in the form; the backend takes null as "not given".
     name_at_filing: body.person?.name ?? null,

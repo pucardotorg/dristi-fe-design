@@ -17,14 +17,14 @@ const ref = (id: string) => ({
 
 function doc(id: string, overrides: Partial<CaseDocumentRead> = {}): CaseDocumentRead {
   return {
-    case_document_id: id,
-    document_type: "OTHER_SUPPORTING_DOCUMENT",
-    case_participant_id: null,
-    case_evidence_id: null,
-    file_name: `${id}.pdf`,
-    file_size: 10,
-    is_digital: null,
-    display_name: null,
+    caseDocumentId: id,
+    documentType: "OTHER_SUPPORTING_DOCUMENT",
+    caseParticipantId: null,
+    caseEvidenceId: null,
+    fileName: `${id}.pdf`,
+    fileSize: 10,
+    isDigital: null,
+    displayName: null,
     ...overrides,
   };
 }
@@ -95,7 +95,7 @@ describe("documentsFromCase: the list of documents from the case", () => {
   it("brings own rows back under Case details, named as the filer named them", () => {
     const draft = withoutCaseDocuments(draftOnCase());
     const groups = documentsFromCase(draft, [
-      doc("doc-ledger", { display_name: "Ledger extract", is_digital: true }),
+      doc("doc-ledger", { displayName: "Ledger extract", isDigital: true }),
       doc("doc-unnamed"),
     ]);
     const own = caseGroup({ documents: groups })?.docs.filter((d) => d.custom);
@@ -122,7 +122,7 @@ describe("documentsFromCase: the list of documents from the case", () => {
   it("takes a slot row's natively digital answer from its document on the case", () => {
     const draft = draftOnCase();
     const groups = documentsFromCase(draft, [
-      doc("doc-scan", { document_type: "BOUNCED_CHEQUE", is_digital: true }),
+      doc("doc-scan", { documentType: "BOUNCED_CHEQUE", isDigital: true }),
     ]);
     const chequeRow = caseGroup({ documents: groups })?.docs.find((d) => d.intakeKey === "c1f");
     assert.equal(chequeRow?.digital, true);

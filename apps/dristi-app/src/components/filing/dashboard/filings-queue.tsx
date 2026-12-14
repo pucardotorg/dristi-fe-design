@@ -552,12 +552,14 @@ export function FilingsQueue({
                   }
                   actions={
                     <>
-                      <Button asChild>
-                        <Link href={withOrigin(row.action.href, here)}>
-                          {row.action.label}
-                          <ArrowRightIcon data-icon="inline-end" aria-hidden />
-                        </Link>
-                      </Button>
+                      {row.action ? (
+                        <Button asChild>
+                          <Link href={withOrigin(row.action.href, here)}>
+                            {translateText(t, row.action.label)}
+                            <ArrowRightIcon data-icon="inline-end" aria-hidden />
+                          </Link>
+                        </Button>
+                      ) : null}
                       {row.discardable ? (
                         <Button variant="outline" onClick={() => onDiscard([row.id])}>
                           <Trash2Icon data-icon="inline-start" aria-hidden />
@@ -772,9 +774,13 @@ export function FilingsQueue({
                        own clicks. */
                     // OPEN DECISION (see PR #31): the cards' light teal wash, not the DS
                     // beige `accent-strong` that Cases and Pending tasks still use.
-                    {...rowActivation(
-                      "border-hairline data-[state=selected]:bg-brand-muted/50 data-[state=selected]:hover:bg-brand-muted/75",
-                    )}
+                    {...(row.action
+                      ? rowActivation(
+                          "border-hairline data-[state=selected]:bg-brand-muted/50 data-[state=selected]:hover:bg-brand-muted/75",
+                        )
+                      : {
+                          className: "border-hairline data-[state=selected]:bg-brand-muted/50",
+                        })}
                     data-state={selected.has(row.id) ? "selected" : undefined}
                   >
                     {selectable ? (
@@ -1074,16 +1080,16 @@ function renderCell(
     case "action":
       return (
         <div className="flex items-center justify-end gap-1">
-          {/* Each act as wide as its words, every one ending on the same right edge on
-              every tab (the bin's slot is held only where a row on the page has one). */}
-          <Button asChild variant="outline" size="sm">
-            {/* The row's opener: a click anywhere on the row is handed to it
-                (`rowActivation`), so the button is only where it is visible. */}
-            <Link href={withOrigin(row.action.href, here)} {...rowOpener}>
-              {row.action.label}
-              <ArrowRightIcon data-icon="inline-end" aria-hidden />
-            </Link>
-          </Button>
+          {row.action ? (
+            <Button asChild variant="outline" size="sm">
+              {/* The row's opener: a click anywhere on the row is handed to it
+                  (`rowActivation`), so the button is only where it is visible. */}
+              <Link href={withOrigin(row.action.href, here)} {...rowOpener}>
+                {row.action.label}
+                <ArrowRightIcon data-icon="inline-end" aria-hidden />
+              </Link>
+            </Button>
+          ) : null}
           {row.discardable ? (
             <Button
               variant="ghost"

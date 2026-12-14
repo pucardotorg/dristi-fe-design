@@ -8,6 +8,8 @@ import type { FilingDraft } from "./types";
 import {
   TARGETABLE_FIELDS,
   TARGETABLE_STEPS,
+  decodeAddress,
+  encodeAddress,
   isTargetable,
   readTarget,
   targetControlKind,
@@ -15,6 +17,14 @@ import {
 } from "./targets";
 
 const draft = () => createBlankDraft("d-test");
+
+const KOLLAM = {
+  line1: "1 Hill Road",
+  city: "Kollam",
+  district: "Kollam",
+  state: "Kerala",
+  pin: "691001",
+};
 
 /** A draft with enough repeating records to hold this target — "Cheque 2" needs two. */
 function draftWith(target: DefectTarget): FilingDraft {
@@ -50,8 +60,10 @@ describe("every target the type admits is a place the form can show", () => {
           "string",
           `${step} › ${field} does not resolve on the draft`,
         );
-        writeTarget(d, target, "corrected");
-        assert.equal(readTarget(d, target), "corrected", `${step} › ${field} is not writable`);
+        // An address is written as its encoded string; every other field takes plain text.
+        const value = targetControlKind(target) === "address" ? encodeAddress(KOLLAM) : "corrected";
+        writeTarget(d, target, value);
+        assert.equal(readTarget(d, target), value, `${step} › ${field} is not writable`);
       }
     }
   });
@@ -119,5 +131,128 @@ describe("the control the inset offers for a corrected value", () => {
       }),
       "text",
     );
+  });
+});
+
+describe("an address target", () => {
+  const res: DefectTarget = {
+    kind: "field",
+    step: "complainant",
+    instance: 0,
+    field: "res",
+    label: "Residential address",
+    sectionLabel: "Complainant 1",
+  };
+
+  it("is edited with the address control", () => {
+    assert.equal(targetControlKind(res), "address");
+    assert.ok(isTargetable(res));
+  });
+
+  it("reads the complainant's residential address as one encoded string", () => {
+    const d = draft();
+    d.complainants[0].res = { ...KOLLAM };
+    assert.equal(readTarget(d, res), encodeAddress(KOLLAM));
+  });
+
+  it("writes an address back onto the complainant, part by part", () => {
+    const d = draft();
+    writeTarget(d, res, encodeAddress({ ...KOLLAM, city: "Kochi" }));
+    assert.deepEqual(d.complainants[0].res, { ...KOLLAM, city: "Kochi" });
+  });
+
+  it("does not trim what is typed, so a space between two words survives", () => {
+    const d = draft();
+    writeTarget(d, res, encodeAddress({ ...KOLLAM, line1: "Hill " }));
+    assert.equal(d.complainants[0].res.line1, "Hill ");
+  });
+
+  it("is unchanged until a part of the address differs", () => {
+    const d = draft();
+    d.complainants[0].res = { ...KOLLAM };
+    const filed = readTarget(d, res);
+    writeTarget(d, res, encodeAddress(KOLLAM));
+    assert.equal(readTarget(d, res), filed);
+    writeTarget(d, res, encodeAddress({ ...KOLLAM, pin: "691002" }));
+    assert.notEqual(readTarget(d, res), filed);
+  });
+
+  it("ignores a value that is not an encoded address", () => {
+    const d = draft();
+    d.complainants[0].res = { ...KOLLAM };
+    writeTarget(d, res, "not an address");
+    assert.deepEqual(d.complainants[0].res, KOLLAM);
+    assert.equal(decodeAddress("not an address"), null);
+    assert.equal(decodeAddress("[1,2]")?.line1, "");
+  });
+});
+
+describe("choice targets", () => {
+  const complainant = (field: string): DefectTarget => ({
+    kind: "field",
+    step: "complainant",
+    instance: 0,
+    field,
+    label: field,
+    sectionLabel: "Complainant 1",
+  });
+
+  it("are edited with a select (gender) and a yes/no (differently abled)", () => {
+    assert.equal(targetControlKind(complainant("gender")), "gender");
+    assert.equal(targetControlKind(complainant("differentlyAbled")), "yesno");
+    assert.equal(targetControlKind(complainant("name")), "text");
+  });
+
+  it("read and write on the complainant", () => {
+    const d = draft();
+    writeTarget(d, complainant("gender"), "female");
+    writeTarget(d, complainant("differentlyAbled"), "no");
+    assert.equal(d.complainants[0].gender, "female");
+    assert.equal(readTarget(d, complainant("differentlyAbled")), "no");
+  });
+});
+
+describe("accused and witness targets", () => {
+  it("point at the right row of the draft", () => {
+    const d = draft();
+    d.witnesses[0].fullName = "raj";
+    d.accused[0].name = "rohan";
+    const witness: DefectTarget = {
+      kind: "field",
+      step: "witnesses",
+      instance: 0,
+      field: "fullName",
+      label: "Full name",
+      sectionLabel: "Witness 1",
+    };
+    const accused: DefectTarget = { ...witness, step: "accused", field: "name" };
+    assert.equal(readTarget(d, witness), "raj");
+    assert.equal(readTarget(d, accused), "rohan");
+    writeTarget(d, witness, "raj kumar");
+    assert.equal(d.witnesses[0].fullName, "raj kumar");
+  });
+});
+
+describe("an explain-only target", () => {
+  const advocate: DefectTarget = {
+    kind: "field",
+    step: "advocate",
+    instance: 0,
+    field: "ADV-4",
+    label: "Full name",
+    sectionLabel: "Advocate 1",
+    explainOnly: true,
+  };
+
+  it("has nothing to edit", () => {
+    assert.equal(targetControlKind(advocate), "none");
+    assert.ok(isTargetable(advocate));
+  });
+
+  it("always reads as the value scrutiny saw, and cannot be written", () => {
+    const d = draft();
+    assert.equal(readTarget(d, advocate), "");
+    writeTarget(d, advocate, "changed");
+    assert.equal(readTarget(d, advocate), "");
   });
 });

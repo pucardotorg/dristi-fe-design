@@ -322,14 +322,12 @@ describe("caseFileSource", () => {
 describe("caseFileRef", () => {
   it("reads a name with no extension", () => {
     const ref = caseFileRef({
-      case_document_id: "d",
-      document_type: "OTHER_SUPPORTING_DOCUMENT",
-      case_participant_id: null,
-      case_evidence_id: null,
-      file_name: "scan",
-      file_size: 10,
-      is_digital: null,
-      display_name: null,
+      caseDocumentId: "d",
+      documentType: "OTHER_SUPPORTING_DOCUMENT",
+      caseParticipantId: null,
+      caseEvidenceId: null,
+      fileName: "scan",
+      fileSize: 10,
     });
     assert.equal(ref.ext, "");
     assert.equal(ref.type, "");

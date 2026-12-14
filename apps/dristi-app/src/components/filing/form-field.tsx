@@ -126,7 +126,7 @@ export function FormField({
     (policy && name ? policy.issueAt(instance, name) : null) ??
     (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
-  const locked = !!correction && !defect;
+  const locked = !!correction && !defect && !correction.unlockAll;
 
   const marker = required || optional ? <RequiredMark optional={optional} /> : null;
 

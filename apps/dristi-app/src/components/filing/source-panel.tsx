@@ -104,9 +104,29 @@ export type SourcePanelProps = {
    * The Documents step: the panel only views the document pressed (`activeId`), and
    * closing it ends the panel rather than leaving a strip.
    */
-  viewer?: boolean;
-  activeId?: string | null;
-  onActiveChange?: (id: string | null) => void;
+  title: string;
+  /**
+   * The one field being explained ("Full name"), set *only* when the person asked about
+   * it from the form. Absent means nobody asked: the rail is then the document and says
+   * so, rather than naming whichever field happened to be read first (owner, 2026-09-23).
+   */
+  field?: string;
+  eyebrow?: string;
+  /** "Value used in this field" — editable when `onValueChange` is given. */
+  value?: string;
+  onValueChange?: (value: string) => void;
+  chips?: SourceChip[];
+  /** The uploaded document to show; `null` when nothing was uploaded for this field yet. */
+  file: StoredFileRef | null;
+  /**
+   * When the draft was hydrated from the backend (a correction round), the document lives on
+   * the case, not in this browser — stream it from here instead of from a local `file`.
+   */
+  backendDoc?: { caseId: string; caseDocumentId: string } | null;
+  imageAlt: string;
+  note?: string;
+  /** Where "Replace" / "Upload" go — the intake step of this draft. */
+  uploadHref: string;
 };
 
 /**
@@ -442,158 +462,58 @@ function useArrivals(items: ChecklistItem[], away: boolean) {
  */
 function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
   const t = useTranslations();
-  const { items, slots } = p;
-  const accessOf = p.accessOf ?? (() => "edit" as const);
-  const groups: PanelGroup[] = p.groups ?? [{ key: "all", current: true, items }];
-  const labelled = groups.some((g) => g.label);
-  const here: PanelGroup | undefined = groups.find((g) => g.current) ?? groups[0];
-  const listRef = React.useRef<HTMLDivElement>(null);
-  const backRef = React.useRef<HTMLButtonElement>(null);
-
-  // The file open, on the record it was opened from: another record's tab shows the list.
-  const [open, setOpen] = React.useState<{ id: string; on: string } | null>(null);
-  // While the pill seeks the first document left, the list shows.
-  const viewing =
-    !seek && open && open.on === (here?.key ?? "")
-      ? (items.find((x) => x.id === open.id && x.file) ?? null)
-      : null;
-  const toAdd = items.filter((x) => x.required && !x.file && accessOf(x) === "edit").length;
-  const [arrived, setArrived] = useArrivals(items, !!viewing);
-
-  /* Only the panel's list scrolls. `scrollIntoView` would scroll every scrolling ancestor,
-     the page included, so adding a complainant used to move the form (owner, 2026-12-03). */
-  const scrollTo = (selector: string, block: ListBlock, smooth = true) => {
-    const list = listRef.current;
-    const el = list?.querySelector<HTMLElement>(selector);
-    if (list && el) scrollWithin(list, el, block, smooth);
-  };
-
-  // The record on screen changes: its documents come into view.
-  React.useEffect(() => {
-    if (labelled && here) scrollTo(`[data-panel-group="${here.key}"]`, "start");
-  }, [labelled, here?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Rows that arrived come into view.
-  React.useEffect(() => {
-    const [first] = arrived;
-    if (first) scrollTo(`[data-panel-row="${first}"]`, "nearest");
-  }, [arrived]);
-
-  // The pill asked for the first document left: the list, that row, its Add file.
-  React.useEffect(() => {
-    if (!seek) return;
-    const frame = requestAnimationFrame(() => {
-      setOpen(null);
-      const row = listRef.current?.querySelector<HTMLElement>("[data-missing-slot]");
-      const id = row?.closest<HTMLElement>("[data-panel-row]")?.dataset.panelRow;
-      if (row && id) {
-        if (listRef.current) scrollWithin(listRef.current, row, "center");
-        row.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
-        setArrived(new Set([id]));
-      }
-      onSought?.();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /* Focus follows the step: into the viewer, onto its header (the way back is the next
-     stop, and no ring is drawn on a button the pointer never touched); back on the list,
-     onto the row that was open, so the list is where it was left. */
-  const focusAfter = React.useRef<{ to: "back" } | { to: "row"; id: string } | null>(null);
-  const viewingId = viewing?.id ?? null;
-  React.useEffect(() => {
-    const next = focusAfter.current;
-    focusAfter.current = null;
-    if (!next) return;
-    if (next.to === "back") {
-      headRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const row = listRef.current?.querySelector<HTMLElement>(`[data-panel-row="${next.id}"]`);
-    if (row && listRef.current) scrollWithin(listRef.current, row, "nearest", false);
-    (row?.querySelector<HTMLElement>("button") ?? headRef.current)?.focus({
-      preventScroll: true,
-    });
-  }, [viewingId, headRef]);
-
-  const show = (id: string) => {
-    focusAfter.current = { to: "back" };
-    setOpen({ id, on: here?.key ?? "" });
-  };
-  const back = () => {
-    if (viewing) focusAfter.current = { to: "row", id: viewing.id };
-    setOpen(null);
-  };
-
-  // The panel's card shows the name without its record; the record heads its group.
-  const row = (item: ChecklistItem) => (
-    <div key={item.id} data-panel-row={item.id}>
-      <PanelSlotRow
-        item={item}
-        access={accessOf(item)}
-        problem={slots.problemOf(item.id)}
-        lit={arrived.has(item.id)}
-        onChoose={() => slots.choose(item)}
-        onRetry={() => slots.retry(item)}
-        onView={() => show(item.id)}
-        onDrop={(dropped) => slots.drop(item, dropped)}
-      />
-    </div>
-  );
-
-  if (viewing) {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center gap-2 py-3 pr-4 pl-2">
-          <div
-            ref={headRef}
-            tabIndex={-1}
-            className="flex min-w-0 flex-1 items-center outline-none"
-          >
-            <Button
-              ref={backRef}
-              type="button"
-              variant="ghost"
-              onClick={back}
-              aria-label={
-                toAdd
-                  ? t("sourcePanel_backToDocumentsCountToAdd", { count: String(toAdd) })
-                  : t("sourcePanel_backToDocuments")
-              }
-              className="min-w-0 gap-1 pr-3 pl-2 text-body-compact font-semibold max-sm:h-11"
-            >
-              <ChevronLeftIcon data-icon="inline-start" aria-hidden />
-              <span className="truncate">{t("sourcePanel_documents")}</span>
-              {toAdd ? (
-                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                  · {t("sourcePanel_countToAdd", { count: String(toAdd) })}
-                </span>
-              ) : null}
-            </Button>
-          </div>
-          {trailing}
-        </div>
-        <h2 className="shrink-0 truncate px-5 pb-1 text-body font-semibold text-foreground">
-          {viewing.name}
-        </h2>
-        <DocumentView item={viewing} slots={slots} accessOf={p.accessOf} />
-      </div>
-    );
-  }
+  const [zoom, setZoom] = React.useState(false);
+  const preview = useFilePreview(p.file, p.backendDoc);
+  // A document is present when this browser holds the upload, or the case has it on the backend.
+  const hasDoc = !!p.file || !!p.backendDoc;
+  const imageUrl = preview.status === "ready" ? preview.imageUrl : null;
+  const fileUrl = preview.status === "ready" ? preview.fileUrl : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 px-4 py-3">
-        <div ref={headRef} tabIndex={-1} className="flex min-w-0 flex-1 items-center outline-none">
-          <h2 className="min-w-0 truncate px-1 text-body font-semibold text-foreground">
-            {t("sourcePanel_documents")}
-          </h2>
+    <div className="flex flex-col">
+      <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-hairline bg-card px-6 py-4">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-lg",
+              hasDoc
+                ? "bg-info-muted text-info-muted-foreground"
+                : "bg-surface-sunken text-muted-foreground",
+            )}
+          >
+            <FileTextIcon className="size-5" />
+          </span>
+          {/*
+            The header answers what is in the rail. Until a field is asked about that is
+            the document, so it says the document; naming a field nobody picked read as a
+            hardcoded label sitting in the header (owner, 2026-09-23).
+          */}
+          <div className="min-w-0">
+            <p className="text-caption text-muted-foreground">
+              {p.field
+                ? t("sourcePanel_sourceFor")
+                : (p.eyebrow ?? t("sourcePanel_sourceDocument"))}
+            </p>
+            <p className="text-body font-semibold text-foreground">{p.field ?? p.title}</p>
+          </div>
         </div>
         {trailing}
       </div>
 
-      {/* Kept for a future read result or provenance marker; nothing here today. */}
-      <div data-slot="read-result" aria-hidden className="shrink-0" />
+      {!hasDoc ? (
+        <SourceEmptyState uploadHref={p.uploadHref} />
+      ) : (
+        <div className="flex flex-col gap-6 px-6 py-6">
+          {p.field && p.onValueChange !== undefined ? (
+            <Field className="gap-2">
+              <FieldLabel className="text-caption text-muted-foreground">
+                {t("sourcePanel_valueUsedInThisField")}
+              </FieldLabel>
+              <Input value={p.value ?? ""} onChange={(e) => p.onValueChange?.(e.target.value)} />
+              <FieldDescription>{t("sourcePanel_correctItHereIfWeMisread")}</FieldDescription>
+            </Field>
+          ) : null}
 
       <div
         ref={listRef}
@@ -610,8 +530,57 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
               ) : null}
               {g.items.map(row)}
             </div>
-          ))}
-      </div>
+          ) : null}
+
+          {preview.status === "loading" ? (
+            <Skeleton className="aspect-[4/3] w-full rounded-xl" />
+          ) : imageUrl ? (
+            <div className="group/img relative overflow-hidden rounded-xl bg-surface-sunken">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={imageUrl} alt={p.imageAlt} className="block h-auto w-full" />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setZoom(true)}
+                className="absolute right-2 top-2 shadow-overlay"
+              >
+                <MaximizeIcon data-icon="inline-start" aria-hidden />
+                {t("sourcePanel_enlarge")}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg bg-surface-sunken text-muted-foreground">
+              <FileTextIcon className="size-8" aria-hidden />
+              <p className="text-body-compact">{p.file?.name ?? p.title}</p>
+              <p className="text-caption">{t("sourcePanel_noPreviewForThisFileType")}</p>
+            </div>
+          )}
+
+          {p.note ? <p className="text-caption text-muted-foreground">{p.note}</p> : null}
+
+          <div className="flex flex-col gap-2">
+            <Button asChild variant="outline">
+              <Link href={p.uploadHref}>
+                {t("sourcePanel_replace")}
+                <UploadIcon data-icon="inline-end" aria-hidden />
+              </Link>
+            </Button>
+            {fileUrl ? (
+              <Button asChild variant="secondary">
+                <a href={fileUrl} target="_blank" rel="noreferrer">
+                  {t("sourcePanel_openOriginalSourceDocument")}
+                  <ArrowUpRightIcon data-icon="inline-end" aria-hidden />
+                </a>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {imageUrl ? (
+        <Lightbox open={zoom} onOpenChange={setZoom} src={imageUrl} alt={p.imageAlt} />
+      ) : null}
     </div>
   );
 }

@@ -54,7 +54,7 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { useMobileConflictMessage } from "@/components/filing/mobile-field";
-import { CorrectionInstance } from "@/components/filing/posture";
+import { CorrectionInstance, useCorrectionInstanceRequest } from "@/components/filing/posture";
 import { OptionSelect, TextField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import {
@@ -98,6 +98,11 @@ export function AccusedSection() {
 
   const confirmCheckboxId = React.useId();
   const confirmStatementId = React.useId();
+
+  useCorrectionInstanceRequest("accused", (instance) => {
+    const acc = draft.accused[instance];
+    if (acc) setActiveId(acc.id);
+  });
 
   const setField = <K extends keyof Accused>(key: K, value: Accused[K]) =>
     update((d) => {
@@ -317,6 +322,7 @@ export function AccusedSection() {
           <FormCard title={t("accusedSection_jurisdiction")}>
             <FormField
               asGroup
+              name="jurisdiction"
               label={t("accusedSection_doesTheAccusedResideWithinThe")}
               help={t("accusedSection_theCourtDecidesJurisdictionOnThe")}
             >

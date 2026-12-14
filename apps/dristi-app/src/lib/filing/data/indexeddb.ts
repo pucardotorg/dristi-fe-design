@@ -84,7 +84,17 @@ import {
   type UploadedCaseDocument,
   type WitnessInput,
 } from "./cases-api";
-import type { CaseFilingRepository, FilingRepository, NewEvidence, StoredFile } from "./repository";
+import type {
+  CaseFilingRepository,
+  Corrections,
+  CorrectionsSubmitResult,
+  FilingRepository,
+  NewEvidence,
+  ReturnedFiling,
+  StoredFile,
+} from "./repository";
+import { CASE_TYPE } from "../options";
+import { getRepository as getTasksRepository } from "@/lib/tasks/data";
 
 const DB_NAME = "dristi-efiling";
 const DB_VERSION = 1;
@@ -672,6 +682,141 @@ export class SandboxCaseFiling implements CaseFilingRepository {
     });
   }
 
+  /**
+   * The demo returned filings, read from the tasks sandbox so the "Returned from scrutiny"
+   * tab shows exactly the same rows it always has (and its "Fix defects" links still
+   * resolve to the seeded correction task). The backend path reads the real cases instead;
+   * the screen does not know which it got.
+   */
+  async listReturnedFilings(): Promise<ReturnedFiling[]> {
+    const tasksRepo = getTasksRepository();
+    const [tasks, cases] = await Promise.all([tasksRepo.listTasks(), tasksRepo.listCases()]);
+    const byId = new Map(cases.map((c) => [c.id, c]));
+    return tasks
+      .filter(
+        (task) =>
+          task.kind === "returned" &&
+          task.returned !== undefined &&
+          !!task.draftId &&
+          (task.status === "open" || task.status === "draft" || task.status === "ready"),
+      )
+      .map((task) => {
+        const c = byId.get(task.caseId);
+        return {
+          id: task.caseId,
+          filingNumber: c?.stNumber ?? "",
+          parties: c?.parties ?? task.title,
+          caseType: CASE_TYPE.label,
+          defectCount: task.returned?.defects.length ?? 0,
+        };
+      });
+  }
+
+  /**
+   * The flagged items of a returned task, read from the tasks sandbox so the correction
+   * view shows the same demo defects. The `caseId` is the task's id here (the row id the
+   * list handed out); the backend path reads the real case instead.
+   */
+  async getCorrections(caseId: string): Promise<Corrections | null> {
+    const tasks = await getTasksRepository().listTasks();
+    const task = tasks.find((t) => t.caseId === caseId);
+    if (!task || task.kind !== "returned" || !task.returned) return null;
+    const defects = task.returned.defects;
+    const toDefect = (defect: (typeof defects)[number]) => ({
+      id: String(defect.n),
+      // The sandbox has no backend field ref, so inline editing stays off here (the rich
+      // sandbox correction demo lives in the tasks-based screen).
+      ref: "",
+      kind: defect.target.kind === "doc" ? ("document" as const) : ("field" as const),
+      label: defect.target.label,
+      section: defect.target.sectionLabel,
+      reason: null,
+      note: defect.note,
+      // Only the "keep as filed" answer is modelled here; its reason is the explanation.
+      answer: defect.resolution?.reason ?? null,
+    });
+    return {
+      open: task.status === "open",
+      round: null,
+      comment: "",
+      mode: "MARKED",
+      flags: defects.filter((d) => d.target.kind === "field").map(toDefect),
+      documentIssues: defects.filter((d) => d.target.kind === "doc").map(toDefect),
+    };
+  }
+
+  /** Keep a flag as filed, recorded on the matching demo defect (by its number). */
+  async explainFlag(caseId: string, flagId: string, note: string): Promise<void> {
+    if (!note.trim()) throw new Error("Add a note saying why it is right as filed.");
+    const tasksRepo = getTasksRepository();
+    const tasks = await tasksRepo.listTasks();
+    const next = tasks.map((task) =>
+      task.caseId === caseId && task.returned
+        ? {
+            ...task,
+            returned: {
+              ...task.returned,
+              defects: task.returned.defects.map((defect) =>
+                String(defect.n) === flagId
+                  ? {
+                      ...defect,
+                      resolution: {
+                        how: "kept" as const,
+                        reason: note,
+                        at: new Date().toISOString(),
+                      },
+                    }
+                  : defect,
+              ),
+            },
+          }
+        : task,
+    );
+    await tasksRepo.putTasks(next);
+  }
+
+  /** Submit the answered corrections; refuse an empty one, as the backend does. */
+  async submitCorrections(caseId: string): Promise<CorrectionsSubmitResult> {
+    const task = (await getTasksRepository().listTasks()).find((t) => t.caseId === caseId);
+    const answered = task?.returned?.defects.some((d) => d.resolution) ?? false;
+    if (!answered) throw new Error("Answer at least one item before resubmitting.");
+    return { caseStatus: "PENDING_SIGN" };
+  }
+
+  /** The sandbox correction demo runs through the tasks-based screen, so there is no
+   *  document store to write here; validate the inputs and succeed. */
+  async replaceDocument(
+    caseId: string,
+    caseDocumentId: string,
+    file: Blob,
+  ): Promise<UploadedCaseDocument> {
+    if (!caseId || !caseDocumentId || file.size === 0) {
+      throw new Error("A replacement file is required.");
+    }
+    return this.serial(async () => {
+      const holds = (c: SandboxCase) =>
+        c.documents.some((d) => d.case_document_id === caseDocumentId);
+      const c = await this.owner(caseId, "document", holds);
+      const doc = c.documents.find((d) => d.case_document_id === caseDocumentId);
+      if (!doc) throw notFound("document");
+      // As the backend does: the replacement keeps the type and the links, and whatever
+      // evidence row pointed at the old file now points at the new one.
+      const replacement = newId();
+      doc.case_document_id = replacement;
+      for (const e of c.evidence) {
+        if (e.case_document_id === caseDocumentId) e.case_document_id = replacement;
+      }
+      await this.store.put(c);
+      return { caseId, caseDocumentId: replacement, documentType: doc.document_type };
+    });
+  }
+
+  /** Source documents in the sandbox come from this browser's own uploads (the slot's file),
+   *  not a backend stream, so the preview never asks the repository for one. */
+  async openDocument(): Promise<Blob> {
+    throw new Error("Document streaming is not available in the sandbox.");
+  }
+
   async listCases(statuses: readonly CaseStatus[]): Promise<CaseSummary[]> {
     const account = await this.account().catch(() => null);
     const wanted = new Set(statuses);
@@ -758,15 +903,15 @@ export class SandboxCaseFiling implements CaseFilingRepository {
     const c = await this.forRead(caseId);
     // The file itself is not listed: `getDocumentFile` streams it.
     return c.documents.map((d) => ({
-      case_document_id: d.case_document_id,
-      document_type: d.document_type,
-      case_participant_id: d.case_participant_id,
-      case_evidence_id: d.case_evidence_id,
-      is_digital: d.is_digital,
-      display_name: d.display_name,
+      caseDocumentId: d.case_document_id,
+      documentType: d.document_type,
+      caseParticipantId: d.case_participant_id,
+      caseEvidenceId: d.case_evidence_id,
       // Uploaded before the sandbox kept them: a name the list can still show.
-      file_name: d.file_name ?? "Document",
-      file_size: d.file_size ?? 0,
+      fileName: d.file_name ?? "Document",
+      fileSize: d.file_size ?? 0,
+      isDigital: d.is_digital,
+      displayName: d.display_name,
     }));
   }
 

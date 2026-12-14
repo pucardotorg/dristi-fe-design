@@ -413,9 +413,31 @@ export function ChequeSection() {
         onConfirm={confirmRemove}
       />
 
-      {documents.slots.input}
-      {documents.slots.live}
-      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
+      <SourcePanel
+        open={sourceOpen}
+        onOpenChange={setSourceOpen}
+        title={
+          sourceSlot?.label ??
+          (sourceDoc === "front"
+            ? t("chequeSection_chequeFrontSide")
+            : t("chequeSection_chequeReturnMemo"))
+        }
+        chips={sourceDocs.map((d) => ({
+          id: d.key,
+          label: d.slot?.file?.name ?? d.slot?.label ?? d.fallbackLabel,
+          active: d.key === sourceDoc,
+          onClick: () => setSourceDoc(d.key),
+        }))}
+        file={sourceSlot?.file ?? null}
+        backendDoc={
+          sourceSlot?.caseDocumentId && draft.caseId
+            ? { caseId: draft.caseId, caseDocumentId: sourceSlot.caseDocumentId }
+            : undefined
+        }
+        uploadHref={hrefFor("upload")}
+        imageAlt={sourceDoc === "front" ? "Uploaded cheque" : "Uploaded cheque return memo"}
+        note={t("chequeSection_shownFromYourUploadedDocument")}
+      />
     </>
   );
 }
