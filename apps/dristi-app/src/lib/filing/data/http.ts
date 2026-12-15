@@ -27,6 +27,8 @@
  *                                                          → the pincode's district, then
  *                       GET    /locations?parent_code={district}&location_type=police_station
  *                                     &is_active=true&page_size=100 → its stations
+ *   listAllPoliceStations GET  /locations?location_type=police_station&is_active=true
+ *                                     &page_size=100 → every station, page by page
  *   getDocumentFile     GET    /cases/{id}/case-documents/{case_document_id}/stream
  *                                                          → the file, sent inline
 
@@ -520,6 +522,26 @@ export function createCaseFilingApi(client: ApiClient = api) {
         const body = await client.get<Page<LocationBody>>("locations", {
           query: {
             parent_code: district,
+            location_type: "police_station",
+            is_active: "true",
+            page_size: "100",
+            page: String(page),
+          },
+          signal,
+        });
+        if (!Array.isArray(body?.results)) throw unexpected("police stations");
+        rows.push(...body.results);
+        if (!body.next) break;
+      }
+      return stationNames(rows);
+    },
+
+    /** Every active police station, whatever its district (for the demo, 2026-12-14). */
+    async listAllPoliceStations(signal?: AbortSignal): Promise<string[]> {
+      const rows: LocationBody[] = [];
+      for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+        const body = await client.get<Page<LocationBody>>("locations", {
+          query: {
             location_type: "police_station",
             is_active: "true",
             page_size: "100",

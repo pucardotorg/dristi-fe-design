@@ -6,7 +6,8 @@
  * Everything a section needs is here: page header, cards of fields, segmented yes/no, a
  * live IFSC lookup, repeat rows, dates, a computed read-only value, and the footer wired
  * to the walk order. Police stations are searched against the station list rather than
- * typed from memory, and an unlisted one is still accepted.
+ * typed from memory (every station the backend lists, for the demo), and an unlisted one
+ * is still accepted.
  */
 
 import * as React from "react";
@@ -16,9 +17,7 @@ import { PlusIcon } from "lucide-react";
 import { jurisdictionCopy } from "@/lib/filing/content";
 import { jurisdictionDetails } from "@/lib/filing/details";
 import { toDisplayDate, toLongDate } from "@/lib/filing/format";
-import { useCourt } from "@/components/court/court-provider";
-import { policeStationsFor } from "@/lib/filing/options";
-import { futureServedNotice, limitationView, noticeServiceDate } from "@/lib/filing/selectors";
+import { limitationView, noticeServiceDate } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useContinue } from "@/lib/filing/use-continue";
@@ -31,9 +30,9 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, FormSubhead, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { IfscField } from "@/components/filing/ifsc-field";
-import { ComboField, ReadOnlyValue, TextField } from "@/components/filing/inputs";
+import { ReadOnlyValue, TextField } from "@/components/filing/inputs";
 import { SectionNotice } from "@/components/filing/notices";
-import { RemoveButton } from "@/components/filing/repeat-lists";
+import { PoliceStationCombo, RemoveButton } from "@/components/filing/repeat-lists";
 import { YesNoSegmented } from "@/components/filing/segmented";
 import { useTranslations } from "next-intl";
 
@@ -55,7 +54,6 @@ const PSS_COPY = {
 
 export function JurisdictionSection() {
   const t = useTranslations();
-  const stations = policeStationsFor(useCourt().court);
   const { draft, update, hrefFor } = useFiling();
   const j = draft.jurisdiction;
   const pss = draft.caseType === "pss25";
@@ -218,19 +216,30 @@ export function JurisdictionSection() {
                   name="drawerPolice"
                   required
                 >
-                  <ComboField
-                    value={j.drawerPolice}
-                    onChange={(v: string) => set("drawerPolice", v)}
-                    items={stations}
-                    placeholder={t("jurisdictionSection_searchStations")}
-                    emptyLabel={t("jurisdictionSection_noStationByThatName")}
-                    ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
+                  <PoliceStationCombo
+                    value={j.payeePolice}
+                    onChange={(v: string) => set("payeePolice", v)}
+                    ariaLabel={t("jurisdictionSection_policeStationOfBankBranch")}
                   />
                 </FormField>
               </HalfWidth>
-            )}
-          </FormCard>
-        )}
+            </>
+          ) : (
+            <HalfWidth>
+              <FormField
+                label={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
+                name="drawerPolice"
+                required
+              >
+                <PoliceStationCombo
+                  value={j.drawerPolice}
+                  onChange={(v: string) => set("drawerPolice", v)}
+                  ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
+                />
+              </FormField>
+            </HalfWidth>
+          )}
+        </FormCard>
 
         {/* Other complaints between the same parties */}
         <FormCard title={t(copy.otherTitle)}>

@@ -308,6 +308,38 @@ describe("listPoliceStations", () => {
   });
 });
 
+describe("listAllPoliceStations", () => {
+  it("lists every active station, page by page, by name", async () => {
+    const { cases, calls } = setup((call) => {
+      const first = call.url.includes("page=1");
+      return Response.json({
+        count: 3,
+        next: first ? "/api/v1/locations?page=2" : null,
+        previous: null,
+        results: first
+          ? [{ name: "SECTOR 17" }, { name: "MANIMAJRA" }]
+          : [{ name: "CHANDIMANDIR" }, { name: "SECTOR 17" }],
+        meta: META,
+      });
+    });
+    assert.deepEqual(await cases.listAllPoliceStations(), [
+      "CHANDIMANDIR",
+      "MANIMAJRA",
+      "SECTOR 17",
+    ]);
+    assert.equal(
+      calls[0].url,
+      "/api/v1/locations?location_type=police_station&is_active=true&page_size=100&page=1",
+    );
+    assert.equal(calls.length, 2);
+  });
+
+  it("passes on a failure", async () => {
+    const { cases } = setup(() => new Response("", { status: 503 }));
+    await assert.rejects(cases.listAllPoliceStations());
+  });
+});
+
 describe("getDropDowns", () => {
   it("asks for each drop-down by its set and key, and leaves out one not listed", async () => {
     const { cases, calls } = setup((call) => {

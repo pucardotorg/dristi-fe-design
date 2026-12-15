@@ -38,7 +38,7 @@ import { withoutCaseDocuments } from "../draft-documents";
 import { progressKey, progressOf, type StoredDraft } from "../draft-progress";
 import type { EvidenceType } from "../evidence";
 import { JURISDICTION_SECTION } from "../case-details-read";
-import { policeStationsNear } from "../options";
+import { policeStationsFor, policeStationsNear } from "../options";
 import { sameMobile } from "../selectors";
 import type {
   BankBranch,
@@ -1015,6 +1015,11 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async listPoliceStations(pincode: string): Promise<string[]> {
     return policeStationsNear(pincode);
+  }
+
+  /* Every station the sandbox knows, as the backend lists every state it was seeded with. */
+  async listAllPoliceStations(): Promise<string[]> {
+    return policeStationsFor("punjab-haryana");
   }
 
   async getDocumentFile(caseId: string, caseDocumentId: string): Promise<Blob> {

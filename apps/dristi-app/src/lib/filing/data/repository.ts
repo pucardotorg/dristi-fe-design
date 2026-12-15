@@ -309,6 +309,11 @@ export interface CaseFilingRepository {
    * suggestion: the filer may type a station that is not listed.
    */
   listPoliceStations(pincode: string, signal?: AbortSignal): Promise<string[]>;
+  /**
+   * The names of every active police station the backend lists, whatever the district, to
+   * suggest without a pincode (for the demo, 2026-12-14). Only a suggestion, as above.
+   */
+  listAllPoliceStations(signal?: AbortSignal): Promise<string[]>;
 
   /**
    * The options of the form's drop-downs, as the backend's configuration lists them. A
