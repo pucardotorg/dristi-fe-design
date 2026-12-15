@@ -371,18 +371,44 @@ function PanelSheet({ headRef, ...props }: BodyProps) {
   );
 }
 
-/* ───────────────────────────── The body ───────────────────────────── */
-
-type BodyProps = SourcePanelProps & {
-  trailing?: React.ReactNode;
-  headRef: React.RefObject<HTMLDivElement | null>;
-  /** The pill asked for the first document left: show the list there, then `onSought`. */
-  seek?: boolean;
-  onSought?: () => void;
-};
-
-function PanelBody(props: BodyProps) {
-  return props.viewer ? <ViewerBody {...props} /> : <ListBody {...props} />;
+/**
+ * The rail with nothing behind it yet. It states the gap in the person's own terms —
+ * this field could have been filled from a document — and carries the one action that
+ * closes it. Nothing here pretends a document exists: no chip, no filename, no preview
+ * frame standing in for a page that was never uploaded.
+ */
+function SourceEmptyState({ uploadHref }: { uploadHref: string }) {
+  const t = useTranslations();
+  // A correction round changes documents only on a flagged document's card, never by going
+  // back to the upload step.
+  const inCorrection = useInCorrection();
+  return (
+    <Empty className="px-6 py-10">
+      <EmptyHeader>
+        {/* 32px is the DS default; in a 320px rail the mark carries the state, so it
+            takes the next step up rather than reading as a stray glyph. */}
+        <EmptyMedia variant="icon" className="mb-3 size-12 [&_svg]:size-6">
+          <FileUpIcon aria-hidden />
+        </EmptyMedia>
+        <EmptyTitle className="text-body font-semibold">
+          {t("sourcePanel_nothingUploadedYet")}
+        </EmptyTitle>
+        <EmptyDescription className="text-body-compact">
+          {t("sourcePanel_uploadTheDocumentAndWeFill")}
+        </EmptyDescription>
+      </EmptyHeader>
+      {inCorrection ? null : (
+        <EmptyContent>
+          <Button asChild variant="outline">
+            <Link href={uploadHref}>
+              <UploadIcon data-icon="inline-start" aria-hidden />
+              {t("sourcePanel_addDocuments")}
+            </Link>
+          </Button>
+        </EmptyContent>
+      )}
+    </Empty>
+  );
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -463,6 +489,7 @@ function useArrivals(items: ChecklistItem[], away: boolean) {
 function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
   const t = useTranslations();
   const [zoom, setZoom] = React.useState(false);
+  const inCorrection = useInCorrection();
   const preview = useFilePreview(p.file, p.backendDoc);
   // A document is present when this browser holds the upload, or the case has it on the backend.
   const hasDoc = !!p.file || !!p.backendDoc;
@@ -560,12 +587,14 @@ function ListBody({ headRef, trailing, seek, onSought, ...p }: BodyProps) {
           {p.note ? <p className="text-caption text-muted-foreground">{p.note}</p> : null}
 
           <div className="flex flex-col gap-2">
-            <Button asChild variant="outline">
-              <Link href={p.uploadHref}>
-                {t("sourcePanel_replace")}
-                <UploadIcon data-icon="inline-end" aria-hidden />
-              </Link>
-            </Button>
+            {inCorrection ? null : (
+              <Button asChild variant="outline">
+                <Link href={p.uploadHref}>
+                  {t("sourcePanel_replace")}
+                  <UploadIcon data-icon="inline-end" aria-hidden />
+                </Link>
+              </Button>
+            )}
             {fileUrl ? (
               <Button asChild variant="secondary">
                 <a href={fileUrl} target="_blank" rel="noreferrer">
