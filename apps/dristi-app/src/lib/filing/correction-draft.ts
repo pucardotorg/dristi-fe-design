@@ -244,7 +244,7 @@ export function buildCorrectionDefects(
     if (item.kind === "document") {
       // The flag names the document; the slot that holds it is where it is replaced. One the
       // form has no slot for (a custom "other" document) is left out, as an unmapped field is.
-      const slot = slotForFlaggedDocument(draft, item.ref);
+      const slot = slotForFlaggedDocument(draft, item.ref, item.answerDocumentId);
       if (!slot) continue;
       const target: DocTarget = {
         kind: "doc",

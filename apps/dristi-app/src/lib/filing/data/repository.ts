@@ -125,6 +125,12 @@ export type CorrectionDefect = {
    */
   answerKind?: string | null;
   /**
+   * For a document flag answered by a re-upload: the case document that now stands in for the
+   * flagged one (the old one is soft-deleted). Lets the screen find the slot from the case alone,
+   * without anything kept in this browser. Absent while unanswered and in the sandbox.
+   */
+  answerDocumentId?: string | null;
+  /**
    * Marked by the backend because an earlier date in the chain was flagged, not flagged by the
    * officer. The backend counts it answered once its source is, so the filer is never asked
    * about it. The sandbox leaves it out.

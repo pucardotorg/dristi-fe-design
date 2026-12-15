@@ -95,15 +95,19 @@ export function linkDocumentSlots(documents: CaseDocumentRead[], draft: FilingDr
 /**
  * The slot a flagged document sits in. The flag points at the document as scrutiny saw it,
  * so once the filer has replaced it the slot holds a newer one: it is found by the document
- * it was flagged as (`correctionReplacement`) as well as by the one it holds.
+ * it was flagged as (`correctionReplacement`, kept in this browser) as well as by the one it
+ * holds. `replacedWithId` is the case's own record of the replacement (the flag's answer), so
+ * the slot is still found when the browser's copy is gone.
  */
 export function slotForFlaggedDocument(
   draft: FilingDraft,
   flaggedDocumentId: string,
+  replacedWithId?: string | null,
 ): IntakeSlot | undefined {
   return intakeSlots(draft.intake).find(
     (slot) =>
       slot.caseDocumentId === flaggedDocumentId ||
-      slot.correctionReplacement?.flaggedDocumentId === flaggedDocumentId,
+      slot.correctionReplacement?.flaggedDocumentId === flaggedDocumentId ||
+      (!!replacedWithId && slot.caseDocumentId === replacedWithId),
   );
 }

@@ -307,8 +307,9 @@ export async function replaceFlaggedDocument(
   draft: FilingDraft,
   readFile: (fileId: string) => Promise<Blob | null>,
   onReplaced: DocumentReplaced,
+  replacedWithId?: string | null,
 ): Promise<boolean> {
-  const slot = slotForFlaggedDocument(draft, flaggedDocumentId);
+  const slot = slotForFlaggedDocument(draft, flaggedDocumentId, replacedWithId);
   const file = slot?.file;
   const current = slot?.caseDocumentId;
   if (!slot || !file || !current) return false;

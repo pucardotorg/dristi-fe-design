@@ -138,4 +138,15 @@ describe("slotForFlaggedDocument", () => {
     assert.equal(slotForFlaggedDocument(d, "id-1"), slot);
     assert.equal(slotForFlaggedDocument(d, "id-2"), slot);
   });
+
+  it("finds a replaced document from the case's own record when the browser's copy is gone", () => {
+    const d = savedDraft();
+    // A draft rebuilt from the case: the slot holds the replacement and nothing says it replaced id-1.
+    linkDocumentSlots([doc({ caseDocumentId: "id-2", caseParticipantId: "p-1" })], d);
+    const slot = slotOf(d, "id-proof");
+    assert.ok(slot);
+    assert.equal(slotForFlaggedDocument(d, "id-1"), undefined);
+    assert.equal(slotForFlaggedDocument(d, "id-1", "id-2"), slot);
+    assert.equal(slotForFlaggedDocument(d, "id-1", null), undefined);
+  });
 });

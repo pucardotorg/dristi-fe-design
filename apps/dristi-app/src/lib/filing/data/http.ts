@@ -151,7 +151,7 @@ type CorrectionItemBody = {
   /** The flag this one was marked because of (a date down the chain), or `null`. */
   auto_marked_by?: unknown;
   /** The filer's answer, when one has been given. */
-  response?: { kind?: unknown; note?: unknown } | null;
+  response?: { kind?: unknown; note?: unknown; document_id?: unknown } | null;
 };
 /** The corrections payload. */
 type CorrectionsBody = {
@@ -193,6 +193,8 @@ function toCorrectionDefect(item: CorrectionItemBody): CorrectionDefect {
     note: typeof item.note === "string" ? item.note : "",
     answer,
     answerKind: typeof item.response?.kind === "string" ? item.response.kind : null,
+    answerDocumentId:
+      typeof item.response?.document_id === "string" ? item.response.document_id : null,
     autoMarked: typeof item.auto_marked_by === "string",
   };
 }
