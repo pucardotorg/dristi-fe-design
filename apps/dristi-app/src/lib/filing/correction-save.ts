@@ -9,8 +9,8 @@ import { chequeEvidenceInfo, demandNoticeEvidenceInfo, returnMemoEvidenceInfo } 
 import { slotForFlaggedDocument } from "./correction-documents";
 import { accusedRowForOrdinal, parseFieldRef } from "./correction-targets";
 import { adrPrayerDetails, jurisdictionDetails } from "./details";
-import { caseFilingErrorMessage, type PartyRole } from "./data/cases-api";
-export { caseFilingErrorMessage };
+import { caseFilingErrorMessage, isCaseSubmitted, type PartyRole } from "./data/cases-api";
+export { caseFilingErrorMessage, isCaseSubmitted };
 export type { PartyRole };
 import type { CaseFilingRepository } from "./data/repository";
 import { isCaseDocumentRefId } from "./files";

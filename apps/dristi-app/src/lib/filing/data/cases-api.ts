@@ -569,6 +569,15 @@ export function isCaseNotYetSaved(error: unknown): boolean {
 }
 
 /**
+ * True when a write failed only because the case has already been submitted — someone else
+ * (another tab, a reload racing a resubmit already in flight) finished the correction round
+ * first. The caller treats this as the round having moved on, not a failed save.
+ */
+export function isCaseSubmitted(error: unknown): boolean {
+  return isApiError(error) && error.hasCode(E_CASE_SUBMITTED);
+}
+
+/**
  * True when updating an evidence row failed because the row is no longer on the case — it was
  * removed elsewhere (another tab or device, or a reset). The id we held is stale; the caller
  * forgets it and recreates the row from the current fields rather than PATCHing it forever.
