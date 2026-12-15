@@ -925,6 +925,8 @@ export type CaseSummary = {
   amountDue?: number | null;
   /** Assigned when the case is filed; `null` until then. */
   filingNumber?: string | null;
+  /** Assigned at registration; `null` until then. */
+  caseNumber?: string | null;
 };
 
 /** Someone's part on a case, as the cases list reports it: the first that applies. */

@@ -661,7 +661,7 @@ export function scrutinySummaryRows(cases: CaseSummary[], today: string): QueueR
     const parties = c.partyTitle ?? "";
     const filed = c.filedAt?.slice(0, 10) ?? "";
     const days = daysBetween(filed, today);
-    const ref = c.filingNumber || undefined;
+    const ref = c.filingNumber || c.id.toUpperCase();
     return {
       id: c.id,
       ref,
@@ -678,7 +678,7 @@ export function scrutinySummaryRows(cases: CaseSummary[], today: string): QueueR
       urgencyAt: filed,
       recencyAt: filed,
       caseType: CASE_TYPE.label,
-      haystack: `${parties} ${ref ?? c.id}`.toLowerCase(),
+      haystack: `${parties} ${ref}`.toLowerCase(),
     };
   });
 }
@@ -690,7 +690,7 @@ export function scrutinySummaryRows(cases: CaseSummary[], today: string): QueueR
 export function registeredSummaryRows(cases: CaseSummary[]): QueueRow[] {
   return cases.map((c) => {
     const parties = c.partyTitle ?? "";
-    const ref = c.filingNumber || undefined;
+    const ref = c.caseNumber || c.filingNumber || c.id.toUpperCase();
     return {
       id: c.id,
       ref,

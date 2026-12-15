@@ -595,8 +595,9 @@ function sandboxSummary(c: SandboxCase): CaseSummary {
     causeOfActionDate: typeof cause === "string" && cause ? cause : null,
     createdAt: c.createdAt ?? updatedAt,
     updatedAt,
-    // The sandbox's cases never leave signing, so none has been filed.
+    // The sandbox's cases never leave signing, so none has been filed or registered.
     filedAt: null,
+    caseNumber: null,
   };
 }
 

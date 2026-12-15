@@ -455,6 +455,7 @@ export type CaseListItem = {
   /** A decimal string, "1250.00"; `null` unless pending payment with a bill raised. */
   amount_due?: string | null;
   filing_number?: string | null;
+  case_number?: string | null;
 };
 
 const CASE_ROLES: readonly CaseRole[] = ["FILER", "ADVOCATE", "POA_HOLDER", "COMPLAINANT"];
@@ -516,6 +517,7 @@ export function toCaseSummary(row: CaseListItem): CaseSummary | null {
     amountDue: amountOf(row.amount_due),
 
     filingNumber: row.filing_number ?? null,
+    caseNumber: row.case_number ?? null,
   };
 }
 
