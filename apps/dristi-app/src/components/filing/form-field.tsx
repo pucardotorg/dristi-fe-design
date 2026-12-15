@@ -126,7 +126,11 @@ export function FormField({
     (policy && name ? policy.issueAt(instance, name) : null) ??
     (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
-  const locked = !!correction && !defect && !correction.unlockAll;
+  const autoUnlocked =
+    correction && name && !defect
+      ? correction.isAutoUnlocked?.(correction.step, instance, name)
+      : false;
+  const locked = !!correction && !defect && !autoUnlocked && !correction.unlockAll;
 
   const marker = required || optional ? <RequiredMark optional={optional} /> : null;
 
@@ -240,6 +244,12 @@ export function FormField({
         </FieldReadOnly>
       </div>
     );
+  }
+
+  // Auto-unlocked: part of the correction scope but no defect card — the advocate can
+  // change these if the upstream date they depend on has changed (spec 0024 §3.3).
+  if (autoUnlocked) {
+    return <div data-auto-unlocked>{field}</div>;
   }
 
   /*

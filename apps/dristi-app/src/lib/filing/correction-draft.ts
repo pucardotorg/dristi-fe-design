@@ -233,9 +233,13 @@ export function buildCorrectionDefects(
     label?: (target: DefectTarget) => string | undefined;
     section?: (target: DefectTarget) => string | undefined;
   },
-): { defects: Defect[]; byN: Map<number, CorrectionDefect> } {
+): { defects: Defect[]; byN: Map<number, CorrectionDefect>; autoUnlocked: Set<string> } {
   const defects: Defect[] = [];
   const byN = new Map<number, CorrectionDefect>();
+  // Auto-marked chain dates have no correction card but the backend opened them for editing
+  // so the advocate can fix ordering violations when the source date changes (spec 0024 §3.3,
+  // REF-03). Collect their form keys so the correction posture unlocks them.
+  const autoUnlocked = new Set<string>();
   for (const item of flagsOf(corrections)) {
     if (item.kind === "document") {
       // The flag names the document; the slot that holds it is where it is replaced. One the
@@ -263,6 +267,12 @@ export function buildCorrectionDefects(
       continue;
     }
     if (item.kind !== "field") continue;
+    if (item.autoMarked) {
+      const target = fieldTargetForRef(item.ref, item.label, item.section);
+      if (target && target.kind === "field") {
+        autoUnlocked.add(`${target.step}:${target.instance ?? 0}:${target.field}`);
+      }
+    }
     const target = fieldDefectTarget(item, draft);
     if (!target) continue;
     const betterLabel = labels?.label?.(target);
@@ -290,5 +300,5 @@ export function buildCorrectionDefects(
     });
     byN.set(n, item);
   }
-  return { defects, byN };
+  return { defects, byN, autoUnlocked };
 }

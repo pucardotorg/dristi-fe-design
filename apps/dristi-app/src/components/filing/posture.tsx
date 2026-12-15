@@ -57,6 +57,13 @@ export type CorrectionValue = {
    */
   unlockAll?: boolean;
   /**
+   * Whether a field is unlocked because the backend auto-marked it through the date chain
+   * (spec 0024 §3.3, REF-03). These fields have no correction card — the advocate doesn't
+   * answer them individually — but they must be editable so ordering validations can be
+   * satisfied when the source date changes.
+   */
+  isAutoUnlocked?: (step: StepId, instance: number, field: string) => boolean;
+  /**
    * A document slot lending the panel its file picker.
    *
    * The flagged row is display-only and replacement happens in the panel's card (v3.2), but
