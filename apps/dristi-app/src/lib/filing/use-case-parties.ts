@@ -173,11 +173,26 @@ async function loadFromCase(
   return new Set(replaced);
 }
 
-export function useCaseParties<K extends PartyKind>(kind: K) {
+export function useCaseParties<K extends PartyKind>(
+  kind: K,
+  options?: {
+    /**
+     * Skip the save (and read) this hook otherwise runs as the step opens and closes.
+     *
+     * Set by a correction round: `ensureCorrectionDraft` already hydrates every party from
+     * the case before the screen renders, and a correction's own edits are written by
+     * `saveCorrectionField`, so this step-level save would only repeat that write (or, for
+     * a field nothing changed on, read and write nothing new) each time the advocate opens
+     * a different flagged item.
+     */
+    skipAutosave?: boolean;
+  },
+) {
   const { draft, update } = useFiling();
   const { profile, ready } = useProfile();
   // Read from the case once per visit to the step, before its first save.
   const loaded = React.useRef(false);
+  const skipAutosave = options?.skipAutosave ?? false;
 
   const record = React.useCallback(
     (id: string, patch: (party: SavedParty) => void) =>
@@ -197,6 +212,7 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
   );
 
   const sync = useStepSync(kind, async (latest, caseId) => {
+    if (skipAutosave) return;
     // Who "you" are decides how a complainant is added; wait for it rather than add one twice.
     if (kind === "complainant" && !ready) return;
     let fromCase = new Set<string>();

@@ -54,7 +54,11 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { useMobileConflictMessage } from "@/components/filing/mobile-field";
-import { CorrectionInstance, useCorrectionInstanceRequest } from "@/components/filing/posture";
+import {
+  CorrectionInstance,
+  useCorrectionInstanceRequest,
+  useInCorrection,
+} from "@/components/filing/posture";
 import { OptionSelect, TextField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import {
@@ -73,7 +77,10 @@ export function AccusedSection() {
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const router = useRouter();
   const { prev, next } = neighbours("accused");
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused");
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused", {
+    skipAutosave: inCorrection,
+  });
   const { progress, dismiss } = useDraftProgress();
 
   // Tracked by id, so removing an accused cannot leave the tabs pointing at a stale index.

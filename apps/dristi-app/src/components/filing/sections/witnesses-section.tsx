@@ -31,7 +31,11 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { useMobileConflictMessage } from "@/components/filing/mobile-field";
-import { CorrectionInstance, useCorrectionInstanceRequest } from "@/components/filing/posture";
+import {
+  CorrectionInstance,
+  useCorrectionInstanceRequest,
+  useInCorrection,
+} from "@/components/filing/posture";
 import { TextField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import { AddressBlockList, ContactList } from "@/components/filing/repeat-lists";
@@ -43,7 +47,10 @@ export function WitnessesSection() {
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("witnesses");
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("witness");
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("witness", {
+    skipAutosave: inCorrection,
+  });
 
   const [activeId, setActiveId] = React.useState(() => draft.witnesses[0]?.id ?? "");
   const [removeId, setRemoveId] = React.useState<string | null>(null);

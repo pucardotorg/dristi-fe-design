@@ -173,11 +173,16 @@ async function loadFromCase(
   return new Set(replaced);
 }
 
-export function useCaseAdvocates() {
+export function useCaseAdvocates(options?: {
+  /** See `skipAutosave` on `useCaseParties`: set by a correction round. */
+  skipAutosave?: boolean;
+}) {
   const { draft, update } = useFiling();
   // Read from the case once per visit to the step, before its first save.
   const loaded = React.useRef(false);
+  const skipAutosave = options?.skipAutosave ?? false;
   const sync = useStepSync("advocate", async (latest, caseId) => {
+    if (skipAutosave) return;
     let fromCase = new Set<string>();
     if (!loaded.current) {
       try {

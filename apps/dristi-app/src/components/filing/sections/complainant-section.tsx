@@ -100,7 +100,10 @@ export function ComplainantSection() {
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("complainant");
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("complainant");
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("complainant", {
+    skipAutosave: inCorrection,
+  });
   const removeRecord = useRemoveCaseRecord();
 
   const complainants = draft.complainants;
@@ -149,7 +152,6 @@ export function ComplainantSection() {
   const hereHref = hrefFor("complainant");
   /* A correction round locks every field scrutiny did not flag, so there would be no
      adding one; the question stands down rather than point at a shut field. */
-  const inCorrection = useInCorrection();
   const hasMissingCinPan = missingCinPan.length > 0 && !inCorrection;
 
   /**

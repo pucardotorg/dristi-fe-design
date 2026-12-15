@@ -44,6 +44,7 @@ import { useCourtText } from "@/components/court/court-provider";
 import { FormField } from "@/components/filing/form-field";
 import { ComboField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
+import { useInCorrection } from "@/components/filing/posture";
 import { RemoveButton } from "@/components/filing/repeat-lists";
 import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
@@ -62,7 +63,8 @@ export function AdvocateSection() {
   const { draft, update, hrefFor } = useFiling();
   const { prev, next } = neighbours("advocate");
   const { profile } = useProfile();
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseAdvocates();
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseAdvocates({ skipAutosave: inCorrection });
   const { progress, dismiss } = useDraftProgress();
 
   const advocates = draft.advocates;
