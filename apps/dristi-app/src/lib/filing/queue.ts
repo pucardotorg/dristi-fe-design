@@ -80,6 +80,11 @@ export type QueueRow = {
   youPending?: boolean;
   /** The court fee still owed, in rupees. Pending-payment rows only — for the bulk total. */
   amount?: number;
+  /**
+   * Whether the signed-in person may pay this one. Pending-payment rows only; absent means
+   * yes. Only the filing side pays: a complainant matched by mobile sees the row, not the act.
+   */
+  payable?: boolean;
   /** Absent on rows that have no destination yet — the row is then inert (non-clickable). */
   action?: { label: string; href: string };
   /** When this row needs attention — ascending puts the most pressing first. */
@@ -463,6 +468,157 @@ export function pendingPaymentRows(
     };
     return [row];
   });
+}
+
+/** "S138 of NIA" / "S25 of PSA" for a listed case. */
+function summaryTypeLabel(c: CaseSummary): string {
+  return c.caseType === PSS_CASE_TYPE.code ? PSS_CASE_TYPE.label : CASE_TYPE.label;
+}
+
+/**
+ * Pending signature, from the backend case list: every case the signed-in person is on
+ * the complainant's side of, not only the ones filed from this browser. The count, and
+ * whether one of them is theirs, are the backend's. A row whose signatures are all in is
+ * left out: the backend moves it to payment.
+ *
+ * `local` names the cases this browser holds a draft for. Bulk signing works on that copy,
+ * so only those rows can join it, and only where the person is on the filing side.
+ */
+export function casePendingSignatureRows(
+  cases: CaseSummary[],
+  local: ReadonlySet<string> = new Set(),
+): QueueRow[] {
+  return cases.flatMap((c) => {
+    if (c.status !== "PENDING_SIGN") return [];
+    const total = c.signaturesTotal ?? null;
+    const remaining = total === null ? null : Math.max(0, total - (c.signaturesDone ?? 0));
+    if (remaining === 0) return [];
+    const youOwe = c.mySignatureOwed === true;
+    const filingSide = c.filingSide !== false;
+    // The backend says whether one is yours, not how many: count yours as one.
+    const others = remaining === null ? null : Math.max(0, remaining - (youOwe ? 1 : 0));
+    const sub =
+      others === null
+        ? youOwe
+          ? "Waiting on you"
+          : "Waiting on the other parties"
+        : youOwe
+          ? others
+            ? `Waiting on you and ${others} other ${others === 1 ? "party" : "parties"}`
+            : "Waiting on you"
+          : others === 1
+            ? "Waiting on the other party"
+            : `Waiting on ${others} other parties`;
+    const parties = caseTitle(c);
+    return [
+      {
+        id: c.id,
+        parties,
+        court: "",
+        info: {
+          lead: remaining === null ? "—" : String(remaining),
+          sub,
+          tone: youOwe ? "warning" : "default",
+        },
+        count: remaining ?? undefined,
+        action: {
+          label: youOwe ? "Sign" : filingSide ? "Continue signing" : "View signing",
+          href: stepHref(c.id, "sign"),
+        },
+        urgencyAt: c.updatedAt.slice(0, 10),
+        recencyAt: c.updatedAt.slice(0, 10),
+        youPending: youOwe && filingSide && local.has(c.id),
+        caseType: summaryTypeLabel(c),
+        haystack: parties.toLowerCase(),
+      },
+    ];
+  });
+}
+
+/**
+ * Pending payment, from the backend case list. The amount is what the backend's bill still
+ * has due, not this browser's estimate. Only the filing side pays; anyone else on the case
+ * sees that it is waiting on the court fee and can open it to read.
+ */
+export function casePendingPaymentRows(cases: CaseSummary[]): QueueRow[] {
+  return cases.flatMap((c) => {
+    if (c.status !== "PENDING_PAYMENT") return [];
+    const filingSide = c.filingSide !== false;
+    const amount = c.amountDue ?? null;
+    const parties = caseTitle(c);
+    return [
+      {
+        id: c.id,
+        parties,
+        court: "",
+        info: {
+          lead: amount === null ? "—" : money(amount),
+          sub: filingSide
+            ? amount === null
+              ? "Bill not raised yet"
+              : undefined
+            : "To be paid by the filer",
+          tone: "default",
+        },
+        amount: filingSide && amount !== null ? amount : undefined,
+        payable: filingSide,
+        action: filingSide
+          ? { label: "Pay court fee", href: stepHref(c.id, "sign") }
+          : { label: "View filing", href: stepHref(c.id, "sign") },
+        urgencyAt: c.updatedAt.slice(0, 10),
+        recencyAt: c.updatedAt.slice(0, 10),
+        caseType: summaryTypeLabel(c),
+        haystack: parties.toLowerCase(),
+      },
+    ];
+  });
+}
+
+/**
+ * The Pending signature and Pending payment tabs together.
+ *
+ * `listed` is the backend's list of the cases the person is involved in that wait for
+ * signatures or payment, or `null` while it can't be read. It decides which tab a case is
+ * on, for every case it lists. This browser's drafts fill in what it does not show: a
+ * draft not saved to a case yet, a draft signed on paper (still a draft to the backend, so
+ * in `drafting`), and a case whose signatures are all in but that the list still has
+ * waiting for them (the sandbox's, which never reach payment). A draft whose case the
+ * backend lists nowhere has moved on, and is left out. Without the list, the drafts are
+ * all there is.
+ */
+export function pendingRows({
+  listed,
+  drafting,
+  drafts,
+  profile,
+  schedule,
+}: {
+  listed: CaseSummary[] | null;
+  drafting: CaseSummary[];
+  drafts: FilingDraft[];
+  profile: UserProfile | null;
+  schedule?: FeeSchedule;
+}): { pendingSignature: QueueRow[]; pendingPayment: QueueRow[] } {
+  if (!listed) {
+    return {
+      pendingSignature: pendingSignatureRows(drafts, profile),
+      pendingPayment: pendingPaymentRows(drafts, profile, schedule),
+    };
+  }
+  const local = new Set(drafts.map((d) => d.caseId ?? d.id));
+  const signing = casePendingSignatureRows(listed, local);
+  const paying = casePendingPaymentRows(listed);
+  const shown = new Set([...signing, ...paying].map((row) => row.id));
+  const known = new Set([...listed, ...drafting].map((c) => c.id));
+  const rest = drafts.filter((d) => {
+    const caseId = d.caseId ?? null;
+    if (shown.has(d.id) || (caseId && shown.has(caseId))) return false;
+    return !caseId || known.has(caseId);
+  });
+  return {
+    pendingSignature: [...signing, ...pendingSignatureRows(rest, profile)],
+    pendingPayment: [...paying, ...pendingPaymentRows(rest, profile, schedule)],
+  };
 }
 
 /** Cases the registry has not cleared — the filing is in, the case is not. */

@@ -8,7 +8,12 @@ import { accusedFromCase, complainantsFromCase, witnessesFromCase } from "./case
 import { caseFilingCopy } from "./content";
 import { caseFilingSource } from "./data";
 import { caseFilingErrorMessage } from "./data/cases-api";
-import { SANDBOX_ADVOCATES, SandboxCaseFiling, memoryCaseStore } from "./data/indexeddb";
+import {
+  SANDBOX_ADVOCATES,
+  SandboxCaseFiling,
+  memoryCaseStore,
+  type CaseStore,
+} from "./data/indexeddb";
 import { accusedBodies, complainantBodies, saveParty, witnessBodies } from "./parties";
 
 const addr = {
@@ -19,8 +24,8 @@ const addr = {
   state: "Kerala",
 };
 
-function sandbox() {
-  return new SandboxCaseFiling(memoryCaseStore(), async () => ({
+function sandbox(store: CaseStore = memoryCaseStore()) {
+  return new SandboxCaseFiling(store, async () => ({
     name: "Anjali Nair",
     mobile: "8009460966",
   }));
@@ -320,8 +325,8 @@ describe("the sandbox case", () => {
 
 describe("signing in the sandbox", () => {
   /** A complete case: one complainant with an advocate, and everything else the check asks. */
-  async function completeCase() {
-    const api = sandbox();
+  async function completeCase(store: CaseStore = memoryCaseStore()) {
+    const api = sandbox(store);
     const { caseId } = await api.startDraft();
     const [body] = complainantBodies(complainant());
     const c = await api.addParty(caseId, "complainants", body);
@@ -373,6 +378,53 @@ describe("signing in the sandbox", () => {
     await api.saveAffidavit(caseId, "<p>Changed.</p>");
     assert.equal(await api.getSigningPackage(caseId), null);
     await rejectsWith(api.returnToDraft(caseId, "again"), 409, "E07004");
+  });
+
+  it("lists a case for its complainant too, from the draft, on the filing side", async () => {
+    const store = memoryCaseStore();
+    const { api, caseId, participantId } = await completeCase(store);
+    // The complainant's own account: the mobile number the filer entered for them.
+    const complainantApi = new SandboxCaseFiling(store, async () => ({
+      name: "Asha Menon",
+      mobile: "9876543210",
+    }));
+    const [draft] = await complainantApi.listCases(["DRAFT_IN_PROGRESS"], undefined, "involved");
+    assert.equal(draft?.id, caseId, "a draft is theirs to work on too");
+    assert.equal(draft.myRole, "COMPLAINANT");
+    assert.equal(draft.filingSide, true);
+    assert.equal(draft.signaturesTotal, null);
+
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    assert.deepEqual(await complainantApi.listCases([]), [], "not one they started");
+    const [row] = await complainantApi.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(row.id, caseId);
+    assert.equal(row.myRole, "COMPLAINANT");
+    assert.equal(row.filingSide, true);
+    assert.equal(row.signaturesDone, 0);
+    assert.equal(row.signaturesTotal, 1);
+    assert.equal(row.mySignatureOwed, true);
+
+    const [filer] = await api.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(filer.myRole, "FILER");
+    assert.equal(filer.filingSide, true);
+    assert.equal(filer.mySignatureOwed, false);
+
+    await api.recordSignature(caseId, participantId, "signed-file-1");
+    const [after] = await complainantApi.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(after.signaturesDone, 1);
+    assert.equal(after.mySignatureOwed, false);
+  });
+
+  it("lists nobody else's case in the involved scope", async () => {
+    const store = memoryCaseStore();
+    const { api, caseId } = await completeCase(store);
+    await api.submitForSigning(caseId);
+    const stranger = new SandboxCaseFiling(store, async () => ({
+      name: "X",
+      mobile: "9000000001",
+    }));
+    assert.deepEqual(await stranger.listCases([], undefined, "involved"), []);
   });
 
   it("records a signature on top of the current copy", async () => {

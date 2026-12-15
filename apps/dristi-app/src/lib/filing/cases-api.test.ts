@@ -536,6 +536,48 @@ describe("PoA holders", () => {
   });
 });
 
+describe("listCases", () => {
+  const page = () =>
+    Response.json({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        {
+          case_id: "case-1",
+          case_type: "CHEQUE_BOUNCE",
+          status: "PENDING_SIGN",
+          party_title: "Asha Menon vs Ravi Kumar",
+          cause_of_action_date: null,
+          created_at: "2026-10-02T10:00:00Z",
+          updated_at: "2026-10-03T10:00:00Z",
+          filed_at: null,
+          my_role: "ADVOCATE",
+          filing_side: true,
+          signatures_done: 0,
+          signatures_total: 2,
+          my_signature_owed: false,
+          amount_due: null,
+        },
+      ],
+      meta: META,
+    });
+
+  it("asks for the caller's own filings by default", async () => {
+    const { cases, calls } = setup(page);
+    await cases.listCases(["DRAFT_IN_PROGRESS"]);
+    assert.equal(calls[0].url, "/api/v1/cases?created_by=me&status=DRAFT_IN_PROGRESS&page=1");
+  });
+
+  it("asks for every case the caller is involved in, with their part on each", async () => {
+    const { cases, calls } = setup(page);
+    const [row] = await cases.listCases(["PENDING_SIGN", "PENDING_PAYMENT"], undefined, "involved");
+    assert.equal(calls[0].url, "/api/v1/cases?status=PENDING_SIGN%2CPENDING_PAYMENT&page=1");
+    assert.equal(row.myRole, "ADVOCATE");
+    assert.equal(row.signaturesTotal, 2);
+  });
+});
+
 describe("caseFilingErrorMessage", () => {
   it("names a submitted case before anything else", () => {
     assert.match(caseFilingErrorMessage(httpError(409, ["E07001"])), /submitted/);

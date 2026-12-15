@@ -28,8 +28,46 @@ describe("toCaseSummary", () => {
       createdAt: "2026-10-02T10:00:00Z",
       updatedAt: "2026-10-03T10:00:00Z",
       filedAt: null,
+      // A backend older than the involved list lists only the caller's own filings.
+      myRole: null,
+      filingSide: true,
+      signaturesDone: null,
+      signaturesTotal: null,
+      mySignatureOwed: false,
+      amountDue: null,
       filingNumber: null,
     });
+  });
+
+  it("reads the caller's part, the signatures and the amount due", () => {
+    const summary = toCaseSummary({
+      ...ROW,
+      status: "PENDING_PAYMENT",
+      my_role: "COMPLAINANT",
+      filing_side: false,
+      signatures_done: 2,
+      signatures_total: 2,
+      my_signature_owed: false,
+      amount_due: "1250.50",
+    });
+    assert.equal(summary?.myRole, "COMPLAINANT");
+    assert.equal(summary?.filingSide, false);
+    assert.equal(summary?.signaturesDone, 2);
+    assert.equal(summary?.signaturesTotal, 2);
+    assert.equal(summary?.mySignatureOwed, false);
+    assert.equal(summary?.amountDue, 1250.5);
+  });
+
+  it("reads a part, a count or an amount it does not know as none", () => {
+    const summary = toCaseSummary({
+      ...ROW,
+      my_role: "JUDGE",
+      signatures_done: -1,
+      amount_due: "lots",
+    });
+    assert.equal(summary?.myRole, null);
+    assert.equal(summary?.signaturesDone, null);
+    assert.equal(summary?.amountDue, null);
   });
 
   it("drops a case type with no filing flow, and a status this build does not know", () => {

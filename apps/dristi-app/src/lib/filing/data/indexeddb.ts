@@ -43,6 +43,8 @@ import { sameMobile } from "../selectors";
 import type {
   BankBranch,
   CaseStatus,
+  CaseListScope,
+  CaseRole,
   CaseSummary,
   DropDownLists,
   FilingSettings,
@@ -468,6 +470,7 @@ type AnyInput = (PartyInput | WitnessInput | PoaHolderInput) & {
   designation?: string;
   permanent_address?: Partial<AddressInput>;
   is_party_in_person?: boolean;
+  poa_given?: boolean;
   resides_within_jurisdiction?: boolean;
   contact_details_unknown_declared?: true;
   party_in_person_affidavit?: string;
@@ -510,6 +513,8 @@ function participantRead(
     ...lists,
     permanent_address: input.permanent_address ? addressRead(input.permanent_address) : null,
     is_party_in_person: input.is_party_in_person ?? false,
+    // As the backend keeps it: an individual complainant's answer, nobody else's.
+    poa_given: role === "COMPLAINANT" && !institution ? (input.poa_given ?? null) : null,
     resides_within_jurisdiction:
       role === "ACCUSED" ? (input.resides_within_jurisdiction ?? null) : null,
     contact_details_unknown_declared: !!input.contact_details_unknown_declared,
@@ -592,6 +597,58 @@ function sandboxSummary(c: SandboxCase): CaseSummary {
     updatedAt,
     // The sandbox's cases never leave signing, so none has been filed.
     filedAt: null,
+  };
+}
+
+/**
+ * The signed-in person's view of a case, as the backend's involved list reports it. The
+ * sandbox knows two parts, both on the filing side from the first draft: who started it
+ * (`createdBy`), and a complainant or PoA holder whose first mobile number is theirs. Its
+ * advocates are demo records with no account, so none is matched. Its cases never reach
+ * payment, so nothing is due.
+ */
+function sandboxView(
+  c: SandboxCase,
+  mobile: string,
+): {
+  filed: boolean;
+  myRole: CaseRole | null;
+  summary: Partial<CaseSummary>;
+} {
+  // Cases stored before the list have no owner and show for every account.
+  const filed = !c.createdBy || !mobile || sameMobile(c.createdBy, mobile);
+  const mine = new Set(
+    !mobile
+      ? []
+      : c.participants
+          .filter(
+            (p) =>
+              (p.role === "COMPLAINANT" || p.role === "POA_HOLDER") &&
+              sameMobile(p.mobile_numbers[0] ?? "", mobile),
+          )
+          .map((p) => p.case_participant_id),
+  );
+  const signs = c.participants.filter((p) => mine.has(p.case_participant_id));
+  const myRole: CaseRole | null = filed
+    ? "FILER"
+    : signs.some((p) => p.role === "POA_HOLDER")
+      ? "POA_HOLDER"
+      : signs.length
+        ? "COMPLAINANT"
+        : null;
+  const pkg = c.status === "PENDING_SIGN" ? (c.signing ?? null) : null;
+  return {
+    filed,
+    myRole,
+    summary: {
+      myRole,
+      filingSide: filed || signs.length > 0,
+      signaturesDone: pkg ? pkg.signatories.filter((s) => s.hasSigned).length : null,
+      signaturesTotal: pkg ? pkg.signatories.length : null,
+      mySignatureOwed:
+        !!pkg && pkg.signatories.some((s) => !s.hasSigned && mine.has(s.caseParticipantId)),
+      amountDue: null,
+    },
   };
 }
 
@@ -817,16 +874,21 @@ export class SandboxCaseFiling implements CaseFilingRepository {
     throw new Error("Document streaming is not available in the sandbox.");
   }
 
-  async listCases(statuses: readonly CaseStatus[]): Promise<CaseSummary[]> {
+  async listCases(
+    statuses: readonly CaseStatus[],
+    _signal?: AbortSignal,
+    scope: CaseListScope = "mine",
+  ): Promise<CaseSummary[]> {
     const account = await this.account().catch(() => null);
+    const mobile = account?.mobile ?? "";
     const wanted = new Set(statuses);
     return (await this.store.list())
-      .filter(
-        (c) =>
-          c.created &&
-          (!c.createdBy || !account?.mobile || sameMobile(c.createdBy, account.mobile)),
-      )
-      .map(sandboxSummary)
+      .flatMap((c) => {
+        if (!c.created) return [];
+        const view = sandboxView(c, mobile);
+        return view.filed || (scope === "involved" && view.myRole) ? [{ c, view }] : [];
+      })
+      .map(({ c, view }) => ({ ...sandboxSummary(c), ...view.summary }))
       .filter((s) => !wanted.size || wanted.has(s.status))
       .sort(newestFirst);
   }
@@ -1067,6 +1129,12 @@ export class SandboxCaseFiling implements CaseFilingRepository {
         p.permanent_address = patch.permanent_address ? addressRead(patch.permanent_address) : null;
       }
       if (patch.is_party_in_person !== undefined) p.is_party_in_person = patch.is_party_in_person;
+      if (patch.poa_given !== undefined) {
+        if (patch.poa_given !== null && (p.role !== "COMPLAINANT" || p.institution_id)) {
+          throw refused(400, "Only for an individual complainant.");
+        }
+        p.poa_given = patch.poa_given;
+      }
       if (patch.resides_within_jurisdiction !== undefined) {
         p.resides_within_jurisdiction = patch.resides_within_jurisdiction;
       }

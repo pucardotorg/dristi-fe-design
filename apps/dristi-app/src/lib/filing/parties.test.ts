@@ -113,6 +113,27 @@ describe("complainantBodies", () => {
     assert.equal(complainantBodies(c)[0].person?.disability_status, false);
   });
 
+  it("says whether an individual gave a power of attorney, so the holder's ID is asked for", () => {
+    const c = complainant();
+    c.poa = "yes";
+    const [given] = complainantBodies(c);
+    assert.equal(given.poa_given, true);
+    assert.equal(patchFor(given).poa_given, true);
+    c.poa = "no";
+    const [notGiven] = complainantBodies(c);
+    assert.equal(notGiven.poa_given, false);
+    assert.equal(patchFor(notGiven).poa_given, false);
+  });
+
+  it("never sends an institution's answer to the power-of-attorney question", () => {
+    const c = complainant();
+    c.type = "institution";
+    c.poa = "yes";
+    const [body] = complainantBodies(c);
+    assert.equal("poa_given" in body, false);
+    assert.equal("poa_given" in patchFor(body), false);
+  });
+
   it("marks a party in person", () => {
     const c = complainant();
     c.pip = "yes";

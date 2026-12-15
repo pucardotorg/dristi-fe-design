@@ -244,6 +244,8 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
       ),
       ...(c.permSame === "no" && hasAddress(c.perm) ? { permanent_address: address(c.perm) } : {}),
       is_party_in_person,
+      // Without it the backend never asks for the PoA holder's identity proof (`DCM-10`).
+      poa_given: c.poa === "yes",
       ...affidavit(c),
       additional_details: {},
     },
@@ -484,6 +486,7 @@ export function patchFor(body: AnyPartyInput, before?: AnyPartyInput): Participa
     ...(body.institution ? institutionPatch(body.institution, previous?.institution) : {}),
     ...personPatch(body, previous, hasPermanentAddress),
     is_party_in_person: body.is_party_in_person,
+    ...(body.poa_given !== undefined ? { poa_given: body.poa_given } : {}),
     // Accused only. The participant-level declaration is the summoned person's own, so it is
     // sent only with a person; `false` withdraws one once their phone or email is added. An
     // institution with nobody summoned has none here — its own rides in `institution_contacts`.

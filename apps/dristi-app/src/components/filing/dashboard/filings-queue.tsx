@@ -167,7 +167,7 @@ const BULK_KIND: Partial<Record<QueueTab, "discard" | "sign" | "pay">> = {
  */
 function rowBulkable(tab: QueueTab, row: QueueRow): boolean {
   if (tab === "pendingSignature") return !!row.youPending;
-  if (tab === "pendingPayment") return row.amount !== undefined;
+  if (tab === "pendingPayment") return row.payable !== false;
   return true;
 }
 

@@ -907,9 +907,31 @@ export type CaseSummary = {
   createdAt: string;
   updatedAt: string;
   filedAt: string | null;
+  /** The signed-in person's part on the case; `null` (or absent) when none applies. */
+  myRole?: CaseRole | null;
+  /**
+   * Whether the signed-in person may change the filing and move it on (sign for the case,
+   * pay, send it back to draft). A complainant or PoA holder matched by the mobile number
+   * entered for them is on the filing side too; false when the backend says they only read.
+   */
+  filingSide?: boolean;
+  /** Signatures made so far this round; `null` while the case is a draft. */
+  signaturesDone?: number | null;
+  /** Signatures the round needs; `null` while the case is a draft. */
+  signaturesTotal?: number | null;
+  /** Whether the case is waiting for the signed-in person's own signature. */
+  mySignatureOwed?: boolean;
+  /** Rupees still to pay on the filing bill while pending payment; `null` otherwise. */
+  amountDue?: number | null;
   /** Assigned when the case is filed; `null` until then. */
   filingNumber?: string | null;
 };
+
+/** Someone's part on a case, as the cases list reports it: the first that applies. */
+export type CaseRole = "FILER" | "ADVOCATE" | "POA_HOLDER" | "COMPLAINANT";
+
+/** Whose cases a list holds: the ones you filed, or every one you are on the filing side of. */
+export type CaseListScope = "mine" | "involved";
 
 /* ─────────────────────────────────── Drop-downs ───────────────────────────────────── */
 

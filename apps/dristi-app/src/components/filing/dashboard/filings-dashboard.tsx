@@ -8,8 +8,7 @@ import { StatusLine } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import {
   caseDraftRows,
-  pendingPaymentRows,
-  pendingSignatureRows,
+  pendingRows,
   registeredSummaryRows,
   returnedFilingRows,
   scrutinySummaryRows,
@@ -22,6 +21,7 @@ import {
   DRAFTING,
   REGISTERED_STATUSES,
   SCRUTINY_STATUSES,
+  SIGNING_AND_PAYING,
   useCaseList,
 } from "@/lib/filing/use-case-list";
 import { useDrafts } from "@/lib/filing/use-drafts";
@@ -107,14 +107,19 @@ export function FilingsDashboard() {
   const bulkFiling = useFlag("FF_BULK_EFILING");
   const mounted = useMounted();
   const { profile } = useProfile();
-  // Drafts come from the backend case list. Signing and payment still read this browser's
-  // copy, which is the only place their progress is kept today.
+  // Drafts, signing and payment come from every case the person is on the complainant's
+  // side of, so a co-complainant, a PoA holder or an advocate sees the filing too, from its
+  // first draft. This browser's drafts fill in what the backend does not list (a draft
+  // signed on paper is still a draft to it), and everything while that list can't be read.
   const { ready, error, notConnected, readAt, drafts, discard, reload } = useDrafts();
   // The "Returned from scrutiny" tab, from the filing repository (not the tasks store).
   const { returnedFilings, status: returnedStatus, reload: reloadReturned } = useReturnedFilings();
-  const { state: caseList, reload: reloadCases } = useCaseList(DRAFTING);
-  const { state: scrutinyCaseList } = useCaseList(SCRUTINY_STATUSES);
-  const { state: registeredCaseList } = useCaseList(REGISTERED_STATUSES);
+  // "involved": every case the person is on the complainant's side of, not only the ones
+  // they started, so a co-complainant or PoA holder sees it at every stage.
+  const { state: caseList, reload: reloadCases } = useCaseList(DRAFTING, "involved");
+  const { state: involved, reload: reloadInvolved } = useCaseList(SIGNING_AND_PAYING, "involved");
+  const { state: scrutinyCaseList } = useCaseList(SCRUTINY_STATUSES, "involved");
+  const { state: registeredCaseList } = useCaseList(REGISTERED_STATUSES, "involved");
   // The drafts awaiting a discard confirmation — one from a row's bin, several from
   // the selection. Empty means the dialog is closed.
   const [confirmIds, setConfirmIds] = React.useState<string[]>([]);
@@ -122,17 +127,24 @@ export function FilingsDashboard() {
   // never restated. Empty (null) means the dialog is closed.
   const [batch, setBatch] = React.useState<{ kind: "sign" | "pay"; rows: QueueRow[] } | null>(null);
 
-  const showData = mounted && ready && caseList.status !== "loading";
+  const showData =
+    mounted && ready && caseList.status !== "loading" && involved.status !== "loading";
   const firstName = firstNameOf(profile?.name ?? "");
   const today = new Date(readAt).toISOString().slice(0, 10);
 
   const data = React.useMemo<QueueData>(() => {
-    const pendingSignature = pendingSignatureRows(drafts, profile);
-    const pendingPayment = pendingPaymentRows(drafts, profile, courtFees);
+    const cases = caseList.status === "ready" ? caseList.cases : [];
+    const listed = involved.status === "ready" ? involved.cases : null;
+    const { pendingSignature, pendingPayment } = pendingRows({
+      listed,
+      drafting: cases,
+      drafts,
+      profile,
+      schedule: courtFees,
+    });
     // A draft signed on paper is still a draft to the backend; it belongs on the tab that
     // shows its signing, not twice.
     const later = new Set([...pendingSignature, ...pendingPayment].map((row) => row.id));
-    const cases = caseList.status === "ready" ? caseList.cases : [];
     const scrutinyCases = scrutinyCaseList.status === "ready" ? scrutinyCaseList.cases : [];
     const registeredCases = registeredCaseList.status === "ready" ? registeredCaseList.cases : [];
     return {
@@ -149,6 +161,7 @@ export function FilingsDashboard() {
   }, [
     drafts,
     caseList,
+    involved,
     scrutinyCaseList,
     registeredCaseList,
     profile,
@@ -168,8 +181,9 @@ export function FilingsDashboard() {
         <p className={PAGE_SUBTITLE}>{t("filingsDashboard_startANewFilingImportMany")}</p>
       </header>
 
-      {/* Not connected is a known state, not a failure: neutral (AGENTS.md, Data). */}
-      {caseList.status === "not-connected" ? (
+      {/* Not connected is a known state, not a failure: neutral (AGENTS.md, Data). Both
+          lists come from the one method, so it is said once. */}
+      {caseList.status === "not-connected" || involved.status === "not-connected" ? (
         <StatusLine tone="neutral" icon={UnplugIcon}>
           {t("useDrafts_draftsArentConnectedYet")}
         </StatusLine>
@@ -183,6 +197,17 @@ export function FilingsDashboard() {
           }
         >
           {t("filingsDashboard_weCouldntReadYourDrafts")}
+        </StatusLine>
+      ) : involved.status === "failed" ? (
+        <StatusLine
+          tone="error"
+          action={
+            <Button variant="outline" size="sm" onClick={reloadInvolved}>
+              {t("filingsDashboard_tryAgain")}
+            </Button>
+          }
+        >
+          {t("filingsDashboard_weCouldntReadSigningAndPayment")}
         </StatusLine>
       ) : null}
       {error ? (
@@ -267,6 +292,7 @@ export function FilingsDashboard() {
           setBatch(null);
           reload();
           reloadCases();
+          reloadInvolved();
         }}
       />
     </div>

@@ -1155,8 +1155,8 @@ function SignFlowBody({
     flow.stage === "attempt";
   /* How many have signed, on the roster's label row now that the header steps aside. */
   const signedCount = (
-    <Badge variant="success">
-      <CheckIcon aria-hidden />
+    <Badge variant={pending === 0 ? "success" : "secondary"}>
+      {pending === 0 ? <CheckIcon aria-hidden /> : null}
       {t("signFlowDialog_valueOfLengthSigned", {
         value: String(everyone.length - pending),
         length: String(everyone.length),
