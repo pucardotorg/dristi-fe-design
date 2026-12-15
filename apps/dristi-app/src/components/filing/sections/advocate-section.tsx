@@ -521,9 +521,33 @@ export function AdvocateSection() {
         continueHref={next ? hrefFor(next) : undefined}
       />
 
-      {documents.slots.input}
-      {documents.slots.live}
-      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
+      <SourcePanel
+        open={sourceOpen}
+        onOpenChange={setSourceOpen}
+        eyebrow={t("advocateSection_uploadedDocument")}
+        title={t("advocateSection_vakalatnama")}
+        chips={
+          vakalatnama?.file
+            ? [
+                {
+                  id: "vakalatnama",
+                  label: vakalatnama.file.name,
+                  active: true,
+                  onClick: () => setSourceOpen(true),
+                },
+              ]
+            : []
+        }
+        file={vakalatnama?.file ?? null}
+        backendDoc={
+          vakalatnama?.caseDocumentId && draft.caseId
+            ? { caseId: draft.caseId, caseDocumentId: vakalatnama.caseDocumentId }
+            : undefined
+        }
+        uploadHref={hrefFor("upload")}
+        imageAlt="Uploaded Vakalatnama"
+        note={t("advocateSection_copyTheAdvocatesNameAndBar")}
+      />
     </>
   );
 }

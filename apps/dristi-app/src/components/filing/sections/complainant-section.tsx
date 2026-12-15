@@ -763,9 +763,26 @@ export function ComplainantSection() {
         )}
       />
 
-      {documents.slots.input}
-      {documents.slots.live}
-      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
+      <SourcePanel
+        open={sourceOpen}
+        onOpenChange={setSourceOpen}
+        title={sourceDocLabel}
+        chips={uploadedDocs.map(({ doc, slot }) => ({
+          id: doc,
+          label: slot?.file?.name ?? slot?.label ?? PARTY_DOC_LABELS[doc],
+          active: doc === shownDoc,
+          onClick: () => setSourceDoc(doc),
+        }))}
+        file={sourceSlot?.file ?? null}
+        backendDoc={
+          sourceSlot?.caseDocumentId && draft.caseId
+            ? { caseId: draft.caseId, caseDocumentId: sourceSlot.caseDocumentId }
+            : undefined
+        }
+        uploadHref={hrefFor("upload")}
+        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
+        note={t("complainantSection_shownFromYourUploadedDocument")}
+      />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the
           dialog says so in place and the field afterwards says so too. */}
