@@ -57,6 +57,7 @@ import {
   DOCUMENTS_PAGE_SIZE,
   DOCUMENTS_PAGE_SIZES,
   DOCUMENT_FILTER_TYPES,
+  DOCUMENT_SOURCES,
   documentKind,
   documentSrc,
   documentKindTitle,
@@ -259,6 +260,7 @@ function DocumentsReady({
   const t = useTranslations();
   const [kind, setKind] = useState<DocumentKind>("documents");
   const [typeIds, setTypeIds] = useState<string[]>([]);
+  const [sourceIds, setSourceIds] = useState<string[]>([]);
   const [submitterIds, setSubmitterIds] = useState<string[]>([]);
   const [filingQuery, setFilingQuery] = useState("");
   const [pageSize, setPageSize] = useState<DocumentsPageSize>(DOCUMENTS_PAGE_SIZE);
@@ -383,6 +385,10 @@ function DocumentsReady({
     value: item.id,
     label: item.label,
   }));
+  /* The sources this case's documents came through, in §10.1's order (DOC-08). */
+  const sourceOptions = DOCUMENT_SOURCES.filter((item) =>
+    kindDocuments.some((document) => document.source === item.id),
+  ).map((item) => ({ value: item.id, label: item.label }));
 
   const selection = selectDocuments({
     /* The filters take any number of values, so they narrow the list here
@@ -390,6 +396,7 @@ function DocumentsReady({
     documents: listed.filter(
       (document) =>
         (typeIds.length === 0 || typeIds.includes(document.type)) &&
+        (sourceIds.length === 0 || sourceIds.includes(document.source)) &&
         (submitterIds.length === 0 || submitterIds.includes(document.submittedById)),
     ),
     kind,
@@ -402,7 +409,11 @@ function DocumentsReady({
     page: cards ? 1 : page,
   });
 
-  const filtered = typeIds.length > 0 || submitterIds.length > 0 || filingQuery.trim() !== "";
+  const filtered =
+    typeIds.length > 0 ||
+    sourceIds.length > 0 ||
+    submitterIds.length > 0 ||
+    filingQuery.trim() !== "";
   const showTypeFilter = kind === "documents";
 
   function resetPage() {
@@ -412,6 +423,7 @@ function DocumentsReady({
 
   function clearFilters() {
     setTypeIds([]);
+    setSourceIds([]);
     setSubmitterIds([]);
     setFilingQuery("");
     resetPage();
@@ -435,6 +447,7 @@ function DocumentsReady({
       onKindChange={(next) => {
         setKind(next);
         setTypeIds([]);
+        setSourceIds([]);
         setSubmitterIds([]);
         resetPage();
       }}
@@ -488,6 +501,17 @@ function DocumentsReady({
                 resetPage();
               }}
               options={typeOptions}
+            />
+          ) : null}
+          {showTypeFilter ? (
+            <RegisterFilter
+              label={t("casesCaseDocuments_source")}
+              values={sourceIds}
+              onChange={(next) => {
+                setSourceIds(next);
+                resetPage();
+              }}
+              options={sourceOptions}
             />
           ) : null}
           <RegisterFilter

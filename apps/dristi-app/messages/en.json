@@ -2150,6 +2150,7 @@
   "casesCaseDocuments_searchByTitleOrId": "Search by title or ID",
   "casesCaseDocuments_showingFromTo": "Showing {from}–{to}",
   "casesCaseDocuments_showMore": "Show more",
+  "casesCaseDocuments_source": "Source",
   "casesCaseDocuments_submittedBy": "Submitted by",
   "casesCaseDocuments_submittedOn": "Submitted on",
   "casesCaseDocuments_type": "Type",

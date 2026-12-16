@@ -2150,6 +2150,7 @@
   "casesCaseDocuments_searchByTitleOrId": "शीर्षक या ID से खोजें",
   "casesCaseDocuments_showingFromTo": "{from}–{to} दिखाए जा रहे हैं",
   "casesCaseDocuments_showMore": "और दिखाएँ",
+  "casesCaseDocuments_source": "Source",
   "casesCaseDocuments_submittedBy": "जमाकर्ता",
   "casesCaseDocuments_submittedOn": "जमा करने की तिथि",
   "casesCaseDocuments_type": "प्रकार",
