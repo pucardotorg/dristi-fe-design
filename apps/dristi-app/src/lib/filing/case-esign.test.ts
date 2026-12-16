@@ -7,14 +7,15 @@ import { DscAgentError } from "@/lib/esign/dsc-agent";
 import type { EsignTransaction, SigningRequest } from "@/lib/esign/types";
 
 import {
+  draftForCase,
   lockForSigning,
   readyForSigning,
   signCaseWithDsc,
   type DscAttempt,
   type SigningCases,
 } from "./case-esign";
-import { lockForPaperSigning, paperProgress, type PaperSigningCases } from "./case-paper-signing";
-import type { SigningPackage } from "./types";
+import { createBlankDraft } from "./blank";
+import type { FilingDraft, SigningPackage } from "./types";
 import type { ValidationResult } from "./validation";
 
 const PACKAGE: SigningPackage = {
@@ -181,70 +182,40 @@ describe("signCaseWithDsc", () => {
   });
 });
 
-describe("lockForPaperSigning", () => {
-  const ON_PAPER: SigningPackage = { ...PACKAGE, signingOption: "PHYSICAL", paperUpload: null };
-
-  /** The stand-in case API, with the switch to paper; reads the package back as switched. */
-  function paperCases(open: SigningPackage | null) {
-    const { cases, calls } = fakeCases({ open });
-    let switched = false;
-    const paper: PaperSigningCases = {
-      ...cases,
-      async getSigningPackage(caseId) {
-        const pkg = await cases.getSigningPackage(caseId);
-        return switched ? ON_PAPER : pkg;
-      },
-      async switchToPaperSigning() {
-        calls.push("switch");
-        switched = true;
-      },
+describe("draftForCase", () => {
+  /** A browser's drafts: `listDrafts` shows only the signed-in person's, `getDraft` any. */
+  function store(all: FilingDraft[], listed: FilingDraft[] = all) {
+    return {
+      getDraft: async (id: string) => all.find((d) => d.id === id) ?? null,
+      listDrafts: async () => listed,
     };
-    return { cases: paper, calls };
+  }
+  function onCase(id: string, caseId: string): FilingDraft {
+    const d = createBlankDraft(id);
+    d.caseId = caseId;
+    return d;
   }
 
-  it("locks the case, makes the copy, then switches the round to paper", async () => {
-    const { cases, calls } = paperCases(null);
-    assert.equal(await lockForPaperSigning("case-1", { cases }), ON_PAPER);
-    assert.deepEqual(calls, ["package", "submit", "prepare", "switch", "package"]);
+  it("finds the draft named by the case id that another person started in this browser", async () => {
+    // The filer started it; a co-complainant is signed in, so their list leaves it out.
+    const filers = onCase("case-1", "case-1");
+    const found = await draftForCase("case-1", store([filers], []));
+    assert.equal(found?.id, "case-1");
   });
 
-  it("leaves a round already on paper as it is", async () => {
-    const { cases, calls } = paperCases(ON_PAPER);
-    assert.equal(await lockForPaperSigning("case-1", { cases }), ON_PAPER);
-    assert.deepEqual(calls, ["package"]);
-  });
-});
-
-describe("paperProgress", () => {
-  const signer = (id: string, confirmed: boolean | null) => ({
-    caseParticipantId: id,
-    name: id,
-    label: id,
-    hasSigned: false,
-    confirmed,
+  it("falls back to the signed-in person's drafts for one named otherwise", async () => {
+    const mine = onCase("local-7", "case-1");
+    const found = await draftForCase("case-1", store([mine]));
+    assert.equal(found?.id, "local-7");
   });
 
-  it("is complete only once a copy is up and every signatory confirmed it", () => {
-    assert.deepEqual(paperProgress(null), {
-      uploaded: false,
-      confirmed: 0,
-      total: 0,
-      complete: false,
-    });
-    const waiting: SigningPackage = {
-      ...PACKAGE,
-      signingOption: "PHYSICAL",
-      paperUpload: { uploadedAt: "2026-12-14T10:00:00Z" },
-      signatories: [signer("a", true), signer("b", false)],
-    };
-    assert.deepEqual(paperProgress(waiting), {
-      uploaded: true,
-      confirmed: 1,
-      total: 2,
-      complete: false,
-    });
-    const done = { ...waiting, signatories: [signer("a", true), signer("b", true)] };
-    assert.equal(paperProgress(done).complete, true);
-    assert.equal(paperProgress({ ...done, paperUpload: null }).complete, false);
+  it("does not take a draft that only shares the id but is on another case", async () => {
+    const other = onCase("case-1", "case-2");
+    assert.equal(await draftForCase("case-1", store([other], [])), null);
+  });
+
+  it("finds nothing without a case id, or with no draft for it", async () => {
+    assert.equal(await draftForCase("", store([onCase("x", "x")])), null);
+    assert.equal(await draftForCase("case-9", store([])), null);
   });
 });

@@ -36,7 +36,7 @@ import {
 
 import { getCaseFilingRepository, getRepository } from "./data";
 import { outcomeOnArrival, type EsignOutcome } from "./esign-outcome";
-import type { CaseFilingRepository } from "./data/repository";
+import type { CaseFilingRepository, FilingRepository } from "./data/repository";
 import {
   mySignatories,
   nextSignature,
@@ -285,15 +285,18 @@ export type EsignFinish =
   /** Still not settled after waiting: the person can look again later. */
   | { kind: "pending"; draftId: string | null };
 
-/** The local draft for a case, if this browser holds one. */
-export async function draftForCase(caseId: string): Promise<FilingDraft | null> {
+/** The local draft for a case, if this browser holds one. `store` is for tests. */
+export async function draftForCase(
+  caseId: string,
+  store: Pick<FilingRepository, "getDraft" | "listDrafts"> = getRepository(),
+): Promise<FilingDraft | null> {
   if (!caseId) return null;
   // A backend draft is named by its case id, and that is the copy the Sign step opened,
   // whoever started it in this browser. The list below shows only drafts the signed-in
   // person started, so a co-complainant signing on the filer's browser is found here.
-  const named = await getRepository().getDraft(caseId);
+  const named = await store.getDraft(caseId);
   if (named && named.caseId === caseId) return named;
-  const drafts = await getRepository().listDrafts();
+  const drafts = await store.listDrafts();
   // A draft with no backend case is named by its own id: only the sandbox's sample
   // attempts do that, so against the backend only a draft on that case matches.
   return (

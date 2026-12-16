@@ -698,19 +698,26 @@ export function SignSection() {
   const [completeOnOpen] = React.useState(complete);
 
   /*
-   * Arrived from "Pay court fee" (`?pay=1`): the pay window opens as soon as every
-   * signature is in. The signatures are read from the case as the page opens, so it may
-   * wait a moment; it opens once, and the query is dropped. A filing still waiting on
-   * someone, filed already, or returned by scrutiny just shows Sign.
+   * Arrived from "Pay court fee" (`?pay=1`): once the signatures have been read, the pay
+   * window opens if every one is in. Either way the intent is used up then, so a signature
+   * arriving later while the person is still here never opens payment unasked (over the
+   * signing window, say). A filing still waiting on someone, filed already, or returned by
+   * scrutiny just shows Sign. On the backend the signatures are settled once the package has
+   * been read and applied to the draft; a draft off the backend has them already.
    */
   const [payIntent, setPayIntent] = React.useState(
     () => searchParams.get(PAY_INTENT_PARAM) === "1",
   );
-  if (payIntent && complete && !filed && !returned) {
+  const signaturesSettled =
+    !caseEsign ||
+    ((packageState.status === "ready" || packageState.status === "failed") &&
+      !newlySignedKey &&
+      !voidedKey);
+  if (payIntent && signaturesSettled) {
     // Adjusted while rendering, so the window opens in the same pass (react.dev,
     // "adjusting some state when a prop changes").
     setPayIntent(false);
-    setModal("payment");
+    if (complete && !filed && !returned) setModal("payment");
   }
   const payQuery = searchParams.get(PAY_INTENT_PARAM);
   React.useEffect(() => {

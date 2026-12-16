@@ -304,6 +304,9 @@ describe("pendingSignatureRows and pendingPaymentRows — where a draft goes onc
     const [row] = pendingPaymentRows([draft], null);
     assert.ok(row, "expected a pending-payment row");
     assert.ok((row.amount ?? 0) > 0);
+    // "Pay court fee" opens the pay window on the draft's Sign step, not just the step.
+    assert.equal(row.action?.label, "Pay court fee");
+    assert.equal(row.action?.href, `${stepHref(draft.id, "sign")}?pay=1`);
 
     draft.sign.paidNotFiled = {
       ref: "PAY-1",
