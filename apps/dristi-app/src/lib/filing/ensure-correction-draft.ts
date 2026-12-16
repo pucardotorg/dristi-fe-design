@@ -8,7 +8,7 @@
  * edits are not thrown away.
  */
 
-import { IS_SANDBOX } from "@/lib/data/source";
+import { AUTH_SOURCE, DATA_SOURCE } from "@/lib/data/source";
 
 import { createBlankDraft } from "./blank";
 import {
@@ -19,7 +19,7 @@ import {
   recordCorrectionBaselines,
 } from "./correction-draft";
 import { linkDocumentSlots } from "./correction-documents";
-import { getCaseFilingRepository, getRepository } from "./data";
+import { caseFilingSource, getCaseFilingRepository, getRepository } from "./data";
 import { isCaseNotYetSaved } from "./data/cases-api";
 import type { Corrections } from "./data/repository";
 import type { FilingDraft, UserProfile } from "./types";
@@ -78,7 +78,8 @@ export async function ensureCorrectionDraft(
     } catch (error) {
       // Only the sandbox's demo cases have no case behind them. Anywhere else a failed read
       // is a real failure the screen must show, never a blank draft the filer could submit.
-      if (!(IS_SANDBOX && isCaseNotYetSaved(error))) throw error;
+      const demoCase = caseFilingSource(DATA_SOURCE, AUTH_SOURCE) === "sandbox";
+      if (!(demoCase && isCaseNotYetSaved(error))) throw error;
       const base: FilingDraft = {
         ...createBlankDraft(draftId, profile),
         caseId,
