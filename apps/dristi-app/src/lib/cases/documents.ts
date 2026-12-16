@@ -278,12 +278,27 @@ type PackDocumentRow = {
   page?: number;
 };
 
-function documentFromPack(row: PackDocumentRow): CaseDocument {
+/**
+ * A vakalatnama's name in the case file, which this register uses too
+ * (view-case DOC-10, case-file §3.1): "Vakalatnama - [litigant name]". The
+ * demo pack has no litigant on the row, so it is read from the side of the
+ * advocate who filed it.
+ */
+function vakalatnamaTitle(row: PackDocumentRow, parties: CaseRecord["parties"]): string {
+  const accused = /^ADV-A-|-counsel-a-/.test(row.submittedById);
+  return `Vakalatnama - ${accused ? parties.accused : parties.complainant}`;
+}
+
+function documentFromPack(row: PackDocumentRow, parties: CaseRecord["parties"]): CaseDocument {
+  const type = typeFromPack(row.type);
   return {
     id: row.filingId,
     filingId: row.filingId,
-    title: row.title.trim() || documentTypeLabel(typeFromPack(row.type)),
-    type: typeFromPack(row.type),
+    title:
+      type === "vakalatnama"
+        ? vakalatnamaTitle(row, parties)
+        : row.title.trim() || documentTypeLabel(type),
+    type,
     submissionStatus: submissionStatusFromPack(row.submissionStatus),
     submittedOn: row.submittedOn,
     submittedById: row.submittedById,
@@ -305,7 +320,9 @@ function featuredFile(record: CaseRecord): DocumentsFile {
     parties: record.parties,
     court: pack.case.court,
     people: featuredPeople(),
-    documents: (pack.documents as PackDocumentRow[]).map(documentFromPack),
+    documents: (pack.documents as PackDocumentRow[]).map((row) =>
+      documentFromPack(row, record.parties),
+    ),
   };
 }
 
@@ -362,7 +379,7 @@ export function documentsFile(record: CaseRecord): DocumentsFile {
     parties: record.parties,
     court: record.court,
     people: peopleFrom(record),
-    documents: (EXTRA_PACKS[record.id] ?? []).map(documentFromPack),
+    documents: (EXTRA_PACKS[record.id] ?? []).map((row) => documentFromPack(row, record.parties)),
   };
 }
 

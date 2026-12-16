@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { canMarkDocument, documentsFile, withProvisionalIds } from "./documents";
+import { SandboxCasesRepository } from "./data/sandbox";
 import { findCaseRecord } from "./party-cases";
 
 describe("Which documents can be marked as evidence (case-file.md §1.2)", () => {
@@ -43,5 +44,39 @@ describe("A document's number is the id it was stored under (DOC-15)", () => {
     assert.doesNotMatch(numbered.provisionalId ?? "", /^DOC-/);
     assert.equal(unnumbered.provisionalId, null);
     assert.equal(bondRow.provisionalId, null);
+  });
+});
+
+describe("A document's title is its name in the case file (DOC-10)", () => {
+  it("the featured case's filing papers, vakalatnama and bail bond read as the case file names them", async () => {
+    const record = findCaseRecord("c-1001");
+    assert.ok(record);
+    const names = new Set(
+      (await new SandboxCasesRepository().getCaseFile(record.id)).map((doc) => doc.name),
+    );
+    const titles = documentsFile(record).documents.map((document) => document.title);
+    for (const title of [
+      "Cheque",
+      "Cheque return memo",
+      "Legal demand notice",
+      "Proof of dispatch of demand notice",
+      "Vakalatnama - Sunil Varghese",
+      "Bail bond - Anand Traders",
+    ]) {
+      assert.ok(titles.includes(title), `Documents lists ${title}`);
+      assert.ok(names.has(title), `the case file names ${title}`);
+    }
+  });
+
+  it("a vakalatnama is named after the litigant its advocate stands for", () => {
+    const record = findCaseRecord("c-1002");
+    assert.ok(record);
+    const titles = documentsFile(record)
+      .documents.filter((document) => document.type === "vakalatnama")
+      .map((document) => document.title);
+    assert.deepEqual(titles, [
+      `Vakalatnama - ${record.parties.complainant}`,
+      `Vakalatnama - ${record.parties.accused}`,
+    ]);
   });
 });
