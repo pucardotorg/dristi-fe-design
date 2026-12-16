@@ -871,7 +871,7 @@ export function SignSection() {
         }
         clearPackage();
       }
-      const pkg = await lockForSigning(caseId);
+      const pkg = await (mode === "upload" ? lockForPaperSigning(caseId) : lockForSigning(caseId));
       // The choice about to be written belongs to this round: a later read must not take
       // it for an earlier round's and clear it (`clearEarlierRound`).
       update((d) => {
