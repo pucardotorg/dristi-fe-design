@@ -907,6 +907,7 @@ export function createCaseFilingApi(client: ApiClient = api) {
         details: detailSections(body.details),
         affidavit: typeof body.affidavit === "string" ? body.affidavit : null,
         ...(isCaseStatus(body.status) ? { status: body.status } : {}),
+        ...(typeof body.filed_at === "string" ? { filed_at: body.filed_at } : {}),
       };
     },
 

@@ -223,6 +223,116 @@ function slotsOnPackage(draft: FilingDraft, pkg: SigningPackage): Map<string, bo
   return bySlot;
 }
 
+/* ─────────────────────────────── Signing again ──────────────────────────────────── */
+
+/**
+ * Whether the case read says it is being signed again: scrutiny returned it, the filer
+ * submitted the corrections, and the backend cleared every signature and put it back in
+ * `PENDING_SIGN` (`return_to_signing`). The case keeps its first filing date, which is how
+ * this is told apart from a first round (the sandbox never gives one).
+ */
+export function signsAgain(read: { status?: string; filed_at?: string | null }): boolean {
+  return read.status === "PENDING_SIGN" && !!read.filed_at;
+}
+
+/** Whether the draft still shows the case as filed: it is not while it is being signed. */
+function showsFiled(draft: FilingDraft): boolean {
+  return draft.status === "filed";
+}
+
+/** Whether the draft holds any signature, signed copy or phone confirmation. */
+function holdsSignatures(draft: FilingDraft): boolean {
+  return (
+    Object.keys(draft.sign.signed).length > 0 ||
+    !!draft.sign.signedCopy ||
+    Object.keys(draft.sign.confirmed).length > 0
+  );
+}
+
+/**
+ * Back to a draft. The court fee paid in the first round stays recorded: it still counts
+ * (the backend bills only an increase after a correction), and its receipt is what the
+ * filed record shows again once the case is filed again (`markFiledFromCase`).
+ */
+function unfile(draft: FilingDraft): void {
+  draft.status = "draft";
+  draft.filedAt = null;
+}
+
+/**
+ * Take the earlier round off a draft whose case is being signed again: back to a draft
+ * with no signatures, signed copy or confirmations, and the way to sign asked
+ * again (the backend resets it to digital). Oaths carry over, as the backend keeps them
+ * unless scrutiny flagged one (`OTH-5`); the accused's process choices stay too.
+ */
+function reopenForSigning(draft: FilingDraft): void {
+  unfile(draft);
+  draft.sign.mode = "digital";
+  draft.sign.requestedAt = null;
+  draft.sign.notified = {};
+  draft.sign.signed = {};
+  draft.sign.signedCopy = null;
+  draft.sign.paperFallback = null;
+  draft.sign.esignAttempt = null;
+  draft.sign.confirmed = {};
+}
+
+/**
+ * Clear what an earlier round left on a draft whose case is being signed again
+ * (`signsAgain`), whichever browser filed or signed it. `pkg` is the case's open signing
+ * package, `null` when it has none; never call this when the package could not be read,
+ * or a failed read would wipe real signatures.
+ *
+ * - No package: nobody has signed this round, by any method (a paper copy is uploaded to
+ *   the package too), so every signature, signed copy and confirmation here is from an
+ *   earlier round: the draft is reopened.
+ * - A package: it is this round's record. A mark on a slot it covers but does not show
+ *   signed is from an earlier round, however it was made (`applySigningPackage` voids
+ *   only Aadhaar ones). A filing shown here is earlier too.
+ *
+ * Returns whether anything changed. Run before `applySigningPackage`.
+ */
+export function clearEarlierRound(draft: FilingDraft, pkg: SigningPackage | null): boolean {
+  if (!pkg) {
+    if (!showsFiled(draft) && !holdsSignatures(draft)) return false;
+    reopenForSigning(draft);
+    return true;
+  }
+  const stale = [...slotsOnPackage(draft, pkg)]
+    .filter(([slot, signed]) => !signed && draft.sign.signed[slot])
+    .map(([slot]) => slot);
+  const filed = showsFiled(draft);
+  if (!stale.length && !filed) return false;
+  for (const slot of stale) delete draft.sign.signed[slot];
+  if (filed) unfile(draft);
+  return true;
+}
+
+/** Statuses a case is in once it has been filed: paid (or owing nothing) and sent on. */
+const FILED_STATUSES: ReadonlySet<string> = new Set([
+  "UNDER_SCRUTINY",
+  "PENDING_REGISTRATION",
+  "REGISTERED",
+]);
+
+/**
+ * Mark the draft filed when the case read says the case has been filed and the draft does
+ * not show it yet. A case signed again after a correction usually owes no further fee, so
+ * the backend files it on the last signature and nothing is paid in this browser to mark
+ * it; a case paid in another browser is the same. `PENDING_CORRECTION` is left out: the
+ * draft then waits for the corrections, which the scrutiny screen handles. Returns whether
+ * anything changed.
+ */
+export function markFiledFromCase(
+  draft: FilingDraft,
+  read: { status?: string; filed_at?: string | null },
+): boolean {
+  if (draft.status === "filed" || !read.status || !FILED_STATUSES.has(read.status)) return false;
+  draft.status = "filed";
+  draft.filedAt = read.filed_at ?? draft.filedAt ?? null;
+  return true;
+}
+
 /* ─────────────────────────────── Leaving Sign ───────────────────────────────────── */
 
 /**

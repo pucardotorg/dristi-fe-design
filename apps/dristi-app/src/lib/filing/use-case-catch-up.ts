@@ -46,10 +46,16 @@ import type { CaseRead } from "./data/cases-api";
 import { applyCaseToDraft, sectionOf } from "./draft-case-read";
 import { heldDocumentIds } from "./intake-read";
 import { useProfile } from "./profile";
-import { applySigningPackage, signsOnBackend } from "./signing-package";
+import {
+  applySigningPackage,
+  clearEarlierRound,
+  markFiledFromCase,
+  signsAgain,
+  signsOnBackend,
+} from "./signing-package";
 import { stepFromPathname } from "./steps";
 import { useFiling } from "./store";
-import type { FilingDraft, StepId } from "./types";
+import type { FilingDraft, SigningPackage, StepId } from "./types";
 import { savedParticipantIds } from "./use-case-parties";
 import { chequeEvidenceStateFor, seedChequeEvidenceState } from "./use-cheque-evidence";
 
@@ -91,13 +97,20 @@ export function useCaseCatchUp(
   const catchUp = React.useCallback(
     async (id: string, sections: Sections, signal: AbortSignal): Promise<boolean> => {
       const cases = getCaseFilingRepository();
-      // The signatures are extra: a package that can't be read leaves the draft's marks as
-      // they are, and the Sign step reads it again. A case still being drafted has none,
-      // so it is not asked for (the backend would answer 404 every time).
-      const signingPackage = (read: CaseRead) =>
-        signsOnBackend(latest()) && read.status !== "DRAFT_IN_PROGRESS"
-          ? cases.getSigningPackage(id, signal).catch(() => null)
-          : null;
+      // The signatures are extra: a package that can't be read (`undefined`) leaves the
+      // draft's marks as they are, and the Sign step reads it again. `null` is a real answer:
+      // the case has no package. A case still being drafted has none, so it is not asked
+      // for (the backend would answer 404 every time). A case being signed again is asked
+      // for even if this browser still shows it filed: the package says what is left.
+      const signingPackage = async (read: CaseRead): Promise<SigningPackage | null | undefined> => {
+        if (read.status === "DRAFT_IN_PROGRESS") return undefined;
+        if (!signsOnBackend(latest()) && !signsAgain(read)) return undefined;
+        try {
+          return await cases.getSigningPackage(id, signal);
+        } catch {
+          return undefined;
+        }
+      };
       const heldAtRead = heldDocumentIds(latest().intake);
       try {
         const [read, documents] = await Promise.all([
@@ -123,8 +136,15 @@ export function useCaseCatchUp(
         // Signatures after the case: a signer's slot is found by the participant ids the
         // case read gives the parties.
         const apply = (d: FilingDraft) => {
+          // Returned by scrutiny and corrected: the earlier round's signatures and payment
+          // no longer count, so Sign asks for them again. Only on a package read that
+          // answered: a failed one says nothing about this round.
+          if (signsAgain(read) && pkg !== undefined) clearEarlierRound(d, pkg);
           applyCaseToDraft(d, read, documents, context);
           if (pkg) applySigningPackage(d, pkg, at);
+          // Filed by the backend without a payment here (nothing more was due after a
+          // correction, or it was paid in another browser): Sign shows done.
+          markFiledFromCase(d, read);
         };
         const current = latest();
         const caughtUp = structuredClone(current);

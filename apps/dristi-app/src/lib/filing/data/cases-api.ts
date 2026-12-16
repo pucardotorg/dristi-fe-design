@@ -428,6 +428,12 @@ export type CaseRead = {
   affidavit: string | null;
   /** Where the case is in e-filing. Absent when the answer names no status this app knows. */
   status?: CaseStatus;
+  /**
+   * When the case was first filed (paid and sent to scrutiny); kept through a correction
+   * round, so a filed case back in `PENDING_SIGN` is one being signed again. Absent where
+   * the source does not say (the sandbox).
+   */
+  filed_at?: string | null;
 };
 
 /** One row of `GET /cases` (`CaseListItemSerializer`). */
