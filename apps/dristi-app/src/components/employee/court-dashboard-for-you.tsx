@@ -239,7 +239,7 @@ function useJudgmentTarget(court: CourtId): number | null {
  *
  * Judgments are convictions and acquittals: contested disposals.
  */
-function JudgmentsPanel({ docket, court }: { docket: CourtDocket; court: CourtId }) {
+export function JudgmentsPanel({ docket, court }: { docket: CourtDocket; court: CourtId }) {
   const target = useJudgmentTarget(court);
   const [editing, setEditing] = React.useState(false);
   const today = docket.today;
@@ -451,7 +451,7 @@ function JudgmentsPanel({ docket, court }: { docket: CourtDocket; court: CourtId
  * (entry dialogs ignore outside clicks; owner, popup rule). Removing the target is offered
  * only once there is one.
  */
-function TargetDialog({
+export function TargetDialog({
   open,
   onOpenChange,
   current,

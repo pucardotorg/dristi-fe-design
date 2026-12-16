@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRightIcon, CircleAlertIcon } from "lucide-react";
 
 import { TABLE_CELL, TABLE_HEAD, TABLE_HEAD_ROW, tableBodyClass, tableRowClass } from "@/components/chrome/table-plate";
@@ -15,11 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PAYMENT_PENDING_DAYS, SUMMONS_UPDATE_DAYS, holdsCmoView, summonsWithoutUpdate, unpaidProcess } from "@/lib/employee/cmo-view";
-import { COURT_LIMITS, stageByKey, type CourtDocket, type DocketCase } from "@/lib/employee/court-docket";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PAYMENT_PENDING_DAYS, SUMMONS_UPDATE_DAYS, holdsCmoView, summonsWithoutUpdate, unpaidProcess, type StuckProcess } from "@/lib/employee/cmo-view";
+import { COURT_LIMITS, daysBetween, stageByKey, type CourtDocket, type DocketCase } from "@/lib/employee/court-docket";
 import { formatDay } from "@/lib/employee/court-flow";
 import { forYouListHref, FOR_YOU_LISTS, type ForYouListId } from "@/lib/employee/for-you-lists";
 import { PAGE_SIZE, type HearingsPageSize } from "@/lib/employee/hearings";
+import { HEARING_SOON_DAYS } from "@/lib/employee/magistrate-dashboard";
 import { JUDGMENT_DUE_DAYS, farOffCases, reservedForJudgment, silentCases, undatedCases } from "@/lib/employee/magistrate-view";
 import { formatCount } from "@/lib/employee/register-rows";
 import { rowActivation, rowOpener, rowOpenerClass } from "@/lib/employee/row-activation";
@@ -52,7 +55,8 @@ export const dayCount = (n: number) => `${formatCount(n)} ${n === 1 ? "day" : "d
 
 export type Column<T> = { header: string; cell: (row: T) => React.ReactNode; numeric?: boolean };
 
-type Row = { case: DocketCase };
+/** A list's row: its case, and a key where one case can be on a list twice (two processes). */
+type Row = { case: DocketCase; key?: string };
 
 /**
  * A list whose rows open the case they name: the court queues' row (cause title as the
@@ -71,7 +75,7 @@ export function CaseTable<T extends Row>({
   caption: string;
   rows: T[];
   columns: Column<T>[];
-  onOpen?: (c: DocketCase) => void;
+  onOpen?: (c: DocketCase, row: T) => void;
 }) {
   const [pageSize, setPageSize] = React.useState<HearingsPageSize>(PAGE_SIZE);
   const [page, setPage] = React.useState(1);
@@ -101,10 +105,10 @@ export function CaseTable<T extends Row>({
               <td colSpan={columns.length + 2} className="h-2 p-0" />
             </tr>
             {pageRows.map((row) => (
-              <TableRow key={row.case.id} {...(onOpen ? rowActivation(tableRowClass()) : { className: tableRowClass({ hover: false }) })}>
+              <TableRow key={row.key ?? row.case.id} {...(onOpen ? rowActivation(tableRowClass()) : { className: tableRowClass({ hover: false }) })}>
                 <TableCell className={cn(TABLE_CELL, "min-w-64 font-medium whitespace-normal")}>
                   {onOpen ? (
-                    <button type="button" onClick={() => onOpen(row.case)} {...rowOpener} className={rowOpenerClass}>
+                    <button type="button" onClick={() => onOpen(row.case, row)} {...rowOpener} className={rowOpenerClass}>
                       <span className="sr-only">Open </span>
                       {row.case.title}
                     </button>
@@ -149,12 +153,12 @@ export function CaseTable<T extends Row>({
  * click or copy. Each row is the case, its number, and the list's one figure; a screen
  * reader hears what the figure is. The number sits under the name on a phone.
  */
-function PreviewList<T extends Row>({ label, rows, figure }: { label: string; rows: T[]; figure: Column<T> }) {
+export function PreviewList<T extends Row>({ label, rows, figure }: { label: string; rows: T[]; figure: Column<T> }) {
   return (
     <ul aria-label={label} className="flex min-w-0 flex-col rounded-xl bg-surface-sunken px-4">
       {rows.map((row) => (
         <li
-          key={row.case.id}
+          key={row.key ?? row.case.id}
           className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-hairline py-3 text-body-compact last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
         >
           <span className="min-w-0">
@@ -206,6 +210,12 @@ type ListSpec<T extends Row> = {
   /** Where a row leads; none is built, so a row ends on "not built yet". `null`: rows
       lead nowhere. */
   opens: string | null;
+  /** Where a row leads when its rows lead to different places: the process list, where an
+      unpaid process opens its payment and a summons its status. */
+  opensRow?: (row: T) => string;
+  /** The list's parts, as tabs over its table (owner, 2026-12-16, board 8): the same parts
+      the magistrate's dashboard card counts, each opening here by `?part=`. */
+  parts?: { id: string; label: string; urgent?: boolean; test: (row: T) => boolean }[];
 };
 
 /** Days waiting, flagged once past the judgment-stage limit. */
@@ -266,6 +276,10 @@ function withList<R>(
           nextHearing,
         ],
         opens: "the case file, to write the judgment",
+        parts: [
+          { id: "over", label: `Over ${JUDGMENT_DUE_DAYS} days`, urgent: true, test: (r) => r.days > JUDGMENT_DUE_DAYS },
+          { id: "within", label: `Within ${JUDGMENT_DUE_DAYS} days`, test: (r) => r.days <= JUDGMENT_DUE_DAYS },
+        ],
       });
     }
     case "undated": {
@@ -375,6 +389,43 @@ function withList<R>(
         opens: "the case's process status",
       });
     }
+    case "chase": {
+      /* Both process lists, longest wait first; one case can be on it twice, for two processes. */
+      type ChaseRow = StuckProcess & { key: string; unpaid: boolean };
+      const rows: ChaseRow[] = [
+        ...unpaidProcess(docket).map((r) => ({ ...r, key: `unpaid-${r.case.id}-${r.process.type}`, unpaid: true })),
+        ...summonsWithoutUpdate(docket).map((r) => ({ ...r, key: `summons-${r.case.id}-${r.process.type}`, unpaid: false })),
+      ].sort((a, b) => b.days - a.days);
+      return visit<ChaseRow>({
+        ...base,
+        rows,
+        fact: rows.length ? `longest ${dayCount(rows[0].days)} waiting` : "",
+        stat: rows.length ? { value: rows[0].days, days: true, label: "longest waiting", warn: true } : null,
+        rule: `Process not paid ${PAYMENT_PENDING_DAYS} days after it was issued, or a summons with no update ${SUMMONS_UPDATE_DAYS} days after it was sent`,
+        empty: "none",
+        preview: { header: "Waiting", cell: (r) => withCaption(dayCount(r.days), r.unpaid ? `${r.process.type}, unpaid` : "Summons, no update") },
+        full: [
+          stageCell(),
+          { header: "Process", cell: (r) => r.process.type },
+          { header: "Waiting on", cell: (r) => (r.unpaid ? "Payment" : "An update") },
+          { header: "Since", cell: (r) => formatDay(r.unpaid ? r.process.issued : r.process.paid!) },
+          { header: "Waiting", numeric: true, cell: (r) => dayCount(r.days) },
+          nextHearing,
+        ],
+        opens: "the case's process status",
+        opensRow: (r) => (r.unpaid ? "the payment task for this process" : "the case's process status"),
+        parts: [
+          {
+            id: "soon",
+            label: `Hearing in ${HEARING_SOON_DAYS} days`,
+            urgent: true,
+            test: (r) => r.case.nextHearing !== null && daysBetween(docket.today, r.case.nextHearing) <= HEARING_SOON_DAYS,
+          },
+          { id: "unpaid", label: "Unpaid", test: (r) => r.unpaid },
+          { id: "no-update", label: "No update", test: (r) => !r.unpaid },
+        ],
+      });
+    }
   }
 }
 
@@ -385,7 +436,7 @@ const caseWord = (n: number) => (n === 1 ? "case" : "cases");
 
 /* ------------------------------------------------------------- the card */
 
-const PREVIEW_ROWS = 3;
+export const PREVIEW_ROWS = 3;
 
 /**
  * The advocate case file's paper stack (`public/illustrations/case-document-stack.png`),
@@ -439,48 +490,106 @@ export function NothingWaiting() {
 }
 
 /**
+ * A card's count as a small tile, drawn as the page's date tile is, with what it counts
+ * under it as the weekday sits under the day (owner, 2026-11-16). One tile for every
+ * dashboard card, so the counts read alike across them.
+ */
+export function CountTile({ count, word }: { count: number; word?: string }) {
+  return (
+    <p className="flex shrink-0 flex-col items-center">
+      <span className="flex h-14 min-w-14 items-center justify-center rounded-xl border border-hairline bg-card px-3 text-title-l font-semibold text-brand-muted-foreground tabular-nums">
+        {formatCount(count)}
+      </span>
+      <span className="mt-1 text-caption text-muted-foreground"> {word ?? caseWord(count)}</span>
+    </p>
+  );
+}
+
+/**
+ * A list card's frame, shared by the For you tab and the role dashboards: title, the worst
+ * case on one line under it, the count as a small tile on the right (drawn as the page's
+ * date tile is, "cases" under it as the weekday sits under the day; owner, 2026-11-16),
+ * then the card's body and its footer. Amber only on a figure past a limit. `count`
+ * `null` puts `badge` in the tile's place: a list DRISTI cannot count yet.
+ */
+export function ListCardFrame({
+  headingId,
+  title,
+  stat,
+  count,
+  badge,
+  headingLevel = "h2",
+  children,
+  footer,
+}: {
+  headingId: string;
+  title: string;
+  stat: { value: React.ReactNode; label: string; warn?: boolean } | null;
+  count: number | null;
+  badge?: React.ReactNode;
+  /** The card's heading level where it sits under deeper headings. */
+  headingLevel?: "h2" | "h3" | "h4";
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  const Heading = headingLevel;
+  return (
+    <section aria-labelledby={headingId} className={CARD}>
+      <div className="flex min-w-0 items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Heading id={headingId} className="text-body font-semibold">
+            {title}
+          </Heading>
+          {stat ? (
+            <p className="text-body-compact text-muted-foreground tabular-nums">
+              <span className={cn("font-semibold text-foreground", stat.warn && "text-warning-ink")}>{stat.value}</span>{" "}
+              {stat.label}
+            </p>
+          ) : null}
+        </div>
+        {count === null ? <div className="shrink-0">{badge}</div> : <CountTile count={count} />}
+      </div>
+      {children}
+      {footer ? (
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 border-t border-hairline pt-4">{footer}</div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
  * One list on the tab: title, the count as the headline with one fact, the three most
  * urgent cases (a still preview), then the way to all of them. Nothing when the list is
  * empty: the tab leaves the card out until a case is on it (owner, 2026-11-17).
  */
-export function ForYouListCard({ id, docket }: { id: ForYouListId; docket: CourtDocket }) {
+export function ForYouListCard({
+  id,
+  docket,
+  headingLevel,
+}: {
+  id: ForYouListId;
+  docket: CourtDocket;
+  headingLevel?: "h2" | "h3" | "h4";
+}) {
   return withList(id, docket, false, (spec) => {
-    const headingId = `you-${spec.id}`;
     const n = spec.rows.length;
     if (!n) return null;
     return (
-      <section aria-labelledby={headingId} className={CARD}>
-        {/* The title with the worst case on one line under it, and the count on the right
-            as a small tile, drawn as the page's date tile is, "cases" under it as the
-            weekday sits under the day (owner, 2026-11-16). Amber only on a figure past a
-            limit. */}
-        <div className="flex min-w-0 items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={headingId} className="text-body font-semibold">
-              {spec.title}
-            </h2>
-            {spec.stat ? (
-              <p className="text-body-compact text-muted-foreground tabular-nums">
-                <span className={cn("font-semibold text-foreground", spec.stat.warn && "text-warning-ink")}>
-                  {spec.stat.days ? dayCount(spec.stat.value) : formatCount(spec.stat.value)}
-                </span>{" "}
-                {spec.stat.label}
-              </p>
-            ) : null}
-          </div>
-          <p className="flex shrink-0 flex-col items-center">
-            <span className="flex h-14 min-w-14 items-center justify-center rounded-xl border border-hairline bg-card px-3 text-title-l font-semibold text-brand-muted-foreground tabular-nums">
-              {formatCount(n)}
-            </span>
-            <span className="mt-1 text-caption text-muted-foreground"> {caseWord(n)}</span>
-          </p>
-        </div>
-        <PreviewList
-          label={`${spec.title}, the first ${Math.min(n, PREVIEW_ROWS)} of ${formatCount(n)}`}
-          rows={spec.rows.slice(0, PREVIEW_ROWS)}
-          figure={spec.preview}
-        />
-        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-3 border-t border-hairline pt-4">
+      <ListCardFrame
+        headingId={`you-${spec.id}`}
+        title={spec.title}
+        headingLevel={headingLevel}
+        stat={
+          spec.stat
+            ? {
+                value: spec.stat.days ? dayCount(spec.stat.value) : formatCount(spec.stat.value),
+                label: spec.stat.label,
+                warn: spec.stat.warn,
+              }
+            : null
+        }
+        count={n}
+        footer={
           <Button asChild variant="ghost" className="ml-auto">
             <Link href={spec.href}>
               View all
@@ -488,8 +597,14 @@ export function ForYouListCard({ id, docket }: { id: ForYouListId; docket: Court
               <ArrowRightIcon aria-hidden data-icon="inline-end" />
             </Link>
           </Button>
-        </div>
-      </section>
+        }
+      >
+        <PreviewList
+          label={`${spec.title}, the first ${Math.min(n, PREVIEW_ROWS)} of ${formatCount(n)}`}
+          rows={spec.rows.slice(0, PREVIEW_ROWS)}
+          figure={spec.preview}
+        />
+      </ListCardFrame>
     );
   });
 }
@@ -501,9 +616,27 @@ export function ForYouListScreen({ id }: { id: ForYouListId }) {
   const docket = useCourtDocket();
   const cmo = holdsCmoView(useCourtRole());
   const [opening, setOpening] = React.useState<{ item: string; opens: string } | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const asked = useSearchParams().get("part");
   return withList(id, docket, cmo, (spec) => {
     const n = spec.rows.length;
     const opens = spec.opens;
+    /* A part with no cases shows no tab, and a list left with one part needs none. */
+    const kept = (spec.parts ?? []).map((p) => ({ ...p, rows: spec.rows.filter(p.test) })).filter((p) => p.rows.length > 0);
+    const parts = kept.length > 1 ? kept : [];
+    const part = parts.some((p) => p.id === asked) ? (asked as string) : "all";
+    const table = (rows: typeof spec.rows, key: string) => (
+      <section aria-label={spec.title} className={PANEL}>
+        <CaseTable
+          id={`for-you-${spec.id}-${key}`}
+          caption={spec.title}
+          rows={rows}
+          columns={spec.full}
+          onOpen={opens === null ? undefined : (c, row) => setOpening({ item: c.title, opens: spec.opensRow?.(row) ?? opens })}
+        />
+      </section>
+    );
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-8 p-6 md:p-8">
         <header className="flex flex-col gap-2">
@@ -513,16 +646,35 @@ export function ForYouListScreen({ id }: { id: ForYouListId }) {
           </p>
           {spec.rule ? <p className="text-body-compact text-muted-foreground">{spec.rule}</p> : null}
         </header>
-        {n ? (
-          <section aria-label={spec.title} className={PANEL}>
-            <CaseTable
-              id={`for-you-${spec.id}`}
-              caption={spec.title}
-              rows={spec.rows}
-              columns={spec.full}
-              onOpen={opens === null ? undefined : (c) => setOpening({ item: c.title, opens })}
-            />
-          </section>
+        {n && parts.length ? (
+          /* The part sits in the address, so the dashboard card's count opens its tab and
+             the way back keeps it. */
+          <Tabs
+            value={part}
+            onValueChange={(next) => router.replace(next === "all" ? pathname : `${pathname}?part=${next}`, { scroll: false })}
+            className="flex min-w-0 flex-col gap-6"
+          >
+            <div className="overflow-x-auto border-b border-hairline [scrollbar-width:none]">
+              <TabsList variant="line" aria-label={`${spec.title}, by part`} className="h-10 w-max min-w-full justify-start rounded-none">
+                <TabsTrigger value="all" className="h-10 flex-none gap-2 text-body-compact">
+                  All <span className="font-normal tabular-nums">{formatCount(n)}</span>
+                </TabsTrigger>
+                {parts.map((p) => (
+                  <TabsTrigger key={p.id} value={p.id} className="h-10 flex-none gap-2 text-body-compact">
+                    {p.label}
+                    <span className={cn("font-normal tabular-nums", p.urgent && "text-warning-ink")}>{formatCount(p.rows.length)}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            {[{ id: "all", rows: spec.rows }, ...parts].map((p) => (
+              <TabsContent key={p.id} value={p.id} className="min-w-0 outline-none">
+                {p.id !== part ? null : table(p.rows, p.id)}
+              </TabsContent>
+            ))}
+          </Tabs>
+        ) : n ? (
+          table(spec.rows, "all")
         ) : null}
         <NotBuiltDialog
           item={opening?.item ?? null}
