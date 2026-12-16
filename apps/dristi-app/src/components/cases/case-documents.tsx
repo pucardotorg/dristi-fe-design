@@ -56,7 +56,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   DOCUMENTS_PAGE_SIZE,
   DOCUMENTS_PAGE_SIZES,
-  DOCUMENT_FILTER_TYPES,
   DOCUMENT_SOURCES,
   documentKind,
   documentSrc,
@@ -64,7 +63,7 @@ import {
   documentPageWindow,
   canMarkDocument,
   documentSourceLabel,
-  documentTypeLabel,
+  documentTypeShown,
   documentsFile,
   documentFromFiling,
   documentsFromApplication,
@@ -380,10 +379,12 @@ function DocumentsReady({
   const kindDocuments = listed.filter((document) => documentKind(document.type) === kind);
   const submitterOptions = uniqueSubmitters(kindDocuments, peopleById);
 
-  const typeOptions = DOCUMENT_FILTER_TYPES.map((item) => ({
-    value: item.id,
-    label: item.label,
-  }));
+  /* A type is the upload slot or field a document went into (DOC-12), so
+     there is no fixed list: the filter offers the types this list holds,
+     in alphabetical order. */
+  const typeOptions = [...new Set(kindDocuments.map(documentTypeShown))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((label) => ({ value: label, label }));
   /* Every source, in §10.1's order, whether this case has one or not, as
      Type lists every type (DOC-08; owner, Dec 16). */
   const sourceOptions = DOCUMENT_SOURCES.map((item) => ({ value: item.id, label: item.label }));
@@ -393,7 +394,7 @@ function DocumentsReady({
        and the selector only handles kind, search and paging. */
     documents: listed.filter(
       (document) =>
-        (typeIds.length === 0 || typeIds.includes(document.type)) &&
+        (typeIds.length === 0 || typeIds.includes(documentTypeShown(document))) &&
         (sourceIds.length === 0 || sourceIds.includes(document.source)) &&
         (submitterIds.length === 0 || submitterIds.includes(document.submittedById)),
     ),
@@ -966,7 +967,7 @@ function DocumentsTable({
               </p>
             </TableCell>
             <TableCell className={cn(cellClass, "min-w-0 whitespace-normal")}>
-              {documentTypeLabel(document.type)}
+              {documentTypeShown(document)}
             </TableCell>
             <TableCell className={cn(cellClass, "min-w-0 whitespace-normal")}>
               <SubmittedByCell document={document} peopleById={peopleById} />
@@ -1090,7 +1091,7 @@ function DocumentsItemList({
             {/* Under the hairline, the filing facts: type and date, then who. */}
             <div className="flex flex-col gap-0.5 border-t border-hairline pt-3">
               <p className="text-body-compact text-foreground">
-                {documentTypeLabel(document.type)}
+                {documentTypeShown(document)}
                 <span className="text-muted-foreground">
                   <span aria-hidden> · </span>
                   <span className="tabular-nums">

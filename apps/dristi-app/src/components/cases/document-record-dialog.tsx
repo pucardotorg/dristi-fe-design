@@ -30,7 +30,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   documentSrc,
   documentSourceLabel,
-  documentTypeLabel,
+  documentTypeShown,
   submittedByName,
   submittedByRole,
   type CaseDocument,
@@ -138,7 +138,7 @@ function DocumentBody({
           ) : null}
           <DialogDescription className="sr-only">
             {t("documentRecordDialog_documentTypeLabelFiledOnCase", {
-              documentTypeLabel: documentTypeLabel(document.type),
+              documentTypeLabel: documentTypeShown(document),
               caseNumber: file.caseNumber,
             })}
           </DialogDescription>
@@ -204,7 +204,7 @@ function DocumentBody({
 
               <FactGroup columns={2}>
                 <Fact label={t("documentRecordDialog_documentType")}>
-                  {documentTypeLabel(document.type)}
+                  {documentTypeShown(document)}
                 </Fact>
                 <Fact label={t("documentRecordDialog_source")}>
                   {documentSourceLabel(document.source)}

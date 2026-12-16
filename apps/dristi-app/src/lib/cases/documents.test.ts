@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { canMarkDocument, documentsFile, withProvisionalIds } from "./documents";
+import { canMarkDocument, documentsFile, documentTypeShown, withProvisionalIds } from "./documents";
 import { SandboxCasesRepository } from "./data/sandbox";
 import { findCaseRecord } from "./party-cases";
 
@@ -78,5 +78,48 @@ describe("A document's title is its name in the case file (DOC-10)", () => {
       `Vakalatnama - ${record.parties.complainant}`,
       `Vakalatnama - ${record.parties.accused}`,
     ]);
+  });
+});
+
+describe("A document's type is what it is (DOC-12)", () => {
+  it("fixed for vakalatnamas, bail bonds and recorded statements", () => {
+    assert.equal(
+      documentTypeShown({ type: "vakalatnama", source: "filing", title: "Vakalatnama - A" }),
+      "Vakalatnama",
+    );
+    assert.equal(
+      documentTypeShown({ type: "bail-bond", source: "bail-bond", title: "Bail bond - A" }),
+      "Bail bond",
+    );
+    assert.equal(
+      documentTypeShown({
+        type: "deposition",
+        source: "recording-statements",
+        title: "Deposition of PW-1",
+      }),
+      "Recorded statement",
+    );
+  });
+
+  it("the type the filer chose when submitted directly", () => {
+    assert.equal(
+      documentTypeShown({
+        type: "affidavit",
+        source: "submission",
+        title: "Chief affidavit of PW-2",
+      }),
+      "Affidavit",
+    );
+  });
+
+  it("the upload slot or field, which is its title, when filed with the complaint or an application", () => {
+    assert.equal(
+      documentTypeShown({ type: "filing", source: "filing", title: "Cheque" }),
+      "Cheque",
+    );
+    assert.equal(
+      documentTypeShown({ type: "application", source: "application", title: "Proof of solvency" }),
+      "Proof of solvency",
+    );
   });
 });

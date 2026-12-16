@@ -83,9 +83,6 @@ export const DOCUMENT_TYPES: {
   { id: "court-record", label: "Court record", kind: "court-records" },
 ];
 
-/** The Type filter: the six of DSB-11 in the PRD's order, and Vakalatnama (DOC-12). */
-export const DOCUMENT_FILTER_TYPES = DOCUMENT_TYPES.filter((item) => item.kind === "documents");
-
 /** In §10.1's order: the Source filter lists them so. */
 export const DOCUMENT_SOURCES: { id: DocumentSourceId; label: string }[] = [
   { id: "filing", label: "Filing" },
@@ -106,6 +103,25 @@ export const DOCUMENT_STATUSES: { id: DocumentStatus; label: string }[] = [
 
 export function documentTypeLabel(id: DocumentTypeId): string {
   return DOCUMENT_TYPES.find((item) => item.id === id)?.label ?? id;
+}
+
+/**
+ * What a document is, as its Type shows it (view-case DOC-12). Vakalatnamas,
+ * bail bonds and recorded statements have a fixed type however they came in.
+ * A document filed with the complaint or attached to an application is typed
+ * by the upload slot or field it went into, which is also its title there
+ * (case-file §3.1, rows 3 and 6), so the title stands for it. One submitted
+ * directly keeps the type its filer chose.
+ */
+export function documentTypeShown(
+  document: Pick<CaseDocument, "type" | "source" | "title">,
+): string {
+  if (document.type === "deposition") return "Recorded statement";
+  if (document.type === "vakalatnama" || document.type === "bail-bond") {
+    return documentTypeLabel(document.type);
+  }
+  if (document.source === "filing" || document.source === "application") return document.title;
+  return documentTypeLabel(document.type);
 }
 
 /**
