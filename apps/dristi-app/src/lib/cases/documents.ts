@@ -33,6 +33,7 @@ export type DocumentTypeId =
   | "evidence"
   | "deposition"
   | "filing"
+  | "vakalatnama"
   | "application"
   | "bail-bond"
   | "court-record";
@@ -63,12 +64,14 @@ export const DOCUMENT_TYPES: {
   { id: "evidence", label: "Evidence", kind: "documents" },
   { id: "deposition", label: "Deposition", kind: "documents" },
   { id: "filing", label: "Filing", kind: "documents" },
+  /* A vakalatnama is "Vakalatnama", however it came in (DOC-12). */
+  { id: "vakalatnama", label: "Vakalatnama", kind: "documents" },
   { id: "application", label: "Application", kind: "documents" },
   { id: "bail-bond", label: "Bail bond", kind: "bail-bonds" },
   { id: "court-record", label: "Court record", kind: "court-records" },
 ];
 
-/** The Type filter: the six of DSB-11, in the PRD's order. */
+/** The Type filter: the six of DSB-11 in the PRD's order, and Vakalatnama (DOC-12). */
 export const DOCUMENT_FILTER_TYPES = DOCUMENT_TYPES.filter((item) => item.kind === "documents");
 
 export const DOCUMENT_SOURCES: { id: DocumentSourceId; label: string }[] = [
@@ -88,6 +91,15 @@ export const DOCUMENT_STATUSES: { id: DocumentStatus; label: string }[] = [
 
 export function documentTypeLabel(id: DocumentTypeId): string {
   return DOCUMENT_TYPES.find((item) => item.id === id)?.label ?? id;
+}
+
+/**
+ * Only filing documents, affidavits, application attachments, recorded
+ * statements and other documents can be marked as evidence (case-file.md
+ * §1.2). Vakalatnamas (category 4) and bail bonds (12) cannot.
+ */
+export function canMarkDocument(document: Pick<CaseDocument, "type">): boolean {
+  return document.type !== "vakalatnama" && document.type !== "bail-bond";
 }
 
 export function documentKind(type: DocumentTypeId): DocumentKind {

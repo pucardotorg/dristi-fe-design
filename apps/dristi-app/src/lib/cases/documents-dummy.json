@@ -201,7 +201,7 @@
     {
       "filingId": "KL-DUMMY-001386-2026-AR8",
       "title": "Vakalatnama",
-      "type": "Filing",
+      "type": "Vakalatnama",
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-16",
       "submittedById": "ADV-C-001",
@@ -365,7 +365,7 @@
       {
         "filingId": "KL-000342-2026-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
@@ -377,7 +377,7 @@
       {
         "filingId": "KL-000342-2026-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-07-27",
         "submittedById": "c-1002-counsel-a-0",
@@ -451,7 +451,7 @@
       {
         "filingId": "KL-001204-2026-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
@@ -463,7 +463,7 @@
       {
         "filingId": "KL-001204-2026-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-11",
         "submittedById": "c-1004-counsel-a-0",
@@ -537,7 +537,7 @@
       {
         "filingId": "KL-000221-2023-AR7",
         "title": "Vakalatnama",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
@@ -636,7 +636,7 @@
       {
         "filingId": "KL-000412-2025-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
@@ -648,7 +648,7 @@
       {
         "filingId": "KL-000412-2025-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-05-06",
         "submittedById": "tw-c-412-counsel-a-0",
@@ -734,7 +734,7 @@
       {
         "filingId": "KL-000088-2026-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
@@ -746,7 +746,7 @@
       {
         "filingId": "KL-000088-2026-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-07-14",
         "submittedById": "tw-c-88-counsel-a-0",
@@ -820,7 +820,7 @@
       {
         "filingId": "KL-000941-2025-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
@@ -832,7 +832,7 @@
       {
         "filingId": "KL-000941-2025-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-09-19",
         "submittedById": "tw-c-941-counsel-a-0",
@@ -906,7 +906,7 @@
       {
         "filingId": "KL-001102-2026-AR7",
         "title": "Vakalatnama",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
@@ -980,7 +980,7 @@
       {
         "filingId": "KL-000217-2025-AR7",
         "title": "Vakalatnama 1",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
@@ -992,7 +992,7 @@
       {
         "filingId": "KL-000217-2025-AR8",
         "title": "Vakalatnama 2",
-        "type": "Filing",
+        "type": "Vakalatnama",
         "submissionStatus": "Submitted",
         "submittedOn": "2025-11-27",
         "submittedById": "tw-c-217-counsel-a-0",

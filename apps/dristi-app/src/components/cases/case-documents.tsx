@@ -61,6 +61,7 @@ import {
   documentSrc,
   documentKindTitle,
   documentPageWindow,
+  canMarkDocument,
   documentSourceLabel,
   documentTypeLabel,
   documentsFile,
@@ -962,7 +963,7 @@ function DocumentsTable({
                   tooltip={t("casesCaseDocuments_downloadFiling")}
                   href={documentSrc(document)}
                 />
-                {onMark && !document.evidenceNumber ? (
+                {onMark && !document.evidenceNumber && canMarkDocument(document) ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -1055,7 +1056,7 @@ function DocumentsItemList({
             onOpenChange={tray.toggle(document.id)}
             actions={
               <>
-                {onMark && !document.evidenceNumber ? (
+                {onMark && !document.evidenceNumber && canMarkDocument(document) ? (
                   <Button type="button" variant="outline" onClick={() => onMark(document)}>
                     {t("casesCaseDocuments_markAsEvidence")}
                   </Button>
