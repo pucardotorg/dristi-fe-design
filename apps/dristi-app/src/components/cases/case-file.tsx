@@ -162,7 +162,7 @@ function CaseFileReady({
   const canMark = useCanMarkEvidence();
   // Where the page column sits beside the rail, so the floating bar centres over it.
   const pageColumn = useChromePageDialog();
-  const { tree, register, marks, evidenceTarget, exhibitFor } = useCaseFileTree(record, documents);
+  const { tree, evidenceTarget, exhibitFor } = useCaseFileTree(record, documents);
   const [marking, setMarking] = useState<MarkTarget[] | null>(null);
   /* Only the categories in case-file.md §1.2 can be marked (CFL-22), and only once. */
   const markable = (nodeId: string) =>
@@ -469,11 +469,8 @@ function CaseFileReady({
         </div>
       ) : null}
       <MarkEvidenceDialog
-        caseId={record.id}
+        record={record}
         documents={marking}
-        /* Every number given in the case, from any tab: a submitted document
-           marked from Documents is not in the case file's own list. */
-        taken={[...register.map((document) => document.evidenceNumber), ...Object.values(marks)]}
         onOpenChange={(open) => {
           if (!open) setMarking(null);
         }}

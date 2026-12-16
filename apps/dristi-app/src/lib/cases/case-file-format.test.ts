@@ -5,8 +5,12 @@ import { flattenLeaves, type CaseFileNode } from "./case-file";
 import {
   caseFileBaseId,
   caseFileTree,
+  exhibitSeries,
+  exhibitsOnCase,
   isMarkableCaseFileDoc,
+  nextExhibitNumbers,
   stateExhibits,
+  stateWitnessNumbers,
 } from "./case-file-format";
 import { SandboxCasesRepository } from "./data/sandbox";
 import type { CaseFileDocument } from "./types";
@@ -146,16 +150,17 @@ describe("case file format (case-file.md §2, §6.2)", () => {
   });
 
   it("shows a marked document's number in the state's sequence and copies it to Exhibits (CFL-07, CFL-09, CFL-31)", () => {
-    /* Stored as P1; the sample's own exhibits take the first numbers of each sequence. */
-    const exhibit = (id: string) => (id === "cheque" ? "P1" : undefined);
-    const gujarat = caseFileTree("gujarat", DOCS, exhibit, label);
+    /* Stored as given, in the state's format; the sample's own exhibits take the
+       first numbers of each sequence. */
+    const markedAs = (number: string) => (id: string) => (id === "cheque" ? number : undefined);
+    const gujarat = caseFileTree("gujarat", DOCS, markedAs("E12"), label);
     assert.equal(byNumber(gujarat, "4.1")?.label, "Cheque (E12)");
     const exhibits = gujarat.find((node) => node.id === "exhibits")?.children;
     assert.deepEqual(
       exhibits?.map((part) => [part.label, part.children?.map((node) => node.id)]),
       [["exhibits", ["cheque@exhibits"]]],
     );
-    const kerala = caseFileTree("kerala", DOCS, exhibit, label);
+    const kerala = caseFileTree("kerala", DOCS, markedAs("Ext.P7"), label);
     assert.deepEqual(
       kerala
         .find((node) => node.id === "exhibits")
@@ -163,7 +168,7 @@ describe("case file format (case-file.md §2, §6.2)", () => {
       [["exhibitsOfTheComplainant", ["Cheque (Ext.P7)"]]],
       "only sequences used on the case get a sub-section",
     );
-    const pnh = caseFileTree("punjab-haryana", DOCS, exhibit, label);
+    const pnh = caseFileTree("punjab-haryana", DOCS, markedAs("CW1/6"), label);
     assert.deepEqual(
       pnh
         .find((node) => node.id === "exhibits")
@@ -226,12 +231,49 @@ describe("case file sandbox data", () => {
   });
 
   it("knows the sample case's own exhibit numbers, so they are not marked again", () => {
-    const sample: CaseFileDocument[] = [
-      { id: "legal-demand-notice", category: "original-filing", name: "Notice", href: "/n.pdf" },
-      { id: "cheque", category: "original-filing", name: "Cheque", href: "/f.pdf" },
-    ];
-    const exhibitFor = stateExhibits("kerala", sample, none);
+    const exhibitFor = stateExhibits("kerala", none);
     assert.equal(exhibitFor("legal-demand-notice"), "Ext.P3");
     assert.equal(exhibitFor("cheque"), undefined);
+  });
+
+  it("shows a number marked in this visit as it was given, in the state's format", () => {
+    const exhibitFor = stateExhibits("kerala", (id) => (id === "memo" ? "Ext.P7" : undefined));
+    assert.equal(exhibitFor("memo"), "Ext.P7");
+  });
+
+  it("offers each state's series, a witness-based one once per numbered witness (EVM-09, EVM-10)", () => {
+    const witnesses = stateWitnessNumbers("punjab-haryana", [
+      { side: "complainant", numberIndex: 1 },
+      { side: "accused", numberIndex: 1 },
+      { side: "neither", numberIndex: 1 },
+    ]);
+    assert.deepEqual(witnesses, ["CW1", "DW1"]);
+    assert.deepEqual(
+      exhibitSeries("kerala", []).map((series) => series.id),
+      ["Ext.P", "Ext.D", "Ext.C", "M.O."],
+    );
+    assert.deepEqual(
+      exhibitSeries("gujarat", []).map((series) => series.id),
+      ["E"],
+    );
+    assert.deepEqual(
+      exhibitSeries("punjab-haryana", witnesses).map((series) => series.id),
+      ["E", "CW1", "DW1"],
+    );
+  });
+
+  it("numbers the next documents after the highest in their series, never reusing one (EVM-11)", () => {
+    const [complainant, , , objects] = exhibitSeries("kerala", []);
+    const taken = exhibitsOnCase("kerala", ["Ext.P7"]);
+    assert.deepEqual(nextExhibitNumbers(taken, complainant, 2), ["Ext.P8", "Ext.P9"]);
+    assert.deepEqual(nextExhibitNumbers(taken, objects, 1), ["M.O.2"]);
+    assert.deepEqual(
+      nextExhibitNumbers(exhibitsOnCase("gujarat", []), exhibitSeries("gujarat", [])[0], 1),
+      ["E12"],
+    );
+    const throughCw1 = exhibitSeries("punjab-haryana", ["CW1"])[1];
+    assert.deepEqual(nextExhibitNumbers(exhibitsOnCase("punjab-haryana", []), throughCw1, 1), [
+      "CW1/6",
+    ]);
   });
 });

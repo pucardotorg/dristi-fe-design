@@ -238,47 +238,92 @@ function sequenceOf(exhibit: string): { sequence: string; group: string; n: numb
 }
 
 /**
- * Exhibit numbers are stored as P1, P2 … and D1, D2 … (the marking dialog and the
- * Documents register). The case file shows them in the state's own sequences
- * (evidence-marking.md §6). Display only; marking is unchanged.
- * - Kerala: Ext.P1 …, Ext.D1 …
- * - Gujarat: one E1, E2 … run, the complainant's documents first.
- * - Punjab & Haryana: the complainant's documents CW1/n and the accused's DW1/n.
- *   E1, E2 … is a fallback, so nothing is put in it.
- * The sample case's own exhibits come from SAMPLE_EXHIBITS; a document marked in the
- * demo takes the next number in its sequence after them. Exported so Mark as evidence
- * can tell a document that already has a number, whichever way it got it (CFL-31).
+ * Every exhibit number on the case for a state: the sample case's own and those marked
+ * in this visit, which are stored as given, in the state's own format (evidence-marking.md
+ * §6). Exported so Mark as evidence can tell a document that already has a number,
+ * whichever way it got it (CFL-31), and so the Documents tab shows the same number.
  */
-export function stateExhibits(
-  court: CourtId,
-  documents: CaseFileDocument[],
-  stored: ExhibitFor,
-): ExhibitFor {
+export function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
   const sample = SAMPLE_EXHIBITS[court];
-  const next: Record<string, number> = {};
-  for (const exhibit of Object.values(sample)) {
-    const { group, n } = sequenceOf(exhibit);
-    next[group] = Math.max(next[group] ?? 0, n);
-  }
-  const marked = documents
-    .filter((doc) => !sample[doc.id])
-    .flatMap((doc) => {
-      const match = /^([PD])(\d+)$/.exec(stored(doc.id) ?? "");
-      return match ? [{ id: doc.id, side: match[1], n: Number(match[2]) }] : [];
-    })
-    .sort((a, b) => (a.side === b.side ? a.n - b.n : a.side === "P" ? -1 : 1));
-  const shown = new Map<string, string>(Object.entries(sample));
-  for (const { id, side } of marked) {
-    const group =
-      court === "kerala"
-        ? `Ext.${side}`
-        : court === "gujarat"
-          ? "E"
-          : `${side === "P" ? "CW" : "DW"}1`;
-    const n = (next[group] = (next[group] ?? 0) + 1);
-    shown.set(id, court === "punjab-haryana" ? `${group}/${n}` : `${group}${n}`);
-  }
-  return (id) => shown.get(id) ?? stored(id);
+  return (id) => sample[id] ?? stored(id);
+}
+
+/** The sample case's exhibit number for a case file document, in a state's format. */
+export function sampleExhibit(court: CourtId, caseFileDocId: string): string | undefined {
+  return SAMPLE_EXHIBITS[court][caseFileDocId];
+}
+
+/** Every exhibit number given on the case: the sample's and those marked since. */
+export function exhibitsOnCase(court: CourtId, marked: string[]): string[] {
+  return [...Object.values(SAMPLE_EXHIBITS[court]), ...marked];
+}
+
+/**
+ * One series a document can be marked into (EVM-08 to EVM-10): a state's sequence, or,
+ * for a sequence built on the witness number, that sequence for one witness. `key`
+ * names it as the case file names its sub-section (CFL-07).
+ */
+export type ExhibitSeries = {
+  id: string;
+  key: CaseFileLabelKey;
+  /** For a witness-based series: the witness number it runs under, such as CW1. */
+  witness?: string;
+};
+
+/**
+ * The series the state offers when marking (EVM-09), in its format's order (§6). A
+ * witness-based sequence is offered once for each witness who has a number in it
+ * (EVM-10, EVM-23).
+ */
+export function exhibitSeries(court: CourtId, witnessNumbers: string[]): ExhibitSeries[] {
+  return EXHIBIT_SEQUENCES[court].flatMap((sequence) =>
+    sequence.perWitness
+      ? witnessNumbers
+          .filter((witness) => new RegExp(`^${sequence.id}\\d+$`).test(witness))
+          .map((witness) => ({ id: witness, key: sequence.key, witness }))
+      : [{ id: sequence.id, key: sequence.key }],
+  );
+}
+
+/**
+ * The numbers documents marked together take in one series (EVM-03, EVM-04): the next
+ * ones after the highest already given in it on the case, so a number is never given
+ * twice (EVM-11).
+ */
+export function nextExhibitNumbers(
+  taken: (string | null | undefined)[],
+  series: ExhibitSeries,
+  count: number,
+): string[] {
+  const highest = taken.reduce((max, number) => {
+    const { group, n } = sequenceOf(number ?? "");
+    return group === series.id ? Math.max(max, n) : max;
+  }, 0);
+  return Array.from({ length: count }, (_, index) =>
+    series.witness
+      ? `${series.witness}/${highest + index + 1}`
+      : `${series.id}${highest + index + 1}`,
+  );
+}
+
+/**
+ * A witness's number in a state's witness-number sequences, for the series built on it
+ * (evidence-marking.md §6). The sample case's witnesses are numbered as in Kerala, PW
+ * for the complainant's and DW for the accused's; Punjab & Haryana numbers the
+ * complainant's CW and has no sequence for the court's own. Sample data only.
+ */
+export function stateWitnessNumbers(
+  court: CourtId,
+  witnesses: { side: string; numberIndex: number }[],
+): string[] {
+  if (court !== "punjab-haryana") return [];
+  return witnesses.flatMap((witness) =>
+    witness.side === "complainant"
+      ? [`CW${witness.numberIndex}`]
+      : witness.side === "accused"
+        ? [`DW${witness.numberIndex}`]
+        : [],
+  );
 }
 
 /**
@@ -292,7 +337,7 @@ export function caseFileTree(
   storedExhibitFor: ExhibitFor,
   label: CaseFileLabel,
 ): CaseFileNode[] {
-  const exhibitFor = stateExhibits(court, documents, storedExhibitFor);
+  const exhibitFor = stateExhibits(court, storedExhibitFor);
 
   /** The documents shown under `doc` in a section, in the format's order (CFL-03). */
   function linkedTo(doc: CaseFileDocument, section: SectionId): CaseFileDocument[] {

@@ -1,24 +1,14 @@
 /**
- * Marking a document as evidence (Document Submission PRD, DSB-12 to DSB-14,
- * DSB-20), kept for this visit like every demo step (`demo-session.ts`).
- *
- * A member of the court with the Evidence marker role picks a side, P for
- * the prosecution (the complainant's side) or D for the defence (the
- * accused's), and the document takes that side's next number in the case:
- * P1, P2… and, separately, D1, D2…. The court has no series of its own. The
- * number is shown in place of the document's DOC-n, which it keeps (DSB-15).
+ * The exhibit numbers marked on a case in this visit, like every demo step
+ * (`demo-session.ts`): one store for the case, read by the Documents tab and the
+ * case file alike, so a paper shows one number (view-case DOC-18, case-file CFL-31).
+ * Each number is stored as given, in the state's own format (evidence-marking.md §6);
+ * which series and number a document takes is `case-file-format.ts`'s.
  */
 
 import { readSessionValue, writeSessionValue } from "./demo-session";
 
-export type EvidenceSide = "P" | "D";
-
-export const EVIDENCE_SIDES: { id: EvidenceSide; label: string }[] = [
-  { id: "P", label: "Prosecution (P)" },
-  { id: "D", label: "Defence (D)" },
-];
-
-/** Document id → evidence number, for one case. */
+/** Document id → exhibit number, for one case. */
 export type EvidenceMarks = Record<string, string>;
 
 export function evidenceMarksKey(caseId: string): string {
@@ -33,38 +23,6 @@ export function parseEvidenceMarks(raw: string | null): EvidenceMarks {
   } catch {
     return {};
   }
-}
-
-/**
- * The side's next number, after every number already given in the case
- * (DSB-14). Counted from the highest, so a gap in the demo's numbers is not
- * filled twice.
- */
-export function nextEvidenceNumber(
-  taken: (string | null | undefined)[],
-  side: EvidenceSide,
-): string {
-  const highest = taken.reduce((max, number) => {
-    const match = number ? new RegExp(`^${side}(\\d+)$`).exec(number) : null;
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
-  return `${side}${highest + 1}`;
-}
-
-/**
- * The numbers several documents take when marked together for one side (CFL-24): one
- * after another, in the order given.
- */
-export function nextEvidenceNumbers(
-  taken: (string | null | undefined)[],
-  side: EvidenceSide,
-  count: number,
-): string[] {
-  const numbers: string[] = [];
-  for (let index = 0; index < count; index++) {
-    numbers.push(nextEvidenceNumber([...taken, ...numbers], side));
-  }
-  return numbers;
 }
 
 /** Mark it; a document is marked once. */

@@ -64,9 +64,6 @@ export function useCaseFileTree(record: CaseRecord, documents: CaseFileDocument[
   );
   /* The number each document shows, the sample case's own included, so one that
      already has a number is not offered Mark as evidence again (CFL-31). */
-  const exhibitFor = useMemo(
-    () => stateExhibits(court, documents, storedExhibit),
-    [court, documents, storedExhibit],
-  );
-  return { tree, register, marks, evidenceTarget, exhibitFor };
+  const exhibitFor = useMemo(() => stateExhibits(court, storedExhibit), [court, storedExhibit]);
+  return { tree, evidenceTarget, exhibitFor };
 }
