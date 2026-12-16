@@ -2125,6 +2125,7 @@
   "casesCaseDocuments_bailBondsBailBondsCount": "ज़मानत बंधपत्र, {bailBondsCount}",
   "casesCaseDocuments_bailBondsBailBondsCount2": "ज़मानत बंधपत्र<span>{bailBondsCount}</span>",
   "casesCaseDocuments_caseNumber": "मामला संख्या",
+  "casesCaseDocuments_all": "All",
   "casesCaseDocuments_clearFilters": "फ़िल्टर हटाएँ",
   "casesCaseDocuments_document": "दस्तावेज़",
   "casesCaseDocuments_documentGroup": "दस्तावेज़ समूह",

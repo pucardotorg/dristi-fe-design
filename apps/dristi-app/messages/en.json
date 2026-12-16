@@ -2125,6 +2125,7 @@
   "casesCaseDocuments_bailBondsBailBondsCount": "Bail bonds, {bailBondsCount}",
   "casesCaseDocuments_bailBondsBailBondsCount2": "Bail bonds<span>{bailBondsCount}</span>",
   "casesCaseDocuments_caseNumber": "case number",
+  "casesCaseDocuments_all": "All",
   "casesCaseDocuments_clearFilters": "Clear filters",
   "casesCaseDocuments_document": "Document",
   "casesCaseDocuments_documentGroup": "Document group",

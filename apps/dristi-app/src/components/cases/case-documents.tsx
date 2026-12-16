@@ -500,6 +500,7 @@ function DocumentsReady({
                 resetPage();
               }}
               options={typeOptions}
+              showAllLabel={t("casesCaseDocuments_all")}
             />
           ) : null}
           {showTypeFilter ? (
@@ -511,6 +512,7 @@ function DocumentsReady({
                 resetPage();
               }}
               options={sourceOptions}
+              showAllLabel={t("casesCaseDocuments_all")}
             />
           ) : null}
           <RegisterFilter
@@ -521,6 +523,7 @@ function DocumentsReady({
               resetPage();
             }}
             options={submitterOptions}
+            showAllLabel={t("casesCaseDocuments_all")}
           />
           {filtered ? (
             <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>

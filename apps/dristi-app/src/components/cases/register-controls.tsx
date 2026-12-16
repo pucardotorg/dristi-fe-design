@@ -66,7 +66,10 @@ export function RegisterFilter({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-80 w-max min-w-44 overflow-y-auto whitespace-nowrap"
+        className={cn(
+          "max-h-96 overflow-y-auto whitespace-nowrap",
+          matchTriggerWidth ? "w-(--radix-dropdown-menu-trigger-width)" : "w-max min-w-44",
+        )}
       >
         {options.map((item) => (
           <DropdownMenuCheckboxItem
