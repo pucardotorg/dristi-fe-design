@@ -246,18 +246,14 @@ function slotsOnPackage(draft: FilingDraft, pkg: SigningPackage): Map<string, bo
 /* ─────────────────────────────── Signing again ──────────────────────────────────── */
 
 /**
- * Whether the case read says it is being signed again: scrutiny returned it, the filer
- * submitted the corrections, and the backend cleared every signature and put it back in
- * `PENDING_SIGN` (`return_to_signing`). The case keeps its first filing date, which is how
- * this is told apart from a first round (the sandbox never gives one).
+ * Whether the case read says it is in a round after its first filing: scrutiny returned it,
+ * the filer submitted the corrections, and the backend cleared every signature and put it
+ * back in `PENDING_SIGN` (`return_to_signing`); or that round is signed and the case waits
+ * in `PENDING_PAYMENT` for a fee the correction raised. The case keeps its first filing
+ * date, which is how either is told apart from a first round (the sandbox never gives one).
  */
 export function signsAgain(read: { status?: string; filed_at?: string | null }): boolean {
-  return read.status === "PENDING_SIGN" && !!read.filed_at;
-}
-
-/** Whether the draft still shows the case as filed: it is not while it is being signed. */
-function showsFiled(draft: FilingDraft): boolean {
-  return draft.status === "filed";
+  return (read.status === "PENDING_SIGN" || read.status === "PENDING_PAYMENT") && !!read.filed_at;
 }
 
 /** Whether the draft holds any signature, signed copy or phone confirmation. */
@@ -270,23 +266,17 @@ function holdsSignatures(draft: FilingDraft): boolean {
 }
 
 /**
- * Back to a draft. The court fee paid in the first round stays recorded: it still counts
- * (the backend bills only an increase after a correction), and its receipt is what the
- * filed record shows again once the case is filed again (`markFiledFromCase`).
- */
-function unfile(draft: FilingDraft): void {
-  draft.status = "draft";
-  draft.filedAt = null;
-}
-
-/**
- * Take the earlier round off a draft whose case is being signed again: back to a draft
- * with no signatures, signed copy or confirmations, and the way to sign asked
- * again (the backend resets it to digital). Oaths carry over, as the backend keeps them
- * unless scrutiny flagged one (`OTH-5`); the accused's process choices stay too.
+ * Take an earlier round off the draft: back to a draft with no signatures (any slot's,
+ * advocates' too), signed copy, confirmations or requests, and the way to sign asked again
+ * (the backend resets it to digital). The court fee paid in the first round stays recorded:
+ * it still counts (the backend bills only an increase after a correction), and its receipt
+ * is what the filed record shows once the case is filed again (`markFiledFromCase`). Oaths
+ * carry over, as the backend keeps them unless scrutiny flagged one (`OTH-5`); the
+ * accused's process choices stay too.
  */
 function reopenForSigning(draft: FilingDraft): void {
-  unfile(draft);
+  draft.status = "draft";
+  draft.filedAt = null;
   draft.sign.mode = "digital";
   draft.sign.requestedAt = null;
   draft.sign.notified = {};
@@ -295,36 +285,47 @@ function reopenForSigning(draft: FilingDraft): void {
   draft.sign.paperFallback = null;
   draft.sign.esignAttempt = null;
   draft.sign.confirmed = {};
+  draft.sign.signingRound = undefined;
 }
 
 /**
- * Clear what an earlier round left on a draft whose case is being signed again
+ * Note on the draft which signing round its signing state belongs to, when this browser
+ * takes a package as current (it just locked the case and made the copy). A later read
+ * then knows the choices made here are this round's. Returns whether anything changed.
+ */
+export function recordSigningRound(draft: FilingDraft, pkg: SigningPackage): boolean {
+  if (draft.sign.signingRound === pkg.signingRound) return false;
+  draft.sign.signingRound = pkg.signingRound;
+  return true;
+}
+
+/**
+ * Clear what an earlier round left on a draft whose case is in a round after its filing
  * (`signsAgain`), whichever browser filed or signed it. `pkg` is the case's open signing
  * package, `null` when it has none; never call this when the package could not be read,
  * or a failed read would wipe real signatures.
  *
  * - No package: nobody has signed this round, by any method (a paper copy is uploaded to
- *   the package too), so every signature, signed copy and confirmation here is from an
- *   earlier round: the draft is reopened.
- * - A package: it is this round's record. A mark on a slot it covers but does not show
- *   signed is from an earlier round, however it was made (`applySigningPackage` voids
- *   only Aadhaar ones). A filing shown here is earlier too.
+ *   the package too), so a filing, a signature, a signed copy or a confirmation here, or a
+ *   round noted, is from an earlier round: the draft is reopened.
+ * - A package: it is this round's record, and its `signingRound` says which round that is.
+ *   A draft noted for that round is left alone, so choices made in it stay. A draft noted
+ *   for another round, or for none (it never saw this round: filed, or signed on round 1),
+ *   is reopened and noted for this one.
  *
  * Returns whether anything changed. Run before `applySigningPackage`.
  */
 export function clearEarlierRound(draft: FilingDraft, pkg: SigningPackage | null): boolean {
   if (!pkg) {
-    if (!showsFiled(draft) && !holdsSignatures(draft)) return false;
+    const earlier =
+      draft.status === "filed" || holdsSignatures(draft) || draft.sign.signingRound !== undefined;
+    if (!earlier) return false;
     reopenForSigning(draft);
     return true;
   }
-  const stale = [...slotsOnPackage(draft, pkg)]
-    .filter(([slot, signed]) => !signed && draft.sign.signed[slot])
-    .map(([slot]) => slot);
-  const filed = showsFiled(draft);
-  if (!stale.length && !filed) return false;
-  for (const slot of stale) delete draft.sign.signed[slot];
-  if (filed) unfile(draft);
+  if (draft.sign.signingRound === pkg.signingRound) return false;
+  reopenForSigning(draft);
+  draft.sign.signingRound = pkg.signingRound;
   return true;
 }
 

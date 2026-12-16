@@ -67,6 +67,7 @@ import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
 import {
   applySigningPackage,
   leavingSignAsks,
+  recordSigningRound,
   signedSlots,
   signsOnBackend,
   voidedSlots,
@@ -870,9 +871,13 @@ export function SignSection() {
         }
         clearPackage();
       }
-      adoptPackage(
-        await (mode === "upload" ? lockForPaperSigning(caseId) : lockForSigning(caseId)),
-      );
+      const pkg = await lockForSigning(caseId);
+      // The choice about to be written belongs to this round: a later read must not take
+      // it for an earlier round's and clear it (`clearEarlierRound`).
+      update((d) => {
+        recordSigningRound(d, pkg);
+      });
+      adoptPackage(pkg);
       return null;
     } catch (error) {
       return caseFilingErrorMessage(error);
