@@ -384,10 +384,9 @@ function DocumentsReady({
     value: item.id,
     label: item.label,
   }));
-  /* The sources this case's documents came through, in §10.1's order (DOC-08). */
-  const sourceOptions = DOCUMENT_SOURCES.filter((item) =>
-    kindDocuments.some((document) => document.source === item.id),
-  ).map((item) => ({ value: item.id, label: item.label }));
+  /* Every source, in §10.1's order, whether this case has one or not, as
+     Type lists every type (DOC-08; owner, Dec 16). */
+  const sourceOptions = DOCUMENT_SOURCES.map((item) => ({ value: item.id, label: item.label }));
 
   const selection = selectDocuments({
     /* The filters take any number of values, so they narrow the list here
