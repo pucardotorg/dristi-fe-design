@@ -826,12 +826,15 @@ function CaseFileSelectBar({
 }) {
   const t = useTranslations();
   const shown = count > 0 || Boolean(error);
+  /* Alone (no Mark as evidence), Download is as wide as the two buttons side by side, so
+     the bar is as easy to notice as the court's (owner, 2026-12-16). */
   const download = (
     <Button
       type="button"
       variant={onMark ? "outline" : "default"}
       disabled={busy}
       onClick={onDownload}
+      className={cn(!onMark && "w-64")}
     >
       <DownloadIcon data-icon="inline-start" aria-hidden />
       {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
@@ -868,26 +871,15 @@ function CaseFileSelectBar({
       inert={!shown || undefined}
       className={cn(
         "pointer-events-auto flex flex-col gap-2 rounded-xl border border-hairline bg-card px-4 py-3 shadow-modal transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity",
-        /* On the desk, a wide bar on one line: the count and Clear on the left, the acts on
-           the right, as the filings list's bar (owner, 2026-12-16: sized to Download alone it
-           was easy to miss). */
-        compact ? "gap-3" : "w-full max-w-lg",
+        compact && "gap-3",
         !shown &&
           "translate-y-[calc(100%+--spacing(8))] opacity-0 duration-200 motion-reduce:translate-y-0",
       )}
     >
       {error ? <FieldError role="alert">{error}</FieldError> : null}
-      <div
-        className={cn(
-          "flex gap-2",
-          compact ? "flex-col gap-3" : "flex-row items-center justify-between gap-6",
-        )}
-      >
+      <div className={cn("flex flex-col gap-2", compact && "gap-3")}>
         <p
-          className={cn(
-            "flex items-center gap-x-3 text-body-compact text-muted-foreground",
-            compact && "justify-between",
-          )}
+          className="flex items-center justify-between gap-x-3 text-body-compact text-muted-foreground"
           aria-live="polite"
         >
           <span className="tabular-nums">
