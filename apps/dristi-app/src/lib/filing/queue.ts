@@ -31,7 +31,7 @@ import {
   signingComplete,
 } from "./selectors";
 import { CASE_TYPE, PSS_CASE_TYPE } from "./options";
-import { draftBase, NEW_PSS_FILING, stepHref } from "./steps";
+import { draftBase, NEW_PSS_FILING, payHref, stepHref } from "./steps";
 import type { CaseSummary, FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
 
@@ -460,7 +460,7 @@ export function pendingPaymentRows(
       court: "",
       info: { lead: money(amount), tone: "default" },
       amount,
-      action: { label: "Pay court fee", href: stepHref(draft.id, "sign") },
+      action: { label: "Pay court fee", href: payHref(draft.id) },
       urgencyAt: since,
       recencyAt: draft.updatedAt.slice(0, 10),
       caseType: caseTypeLabel(draft),
@@ -563,7 +563,7 @@ export function casePendingPaymentRows(cases: CaseSummary[]): QueueRow[] {
         amount: filingSide && amount !== null ? amount : undefined,
         payable: filingSide,
         action: filingSide
-          ? { label: "Pay court fee", href: stepHref(c.id, "sign") }
+          ? { label: "Pay court fee", href: payHref(c.id) }
           : { label: "View filing", href: stepHref(c.id, "sign") },
         urgencyAt: c.updatedAt.slice(0, 10),
         recencyAt: c.updatedAt.slice(0, 10),

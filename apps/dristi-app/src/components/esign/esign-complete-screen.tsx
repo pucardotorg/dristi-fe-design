@@ -56,8 +56,10 @@ export function EsignCompleteScreen() {
           router.replace(`${stepHref(result.draftId, "sign")}?esign=${outcomeOfFinish(result)}`);
           return;
         }
+        // No copy here: the case's own Sign step opens from the backend, as the
+        // Pending signature list opens it.
         if (result.kind === "signed") {
-          router.replace(FILINGS_HOME);
+          router.replace(result.caseId ? stepHref(result.caseId, "sign") : FILINGS_HOME);
           return;
         }
         setState({ status: "done", result });

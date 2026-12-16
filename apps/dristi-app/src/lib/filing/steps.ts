@@ -178,6 +178,14 @@ export function stepHref(draftId: string, id: StepId): string {
   return `${draftBase(draftId)}/${getStep(id).segment}`;
 }
 
+/** On Sign, opens the pay window as soon as every signature is in (`payHref`). */
+export const PAY_INTENT_PARAM = "pay";
+
+/** A filing's Sign step, asked to open the pay window: "Pay court fee" on the lists. */
+export function payHref(draftId: string): string {
+  return `${stepHref(draftId, "sign")}?${PAY_INTENT_PARAM}=1`;
+}
+
 /** The screen a pathname is on (`/filings/<id>/cheque` → "cheque"), if any. */
 export function stepFromPathname(pathname: string): StepId | null {
   const segment = pathname.split("?")[0].split("/").filter(Boolean).pop();
