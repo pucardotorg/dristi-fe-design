@@ -77,6 +77,11 @@ export const FLAGS = {
     description:
       "Advocates as signatories: their rows on the Sign step, their place in the signed count, and the court fee waiting on them.",
   },
+  FF_SIGNED_COPY_UPLOAD: {
+    source: "alpha-release",
+    description:
+      "Signing the complaint on paper and uploading the signed copy: 'Upload a signed copy instead' on the Sign step, the paper choice in the signing window, and every act of a filing already on paper (Upload signed copy, Replace signed copy, E-sign instead), which stays unusable while the flag is off.",
+  },
   FF_PROVAKIL_DEMO: {
     source: "alpha-release",
     description: "The Provakil (demo) section in Settings.",

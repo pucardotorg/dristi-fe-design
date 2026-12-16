@@ -13,6 +13,7 @@ import {
   type DscAttempt,
   type SigningCases,
 } from "./case-esign";
+import { lockForPaperSigning, paperProgress, type PaperSigningCases } from "./case-paper-signing";
 import type { SigningPackage } from "./types";
 import type { ValidationResult } from "./validation";
 
@@ -177,5 +178,73 @@ describe("signCaseWithDsc", () => {
     const { esign, cases, calls } = fakes({ agentError: failure });
     await assert.rejects(signCaseWithDsc(attempt, { esign, cases }), failure);
     assert.deepEqual(calls, ["agent:txn-1"]);
+  });
+});
+
+describe("lockForPaperSigning", () => {
+  const ON_PAPER: SigningPackage = { ...PACKAGE, signingOption: "PHYSICAL", paperUpload: null };
+
+  /** The stand-in case API, with the switch to paper; reads the package back as switched. */
+  function paperCases(open: SigningPackage | null) {
+    const { cases, calls } = fakeCases({ open });
+    let switched = false;
+    const paper: PaperSigningCases = {
+      ...cases,
+      async getSigningPackage(caseId) {
+        const pkg = await cases.getSigningPackage(caseId);
+        return switched ? ON_PAPER : pkg;
+      },
+      async switchToPaperSigning() {
+        calls.push("switch");
+        switched = true;
+      },
+    };
+    return { cases: paper, calls };
+  }
+
+  it("locks the case, makes the copy, then switches the round to paper", async () => {
+    const { cases, calls } = paperCases(null);
+    assert.equal(await lockForPaperSigning("case-1", { cases }), ON_PAPER);
+    assert.deepEqual(calls, ["package", "submit", "prepare", "switch", "package"]);
+  });
+
+  it("leaves a round already on paper as it is", async () => {
+    const { cases, calls } = paperCases(ON_PAPER);
+    assert.equal(await lockForPaperSigning("case-1", { cases }), ON_PAPER);
+    assert.deepEqual(calls, ["package"]);
+  });
+});
+
+describe("paperProgress", () => {
+  const signer = (id: string, confirmed: boolean | null) => ({
+    caseParticipantId: id,
+    name: id,
+    label: id,
+    hasSigned: false,
+    confirmed,
+  });
+
+  it("is complete only once a copy is up and every signatory confirmed it", () => {
+    assert.deepEqual(paperProgress(null), {
+      uploaded: false,
+      confirmed: 0,
+      total: 0,
+      complete: false,
+    });
+    const waiting: SigningPackage = {
+      ...PACKAGE,
+      signingOption: "PHYSICAL",
+      paperUpload: { uploadedAt: "2026-12-14T10:00:00Z" },
+      signatories: [signer("a", true), signer("b", false)],
+    };
+    assert.deepEqual(paperProgress(waiting), {
+      uploaded: true,
+      confirmed: 1,
+      total: 2,
+      complete: false,
+    });
+    const done = { ...waiting, signatories: [signer("a", true), signer("b", true)] };
+    assert.equal(paperProgress(done).complete, true);
+    assert.equal(paperProgress({ ...done, paperUpload: null }).complete, false);
   });
 });

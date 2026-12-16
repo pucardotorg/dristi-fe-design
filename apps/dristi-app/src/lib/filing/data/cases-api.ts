@@ -23,6 +23,7 @@ import type {
   DropDownEntry,
   DropDownName,
   IntakeDocType,
+  PaperFallbackReason,
 } from "../types";
 import { partyFieldMessage } from "./party-field-errors";
 
@@ -709,3 +710,15 @@ export function toConfigBoolean(body: PublicConfigurationBody | null | undefined
   if (body?.value_type !== "boolean" || typeof body.config_value !== "string") return false;
   return ["true", "1", "yes", "on"].includes(body.config_value.trim().toLowerCase());
 }
+
+/**
+ * What stopped e-signing, as the paper upload names it (`PhysicalSignReason`, efiling
+ * SIG-10). Each of the app's reasons has one of the backend's.
+ */
+export const PAPER_REASON_CODES: Record<PaperFallbackReason, string> = {
+  "otp-not-received": "OTP_NOT_RECEIVED",
+  "dsc-not-working": "DSC_NOT_WORKING",
+  "party-cannot-esign": "OTHER_PARTY_CANNOT_SIGN",
+  "server-not-responding": "SERVICE_NOT_RESPONDING",
+  other: "OTHER",
+};

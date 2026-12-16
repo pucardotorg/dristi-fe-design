@@ -598,6 +598,8 @@ export type PaperFallbackReason =
  */
 export type PaperFallback = {
   reason: PaperFallbackReason;
+  /** What went wrong, in the person's words: asked for "other", which the backend requires. */
+  note?: string;
   /** ISO timestamp of the confirmation. */
   at: string;
 };
@@ -848,6 +850,11 @@ export type PackageSignatory = {
    * it does, the app works it out from the draft (`mySignatories`).
    */
   isMe?: boolean;
+  /**
+   * Signing on paper: this signatory has confirmed the uploaded copy with the code sent to
+   * their own phone. Absent, or `null`, when the case is signed digitally.
+   */
+  confirmed?: boolean | null;
 };
 
 /** Where one signatory's signature goes, as the backend computed it. */
@@ -878,6 +885,10 @@ export type SigningPackage = {
   affidavitPage: number;
   signatories: PackageSignatory[];
   placeholders: PackagePlaceholder[];
+  /** How every party signs this round: digitally, or on paper. Absent means digitally. */
+  signingOption?: "DIGITAL" | "PHYSICAL";
+  /** The copy signed on paper, once one is uploaded; `null` (or absent) until then. */
+  paperUpload?: { uploadedAt: string } | null;
 };
 
 /* ──────────────────────────────── The cases list ────────────────────────────────── */

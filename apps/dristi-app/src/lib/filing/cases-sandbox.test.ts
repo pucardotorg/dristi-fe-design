@@ -438,4 +438,66 @@ describe("signing in the sandbox", () => {
     assert.equal(pkg?.status, "COMPLETE");
     await rejectsWith(api.recordSignature(caseId, participantId, "signed-file-2"), 409);
   });
+
+  const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+
+  it("signs on paper: switch, upload, then everyone confirms", async () => {
+    const { api, caseId, participantId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await rejectsWith(
+      api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "otp-not-received"),
+      409,
+      "E07044",
+    );
+
+    await api.switchToPaperSigning(caseId);
+    await api.switchToPaperSigning(caseId); // already on paper: nothing changes
+    await rejectsWith(api.resendPaperConfirmation(caseId, participantId), 409, "E07045");
+    const uploaded = await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "dsc-not-working");
+    assert.equal(uploaded.signingOption, "PHYSICAL");
+    assert.ok(uploaded.paperUpload);
+    assert.deepEqual(
+      uploaded.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[false, false]],
+    );
+
+    await api.resendPaperConfirmation(caseId, participantId);
+    await rejectsWith(api.confirmPaperSignature(caseId, participantId, "12"), 400, "E07046");
+    await api.confirmPaperSignature(caseId, participantId, "123456");
+    const pkg = await api.getSigningPackage(caseId);
+    assert.equal(pkg?.status, "COMPLETE");
+    assert.deepEqual(
+      pkg?.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[true, true]],
+    );
+    await rejectsWith(api.confirmPaperSignature(caseId, participantId, "123456"), 409, "E07047");
+  });
+
+  it("takes the signed copy as a PDF only, and 'other' only with a note", async () => {
+    const { api, caseId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.switchToPaperSigning(caseId);
+    const photo = new Blob(["x"], { type: "image/jpeg" });
+    await rejectsWith(api.uploadPaperSignedCopy(caseId, photo, "signed.jpg", "other", "x"), 400);
+    await rejectsWith(api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "other"), 400);
+    await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "other", "The printer was out");
+  });
+
+  it("refuses paper once someone has e-signed, and a new round signs digitally again", async () => {
+    const { api, caseId, participantId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.recordSignature(caseId, participantId, "signed-file-1");
+    await rejectsWith(api.switchToPaperSigning(caseId), 409, "E07044");
+
+    await api.returnToDraft(caseId, "Signing on paper instead");
+    await api.submitForSigning(caseId);
+    await api.switchToPaperSigning(caseId);
+    assert.equal((await api.prepareSigningPackage(caseId)).signingOption, "PHYSICAL");
+    await api.returnToDraft(caseId, "Back to e-signing");
+    await api.submitForSigning(caseId);
+    assert.notEqual((await api.prepareSigningPackage(caseId)).signingOption, "PHYSICAL");
+  });
 });

@@ -119,6 +119,38 @@ describe("toSigningPackage", () => {
   it("refuses a body with no current file", () => {
     assert.throws(() => toSigningPackage({ case_id: "case-1" }));
   });
+
+  it("reads a round signed on paper: the upload and each confirmation", () => {
+    const read = toSigningPackage({
+      case_id: "case-1",
+      current_file_id: "scan",
+      signing_option: "PHYSICAL",
+      physical_upload: { uploaded_at: "2026-12-14T10:00:00Z", reason: "OTHER" },
+      signatories: [
+        { case_participant_id: "p1", name: "A", label: "Complainant 1", confirmed: true },
+        { case_participant_id: "p2", name: "B", label: "Complainant 2", confirmed: false },
+      ],
+    });
+    assert.equal(read.signingOption, "PHYSICAL");
+    assert.deepEqual(read.paperUpload, { uploadedAt: "2026-12-14T10:00:00Z" });
+    assert.deepEqual(
+      read.signatories.map((s) => s.confirmed),
+      [true, false],
+    );
+  });
+
+  it("reads a digital round with no upload", () => {
+    const read = toSigningPackage({
+      case_id: "case-1",
+      current_file_id: "f1",
+      signing_option: "DIGITAL",
+      physical_upload: null,
+      signatories: [{ case_participant_id: "p1", has_signed: false, confirmed: null }],
+    });
+    assert.equal(read.signingOption, "DIGITAL");
+    assert.equal(read.paperUpload, null);
+    assert.equal(read.signatories[0].confirmed, undefined);
+  });
 });
 
 describe("who signs", () => {
@@ -218,6 +250,14 @@ describe("applySigningPackage", () => {
     d.sign.requestedAt = earlier;
     assert.equal(applySigningPackage(d, pkg(["p-asha"]), at), false);
     assert.equal(d.sign.signed["sig-c-c1"].at, earlier);
+  });
+
+  it("marks a round signed on paper as paper, whatever made the last change", () => {
+    const d = draft();
+    const paper = { ...pkg(["p-asha"]), signingOption: "PHYSICAL" as const };
+    assert.equal(applySigningPackage(d, paper, at), true);
+    assert.deepEqual(d.sign.signed, { "sig-c-c1": { at, with: "paper" } });
+    assert.equal(d.sign.mode, "upload");
   });
 
   it("clears marks a new round no longer has, and the request with the last of them", () => {

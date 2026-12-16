@@ -37,6 +37,8 @@ export type SigningPackageResponse = {
   affidavit_page?: unknown;
   signatories?: unknown;
   signature_placeholders?: unknown;
+  signing_option?: unknown;
+  physical_upload?: unknown;
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -54,8 +56,16 @@ function toSignatory(row: unknown): PackageSignatory[] {
       label: text(row.label),
       hasSigned: row.has_signed === true,
       ...(typeof row.is_me === "boolean" ? { isMe: row.is_me } : {}),
+      ...(typeof row.confirmed === "boolean" ? { confirmed: row.confirmed } : {}),
     },
   ];
+}
+
+/** The paper upload's time, or `null` until a copy signed on paper is uploaded. */
+function toPaperUpload(value: unknown): SigningPackage["paperUpload"] {
+  if (!isRecord(value)) return null;
+  const uploadedAt = text(value.uploaded_at);
+  return uploadedAt ? { uploadedAt } : null;
 }
 
 function toPlaceholder(row: unknown): PackagePlaceholder[] {
@@ -93,7 +103,14 @@ export function toSigningPackage(body: SigningPackageResponse | null): SigningPa
     placeholders: Array.isArray(body?.signature_placeholders)
       ? body.signature_placeholders.flatMap(toPlaceholder)
       : [],
+    signingOption: body?.signing_option === "PHYSICAL" ? "PHYSICAL" : "DIGITAL",
+    paperUpload: toPaperUpload(body?.physical_upload),
   };
+}
+
+/** This round is signed on paper: a signed copy is uploaded and each signatory confirms it. */
+export function signsOnPaper(pkg: SigningPackage | null | undefined): boolean {
+  return pkg?.signingOption === "PHYSICAL";
 }
 
 /* ─────────────────────────────── Who is signing ─────────────────────────────────── */
@@ -201,10 +218,13 @@ export function applySigningPackage(
   if (!voided.length && !newlySigned.length) return false;
   for (const slot of voided) delete draft.sign.signed[slot];
   if (newlySigned.length) {
-    // Signatures exist, so the complaint is out for e-signature, whoever sent it.
-    draft.sign.mode = "digital";
+    // On paper the backend marks everyone signed at once, when the last of them confirms
+    // the uploaded copy; otherwise the complaint is out for e-signature, whoever sent it.
+    const paper = signsOnPaper(pkg);
+    draft.sign.mode = paper ? "upload" : "digital";
     draft.sign.requestedAt ??= at;
-    for (const slot of newlySigned) draft.sign.signed[slot] ??= { at, with: instrument };
+    const made = paper ? "paper" : instrument;
+    for (const slot of newlySigned) draft.sign.signed[slot] ??= { at, with: made };
   } else if (Object.keys(draft.sign.signed).length === 0) {
     // A new round starts unsigned, and the question how to sign is asked again.
     draft.sign.requestedAt = null;

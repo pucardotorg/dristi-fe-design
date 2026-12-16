@@ -51,6 +51,7 @@ import type {
   FilingDraft,
   PackagePlaceholder,
   PackageSignatory,
+  PaperFallbackReason,
   SigningPackage,
 } from "../types";
 import type { ValidationError, ValidationResult } from "../validation";
@@ -331,6 +332,8 @@ export type SandboxCase = {
   signingRound?: number;
   /** The open signing package, while frozen. */
   signing?: SigningPackage | null;
+  /** How this round is signed; missing means digitally. Set back with every new round. */
+  signingOption?: "DIGITAL" | "PHYSICAL";
   /**
    * The mobile number of the account that started it, which is whose list it is on.
    * Missing on cases stored before the list: they show for every account.
@@ -1388,6 +1391,7 @@ export class SandboxCaseFiling implements CaseFilingRepository {
       c.status = "PENDING_SIGN";
       c.signingRound = (c.signingRound ?? 0) + 1;
       c.signing = null;
+      c.signingOption = "DIGITAL";
       await this.save(c);
     });
   }
@@ -1407,6 +1411,7 @@ export class SandboxCaseFiling implements CaseFilingRepository {
       }
       if (!c.signing) {
         c.signing = signingPackageFor(c);
+        if (c.signingOption === "PHYSICAL") onPaper(c.signing);
         await this.save(c);
       }
       return structuredClone(c.signing);
@@ -1443,31 +1448,104 @@ export class SandboxCaseFiling implements CaseFilingRepository {
       if (!reason.trim()) throw refused(400, "Say why the case goes back to draft.");
       c.status = "DRAFT_IN_PROGRESS";
       c.signing = null;
+      c.signingOption = "DIGITAL";
       await this.save(c);
     });
   }
 
-  /* The sandbox sends nothing: any 6 digits confirms, as demo sign-in does. It still
-     refuses what the backend would: a case that is not frozen for signing. */
-  async sendSigningOtp(caseId: string, signatoryId: string): Promise<void> {
+  /* Signing on paper, as the backend's `physical_sign` does it. Nothing is texted: a
+     signatory's link token is their participant id, and any 6 digits confirm. */
+
+  async switchToPaperSigning(caseId: string): Promise<void> {
     return this.serial(async () => {
       const c = await this.forRead(caseId);
       if (c.status !== "PENDING_SIGN") {
-        throw refused(409, "The case is not pending signature.", "E07004");
+        throw refused(409, "The case is not in a status this step can start from.", "E07004");
       }
-      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
+      if (c.signingOption === "PHYSICAL") return;
+      if (c.signing?.signatories.some((s) => s.hasSigned)) {
+        throw refused(
+          409,
+          "Someone has already signed digitally; return the case to draft to switch.",
+          "E07044",
+        );
+      }
+      c.signingOption = "PHYSICAL";
+      if (c.signing) onPaper(c.signing);
+      await this.save(c);
     });
   }
 
-  async verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean> {
+  async uploadPaperSignedCopy(
+    caseId: string,
+    file: Blob,
+    fileName: string,
+    reason: PaperFallbackReason,
+    note?: string,
+  ): Promise<SigningPackage> {
     return this.serial(async () => {
       const c = await this.forRead(caseId);
-      if (c.status !== "PENDING_SIGN") {
-        throw refused(409, "The case is not pending signature.", "E07004");
+      const pkg = this.paperPackage(c);
+      if (file.type !== "application/pdf" && !/\.pdf$/i.test(fileName)) {
+        throw refused(400, "Upload the signed complaint as a PDF.", "E00400");
       }
-      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
-      return /^\d{6}$/.test(otp);
+      if (reason === "other" && !note?.trim()) throw refused(400, "Say why.", "E00400");
+      // A new copy: every confirmation starts over, on it.
+      pkg.currentFileId = newId();
+      pkg.paperUpload = { uploadedAt: new Date().toISOString() };
+      pkg.status = "OPEN";
+      for (const s of pkg.signatories) {
+        s.confirmed = false;
+        s.hasSigned = false;
+      }
+      await this.save(c);
+      return structuredClone(pkg);
     });
+  }
+
+  async resendPaperConfirmation(caseId: string, caseParticipantId: string): Promise<void> {
+    return this.serial(async () => {
+      this.paperSignatory(await this.forRead(caseId), caseParticipantId);
+    });
+  }
+
+  async confirmPaperSignature(caseId: string, token: string, otp: string): Promise<void> {
+    return this.serial(async () => {
+      const c = await this.forRead(caseId);
+      const signer = this.paperSignatory(c, token);
+      if (!/^\d{6}$/.test(otp)) throw refused(400, "The code is wrong or has expired.", "E07046");
+      signer.confirmed = true;
+      const pkg = this.paperPackage(c);
+      // The last confirmation signs everyone, as the backend does.
+      if (pkg.signatories.every((s) => s.confirmed)) {
+        for (const s of pkg.signatories) s.hasSigned = true;
+        pkg.status = "COMPLETE";
+      }
+      await this.save(c);
+    });
+  }
+
+  /** The open package of a case signed on paper, or the backend's refusal. */
+  private paperPackage(c: SandboxCase): SigningPackage {
+    if (c.status !== "PENDING_SIGN" || !c.signing) {
+      throw refused(409, "The case is not in a status this step can start from.", "E07004");
+    }
+    if (c.signingOption !== "PHYSICAL") {
+      throw refused(409, "This step does not apply to how this case is being signed.", "E07044");
+    }
+    return c.signing;
+  }
+
+  /** A signatory who can still confirm the uploaded copy, or the backend's refusal. */
+  private paperSignatory(c: SandboxCase, caseParticipantId: string): PackageSignatory {
+    const pkg = this.paperPackage(c);
+    if (!pkg.paperUpload) {
+      throw refused(409, "Upload the physically signed copy first.", "E07045");
+    }
+    const signer = pkg.signatories.find((s) => s.caseParticipantId === caseParticipantId);
+    if (!signer) throw refused(400, "The code is wrong or has expired.", "E07046");
+    if (signer.confirmed) throw refused(409, "This signatory has already confirmed.", "E07047");
+    return signer;
   }
 
   async getCase(caseId: string): Promise<CaseRead> {
@@ -1525,6 +1603,13 @@ function missingPieces(c: SandboxCase): ValidationError[] {
   }
   if (!c.affidavit) errors.push({ field: "affidavit", message: "Add the affidavit." });
   return errors;
+}
+
+/** Mark a package as signed on paper: nobody has confirmed a copy, as none is uploaded. */
+function onPaper(pkg: SigningPackage): void {
+  pkg.signingOption = "PHYSICAL";
+  pkg.paperUpload = null;
+  for (const s of pkg.signatories) s.confirmed = false;
 }
 
 /** Where the sandbox puts the signature block: two boxes a row, on the affidavit's page. */
