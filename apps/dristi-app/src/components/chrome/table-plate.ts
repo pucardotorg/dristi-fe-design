@@ -116,6 +116,21 @@ export const TABLE_CELL =
   "h-16 border-b border-hairline px-4 py-2.5 align-middle text-left text-body-compact";
 
 /**
+ * Dashboard summary tables: 48px rows in place of the 64px floor. Add it after `TABLE_CELL`
+ * (`cn(TABLE_CELL, TABLE_CELL_DENSE)`) on every cell of the table.
+ *
+ * The floor above exists so queues, tables worked through row by row, read the same on
+ * every screen. A dashboard table is read across, a dozen rows of figures, and at 64px
+ * "How cases end" stood about 830px tall (owner, 2026-12-17: "card is too big"). The DS has
+ * no compact density, so this is the product's until it does; a DS request is to be sent
+ * once the dashboard work is merged.
+ *
+ * `py-1` is what keeps a row at 48: a count link (`CountButton`) is `min-h-10` for its
+ * touch target, and 40 + 8 is the row. Such rows measure 49 with their hairline.
+ */
+export const TABLE_CELL_DENSE = "h-12 py-1";
+
+/**
  * The header row: no hover (nothing in it is live) and rounded ends, so the strip reads
  * as a well the panel insets rather than a band welded across it.
  *
