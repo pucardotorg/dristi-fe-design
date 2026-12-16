@@ -8,6 +8,7 @@ import {
   ChevronUpIcon,
   DownloadIcon,
   EllipsisVerticalIcon,
+  ListChecksIcon,
   PanelLeftOpenIcon,
   UnplugIcon,
 } from "lucide-react";
@@ -247,12 +248,16 @@ function CaseFileReady({
     <Button
       type="button"
       variant="outline"
-      size="sm"
-      // sm for the shorter height; normal text size kept, sm alone shrinks it.
-      className="text-sm"
+      /* A step down from sm, text with it (owner, 2026-12-16: it read too tall). On touch
+         it keeps the DS's 40px target. */
+      size="xs"
+      className="pointer-coarse:h-10 pointer-coarse:px-3"
       aria-pressed={selecting}
       onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
     >
+      {/* The checklist says it picks several documents (owner, 2026-12-16: "Select" alone
+          didn't say what it did). */}
+      {selecting ? null : <ListChecksIcon data-icon="inline-start" aria-hidden />}
       {selecting ? t("common_cancel") : t("casesCaseFile_select")}
     </Button>
   );
@@ -863,15 +868,26 @@ function CaseFileSelectBar({
       inert={!shown || undefined}
       className={cn(
         "pointer-events-auto flex flex-col gap-2 rounded-xl border border-hairline bg-card px-4 py-3 shadow-modal transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity",
-        compact && "gap-3",
+        /* On the desk, a wide bar on one line: the count and Clear on the left, the acts on
+           the right, as the filings list's bar (owner, 2026-12-16: sized to Download alone it
+           was easy to miss). */
+        compact ? "gap-3" : "w-full max-w-lg",
         !shown &&
           "translate-y-[calc(100%+--spacing(8))] opacity-0 duration-200 motion-reduce:translate-y-0",
       )}
     >
       {error ? <FieldError role="alert">{error}</FieldError> : null}
-      <div className={cn("flex flex-col gap-2", compact && "gap-3")}>
+      <div
+        className={cn(
+          "flex gap-2",
+          compact ? "flex-col gap-3" : "flex-row items-center justify-between gap-6",
+        )}
+      >
         <p
-          className="flex items-center justify-between gap-x-3 text-body-compact text-muted-foreground"
+          className={cn(
+            "flex items-center gap-x-3 text-body-compact text-muted-foreground",
+            compact && "justify-between",
+          )}
           aria-live="polite"
         >
           <span className="tabular-nums">
