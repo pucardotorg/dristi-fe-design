@@ -52,7 +52,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   DOCUMENTS_PAGE_SIZE,
   DOCUMENTS_PAGE_SIZES,
@@ -77,7 +77,6 @@ import {
   personIdentity,
   selectDocuments,
   submittedByName,
-  submittedBySideLabel,
   withProvisionalIds,
   type CaseDocument,
   type DocumentKind,
@@ -1023,6 +1022,10 @@ function SubmittedOn({ document }: { document: CaseDocument }) {
   );
 }
 
+/**
+ * Who put the document on the case: the advocate in Raised by, or "Court"
+ * for the court's own (DOC-13). It used to show only the side.
+ */
 function SubmittedByCell({
   document,
   peopleById,
@@ -1030,24 +1033,7 @@ function SubmittedByCell({
   document: CaseDocument;
   peopleById: Map<string, DocumentPerson>;
 }) {
-  const side = submittedBySideLabel(document, peopleById);
-  const advocate = displayName(submittedByName(document, peopleById));
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          className="justify-start px-2 text-body-compact"
-          aria-label={`${side}, ${advocate}`}
-        >
-          {side}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{advocate}</TooltipContent>
-    </Tooltip>
-  );
+  return <>{displayName(submittedByName(document, peopleById))}</>;
 }
 
 /**
@@ -1111,9 +1097,7 @@ function DocumentsItemList({
                 </span>
               </p>
               <p className="text-caption text-muted-foreground">
-                {submittedBySideLabel(document, peopleById)}
-                <span aria-hidden> · </span>
-                {displayName(submittedByName(document, peopleById))}
+                <SubmittedByCell document={document} peopleById={peopleById} />
               </p>
               {/* The Evidence number column, as the card's last fact. */}
               {evidenceNumberShown(document) ? (

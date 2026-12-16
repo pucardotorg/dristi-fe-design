@@ -207,20 +207,6 @@ export function submittedByRole(
   return peopleById.get(document.submittedById)?.role ?? "";
 }
 
-/**
- * Table shows the party side. Advocate name is the hover/focus detail.
- * Accused is matched first so "Accused counsel" is not read as complainant.
- */
-export function submittedBySideLabel(
-  document: CaseDocument,
-  peopleById: Map<string, DocumentPerson>,
-): string {
-  const role = peopleById.get(document.submittedById)?.role.toLowerCase() ?? "";
-  if (role.includes("accused")) return "Accused";
-  if (role.includes("complainant")) return "Complainant";
-  return submittedByName(document, peopleById);
-}
-
 export function documentSrc(document: CaseDocument): string | undefined {
   if (!document.href) return undefined;
   return document.page ? `${document.href}#page=${document.page}` : document.href;
