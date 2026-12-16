@@ -155,7 +155,7 @@ export type LinkedRecord = {
 
 export type CaseDocument = {
   id: string;
-  /** The registry's own identifier for the filing — what the search matches. */
+  /** The identifier the system gave the document when it was stored. */
   filingId: string;
   title: string;
   type: DocumentTypeId;
@@ -166,8 +166,8 @@ export type CaseDocument = {
   linkedApplication: LinkedRecord | null;
   linkedHearing: LinkedRecord | null;
   /**
-   * DOC-1, DOC-2…, counted within the case, given when the document enters
-   * the record (DSB-15). Null until then. Stays after marking.
+   * The Document number: the stored identifier, shown once the document is
+   * on the record (DOC-15). Null until then. Stays after marking.
    */
   provisionalId: string | null;
   /** P1, P2… or D1, D2…, given at marking (DSB-14). Null until marked. */
@@ -390,7 +390,7 @@ export function selectDocuments(options: {
   kind: DocumentKind;
   typeId: DocumentTypeId | null;
   submittedById: string | null;
-  /** Case-insensitive fragment of the title, DOC-n or evidence number;
+  /** Case-insensitive fragment of the title, document number or evidence number;
    *  empty/whitespace means no search. */
   filingQuery?: string;
   /** A pager size, or any count when the list grows by "Show more". */
@@ -473,7 +473,8 @@ export function documentFromFiling(item: ApplicationRecord): CaseDocument {
   const file = files[0];
   return {
     id: item.id,
-    filingId: item.id,
+    /* The number allotted on submission, as its application shows it. */
+    filingId: item.temporaryId ?? item.id,
     title: item.name,
     type: FILING_TYPE[item.source.type] ?? "evidence",
     submissionStatus: documentStatusFromFiling(item.status),
@@ -503,11 +504,12 @@ export function documentsFromApplication(item: ApplicationRecord): CaseDocument[
   const submittedOn = item.submittedOn ?? item.createdOn;
   const row = (
     id: string,
+    filingId: string,
     title: string,
     files: { label: string; src: string }[],
   ): CaseDocument => ({
     id,
-    filingId: id,
+    filingId,
     title,
     type: "application",
     submissionStatus: "submitted",
@@ -524,6 +526,9 @@ export function documentsFromApplication(item: ApplicationRecord): CaseDocument[
   return (item.source.attachments ?? []).map((attachment, index) =>
     row(
       `${item.id}:attachment-${index}`,
+      /* Demo stand-in: the application's number and the attachment's place
+         in it, until the backend stores attachments with their own id. */
+      `${item.temporaryId ?? item.id}-${index + 1}`,
       attachment.label,
       attachment.files.flatMap((file) =>
         file.href ? [{ label: file.label, src: file.href }] : [],
@@ -616,27 +621,24 @@ export function documentNotSubmitted(document: CaseDocument): boolean {
 }
 
 /**
- * Give every document on the record its DOC-n, in the order it entered the
- * record, counted within the case (DSB-15). Drafts and documents waiting for
- * a signature are not on the record yet and get none. Bail bonds are the
- * tab's sibling population and the court's papers are not listed, so only
- * the Documents list is counted.
+ * Give every document on the record its Document number: the identifier the
+ * system already gave it when it was stored, with no numbering of its own
+ * (DOC-15). Drafts and documents waiting for a signature are not on the
+ * record yet and get none. Bail bonds are the tab's sibling population, so
+ * only the Documents list is numbered.
  */
 export function withProvisionalIds(documents: CaseDocument[]): CaseDocument[] {
-  const order = documents
-    .filter(
-      (document) => !documentNotSubmitted(document) && documentKind(document.type) === "documents",
-    )
-    .sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.id.localeCompare(b.id));
-  const ids = new Map(order.map((document, index) => [document.id, `DOC-${index + 1}`]));
   return documents.map((document) => ({
     ...document,
-    provisionalId: ids.get(document.id) ?? null,
+    provisionalId:
+      !documentNotSubmitted(document) && documentKind(document.type) === "documents"
+        ? document.filingId
+        : null,
   }));
 }
 
-/** The Evidence number column: the evidence number once marked, the DOC-n
- *  in its place until then (DSB-10). */
+/** The Evidence number column: the evidence number once marked, the
+ *  Document number in its place until then. */
 export function evidenceNumberShown(document: CaseDocument): string | null {
   return document.evidenceNumber ?? document.provisionalId;
 }

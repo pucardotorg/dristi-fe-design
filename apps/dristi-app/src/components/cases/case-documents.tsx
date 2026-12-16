@@ -285,7 +285,7 @@ function DocumentsReady({
 
   /* The filed memos and affidavits are rows like any other; theirs open the
      filing itself, with its step (PM, Oct 8). */
-  /* Every document carries its DOC-n (DSB-15). One still a draft or
+  /* Every document carries its Document number (DOC-15). One still a draft or
      waiting for a signature is only under Needs attention (DSB-09). */
   /* What the court marked in this visit, over what the record already
      carries (DSB-14). */
@@ -350,7 +350,7 @@ function DocumentsReady({
   const openFiling = filings.find((item) => item.id === filingOpen) ?? null;
 
   /* Every row in the list is on the record, so every row opens as a document,
-     with its DOC-n; a filing's own steps are reached from Needs attention. */
+     with its number; a filing's own steps are reached from Needs attention. */
   function openRecord(document: CaseDocument) {
     if (document.id === BOND_ROW_ID && bail) {
       bail.openStatus();
@@ -1115,9 +1115,9 @@ function DocumentsItemList({
 }
 
 /**
- * The provisional DOC-n until the court marks it; the evidence number in its
+ * The Document number until the court marks it; the evidence number in its
  * place after (DSB-10). A mark is the court's act on the document, so it
- * reads as a badge; the DOC-n is only an identifier.
+ * reads as a badge; the Document number is only an identifier.
  */
 function EvidenceNumber({
   document,
