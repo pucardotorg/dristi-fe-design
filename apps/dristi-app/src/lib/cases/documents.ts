@@ -38,8 +38,20 @@ export type DocumentTypeId =
   | "bail-bond"
   | "court-record";
 
-/** Where a document came from, shown under its title (DSB-22). */
-export type DocumentSourceId = "complaint" | "application" | "submission" | "deposition" | "court";
+/**
+ * The flow a document came in through, shown under its title (view-case
+ * §10.1, DOC-11). Recording statements is the PRD's name for depositions,
+ * whose flow is still to be built; Vakalatnama generation is left out until
+ * that feature exists.
+ */
+export type DocumentSourceId =
+  | "filing"
+  | "application"
+  | "bail-bond"
+  | "submission"
+  | "join-case"
+  | "payment"
+  | "recording-statements";
 
 /**
  * Held for every document, never shown as a column (DSB-05). A draft or one
@@ -74,12 +86,15 @@ export const DOCUMENT_TYPES: {
 /** The Type filter: the six of DSB-11 in the PRD's order, and Vakalatnama (DOC-12). */
 export const DOCUMENT_FILTER_TYPES = DOCUMENT_TYPES.filter((item) => item.kind === "documents");
 
+/** In §10.1's order: the Source filter lists them so. */
 export const DOCUMENT_SOURCES: { id: DocumentSourceId; label: string }[] = [
-  { id: "complaint", label: "Complaint" },
+  { id: "filing", label: "Filing" },
   { id: "application", label: "Application" },
+  { id: "bail-bond", label: "Bail bond" },
   { id: "submission", label: "Submitted directly" },
-  { id: "deposition", label: "Deposition" },
-  { id: "court", label: "Court" },
+  { id: "join-case", label: "Join a case" },
+  { id: "payment", label: "Payment" },
+  { id: "recording-statements", label: "Recording statements" },
 ];
 
 export const DOCUMENT_STATUSES: { id: DocumentStatus; label: string }[] = [

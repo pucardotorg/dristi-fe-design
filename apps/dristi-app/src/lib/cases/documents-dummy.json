@@ -34,7 +34,7 @@
       "submissionStatus": "Pending review",
       "submittedOn": "2026-08-14",
       "submittedById": "ADV-A-001",
-      "source": "Court",
+      "source": "Bail bond",
       "evidenceNumber": null,
       "href": "/case-file/08-examination-of-accused.pdf",
       "page": 1
@@ -46,7 +46,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-08-12",
       "submittedById": "PARTY-A-001",
-      "source": "Court",
+      "source": "Bail bond",
       "evidenceNumber": null,
       "href": "/case-file/21-bail-bonds.pdf",
       "page": 2
@@ -137,7 +137,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-10-20",
       "submittedById": "ADV-A-001",
-      "source": "Deposition",
+      "source": "Recording statements",
       "linkedHearing": {
         "id": "KL-DUMMY-001386-2025-HR3",
         "label": "Evidence of accused — 20 October 2025"
@@ -153,7 +153,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-09-15",
       "submittedById": "ADV-C-001",
-      "source": "Deposition",
+      "source": "Recording statements",
       "linkedHearing": {
         "id": "KL-DUMMY-001386-2025-HR6",
         "label": "Evidence of complainant — 15 September 2025"
@@ -169,7 +169,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-08-12",
       "submittedById": "PARTY-A-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/04-vakalats.pdf",
       "page": 2
@@ -181,7 +181,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-28",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/03-affidavits.pdf",
       "page": 3
@@ -193,7 +193,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-18",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": "P2",
       "href": "/case-file/02-initial-filings.pdf",
       "page": 5
@@ -205,7 +205,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-16",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/04-vakalats.pdf",
       "page": 3
@@ -217,7 +217,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-16",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": "P1",
       "href": "/case-file/02-initial-filings.pdf",
       "page": 4
@@ -229,7 +229,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-07-16",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/03-affidavits.pdf",
       "page": 2
@@ -241,7 +241,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-06-20",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/02-initial-filings.pdf",
       "page": 2
@@ -253,7 +253,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-06-20",
       "submittedById": "ADV-C-001",
-      "source": "Complaint",
+      "source": "Filing",
       "evidenceNumber": null,
       "href": "/case-file/02-initial-filings.pdf",
       "page": 3
@@ -278,7 +278,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-08-18",
       "submittedById": "PARTY-A-001",
-      "source": "Court",
+      "source": "Submitted directly",
       "evidenceNumber": null,
       "href": "/case-file/08-examination-of-accused.pdf",
       "page": 2
@@ -290,7 +290,7 @@
       "submissionStatus": "Submitted",
       "submittedOn": "2025-10-13",
       "submittedById": "PARTY-A-001",
-      "source": "Court",
+      "source": "Submitted directly",
       "linkedHearing": {
         "id": "KL-DUMMY-001386-2025-HR4",
         "label": "Examination of accused under S. 351 BNSS — 13 October 2025"
@@ -309,7 +309,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -321,7 +321,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -333,7 +333,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -345,7 +345,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -357,7 +357,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -369,7 +369,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-28",
         "submittedById": "c-1002-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -381,7 +381,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-07-27",
         "submittedById": "c-1002-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
@@ -395,7 +395,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -407,7 +407,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -419,7 +419,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -431,7 +431,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -443,7 +443,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -455,7 +455,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-04-02",
         "submittedById": "c-1004-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -467,7 +467,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-05-11",
         "submittedById": "c-1004-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
@@ -481,7 +481,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -493,7 +493,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -505,7 +505,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": "P1",
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -517,7 +517,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -529,7 +529,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -541,7 +541,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2023-02-14",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -566,7 +566,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-06-16",
         "submittedById": "c-1005-counsel-c-0",
-        "source": "Deposition",
+        "source": "Recording statements",
         "evidenceNumber": null,
         "href": "/case-file/05-evidence-of-complainant.pdf",
         "page": 4
@@ -580,7 +580,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -592,7 +592,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -604,7 +604,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": "P1",
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -616,7 +616,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": "P2",
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -628,7 +628,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -640,7 +640,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-02-14",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -652,7 +652,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-05-06",
         "submittedById": "tw-c-412-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
@@ -664,7 +664,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-08-11",
         "submittedById": "tw-c-412-counsel-c-0",
-        "source": "Deposition",
+        "source": "Recording statements",
         "evidenceNumber": null,
         "href": "/case-file/05-evidence-of-complainant.pdf",
         "page": 4
@@ -678,7 +678,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -690,7 +690,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -702,7 +702,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -714,7 +714,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -726,7 +726,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -738,7 +738,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-01-22",
         "submittedById": "tw-c-88-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -750,7 +750,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-07-14",
         "submittedById": "tw-c-88-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
@@ -764,7 +764,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -776,7 +776,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -788,7 +788,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": "P1",
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -800,7 +800,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -812,7 +812,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -824,7 +824,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-06-03",
         "submittedById": "tw-c-941-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -836,7 +836,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-09-19",
         "submittedById": "tw-c-941-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
@@ -850,7 +850,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -862,7 +862,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -874,7 +874,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -886,7 +886,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -898,7 +898,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -910,7 +910,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2026-03-18",
         "submittedById": "tw-c-1102-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -924,7 +924,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 1
@@ -936,7 +936,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 3
@@ -948,7 +948,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 5
@@ -960,7 +960,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/02-initial-filings.pdf",
         "page": 6
@@ -972,7 +972,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/03-affidavits.pdf",
         "page": 1
@@ -984,7 +984,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-03-09",
         "submittedById": "tw-c-217-counsel-c-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 1
@@ -996,7 +996,7 @@
         "submissionStatus": "Submitted",
         "submittedOn": "2025-11-27",
         "submittedById": "tw-c-217-counsel-a-0",
-        "source": "Complaint",
+        "source": "Filing",
         "evidenceNumber": null,
         "href": "/case-file/04-vakalats.pdf",
         "page": 3
