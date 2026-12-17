@@ -199,6 +199,15 @@ export function CaseParticipants({
                 <span className="tabular-nums">
                   {plural(file.counts.witnesses, "witness", "witnesses")}
                 </span>
+                {/* Office members join the count once the case has any (owner, Dec 17). */}
+                {file.counts.support > 0 ? (
+                  <>
+                    {" · "}
+                    <span className="tabular-nums">
+                      {plural(file.counts.support, "office member", "office members")}
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
             {/* The one teal in the region (Ration teal). The universal
