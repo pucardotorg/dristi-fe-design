@@ -368,22 +368,25 @@ function MasterList({
                    complainant's, `DW` the accused's, `CW` the court's — so
                    colouring the number itself needs no second label, and
                    the side is never colour alone. Before an order gives a
-                   number (PTY-40) the pill says so, and the pane names the
-                   side in words (owner, Dec 17). */
+                   number (PTY-40) there is no pill: plain muted text, so it
+                   is never read as a number at a glance (owner, Dec 17). The
+                   pane names the side in words. */
                 badge={
-                  <SidePill side={row.side}>
-                    {/* The whole row is a link, and the pill carries no name of its
-                        own, so the number takes the face without a control. */}
-                    {row.number ? (
+                  row.number ? (
+                    <SidePill side={row.side}>
+                      {/* The whole row is a link, and the pill carries no name of its
+                          own, so the number takes the face without a control. */}
                       <Identifier
                         value={row.number}
                         label={t("caseParticipants_witnessNumber")}
                         copyable={false}
                       />
-                    ) : (
-                      t("caseParticipants_witnessNoNumber")
-                    )}
-                  </SidePill>
+                    </SidePill>
+                  ) : (
+                    <span className="text-caption text-muted-foreground">
+                      {t("caseParticipants_witnessNoNumber")}
+                    </span>
+                  )
                 }
                 selected={row.id === selectedId}
                 quietDefault={!chosen}
