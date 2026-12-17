@@ -158,8 +158,18 @@ describe("needs you", () => {
     for (const c of cards) assert.ok(c.rows.length > 0);
   });
 
-  it("holds only the magistrate's lists: the CMO's process is on the scrutiny officer's seat", () => {
-    for (const c of cards) assert.ok(["ready", "far", "silent"].includes(c.id), c.id);
+  it("holds only the magistrate's lists, in note §2 order: the CMO's process is on the scrutiny officer's seat", () => {
+    const order = ["ready", "far", "silent", "undated"];
+    const ids = cards.map((c) => c.id as string);
+    assert.deepEqual(ids, order.filter((id) => ids.includes(id)));
+  });
+
+  it("lists the undated cases, and each opens scheduling: the magistrate gives the dates", () => {
+    const undated = cards.find((c) => c.id === "undated");
+    assert.ok(undated, "the demo court has undated cases");
+    assert.equal(undated.rows.length, (dashList("undated", docket).rows ?? []).length);
+    assert.ok(!undated.inert);
+    for (const r of undated.rows) assert.equal(r.opens, "the scheduling flow for this case");
   });
 
   it("gives every case somewhere to open", () => {

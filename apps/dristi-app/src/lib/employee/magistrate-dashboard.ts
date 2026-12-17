@@ -274,6 +274,7 @@ const OPENS = {
   unpaid: "the payment task for this process",
   summons: "the case's process status",
   overdue: "the case file",
+  undated: "the scheduling flow for this case",
 } as const;
 
 export type NeedsCard = {
@@ -324,11 +325,17 @@ function byNextHearing(rows: NeedsRow[]): NeedsRow[] {
 }
 
 /**
- * The magistrate's lists: the judgments waiting on them, dates set far off, and cases
- * gone silent. Each card previews its cases by next hearing, soonest first, and opens its
- * list's own page. An empty list is left out until its first case. The CMO's process to
- * chase left this page on 2026-12-17 (owner): the CMO signs in as the scrutiny officer and
- * has it on their own dashboard (`cmoCards`).
+ * The magistrate's lists, in note 1.2 §2 order: the judgments waiting on them, dates set far
+ * off, cases gone silent, and cases with no next hearing date. Each card previews its cases
+ * by next hearing, soonest first (the undated ones, having none, longest waiting first), and
+ * opens its list's own page. An empty list is left out until its first case. The CMO's
+ * process to chase left this page on 2026-12-17 (owner): the CMO signs in as the scrutiny
+ * officer and has it on their own dashboard (`cmoCards`).
+ *
+ * No next hearing date joined on 2026-12-17 (owner, from the board-vs-built canvas page):
+ * the magistrate gives the dates, so here its rows open scheduling (§2d, "link to schedule
+ * hearings"), as its list page's rows already do; on the CMO's and the bench clerk's seats
+ * the same rows open nothing.
  */
 export function needsCards(docket: CourtDocket): NeedsCard[] {
   const fromList = (id: "ready" | "far" | "silent", noun: string, fact: string): NeedsCard => {
@@ -350,6 +357,7 @@ export function needsCards(docket: CourtDocket): NeedsCard[] {
     fromList("ready", "awaiting judgment", "Days since reserved"),
     fromList("far", "dated far off", "Days past the usual gap"),
     fromList("silent", "gone silent", "Days silent"),
+    seatCard(docket, "undated", "with no next hearing date", "Days since the last hearing", OPENS.undated, false),
   ].filter((card) => card.rows.length > 0);
 }
 
