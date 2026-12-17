@@ -244,14 +244,16 @@ function CaseFileReady({
     setMarking([...targets.values()]);
   }
 
-  const selectToggle = (
+  /* `full`: the side panel on phones and tablets, where it spans the panel under the
+     heading at full size (owner, Dec 17). On the desk it sits beside the heading. */
+  const selectToggle = (full = false) => (
     <Button
       type="button"
       variant="outline"
       /* A step down from sm, text with it (owner, 2026-12-16: it read too tall). On touch
          it keeps the DS's 40px target. */
-      size="xs"
-      className="pointer-coarse:h-10 pointer-coarse:px-3"
+      size={full ? "default" : "xs"}
+      className={full ? "w-full" : "pointer-coarse:h-10 pointer-coarse:px-3"}
       aria-pressed={selecting}
       onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
     >
@@ -352,16 +354,18 @@ function CaseFileReady({
         {/* Only the list scrolls: the heading, with Select beside it, stays put
             above it, and the close button with it (owner, Dec 10). */}
         <SheetContent side="left" className="w-full gap-0 overflow-hidden p-0 sm:max-w-sm">
-          {/* Make selection sits under the heading, not beside it: beside it, in a phone's
-              panel, it squeezed "Case file" onto two lines (owner, Dec 17). */}
-          <SheetHeader className="shrink-0 items-start gap-3 border-b border-hairline pr-14">
-            <div className="flex min-w-0 flex-col gap-0.5">
+          {/* Make selection sits under the heading at full width, not beside it: beside it,
+              in a phone's panel, it squeezed "Case file" onto two lines (owner, Dec 17). */}
+          <SheetHeader className="shrink-0 items-stretch gap-3 border-b border-hairline">
+            {/* Only the heading keeps clear of the close button; the button below spans
+                the panel, lining up with the list's rows. */}
+            <div className="flex min-w-0 flex-col gap-0.5 pr-10">
               <SheetTitle className="text-title-s font-semibold">
                 {t("casesCaseFile_caseFile")}
               </SheetTitle>
               <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
             </div>
-            {selectToggle}
+            {selectToggle(true)}
           </SheetHeader>
           {/* Room under the last row while selecting, so the bar never covers it. */}
           <div
@@ -393,7 +397,7 @@ function CaseFileReady({
               headings and the PDF/Digital switch share one centre line. */}
           <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 pl-2">
             <h2 className="text-body font-semibold">{t("casesCaseFile_caseFile")}</h2>
-            {selectToggle}
+            {selectToggle()}
           </div>
           <ScrollArea type="always" className="min-h-0 flex-1">
             <nav aria-label={t("casesCaseFile_caseFile")}>
