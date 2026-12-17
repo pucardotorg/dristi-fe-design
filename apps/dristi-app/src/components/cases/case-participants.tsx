@@ -25,13 +25,11 @@ import {
 } from "@/components/ui/description-list";
 import { Separator } from "@/components/ui/separator";
 import {
-  ADDED_BY_LABEL,
   PARTY_INLINE_LABEL,
   PARTY_ROLE_LABEL,
   participantHref,
   type PartySideId,
   type WitnessSideId,
-  witnessesForLitigant,
   type CaseWitness,
   type Litigant,
   type ParticipantsFile,
@@ -249,7 +247,6 @@ export function CaseParticipants({
                 <LitigantDetail
                   file={file}
                   litigant={litigant}
-                  caseId={caseId}
                   caseRef={caseRef}
                   viewerSide={viewerSide}
                   viewerCanAct={viewerCanAct}
@@ -637,20 +634,17 @@ function FactWell({
 function LitigantDetail({
   file,
   litigant,
-  caseId,
   caseRef,
   viewerSide,
   viewerCanAct,
 }: {
   file: ParticipantsFile;
   litigant: Litigant;
-  caseId: string;
   caseRef: CaseRef;
   viewerSide: PartySideId;
   viewerCanAct: boolean;
 }) {
   const t = useTranslations();
-  const linkedWitnesses = witnessesForLitigant(file, litigant.id);
   const sections: { id: string; title: string; facts: ReactNode }[] = [];
 
   /* "Representation", not the mockup's "Assigned advocates": the section has
@@ -760,28 +754,6 @@ function LitigantDetail({
     });
   }
 
-  if (linkedWitnesses.length > 0) {
-    sections.push({
-      id: "participant-linked-witnesses",
-      title: "Linked witnesses",
-      facts: linkedWitnesses.map((witness) => (
-        <FactWell
-          key={witness.id}
-          primary={witness.name}
-          secondary={
-            /* The well is a link — the face without a nested control. */
-            <Identifier
-              value={witness.number}
-              label={t("caseParticipants_witnessNumber")}
-              copyable={false}
-            />
-          }
-          href={participantHref(caseId, witness.id)}
-        />
-      )),
-    });
-  }
-
   return (
     <div className="@container flex min-w-0 flex-col gap-6">
       <DetailHeader
@@ -883,22 +855,15 @@ function WitnessDetail({ witness, viewerSide }: { witness: CaseWitness; viewerSi
       />
 
       <DetailSection id="participant-witness-record" title={t("caseParticipants_onTheRecord")}>
-        {/* Three facts across rather than three bars down: this is the whole
-            of what the record holds about a witness, and a label with a
-            one-word value wants a third of this pane, not all of it. */}
+        {/* The side is what the record holds about a witness: who added them
+            and the linked party were dropped, since both follow from the side
+            (PTY-15, PTY-16). Kept in the grid so it takes a third of the pane,
+            not all of it. */}
         <DescriptionList className="grid min-w-0 items-start gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
           <WitnessFact
             term={t("caseParticipants_side")}
             value={witness.side === "neither" ? "Neither party" : PARTY_ROLE_LABEL[witness.side]}
           />
-          {/* The noun form. This is a value in a label→value well sitting
-              beside "Side | Complainant" — the inline register would put two
-              forms of one word on adjacent facts. */}
-          <WitnessFact
-            term={t("caseParticipants_addedBy")}
-            value={ADDED_BY_LABEL[witness.addedBy]}
-          />
-          <WitnessFact term={t("caseParticipants_linkedParty")} value={witness.linkedParty?.name} />
         </DescriptionList>
       </DetailSection>
 
