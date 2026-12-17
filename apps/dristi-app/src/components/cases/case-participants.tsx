@@ -178,9 +178,12 @@ export function CaseParticipants({
           what it added, the Representation sections render it live. The
           section itself stays a server component. */}
       <PartiesLiveProvider>
-        <RestingCard className="min-w-0">
-          <CardContent className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-2">
+        {/* The card's own 24px rhythm is set per block instead: the header
+            strip sits at 16px above and below, the list keeps 24px (owner,
+            Dec 17: the header read too airy). */}
+        <RestingCard className="min-w-0 gap-0 py-0">
+          <CardContent className="flex min-w-0 flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
               <h2 id={HEADING_ID} className="text-body font-semibold">
                 {t("caseParticipants_parties")}
               </h2>
@@ -237,7 +240,7 @@ export function CaseParticipants({
             already returns the reader wherever they came from, and a stacked
             list keeps the other participants one scroll away rather than one
             navigation away (RESPONSIVE — stack before splitting). */}
-          <CardContent className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,18rem)_auto_minmax(0,1fr)]">
+          <CardContent className="grid min-w-0 items-start gap-6 py-6 lg:grid-cols-[minmax(0,18rem)_auto_minmax(0,1fr)]">
             <MasterList
               file={file}
               caseId={caseId}
