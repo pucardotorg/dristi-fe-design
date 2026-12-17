@@ -302,6 +302,8 @@ function SectionNote({ children }: { children: ReactNode }) {
 const LITIGANTS_GROUP_ID = "participants-litigants-group";
 const WITNESSES_GROUP_ID = "participants-witnesses-group";
 const OFFICE_GROUP_ID = "participants-office-group";
+/* Room either side of the hairline, none at the list's own top and bottom. */
+const GROUP_SLOT = "min-w-0 py-3 first:pt-0 last:pb-0";
 
 /** "Junior" · "Clerk", as the office register names the role. */
 const OFFICE_ROLE_KEY = {
@@ -327,18 +329,19 @@ function MasterList({
   chosen: boolean;
 }) {
   const t = useTranslations();
-  /* Keyed on whether the open row is inside, so a closed group reopens when
-     someone in it is opened (see `ParticipantGroup`). */
-  const holds = (ids: string[]) => (selectedId !== undefined && ids.includes(selectedId) ? 1 : 0);
+  const holds = (ids: string[]) => selectedId !== undefined && ids.includes(selectedId);
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <nav aria-labelledby={LITIGANTS_GROUP_ID} className="min-w-0">
+    /* A hairline between the groups, so each heading reads as the start of
+       its own section (owner, Dec 17). */
+    <div className="flex min-w-0 flex-col divide-y divide-hairline">
+      <nav aria-labelledby={LITIGANTS_GROUP_ID} className={GROUP_SLOT}>
         <ParticipantGroup
-          key={`litigants-${holds(file.litigants.map((row) => row.id))}`}
           id={LITIGANTS_GROUP_ID}
           label={t("caseParticipants_allParties")}
           count={file.litigants.length}
           defaultOpen
+          holdsSelection={holds(file.litigants.map((row) => row.id))}
+          quietDefault={!chosen}
         >
           <ul className="flex min-w-0 flex-col gap-1 max-lg:gap-2">
             {file.litigants.map((row) => (
@@ -372,13 +375,14 @@ function MasterList({
         </ParticipantGroup>
       </nav>
 
-      <nav aria-labelledby={WITNESSES_GROUP_ID} className="min-w-0">
+      <nav aria-labelledby={WITNESSES_GROUP_ID} className={GROUP_SLOT}>
         <ParticipantGroup
-          key={`witnesses-${holds(file.witnesses.map((row) => row.id))}`}
           id={WITNESSES_GROUP_ID}
           label={t("caseParticipants_witnesses")}
           count={file.witnesses.length}
           defaultOpen
+          holdsSelection={holds(file.witnesses.map((row) => row.id))}
+          quietDefault={!chosen}
         >
           {/* The list always renders: after the register's rows come the
             viewer's own applications still with the magistrate — greyed,
@@ -433,13 +437,14 @@ function MasterList({
           are in. Starts closed, being the group read least (owner, Dec 17);
           absent when no office has anyone on the case. */}
       {file.supportPeople.length > 0 ? (
-        <nav aria-labelledby={OFFICE_GROUP_ID} className="min-w-0">
+        <nav aria-labelledby={OFFICE_GROUP_ID} className={GROUP_SLOT}>
           <ParticipantGroup
-            key={`office-${holds(file.supportPeople.map((person) => person.id))}`}
             id={OFFICE_GROUP_ID}
             label={t("caseParticipants_officeMembers")}
             count={file.supportPeople.length}
-            defaultOpen={holds(file.supportPeople.map((person) => person.id)) === 1}
+            defaultOpen={holds(file.supportPeople.map((person) => person.id))}
+            holdsSelection={holds(file.supportPeople.map((person) => person.id))}
+            quietDefault={!chosen}
           >
             <ul className="flex min-w-0 flex-col gap-1 max-lg:gap-2">
               {file.supportPeople.map((person) => (
