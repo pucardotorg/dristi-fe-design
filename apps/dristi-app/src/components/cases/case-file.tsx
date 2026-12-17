@@ -382,7 +382,10 @@ function CaseFileReady({
         variant="raised"
         className="flex min-h-0 flex-1 flex-col overflow-hidden py-0 hover:bg-card md:pointer-fine:flex-row md:landscape:flex-row md:pointer-fine:items-stretch md:landscape:items-stretch md:pointer-fine:gap-0 md:landscape:gap-0"
       >
-        <div className="hidden min-h-0 w-72 shrink-0 flex-col gap-2 overflow-hidden p-4 md:pointer-fine:flex md:landscape:flex">
+        {/* 20rem from 1280px, up from 18rem (owner, Dec 17): the list read cramped. The
+            document beside it gives up the 32px. Below 1280px it keeps 18rem: at 1024px
+            with the side menu open the document would be narrower than the list. */}
+        <div className="hidden min-h-0 w-72 shrink-0 xl:w-80 flex-col gap-2 overflow-hidden p-4 md:pointer-fine:flex md:landscape:flex">
           {/* The row height of the document's title bar beside it, so the two
               headings and the PDF/Digital switch share one centre line. */}
           <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 pl-2">
@@ -823,22 +826,24 @@ function CaseFileSelectBar({
 }) {
   const t = useTranslations();
   const shown = count > 0 || Boolean(error);
-  /* Alone (no Mark as evidence), Download is as wide as the two buttons side by side, so
-     the bar is as easy to notice as the court's (owner, 2026-12-16). */
+  /* On the desk the bar has one width, 26rem, whatever it says (owner, Dec 17): sized to
+     its content, a long "can't be marked" message stretched it across the page. The
+     message wraps instead, and the buttons share the width, so Download alone is as wide
+     as the two side by side. */
   const download = (
     <Button
       type="button"
       variant={onMark ? "outline" : "default"}
       disabled={busy}
       onClick={onDownload}
-      className={cn(!onMark && "w-64")}
+      className="flex-1"
     >
       <DownloadIcon data-icon="inline-start" aria-hidden />
       {busy ? t("casesCaseFile_preparing") : t("casesCaseFile_download")}
     </Button>
   );
   const mark = onMark ? (
-    <Button type="button" onClick={onMark} className={cn(compact && "flex-1")}>
+    <Button type="button" onClick={onMark} className="flex-1">
       {t("casesCaseFile_markAsEvidence")}
     </Button>
   ) : null;
@@ -868,7 +873,7 @@ function CaseFileSelectBar({
       inert={!shown || undefined}
       className={cn(
         "pointer-events-auto flex flex-col gap-2 rounded-xl border border-hairline bg-card px-4 py-3 shadow-modal transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity",
-        compact && "gap-3",
+        compact ? "gap-3" : "w-[min(100%,26rem)]",
         !shown &&
           "translate-y-[calc(100%+--spacing(8))] opacity-0 duration-200 motion-reduce:translate-y-0",
       )}
