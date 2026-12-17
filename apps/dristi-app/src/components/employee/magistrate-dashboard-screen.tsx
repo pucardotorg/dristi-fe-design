@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRightIcon, ConstructionIcon, LayoutGridIcon, ListIcon, PencilIcon } from "lucide-react";
 
 import { useCourt } from "@/components/court/court-provider";
+import { HearingGapsPanel, ProcessTimesPanel } from "@/components/employee/bench-clerk-panels";
 import { DashboardDate } from "@/components/employee/dashboard-date";
 import { CountBarChart, type CountBar } from "@/components/employee/count-bar-chart";
 import { TargetDialog } from "@/components/employee/court-dashboard-for-you";
@@ -628,7 +629,8 @@ const CARDS_ON_SERVER = (): NeedsLayout => "cards";
 
 /**
  * The seat's own: the magistrate's judgments first, then their lists; the CMO's lists alone
- * on theirs; the bench clerk's register check, then their lists.
+ * on theirs; the bench clerk's lists, then the register check, the time between hearings and
+ * the time process takes.
  */
 function NeedsYou({
   docket,
@@ -652,10 +654,8 @@ function NeedsYou({
       <h2 id="needs-you" className="sr-only">
         Needs you
       </h2>
-      {/* The magistrate's own measure leads (owner, 2026-12-16), then their lists; the bench
-          clerk's register check leads theirs the same way (owner, 2026-12-17). */}
+      {/* The magistrate's own measure leads (owner, 2026-12-16), then their lists. */}
       {judgments ? <JudgmentPanel docket={docket} court={court} /> : null}
-      {registers ? <RegisterCheck docket={docket} /> : null}
       {cards.length ? (
         /* One panel holding the seat's lists, as cards or as a list, the reader's choice
            (owner, 2026-12-17). Cards sit side by side by the panel's own width: three across
@@ -706,6 +706,23 @@ function NeedsYou({
       ) : (
         <NothingWaiting />
       )}
+
+      {/* The bench clerk's monthly and slower work, under the daily lists (owner, 2026-12-17):
+          the register check to tick against paper, then how far apart hearings are set and how
+          long process takes (note 1.2 §4 B and D). */}
+      {registers ? (
+        <>
+          <RegisterCheck docket={docket} />
+          {/* Side by side once the column is wide enough for both tables, stacked below that
+              (owner, 2026-12-17, board 1). */}
+          <div className="@container min-w-0">
+            <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <HearingGapsPanel docket={docket} />
+              <ProcessTimesPanel docket={docket} />
+            </div>
+          </div>
+        </>
+      ) : null}
 
       <NotBuiltDialog
         item={opening?.title ?? null}
