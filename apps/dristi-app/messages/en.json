@@ -2158,7 +2158,7 @@
   "casesCaseFile_actionsForLabel": "Actions for {label}",
   "casesCaseFile_browseCaseFile": "Browse case file",
   "casesCaseFile_caseFile": "Case file",
-  "casesCaseFile_select": "Select",
+  "casesCaseFile_select": "Make selection",
   "casesCaseFile_selectedDocuments": "Selected documents",
   "casesCaseFile_tickAtLeastOneDocument": "Tick at least one document.",
   "casesCaseFile_theDocumentsCouldNotBeDownloaded": "The documents could not be downloaded. Try again.",

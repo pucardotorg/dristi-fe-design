@@ -256,7 +256,8 @@ function CaseFileReady({
       onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
     >
       {/* The checklist says it picks several documents (owner, 2026-12-16: "Select" alone
-          didn't say what it did). */}
+          didn't say what it did), and the label now says it too: Make selection (owner,
+          Dec 17). */}
       {selecting ? null : <ListChecksIcon data-icon="inline-start" aria-hidden />}
       {selecting ? t("common_cancel") : t("casesCaseFile_select")}
     </Button>
@@ -351,14 +352,16 @@ function CaseFileReady({
         {/* Only the list scrolls: the heading, with Select beside it, stays put
             above it, and the close button with it (owner, Dec 10). */}
         <SheetContent side="left" className="w-full gap-0 overflow-hidden p-0 sm:max-w-sm">
-          <SheetHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-hairline pr-14">
+          {/* Make selection sits under the heading, not beside it: beside it, in a phone's
+              panel, it squeezed "Case file" onto two lines (owner, Dec 17). */}
+          <SheetHeader className="shrink-0 items-start gap-3 border-b border-hairline pr-14">
             <div className="flex min-w-0 flex-col gap-0.5">
               <SheetTitle className="text-title-s font-semibold">
                 {t("casesCaseFile_caseFile")}
               </SheetTitle>
               <SheetDescription>{t("casesCaseFile_chooseADocumentToOpen")}</SheetDescription>
             </div>
-            <div className="shrink-0">{selectToggle}</div>
+            {selectToggle}
           </SheetHeader>
           {/* Room under the last row while selecting, so the bar never covers it. */}
           <div
