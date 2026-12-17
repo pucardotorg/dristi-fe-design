@@ -228,6 +228,9 @@ function Stages({ docket }: { docket: CourtDocket }) {
         <p className={SUB}>
           <span className="font-semibold text-destructive-ink">{formatCount(past)}</span>
           {` of ${formatCount(total)} pending cases past their stage’s limit`}
+          {/* Trends and the age strip count registered cases only, so the line says what the
+              larger total holds (owner, 2026-12-17: the After board of the canvas's Pending cases page). */}
+          {total > registered ? ` · ${formatCount(registered)} registered, ${formatCount(total - registered)} at registration` : ""}
         </p>
       </div>
       {/* The glance, then the stage table to drill (owner, 2026-12-17: board 4 of the Time to
