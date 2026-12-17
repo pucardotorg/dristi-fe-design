@@ -361,13 +361,6 @@ export const PARTY_INLINE_LABEL: Record<WitnessAddedBy, string> = {
   court: "the court",
 };
 
-/** The same actors standing alone — a column header, or a value in a row. */
-export const ADDED_BY_LABEL: Record<WitnessAddedBy, string> = {
-  complainant: "Complainant",
-  accused: "Accused",
-  court: "Court",
-};
-
 /**
  * A witness number states which side called the witness, and so does `side`.
  * They are two authored fields saying one thing, which means they can be
@@ -837,16 +830,4 @@ export function resolveSelection(
   const ids = participantIds(file);
   if (ids.length === 0) return undefined;
   return requested && ids.includes(requested) ? requested : ids[0];
-}
-
-/**
- * The witnesses whose evidence speaks to this litigant.
- *
- * Derived, and deliberately the *only* cross-reference on a litigant's pane
- * that is not already in its own section: it is what connects the two groups
- * of the master list, and a reader on a party can jump straight to the person
- * giving evidence about them.
- */
-export function witnessesForLitigant(file: ParticipantsFile, litigantId: string): CaseWitness[] {
-  return file.witnesses.filter((witness) => witness.linkedParty?.id === litigantId);
 }
