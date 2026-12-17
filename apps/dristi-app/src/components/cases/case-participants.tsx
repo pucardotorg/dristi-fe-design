@@ -368,7 +368,8 @@ function MasterList({
                    complainant's, `DW` the accused's, `CW` the court's — so
                    colouring the number itself needs no second label, and
                    the side is never colour alone. Before an order gives a
-                   number (PTY-40), the pill names the side in words. */
+                   number (PTY-40) the pill says so, and the pane names the
+                   side in words (owner, Dec 17). */
                 badge={
                   <SidePill side={row.side}>
                     {/* The whole row is a link, and the pill carries no name of its
@@ -380,7 +381,7 @@ function MasterList({
                         copyable={false}
                       />
                     ) : (
-                      t(WITNESS_SIDE_KEY[row.side])
+                      t("caseParticipants_witnessNoNumber")
                     )}
                   </SidePill>
                 }
@@ -426,13 +427,6 @@ function MasterList({
  * Master list only. The detail pane's badges stay neutral: one pane shows one
  * participant, so there is nothing there to tell apart.
  */
-/** A witness's side in words, for the pill while no number says it. */
-const WITNESS_SIDE_KEY = {
-  complainant: "caseParticipants_witnessSideComplainant",
-  accused: "caseParticipants_witnessSideAccused",
-  neither: "caseParticipants_witnessSideCourt",
-} as const satisfies Record<WitnessSideId, string>;
-
 const SIDE_PILL: Record<
   WitnessSideId,
   { variant: "success" | "destructive" | "info"; stroke: string }
