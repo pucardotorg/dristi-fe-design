@@ -5,7 +5,8 @@
  * Every number is read from the generated court (`court-docket.ts`) through the same
  * helpers the other dashboards use, so a count here agrees with the same count elsewhere.
  * This module only adds the readings the version 1 page draws and nothing else computes:
- * a year's usual band, days in stage by stage, and how cases ended by quarter.
+ * a year's usual band, days in stage by stage, how cases ended by quarter, and the spread
+ * of the gaps between hearings.
  */
 import {
   COURT_LIMITS,
@@ -13,6 +14,8 @@ import {
   DAY_MS,
   daysBetween,
   daysInStage,
+  gapSummary,
+  HEARING_STAGES,
   monthKey,
   monthShortLabel,
   monthStart,
@@ -106,6 +109,8 @@ export type StageSpread = {
   slowest: number;
   /** The case that has waited longest in the stage; `null` when the stage is empty. */
   longest: { caseNumber: string; days: number } | null;
+  /** Median days between two hearings in the stage, every gap on record; `null` where no hearing is held. */
+  hearingGap: number | null;
 };
 
 /** The value at a share of the way along sorted values: 0.5 the median, 0.9 where the slowest tenth begins. */
@@ -131,8 +136,52 @@ export function stageSpread(docket: CourtDocket): StageSpread[] {
       median: quantile(days, 0.5),
       slowest: quantile(days, 0.9),
       longest: first ? { caseNumber: first.caseNumber, days: daysInStage(first, docket.today) } : null,
+      hearingGap: s.key === "registration" ? null : stageGap(docket, s.key),
     };
   });
+}
+
+/** Median days between hearings in a stage, or across the stages that hold hearings; `null` with none on record. */
+export function stageGap(docket: CourtDocket, stage: Exclude<StageKey, "registration"> | "all"): number | null {
+  const g = gapSummary(docket, stage);
+  return g.count ? g.median : null;
+}
+
+/* ------------------------------------------------------------ time between hearings */
+
+/** How long the gaps between hearings run, read in four bands up to the long tail (note 1.2 §4 B). */
+export const GAP_BANDS = [
+  { key: "week", label: "7 days or less", lo: 0, hi: 7 },
+  { key: "fortnight", label: "8–14 days", lo: 8, hi: 14 },
+  { key: "month", label: "15–30 days", lo: 15, hi: 30 },
+  { key: "longer", label: "Over 30 days", lo: 31, hi: Number.POSITIVE_INFINITY },
+] as const;
+
+export type GapBand = (typeof GAP_BANDS)[number]["key"];
+
+export type GapSpreadRow = {
+  key: Exclude<StageKey, "registration"> | "all";
+  label: string;
+  gaps: number;
+  median: number | null;
+  bands: Record<GapBand, number>;
+};
+
+/**
+ * Every gap between two hearings on record, stage by stage and then all together (note 1.2,
+ * bench clerk B: "aggregate, and by stage (frequency distribution)"). Each band counts gaps,
+ * so a stage's bands add up to its gaps; the last band is the long tail the note says to read.
+ */
+export function gapSpread(docket: CourtDocket): GapSpreadRow[] {
+  const row = (key: GapSpreadRow["key"], label: string, gaps: number[]): GapSpreadRow => ({
+    key,
+    label,
+    gaps: gaps.length,
+    median: stageGap(docket, key),
+    bands: Object.fromEntries(GAP_BANDS.map((b) => [b.key, gaps.filter((g) => g >= b.lo && g <= b.hi).length])) as Record<GapBand, number>,
+  });
+  const stages = HEARING_STAGES.map((s) => row(s.key as Exclude<StageKey, "registration">, s.label, docket.gaps[s.key]));
+  return [...stages, row("all", "All stages", HEARING_STAGES.flatMap((s) => docket.gaps[s.key]))];
 }
 
 /* ------------------------------------------------------------ how cases end */

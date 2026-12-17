@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { courtDocket, courtMeasures, daysInStage, STAGES } from "./court-docket";
+import { courtDocket, courtMeasures, daysInStage, gapSummary, HEARING_STAGES, STAGES } from "./court-docket";
 import {
   benchClerkCards,
   CARD_IDS,
   cmoCards,
   endings,
+  GAP_BANDS,
+  gapSpread,
   judgmentYear,
   needsCards,
   quantile,
+  stageGap,
   stageSpread,
   yearBand,
   yearBands,
@@ -92,6 +95,51 @@ describe("stages against their limits", () => {
       const named = m.byStage[s.key].find((c) => c.caseNumber === s.longest?.caseNumber);
       assert.equal(named && daysInStage(named, docket.today), s.longest?.days);
     }
+  });
+
+  it("gives every stage that holds hearings its median gap, and registration none", () => {
+    for (const s of spread) {
+      if (s.key === "registration") assert.equal(s.hearingGap, null);
+      else assert.equal(s.hearingGap, gapSummary(docket, s.key).count ? gapSummary(docket, s.key).median : null);
+    }
+  });
+});
+
+describe("time between hearings", () => {
+  const rows = gapSpread(docket);
+  const stages = rows.filter((r) => r.key !== "all");
+  const all = rows.find((r) => r.key === "all")!;
+
+  it("reads every stage that holds hearings, then all of them together", () => {
+    assert.deepEqual(
+      stages.map((r) => r.key),
+      HEARING_STAGES.map((s) => s.key),
+    );
+    assert.equal(rows.at(-1)?.key, "all");
+  });
+
+  it("puts every gap in exactly one band", () => {
+    for (const r of rows) {
+      assert.equal(
+        GAP_BANDS.reduce((sum, b) => sum + r.bands[b.key], 0),
+        r.gaps,
+        r.key,
+      );
+    }
+  });
+
+  it("adds the stages up to the whole court", () => {
+    assert.equal(
+      stages.reduce((sum, r) => sum + r.gaps, 0),
+      all.gaps,
+    );
+    for (const b of GAP_BANDS) {
+      assert.equal(
+        stages.reduce((sum, r) => sum + r.bands[b.key], 0),
+        all.bands[b.key],
+      );
+    }
+    assert.equal(all.median, stageGap(docket, "all"));
   });
 
   it("reads the median and the slowest tenth off sorted days", () => {

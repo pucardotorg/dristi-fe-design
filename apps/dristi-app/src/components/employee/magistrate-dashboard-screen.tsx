@@ -35,6 +35,7 @@ import {
   daysToHearing,
   HEARING_SOON_DAYS,
   needsCards,
+  stageGap,
   stageSpread,
   type EndingGroup,
   type EndingKey,
@@ -200,8 +201,9 @@ const AGES: { key: AgeKey; name: string }[] = [
 
 /**
  * Each stage against its limit, as a table (owner, 2026-12-17: option 5 of the stages
- * canvas). Numbers first: the cases in the stage, their median days, the limit, how many
- * are past it and what share that is, and the case that has waited longest. Above it, the
+ * canvas, then the clean table of the board-vs-built page, which dropped the share past and
+ * the longest wait). Numbers first: the cases in the stage, their median days, the limit,
+ * how many are past it, and the median gap between its hearings. Above it, the
  * age of the pending cases at a glance; the table's own column says which stages hold the
  * cases over 6 months (owner, 2026-12-17: board 4 of the Age of pending cases canvas page).
  */
@@ -209,12 +211,12 @@ function Stages({ docket }: { docket: CourtDocket }) {
   const rows = stageSpread(docket);
   const total = rows.reduce((sum, r) => sum + r.cases, 0);
   const past = rows.reduce((sum, r) => sum + r.past, 0);
-  const share = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
   const title = "Stages against their limits";
   const NUM = cn(TABLE_CELL, TABLE_CELL_DENSE, "text-right whitespace-nowrap tabular-nums");
   const s = courtSummary(docket);
   const registered = AGES.reduce((sum, a) => sum + s.ages[a.key].length, 0);
   const oldIn = (stage: string) => s.ages.old.filter((a) => a.case.stage === stage);
+  const allGap = stageGap(docket, "all");
 
   return (
     <section aria-labelledby="court-stages" className={PANEL}>
@@ -268,67 +270,48 @@ function Stages({ docket }: { docket: CourtDocket }) {
         <TableHeader>
           <TableRow className={TABLE_HEAD_ROW}>
             <TableHead className={TABLE_HEAD}>Stage</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "text-right")}>Cases</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "text-right")}>Over 6 months</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "text-right")}>Median days</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "text-right")}>Limit</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "text-right")}>Past the limit</TableHead>
-            <TableHead className={cn(TABLE_HEAD, "w-1/4")}>Share past</TableHead>
-            <TableHead className={TABLE_HEAD}>Longest wait</TableHead>
+            {/* Even widths for the six numbers, so the spacing between them is the same (owner,
+                2026-12-17); the stage takes what is left. */}
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right")}>Cases</TableHead>
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right")}>Over 6 months</TableHead>
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right")}>Median days</TableHead>
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right")}>Limit</TableHead>
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right")}>Past the limit</TableHead>
+            {/* The proposal's gap by stage (owner, 2026-12-17), last, as the clean table drew it. The
+                mock's full header widened its column past the others, so it reads "Hearing gap". */}
+            <TableHead className={cn(TABLE_HEAD, "w-[14%] text-right whitespace-nowrap")}>
+              Hearing gap<span className="sr-only">, median</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody className={tableBodyClass({ hover: false })}>
-          {rows.map((r) => {
-            const pct = share(r.past, r.cases);
-            return (
-              <TableRow key={r.key} className={tableRowClass({ hover: false })}>
-                <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE, "font-medium")}>{r.label}</TableCell>
-                <TableCell className={NUM}>{formatCount(r.cases)}</TableCell>
-                <TableCell className={NUM}>
-                  {/* The ages count registered cases, so a case still at registration has none. */}
-                  {r.key === "registration" ? (
-                    <span className="text-muted-foreground">–</span>
-                  ) : oldIn(r.key).length ? (
-                    <CountLink slug={`old-${r.key}`} name={`${r.label.toLowerCase()}, pending over 6 months`} className="justify-end">
-                      {formatCount(oldIn(r.key).length)}
-                    </CountLink>
-                  ) : (
-                    <span className="text-muted-foreground">0</span>
-                  )}
-                </TableCell>
-                <TableCell className={NUM}>{r.cases ? formatCount(r.median) : "–"}</TableCell>
-                <TableCell className={NUM}>
-                  <Days n={r.limit} />
-                </TableCell>
-                <TableCell className={cn(NUM, "font-semibold", r.past && "text-destructive-ink")}>{formatCount(r.past)}</TableCell>
-                <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE)}>
-                  {r.cases ? (
-                    <span className="flex min-w-0 items-center gap-2">
-                      {/* The track is the stage's cases, so the bar is the share itself. */}
-                      <span aria-hidden className="h-2.5 min-w-24 flex-1 overflow-hidden rounded-full bg-surface-sunken">
-                        <span className="block h-full rounded-full bg-destructive" style={{ width: `${pct}%` }} />
-                      </span>
-                      <span className="w-12 text-right tabular-nums">{pct}%</span>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">–</span>
-                  )}
-                </TableCell>
-                <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE, "whitespace-nowrap tabular-nums")}>
-                  {r.longest ? (
-                    <>
-                      <span className="font-semibold">
-                        <Days n={r.longest.days} />
-                      </span>
-                      <span className="text-muted-foreground"> · {r.longest.caseNumber}</span>
-                    </>
-                  ) : (
-                    <span className="text-muted-foreground">–</span>
-                  )}
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {rows.map((r) => (
+            <TableRow key={r.key} className={tableRowClass({ hover: false })}>
+              <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE, "font-medium")}>{r.label}</TableCell>
+              <TableCell className={NUM}>{formatCount(r.cases)}</TableCell>
+              <TableCell className={NUM}>
+                {/* The ages count registered cases, so a case still at registration has none. */}
+                {r.key === "registration" ? (
+                  <span className="text-muted-foreground">–</span>
+                ) : oldIn(r.key).length ? (
+                  <CountLink slug={`old-${r.key}`} name={`${r.label.toLowerCase()}, pending over 6 months`} className="justify-end">
+                    {formatCount(oldIn(r.key).length)}
+                  </CountLink>
+                ) : (
+                  <span className="text-muted-foreground">0</span>
+                )}
+              </TableCell>
+              <TableCell className={NUM}>{r.cases ? formatCount(r.median) : "–"}</TableCell>
+              <TableCell className={NUM}>
+                <Days n={r.limit} />
+              </TableCell>
+              <TableCell className={cn(NUM, "font-semibold", r.past && "text-destructive-ink")}>{formatCount(r.past)}</TableCell>
+              <TableCell className={NUM}>
+                {/* Registration holds no hearing, so it has no gap. */}
+                {r.hearingGap === null ? <span className="text-muted-foreground">–</span> : <Days n={r.hearingGap} />}
+              </TableCell>
+            </TableRow>
+          ))}
           <TableRow className={tableRowClass({ hover: false })}>
             <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE, "font-semibold")}>All stages</TableCell>
             <TableCell className={cn(NUM, "font-semibold")}>{formatCount(total)}</TableCell>
@@ -336,14 +319,7 @@ function Stages({ docket }: { docket: CourtDocket }) {
             <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE)} />
             <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE)} />
             <TableCell className={cn(NUM, "font-semibold", past && "text-destructive-ink")}>{formatCount(past)}</TableCell>
-            <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE, "font-semibold")}>
-              {/* An unseen track, so the total's share lines up under the stages' shares. */}
-              <span className="flex min-w-0 items-center gap-2">
-                <span aria-hidden className="invisible h-2.5 min-w-24 flex-1" />
-                <span className="w-12 text-right tabular-nums">{share(past, total)}%</span>
-              </span>
-            </TableCell>
-            <TableCell className={cn(TABLE_CELL, TABLE_CELL_DENSE)} />
+            <TableCell className={cn(NUM, "font-semibold")}>{allGap === null ? "–" : <Days n={allGap} />}</TableCell>
           </TableRow>
         </TableBody>
       </Table>
