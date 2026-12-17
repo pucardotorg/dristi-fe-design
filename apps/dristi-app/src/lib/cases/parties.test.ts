@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { CASES } from "./fixtures";
 import { PARTY_CASES } from "./party-cases";
-import { participantsFile } from "./parties";
+import { numberedWitnesses, participantsFile } from "./parties";
 
 describe("participantsFile", () => {
   /* The builder throws on a name missing from the party register, so a case
@@ -24,5 +24,19 @@ describe("participantsFile", () => {
       mothers.litigants.find((p) => p.name === "Leela Nair")?.powerOfAttorneyHolder,
       "Anjali Nair",
     );
+  });
+
+  /* PTY-53: a number comes by order, to any party or witness. */
+  it("leaves a witness unnumbered until an order gives one", () => {
+    const file = participantsFile(CASES.find((r) => r.id === "c-1001")!);
+    const rajan = file.witnesses.find((w) => w.name === "Rajan Kuriakose");
+    assert.equal(rajan?.number, undefined);
+    assert.equal(file.witnesses.find((w) => w.name === "Benny Alexander")?.number, "PW-1");
+  });
+
+  it("numbers a complainant who has given evidence in her side's series", () => {
+    const file = participantsFile(CASES.find((r) => r.id === "c-1005")!);
+    assert.equal(file.litigants.find((p) => p.name === "Ayesha Rahman")?.witnessNumber, "PW-1");
+    assert.deepEqual(numberedWitnesses(file), [{ side: "complainant", numberIndex: 1 }]);
   });
 });

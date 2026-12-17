@@ -19,7 +19,7 @@ import {
 } from "@/lib/cases/case-file-format";
 import { useSessionValue } from "@/lib/cases/demo-session";
 import { evidenceMarksKey, markEvidence, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
-import { participantsFile } from "@/lib/cases/parties";
+import { numberedWitnesses, participantsFile } from "@/lib/cases/parties";
 import type { CaseRecord } from "@/lib/cases/types";
 import { seatHolds } from "@/lib/employee/seat-roles";
 import { useTranslations } from "next-intl";
@@ -66,7 +66,7 @@ export function MarkEvidenceDialog({
   const series = useMemo(() => {
     let witnesses: string[] = [];
     try {
-      witnesses = stateWitnessNumbers(court, participantsFile(record).witnesses);
+      witnesses = stateWitnessNumbers(court, numberedWitnesses(participantsFile(record)));
     } catch {
       /* A case with no parties on file offers no witness-based series. */
     }

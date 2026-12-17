@@ -325,7 +325,23 @@ function MasterList({
               <MasterRow
                 href={participantHref(caseId, row.id)}
                 name={row.name}
-                badge={<SidePill side={row.side}>{PARTY_ROLE_LABEL[row.side]}</SidePill>}
+                badge={
+                  <SidePill side={row.side}>
+                    {PARTY_ROLE_LABEL[row.side]}
+                    {/* A party who has given evidence carries their number
+                        too (PTY-53): "Complainant · PW-1". */}
+                    {row.witnessNumber ? (
+                      <>
+                        {" · "}
+                        <Identifier
+                          value={row.witnessNumber}
+                          label={t("caseParticipants_witnessNumber")}
+                          copyable={false}
+                        />
+                      </>
+                    ) : null}
+                  </SidePill>
+                }
                 selected={row.id === selectedId}
                 quietDefault={!chosen}
               />
@@ -351,16 +367,21 @@ function MasterList({
                 /* The number carries the side already — `PW` is the
                    complainant's, `DW` the accused's, `CW` the court's — so
                    colouring the number itself needs no second label, and
-                   the side is never colour alone. */
+                   the side is never colour alone. Before an order gives a
+                   number (PTY-40), the pill names the side in words. */
                 badge={
                   <SidePill side={row.side}>
                     {/* The whole row is a link, and the pill carries no name of its
                         own, so the number takes the face without a control. */}
-                    <Identifier
-                      value={row.number}
-                      label={t("caseParticipants_witnessNumber")}
-                      copyable={false}
-                    />
+                    {row.number ? (
+                      <Identifier
+                        value={row.number}
+                        label={t("caseParticipants_witnessNumber")}
+                        copyable={false}
+                      />
+                    ) : (
+                      t(WITNESS_SIDE_KEY[row.side])
+                    )}
                   </SidePill>
                 }
                 selected={row.id === selectedId}
@@ -405,6 +426,13 @@ function MasterList({
  * Master list only. The detail pane's badges stay neutral: one pane shows one
  * participant, so there is nothing there to tell apart.
  */
+/** A witness's side in words, for the pill while no number says it. */
+const WITNESS_SIDE_KEY = {
+  complainant: "caseParticipants_witnessSideComplainant",
+  accused: "caseParticipants_witnessSideAccused",
+  neither: "caseParticipants_witnessSideCourt",
+} as const satisfies Record<WitnessSideId, string>;
+
 const SIDE_PILL: Record<
   WitnessSideId,
   { variant: "success" | "destructive" | "info"; stroke: string }
@@ -768,6 +796,15 @@ function LitigantDetail({
         badge={
           <div className="flex shrink-0 items-center gap-2">
             <Badge variant="secondary">{PARTY_ROLE_LABEL[litigant.side]}</Badge>
+            {litigant.witnessNumber ? (
+              <Badge variant="secondary">
+                <Identifier
+                  value={litigant.witnessNumber}
+                  label={t("caseParticipants_witnessNumber")}
+                  copyable={false}
+                />
+              </Badge>
+            ) : null}
             {/* Scenario 10 — a correction to the record is an application, so
                 the pencil opens a pre-filled form ending in the application
                 chain. Own side only, like every other party action here. */}
@@ -856,13 +893,15 @@ function WitnessDetail({
             : `Called by ${PARTY_INLINE_LABEL[witness.side]}`)
         }
         badge={
-          <Badge variant="secondary" className="shrink-0">
-            <Identifier
-              value={witness.number}
-              label={t("caseParticipants_witnessNumber")}
-              copyable={false}
-            />
-          </Badge>
+          witness.number ? (
+            <Badge variant="secondary" className="shrink-0">
+              <Identifier
+                value={witness.number}
+                label={t("caseParticipants_witnessNumber")}
+                copyable={false}
+              />
+            </Badge>
+          ) : null
         }
       />
 
@@ -875,6 +914,11 @@ function WitnessDetail({
           <WitnessFact
             term={t("caseParticipants_side")}
             value={witness.side === "neither" ? "Neither party" : PARTY_ROLE_LABEL[witness.side]}
+          />
+          {/* Given by order, so a listed witness may not have one yet (PTY-40). */}
+          <WitnessFact
+            term={t("caseParticipants_witnessNumberTerm")}
+            value={witness.number ?? t("caseParticipants_witnessNumberNotGiven")}
           />
         </DescriptionList>
       </DetailSection>

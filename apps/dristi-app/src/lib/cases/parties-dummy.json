@@ -760,7 +760,6 @@
           "name": "Rajan Kuriakose",
           "side": "accused",
           "numberPrefix": "DW",
-          "numberIndex": 2,
           "description": "Supplier",
           "linkedPartyId": "pty-1001-a1",
           "addedBy": "accused"
@@ -781,7 +780,8 @@
         {
           "id": "pty-1005-c1",
           "side": "complainant",
-          "name": "Ayesha Rahman"
+          "name": "Ayesha Rahman",
+          "witnessNumberIndex": 1
         },
         {
           "id": "pty-1005-a1",

@@ -148,6 +148,13 @@ export type CaseParty = {
   partyInPerson: boolean;
   /** Advocate names on record for this party, resolved from the legal teams. */
   advocates: string[];
+  /**
+   * A party can give evidence too, and then carries a witness number in their
+   * side's series ("PW-1" for a complainant in the box), once an order gives
+   * it (PTY-53). Absent until then. Composed here, as `CaseWitness.number` is.
+   */
+  witnessNumberIndex?: number;
+  witnessNumber?: string;
 };
 
 export type LegalTeam = {
@@ -168,9 +175,13 @@ export type CaseWitness = {
   name: string;
   side: WitnessSideId;
   numberPrefix: WitnessNumberPrefix;
-  numberIndex: number;
+  /**
+   * Absent until an order gives the witness a number (PTY-40, PTY-53): a
+   * listed witness is not yet PW-anything.
+   */
+  numberIndex?: number;
   /** "PW-1" — composed here so no screen builds it from two fields. */
-  number: string;
+  number?: string;
   description?: string;
   /** The party whose evidence this witness speaks to, when there is one. */
   linkedParty?: { id: string; name: string };
@@ -289,6 +300,7 @@ type DummyParty = {
   representsPartyId?: string;
   powerOfAttorneyHolder?: string;
   partyInPerson?: boolean;
+  witnessNumberIndex?: number;
 };
 
 type DummyLegalTeam = {
@@ -305,7 +317,7 @@ type DummyWitness = {
   name: string;
   side: string;
   numberPrefix: string;
-  numberIndex: number;
+  numberIndex?: number;
   description?: string;
   linkedPartyId?: string;
   addedBy: string;
@@ -440,8 +452,36 @@ function assertWitnessNumbering(caseId: string, witness: DummyWitness, side: Wit
         `${witness.numberPrefix} — expected ${expected}`,
     );
   }
-  if (!Number.isInteger(witness.numberIndex) || witness.numberIndex < 1) {
-    throw new Error(`${caseId}: witness ${witness.name} has a non-positive number index`);
+  assertNumberIndex(caseId, witness.name, witness.numberIndex);
+}
+
+function assertNumberIndex(caseId: string, name: string, index: number | undefined): void {
+  if (index !== undefined && (!Number.isInteger(index) || index < 1)) {
+    throw new Error(`${caseId}: ${name} has a non-positive witness number index`);
+  }
+}
+
+/** "PW-1", or nothing while no order has given a number. */
+function witnessNumber(side: WitnessSideId, index: number | undefined): string | undefined {
+  return index === undefined ? undefined : `${PREFIX_FOR_SIDE[side]}-${index}`;
+}
+
+/**
+ * One number, one person: a complainant in the box as PW-1 and a listed witness
+ * also PW-1 would be two people the record calls by the same name.
+ */
+function assertUniqueWitnessNumbers(
+  caseId: string,
+  people: { name: string; witnessNumber?: string }[],
+): void {
+  const seen = new Map<string, string>();
+  for (const person of people) {
+    if (!person.witnessNumber) continue;
+    const holder = seen.get(person.witnessNumber);
+    if (holder) {
+      throw new Error(`${caseId}: ${holder} and ${person.name} are both ${person.witnessNumber}`);
+    }
+    seen.set(person.witnessNumber, person.name);
   }
 }
 
@@ -489,6 +529,7 @@ function packParties(record: CaseRecord, entry: DummyCase): CaseParty[] {
     if (!isPartySide(party.side)) {
       throw new Error(`${record.id}: unknown party side "${party.side}"`);
     }
+    assertNumberIndex(record.id, party.name, party.witnessNumberIndex);
     return {
       id: party.id,
       side: party.side,
@@ -499,6 +540,8 @@ function packParties(record: CaseRecord, entry: DummyCase): CaseParty[] {
       powerOfAttorneyHolder: party.powerOfAttorneyHolder,
       partyInPerson: party.partyInPerson ?? false,
       advocates: [],
+      witnessNumberIndex: party.witnessNumberIndex,
+      witnessNumber: witnessNumber(party.side, party.witnessNumberIndex),
     };
   });
 
@@ -665,7 +708,7 @@ function caseWitnesses(
       /* Composed once here so no screen builds it from two fields — and the
          prefix comes from the side that called the witness, never from who
          added them. */
-      number: `${PREFIX_FOR_SIDE[witness.side]}-${witness.numberIndex}`,
+      number: witnessNumber(witness.side, witness.numberIndex),
       description: witness.description,
       linkedParty,
       addedBy: witness.addedBy,
@@ -763,6 +806,10 @@ export function participantsFile(record: CaseRecord): ParticipantsFile {
 
   const teams = legalTeams(record, parties, entry);
   const witnesses = caseWitnesses(record, parties, entry);
+  assertUniqueWitnessNumbers(record.id, [
+    ...parties,
+    ...witnesses.map((witness) => ({ name: witness.name, witnessNumber: witness.number })),
+  ]);
   const support = supportPeople(teams);
 
   /* Advocates hang off the team, so the party reads them back rather than
@@ -797,6 +844,23 @@ export function participantsFile(record: CaseRecord): ParticipantsFile {
       support: support.length,
     },
   };
+}
+
+/**
+ * Everyone on the case who holds a witness number, parties and witnesses alike,
+ * for what is built on the numbers (a state's exhibit series, `stateWitnessNumbers`).
+ */
+export function numberedWitnesses(
+  file: ParticipantsFile,
+): { side: WitnessSideId; numberIndex: number }[] {
+  return [
+    ...file.litigants.map((party) => ({ side: party.side, numberIndex: party.witnessNumberIndex })),
+    ...file.witnesses,
+  ].flatMap((person) =>
+    person.numberIndex === undefined
+      ? []
+      : [{ side: person.side, numberIndex: person.numberIndex }],
+  );
 }
 
 /* ------------------------------------------------------------------ */
