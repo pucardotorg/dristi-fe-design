@@ -1,6 +1,7 @@
 import { DAY_MS, daysBetween, monthKey, monthStart, type CourtDocket, type DocketCase } from "./court-docket";
 import { filedAndClosed, OLD_CASE_DAYS, trendMonths, trendOpening, waitingOnProcess, type Period } from "./court-flow";
 import { yearBand, type YearBand } from "./magistrate-dashboard";
+import { formatCount } from "./register-rows";
 import { courtHealth, type HealthId, type HealthStat } from "./role-dashboard";
 
 /**
@@ -127,6 +128,31 @@ function clearanceParts(docket: CourtDocket, key: number, end: number): string {
   return `${closed} closed of ${filed} filed`;
 }
 
+/**
+ * The pending count split by register (note 1.2 §1a, "Pending (CMP/ST)"; owner, 2026-12-17):
+ * a case is on the ST register once cognizance is taken and on CMP until then, as the
+ * register check counts them, so the two add up to the reading.
+ */
+export function pendingParts(docket: CourtDocket, end: number): { st: number; cmp: number } {
+  let st = 0;
+  let cmp = 0;
+  for (const c of docket.cases) {
+    if (!openOn(c, end) || c.registeredAt === null || c.registeredAt > end) continue;
+    if (c.cognizanceAt !== null && c.cognizanceAt <= end) st++;
+    else cmp++;
+  }
+  return { st, cmp };
+}
+
+const partsOf = (docket: CourtDocket, id: HealthId, key: number, end: number): string | null => {
+  if (id === "disposalRate") return clearanceParts(docket, key, end);
+  if (id === "pending") {
+    const { st, cmp } = pendingParts(docket, end);
+    return `ST ${formatCount(st)} · CMP ${formatCount(cmp)}`;
+  }
+  return null;
+};
+
 export function courtTrends(docket: CourtDocket, period: Period = trendOpening(docket)): CourtTrend[] {
   const meta = courtHealth(docket, null);
   const range = trendMonths(period);
@@ -144,7 +170,7 @@ export function courtTrends(docket: CourtDocket, period: Period = trendOpening(d
 
     const months: TrendMonth[] = keys.map((k, i) => {
       const value = reading(docket, id, k, endOf(k));
-      const parts = id === "disposalRate" ? clearanceParts(docket, k, endOf(k)) : null;
+      const parts = partsOf(docket, id, k, endOf(k));
       if (k === range.to && cut) {
         const today = lastEnd === docket.today;
         return stock

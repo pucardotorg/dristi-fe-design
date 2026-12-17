@@ -158,9 +158,16 @@ export function CourtTrends({ docket }: { docket: CourtDocket }) {
                     {t.band ? VERDICT_LABEL[t.band.verdict] : "Too few months to judge"}
                   </span>
                 </span>
-                <span className="text-title-s font-semibold whitespace-nowrap tabular-nums">
-                  {t.unit === "days" ? formatCount(at.value) : amount(t, at.value)}
-                  {t.unit === "days" ? <span className="text-body-compact font-normal text-muted-foreground"> days</span> : null}
+                <span className="flex flex-col items-end gap-0.5">
+                  <span className="text-title-s font-semibold whitespace-nowrap tabular-nums">
+                    {t.unit === "days" ? formatCount(at.value) : amount(t, at.value)}
+                    {t.unit === "days" ? <span className="text-body-compact font-normal text-muted-foreground"> days</span> : null}
+                  </span>
+                  {/* Pending split by register under its count (note 1.2 §1a, owner 2026-12-17),
+                      read on the same day as the count, so the two always add up. */}
+                  {t.id === "pending" && at.parts ? (
+                    <span className="text-caption whitespace-nowrap text-muted-foreground tabular-nums">{at.parts}</span>
+                  ) : null}
                 </span>
               </button>
             );

@@ -3,8 +3,9 @@ import { describe, it } from "node:test";
 
 import { courtDocket } from "./court-docket";
 import { trendPresets } from "./court-flow";
-import { courtTrends, TREND_IDS } from "./court-trends";
+import { courtTrends, pendingParts, TREND_IDS } from "./court-trends";
 import { yearBand } from "./magistrate-dashboard";
+import { registerMonths } from "./magistrate-view";
 import { courtHealth } from "./role-dashboard";
 
 const docket = courtDocket("2026-12-16");
@@ -26,6 +27,15 @@ describe("court trends, last 12 months", () => {
 
   it("reads stocks exactly as the dashboard's cards do", () => {
     for (const id of ["pending", "old", "onProcess"] as const) assert.deepEqual(byId[id].months.map((m) => m.value), health[id].series, id);
+  });
+
+  it("splits pending into ST and CMP that add up to each month's count, as the register check counts them", () => {
+    for (const m of byId.pending.months) {
+      const [st, cmp] = (m.parts ?? "").replace(/,/g, "").match(/\d+/g)!.map(Number);
+      assert.equal(st + cmp, m.value, m.full);
+    }
+    const now = registerMonths(docket, 0)[0];
+    assert.deepEqual(pendingParts(docket, docket.today), { st: now.stPending, cmp: now.cmpPending });
   });
 
   it("reads flows' complete months exactly as the cards do", () => {
