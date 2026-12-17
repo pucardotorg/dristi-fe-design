@@ -627,6 +627,24 @@
     },
     "Suresh Babu P": {
       "kind": "individual"
+    },
+    "Anjali Nair": {
+      "kind": "individual"
+    },
+    "Kiran Motors": {
+      "kind": "entity",
+      "entityType": "Proprietorship"
+    },
+    "Harbour Fisheries": {
+      "kind": "entity",
+      "entityType": "Partnership firm"
+    },
+    "Leela Nair": {
+      "kind": "individual"
+    },
+    "Sree Durga Traders": {
+      "kind": "entity",
+      "entityType": "Proprietorship"
     }
   },
   "cases": {
@@ -829,6 +847,50 @@
         }
       ],
       "witnesses": []
+    },
+    "lt-2201": {
+      "parties": [
+        {
+          "id": "pty-2201-c1",
+          "side": "complainant",
+          "name": "Anjali Nair",
+          "partyInPerson": true
+        },
+        {
+          "id": "pty-2201-a1",
+          "side": "accused",
+          "name": "Kiran Motors"
+        }
+      ]
+    },
+    "lt-2202": {
+      "parties": [
+        {
+          "id": "pty-2202-c1",
+          "side": "complainant",
+          "name": "Harbour Fisheries"
+        },
+        {
+          "id": "pty-2202-a1",
+          "side": "accused",
+          "name": "Anjali Nair"
+        }
+      ]
+    },
+    "lt-2203": {
+      "parties": [
+        {
+          "id": "pty-2203-c1",
+          "side": "complainant",
+          "name": "Leela Nair",
+          "powerOfAttorneyHolder": "Anjali Nair"
+        },
+        {
+          "id": "pty-2203-a1",
+          "side": "accused",
+          "name": "Sree Durga Traders"
+        }
+      ]
     }
   }
 }
