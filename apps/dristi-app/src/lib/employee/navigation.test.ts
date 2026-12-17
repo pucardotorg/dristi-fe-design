@@ -39,6 +39,19 @@ describe("courtTrail", () => {
     assert.deepEqual(courtTrail(COURT_DASHBOARD.href), []);
   });
 
+  it("on a court tab list, names the list and leads back to the court tab", () => {
+    assert.deepEqual(courtTrail("/employee/court-lists/old-trial"), [
+      { label: COURT_DASHBOARD.label, href: `${COURT_DASHBOARD.href}?view=court` },
+      { label: "Trial, pending over 6 months" },
+    ]);
+    assert.deepEqual(courtTrail("/employee/court-lists/ended-convicted"), [
+      { label: COURT_DASHBOARD.label, href: `${COURT_DASHBOARD.href}?view=court` },
+      { label: "Convicted · 12 months" },
+    ]);
+    /* A slug that names no list is no page, so it gets no trail. */
+    assert.deepEqual(courtTrail("/employee/court-lists/old-registration"), []);
+  });
+
   it("on a queue, is the section and the queue — no root", () => {
     /* Two steps: the section as context, and the page. The section carries no href
        because it is a disclosure in the rail — there is no page called "Sign" — and the

@@ -34,6 +34,7 @@ import {
   cognizanceTabCount,
 } from "./cognizance";
 import { type CognizanceLayout, readCognizanceLayout } from "./cognizance-layout";
+import { COURT_LISTS_VIEW, courtListTitle } from "./court-lists";
 import { forYouListBySlug } from "./for-you-lists";
 import { hearingById, TODAYS_HEARING_COUNT } from "./hearings";
 import type { CourtNavLayout } from "./nav-layout";
@@ -886,6 +887,11 @@ const NESTED_ROUTES: {
    * list the page was opened from.
    */
   keepsView?: boolean;
+  /**
+   * The view of the queue the way back always lands on (`?view=`), for a page that is
+   * only ever opened from that view.
+   */
+  backView?: string;
 }[] = [
   /* One of the magistrate's lists from the dashboard's "For you" tab, in full, named by
      the list ("Dashboard › Silent cases"). */
@@ -893,6 +899,15 @@ const NESTED_ROUTES: {
     queue: COURT_DASHBOARD.href,
     pattern: /^\/employee\/for-you\/([^/]+)\/?$/,
     identify: (slug) => forYouListBySlug(slug)?.title,
+  },
+  /* One of the case lists a count on the dashboard's The court tab opens, named by the list
+     ("Dashboard › Trial, pending over 6 months"). Its counts are only on that tab, so the
+     way back lands there (owner, 2026-12-17). */
+  {
+    queue: COURT_DASHBOARD.href,
+    pattern: /^\/employee\/court-lists\/([^/]+)\/?$/,
+    identify: courtListTitle,
+    backView: COURT_LISTS_VIEW,
   },
   {
     queue: "/employee/hearings",
@@ -973,12 +988,15 @@ function nestedRecordOf(
   queue: string,
   resolve?: CourtRecordResolver,
 ):
-  | { record: string | undefined; segment: string; order: boolean; keepsView: boolean }
+  | { record: string | undefined; segment: string; order: boolean; keepsView: boolean; backView?: string }
   | undefined {
-  const nested = NESTED_ROUTES.find((entry) => entry.queue === queue);
-  if (!nested) return undefined;
-  const match = nested.pattern.exec(pathname);
-  if (!match) return undefined;
+  /* A queue may hold more than one kind of nested page (the dashboard holds two): the
+     first whose pattern takes the path. */
+  const found = NESTED_ROUTES.filter((entry) => entry.queue === queue)
+    .map((entry) => ({ nested: entry, match: entry.pattern.exec(pathname) }))
+    .find((x) => x.match !== null);
+  if (!found || !found.match) return undefined;
+  const { nested, match } = found;
   let segment = match[1];
   try {
     segment = decodeURIComponent(segment);
@@ -992,6 +1010,7 @@ function nestedRecordOf(
     segment: match[1],
     order: Boolean(nested.order && match[2]),
     keepsView: Boolean(nested.keepsView),
+    backView: nested.backView,
   };
 }
 
@@ -1156,9 +1175,10 @@ export function courtTrail(
      back; the register is named by its number, not an identifier, so it is not mono. */
   for (const item of COURT_NAV_LINKS) {
     if (!item.href) continue;
-    const record = nestedRecordOf(pathname, item.href)?.record;
-    if (record !== undefined) {
-      return [{ label: item.label, href: item.href }, { label: record }];
+    const nested = nestedRecordOf(pathname, item.href);
+    if (nested?.record !== undefined) {
+      const back = nested.backView ? `${item.href}?view=${nested.backView}` : item.href;
+      return [{ label: item.label, href: back }, { label: nested.record }];
     }
   }
 
