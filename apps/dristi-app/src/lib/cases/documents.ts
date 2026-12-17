@@ -124,15 +124,6 @@ export function documentTypeShown(
   return documentTypeLabel(document.type);
 }
 
-/**
- * Only filing documents, affidavits, application attachments, recorded
- * statements and other documents can be marked as evidence (case-file.md
- * §1.2). Vakalatnamas (category 4) and bail bonds (12) cannot.
- */
-export function canMarkDocument(document: Pick<CaseDocument, "type">): boolean {
-  return document.type !== "vakalatnama" && document.type !== "bail-bond";
-}
-
 export function documentKind(type: DocumentTypeId): DocumentKind {
   return DOCUMENT_TYPES.find((item) => item.id === type)?.kind ?? "documents";
 }

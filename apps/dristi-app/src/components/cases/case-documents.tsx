@@ -61,7 +61,6 @@ import {
   documentSrc,
   documentKindTitle,
   documentPageWindow,
-  canMarkDocument,
   documentSourceLabel,
   documentTypeShown,
   documentsFile,
@@ -106,7 +105,6 @@ import {
 } from "@/components/cases/case-applications";
 import { SignReviewDialog } from "@/components/cases/sign-review-dialog";
 import { SubmitDocumentsDialog } from "@/components/cases/submit-documents-form";
-import { MarkEvidenceDialog, useCanMarkEvidence } from "@/components/cases/mark-evidence-dialog";
 import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
 import {
   findDocumentSubmission,
@@ -298,12 +296,22 @@ function DocumentsReady({
       ...file.documents,
     ])
       .filter((document) => !documentNotSubmitted(document))
-      .map((document) =>
-        marks[document.id] ? { ...document, evidenceNumber: marks[document.id] } : document,
-      );
-  }, [filings, applications, fromCourt.documents, file.documents, marksRaw]);
-  /* Marking is the court's, for a seat with the Evidence marker role
-     (DSB-12, DSB-20). */
+      .map((document) => {
+        /* One exhibit number per paper (DOC-18, CFL-31): a paper that is also in
+           the case file shows the number it has there. */
+        const caseFileId = caseFileDocIdForRegister(document);
+        const evidenceNumber =
+          marks[document.id] ??
+          (caseFileId ? sampleExhibit(state, caseFileId) : undefined) ??
+          document.evidenceNumber;
+        return evidenceNumber === document.evidenceNumber
+          ? document
+          : { ...document, evidenceNumber };
+      });
+  }, [filings, applications, fromCourt.documents, file.documents, marksRaw, state]);
+
+  /* No Mark here: marking starts only from the Case File (DSB-20). This tab
+     shows the exhibit number a document was given there. */
   /* The bond's own row under Bail bonds, opening its status (owner, Oct 29:
      Bond status left Make filings). Where it connects next is not designed,
      so the row keeps the flow reachable rather than inventing a home for it.
@@ -318,9 +326,6 @@ function DocumentsReady({
     () => (bondRow ? [bondRow, ...documents] : documents),
     [bondRow, documents],
   );
-  const canMark = useCanMarkEvidence();
-  const [marking, setMarking] = useState<CaseDocument | null>(null);
-  const onMark = canMark ? setMarking : undefined;
   const peopleById = new Map(
     [
       ...documentPeopleFromFilings([...filings, ...applications]),
@@ -558,7 +563,6 @@ function DocumentsReady({
                   rows={selection.rows}
                   peopleById={peopleById}
                   onOpenRecord={openRecord}
-                  onMark={onMark}
                 />
               </div>
               {/* No inset of its own: the panel already pads it, and a second
@@ -568,7 +572,6 @@ function DocumentsReady({
                   rows={selection.rows}
                   peopleById={peopleById}
                   onOpenRecord={openRecord}
-                  onMark={onMark}
                 />
               </div>
             </div>
@@ -646,18 +649,6 @@ function DocumentsReady({
           </div>
         )}
       </DocumentsPanel>
-      <MarkEvidenceDialog
-        caseId={record.id}
-        document={marking}
-        /* Every number given in the case, a case file item's included. */
-        taken={[
-          ...documents.map((document) => document.evidenceNumber),
-          ...Object.values(parseEvidenceMarks(marksRaw)),
-        ]}
-        onOpenChange={(open) => {
-          if (!open) setMarking(null);
-        }}
-      />
       <DocumentRecordDialog
         file={file}
         peopleById={peopleById}
@@ -918,14 +909,11 @@ function DocumentsTable({
   rows,
   peopleById,
   onOpenRecord,
-  onMark,
 }: {
   caption: string;
   rows: CaseDocument[];
   peopleById: Map<string, DocumentPerson>;
   onOpenRecord: (document: CaseDocument) => void;
-  /** Set for an evidence marker: marks a document not yet marked. */
-  onMark?: (document: CaseDocument) => void;
 }) {
   const t = useTranslations();
   return (
@@ -989,22 +977,6 @@ function DocumentsTable({
                   tooltip={t("casesCaseDocuments_downloadFiling")}
                   href={documentSrc(document)}
                 />
-                {onMark && !document.evidenceNumber && canMarkDocument(document) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={t("casesCaseDocuments_markAsEvidenceTitle", {
-                      title: document.title,
-                    })}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMark(document);
-                    }}
-                  >
-                    {t("casesCaseDocuments_mark")}
-                  </Button>
-                ) : null}
               </div>
             </TableCell>
           </TableRow>
@@ -1050,12 +1022,10 @@ function DocumentsItemList({
   rows,
   peopleById,
   onOpenRecord,
-  onMark,
 }: {
   rows: CaseDocument[];
   peopleById: Map<string, DocumentPerson>;
   onOpenRecord: (document: CaseDocument) => void;
-  onMark?: (document: CaseDocument) => void;
 }) {
   const t = useTranslations();
   const tray = useOneOpen<string>();
@@ -1069,11 +1039,6 @@ function DocumentsItemList({
             onOpenChange={tray.toggle(document.id)}
             actions={
               <>
-                {onMark && !document.evidenceNumber && canMarkDocument(document) ? (
-                  <Button type="button" variant="outline" onClick={() => onMark(document)}>
-                    {t("casesCaseDocuments_markAsEvidence")}
-                  </Button>
-                ) : null}
                 {/* The bond's row opens its status, not a document record. */}
                 <Button type="button" onClick={() => onOpenRecord(document)}>
                   {document.id === BOND_ROW_ID
