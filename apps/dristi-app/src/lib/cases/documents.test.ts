@@ -99,3 +99,31 @@ describe("A document's type is what it is (DOC-12)", () => {
     );
   });
 });
+
+describe("Documents lists every source in §10.1 (DOC-07)", () => {
+  it("lists the joining vakalatnama, payment receipts and a bail bond's attachment", () => {
+    const record = findCaseRecord("c-1001");
+    assert.ok(record);
+    const documents = documentsFile(record).documents;
+    const from = (source: string) => documents.filter((document) => document.source === source);
+
+    const joined = from("join-case");
+    assert.deepEqual(
+      joined.map((document) => [document.title, documentTypeShown(document)]),
+      [["Vakalatnama - Anand Traders", "Vakalatnama"]],
+    );
+
+    const receipts = from("payment");
+    assert.equal(receipts.length, 4);
+    for (const receipt of receipts) {
+      assert.equal(documentTypeShown(receipt), "Payment receipt");
+      assert.equal(receipt.submittedById, "SYSTEM", receipt.title);
+    }
+
+    const attached = from("bail-bond").filter((document) => document.type !== "bail-bond");
+    assert.deepEqual(
+      attached.map((document) => [document.title, documentTypeShown(document)]),
+      [["Surety bail bond of S. Mohanan", "Surety bail bond of S. Mohanan"]],
+    );
+  });
+});

@@ -24,9 +24,85 @@
     {
       "id": "ADV-A-001",
       "label": "Adv. P. Balachandran — Accused counsel"
+    },
+    {
+      "id": "SYSTEM",
+      "label": "System generated"
     }
   ],
   "documents": [
+    {
+      "filingId": "KL-DUMMY-001386-2026-AR22",
+      "title": "Surety bail bond of S. Mohanan",
+      "type": "Bail bond attachment",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2025-08-12",
+      "submittedById": "PARTY-A-001",
+      "source": "Bail bond",
+      "evidenceNumber": null,
+      "href": "/case-file/21-bail-bonds.pdf",
+      "page": 3
+    },
+    {
+      "filingId": "KL-DUMMY-001386-2026-AR21",
+      "title": "Vakalatnama",
+      "type": "Vakalatnama",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2025-07-07",
+      "submittedById": "ADV-A-001",
+      "source": "Join a case",
+      "evidenceNumber": null,
+      "href": "/case-file/04-vakalats.pdf",
+      "page": 4
+    },
+    {
+      "filingId": "RCPT-DUMMY-2026-0004",
+      "title": "RCPT-DUMMY-2026-0004 - 10 May 2026",
+      "type": "Payment receipt",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2026-05-10",
+      "submittedById": "SYSTEM",
+      "source": "Payment",
+      "evidenceNumber": null,
+      "href": "/case-file/07-payment-receipts.pdf",
+      "page": 5
+    },
+    {
+      "filingId": "RCPT-DUMMY-2025-0003",
+      "title": "RCPT-DUMMY-2025-0003 - 20 October 2025",
+      "type": "Payment receipt",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2025-10-20",
+      "submittedById": "SYSTEM",
+      "source": "Payment",
+      "evidenceNumber": null,
+      "href": "/case-file/07-payment-receipts.pdf",
+      "page": 4
+    },
+    {
+      "filingId": "RCPT-DUMMY-2025-0002",
+      "title": "RCPT-DUMMY-2025-0002 - 4 July 2025",
+      "type": "Payment receipt",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2025-07-04",
+      "submittedById": "SYSTEM",
+      "source": "Payment",
+      "evidenceNumber": null,
+      "href": "/case-file/07-payment-receipts.pdf",
+      "page": 3
+    },
+    {
+      "filingId": "RCPT-DUMMY-2025-0001",
+      "title": "RCPT-DUMMY-2025-0001 - 12 June 2025",
+      "type": "Payment receipt",
+      "submissionStatus": "Submitted",
+      "submittedOn": "2025-06-12",
+      "submittedById": "SYSTEM",
+      "source": "Payment",
+      "evidenceNumber": null,
+      "href": "/case-file/07-payment-receipts.pdf",
+      "page": 2
+    },
     {
       "filingId": "KL-DUMMY-001386-2026-AR20",
       "title": "Surety bail bond of K. Radhakrishnan",

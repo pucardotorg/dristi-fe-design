@@ -36,6 +36,8 @@ export type DocumentTypeId =
   | "vakalatnama"
   | "application"
   | "bail-bond"
+  | "bail-bond-attachment"
+  | "payment-receipt"
   | "court-record";
 
 /**
@@ -80,6 +82,11 @@ export const DOCUMENT_TYPES: {
   { id: "vakalatnama", label: "Vakalatnama", kind: "documents" },
   { id: "application", label: "Application", kind: "documents" },
   { id: "bail-bond", label: "Bail bond", kind: "bail-bonds" },
+  /* A paper filed with a bail bond is a document, typed by its own title
+     (DOC-12), listed with the other documents under source Bail bond. */
+  { id: "bail-bond-attachment", label: "Bail bond attachment", kind: "documents" },
+  /* Nobody submits a receipt: the payment makes it (§10.1, DOC-13). */
+  { id: "payment-receipt", label: "Payment receipt", kind: "documents" },
   { id: "court-record", label: "Court record", kind: "court-records" },
 ];
 
@@ -107,8 +114,9 @@ export function documentTypeLabel(id: DocumentTypeId): string {
 
 /**
  * What a document is, as its Type shows it (view-case DOC-12). Vakalatnamas,
- * bail bonds and recorded statements have a fixed type however they came in.
- * A document filed with the complaint or attached to an application is typed
+ * bail bonds, payment receipts and recorded statements have a fixed type
+ * however they came in. A document filed with the complaint or attached to an
+ * application or a bail bond is typed
  * by the upload slot or field it went into, which is also its title there
  * (case-file §3.1, rows 3 and 6), so the title stands for it. One submitted
  * directly keeps the type its filer chose.
@@ -117,10 +125,20 @@ export function documentTypeShown(
   document: Pick<CaseDocument, "type" | "source" | "title">,
 ): string {
   if (document.type === "deposition") return "Recorded statement";
-  if (document.type === "vakalatnama" || document.type === "bail-bond") {
+  if (
+    document.type === "vakalatnama" ||
+    document.type === "bail-bond" ||
+    document.type === "payment-receipt"
+  ) {
     return documentTypeLabel(document.type);
   }
-  if (document.source === "filing" || document.source === "application") return document.title;
+  if (
+    document.source === "filing" ||
+    document.source === "application" ||
+    document.source === "bail-bond"
+  ) {
+    return document.title;
+  }
   return documentTypeLabel(document.type);
 }
 
