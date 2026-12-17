@@ -152,8 +152,10 @@ export function CaseParticipants({
   /** How the paper names this case — application-type flows print it. */
   caseRef: CaseRef;
   /** The side the signed-in advocate works for on this case — every
-      own-side gate here reads it. Derived per case in `case-parties.tsx`. */
-  viewerSide: PartySideId;
+      own-side gate here reads it. Derived per case in `case-parties.tsx`.
+      Null for the court, which sits on neither side: it reads the same
+      panes with no party action and no "(you)" (PRD §2.1, Dec 17). */
+  viewerSide: PartySideId | null;
   /** False when the viewer holds office access only: they read the same
       panes, but removal and PoA actions stay with the vakalatnama holders. */
   viewerCanAct: boolean;
@@ -205,18 +207,20 @@ export function CaseParticipants({
               case's own record (`viewerSide`), so an accused-side brief
               flips these pools; the real seam is the signed-in user's
               brief on this case. */}
-            <CaseAddPeople
-              caseRef={caseRef}
-              litigants={file.litigants
-                .filter((row) => row.side === viewerSide)
-                .map((row) => ({
-                  id: row.id,
-                  name: row.name,
-                  side: row.side,
-                  poaHolder: row.powerOfAttorneyHolder,
-                }))}
-              casePeople={casePeopleOptions(file, viewerSide)}
-            />
+            {viewerSide ? (
+              <CaseAddPeople
+                caseRef={caseRef}
+                litigants={file.litigants
+                  .filter((row) => row.side === viewerSide)
+                  .map((row) => ({
+                    id: row.id,
+                    name: row.name,
+                    side: row.side,
+                    poaHolder: row.powerOfAttorneyHolder,
+                  }))}
+                casePeople={casePeopleOptions(file, viewerSide)}
+              />
+            ) : null}
           </CardContent>
 
           <Separator />
@@ -641,10 +645,12 @@ function LitigantDetail({
   file: ParticipantsFile;
   litigant: Litigant;
   caseRef: CaseRef;
-  viewerSide: PartySideId;
+  viewerSide: PartySideId | null;
   viewerCanAct: boolean;
 }) {
   const t = useTranslations();
+  /* The court has no seat among the advocates, so nobody is "(you)" to it. */
+  const isYou = (advocate: string) => viewerSide !== null && isViewer(advocate);
   const sections: { id: string; title: string; facts: ReactNode }[] = [];
 
   /* "Representation", not the mockup's "Assigned advocates": the section has
@@ -674,7 +680,7 @@ function LitigantDetail({
              says "(you)" — and every row when the viewer holds office
              access only (owner, Sept 3). */
           litigant.advocates.map((advocate) =>
-            litigant.side === viewerSide && viewerCanAct && !isViewer(advocate) ? (
+            litigant.side === viewerSide && viewerCanAct && !isYou(advocate) ? (
               <RepresentationWell
                 key={advocate}
                 advocate={advocate}
@@ -685,7 +691,7 @@ function LitigantDetail({
               <FactWell
                 key={advocate}
                 primary={advocate}
-                primarySuffix={isViewer(advocate) ? "(you)" : undefined}
+                primarySuffix={isYou(advocate) ? "(you)" : undefined}
               />
             ),
           )
@@ -712,7 +718,7 @@ function LitigantDetail({
             holder={litigant.powerOfAttorneyHolder}
             partyName={litigant.name}
             caseRef={caseRef}
-            existingPeople={casePeopleOptions(file, viewerSide).filter(
+            existingPeople={casePeopleOptions(file, litigant.side).filter(
               (person) => person.key !== `party:${litigant.id}`,
             )}
           />
@@ -746,7 +752,7 @@ function LitigantDetail({
   /* 11a — the complainant's side may always give the court another address to
      try for an accused. A system action, so it lives inline on the opposing
      party's pane, exactly where every other action here would be forbidden. */
-  if (litigant.side !== viewerSide) {
+  if (viewerSide !== null && litigant.side !== viewerSide) {
     sections.push({
       id: "participant-addresses",
       title: "Addresses",
@@ -828,7 +834,13 @@ function litigantSubline(litigant: Litigant): string {
 }
 
 /** A witness, in the same grammar as a litigant. */
-function WitnessDetail({ witness, viewerSide }: { witness: CaseWitness; viewerSide: PartySideId }) {
+function WitnessDetail({
+  witness,
+  viewerSide,
+}: {
+  witness: CaseWitness;
+  viewerSide: PartySideId | null;
+}) {
   const t = useTranslations();
   return (
     <div className="@container flex min-w-0 flex-col gap-6">
