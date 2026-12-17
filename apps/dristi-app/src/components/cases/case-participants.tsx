@@ -1020,7 +1020,7 @@ function OfficeMemberDetail({ person }: { person: SupportPerson }) {
         badge={null}
       />
       <DetailSection id="participant-office-record" title={t("caseParticipants_onTheRecord")}>
-        <DescriptionList className="grid min-w-0 items-start gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
+        <DescriptionList className="grid min-w-0 items-start gap-2 @sm:grid-cols-2">
           <WitnessFact term={t("caseParticipants_role")} value={role} />
           <WitnessFact
             term={t(
@@ -1031,6 +1031,13 @@ function OfficeMemberDetail({ person }: { person: SupportPerson }) {
             value={person.registrationId}
           />
           <WitnessFact term={t("caseParticipants_officeOf")} value={advocates} />
+          {/* Not in PTY-42's list, but it follows from whose office they are
+              in, and saves knowing each advocate's side (owner, Dec 17).
+              Details only: the list's pills already mean a party's side. */}
+          <WitnessFact
+            term={t("caseParticipants_side")}
+            value={person.sides.map((side) => PARTY_ROLE_LABEL[side]).join(", ")}
+          />
         </DescriptionList>
       </DetailSection>
     </div>
