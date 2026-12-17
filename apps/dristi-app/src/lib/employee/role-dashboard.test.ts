@@ -95,9 +95,20 @@ describe("the seats' lists", () => {
   });
 
   it("marks what DRISTI does not record as missing, not as empty", () => {
-    for (const id of ["byOffice", "mismatch", "coverNotSubmitted", "coverNotBack"] as const) {
+    for (const id of ["byOffice", "mismatch"] as const) {
       assert.equal(dashList(id, docket).rows, null);
     }
+  });
+
+  it("reads the two cover lists from demo covers, never the same process on both", () => {
+    const out = dashList("coverNotSubmitted", docket).rows ?? [];
+    const back = dashList("coverNotBack", docket).rows ?? [];
+    assert.ok(out.length > 0 && back.length > 0);
+    const keys = new Set(out.map((r) => r.key));
+    for (const r of back) assert.ok(!keys.has(r.key), r.key);
+    /* A summons read as sent went with its cover. */
+    const sent = new Set((dashList("summons", docket).rows ?? []).map((r) => r.key));
+    for (const r of out) assert.ok(!sent.has(r.key), r.key);
   });
 
   it("keeps old cases to those filed over six months ago, as the dashboard counts them", () => {

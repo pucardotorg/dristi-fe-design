@@ -17,14 +17,25 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PAYMENT_PENDING_DAYS, SUMMONS_UPDATE_DAYS, holdsCmoView, summonsWithoutUpdate, unpaidProcess, type StuckProcess } from "@/lib/employee/cmo-view";
-import { COURT_LIMITS, daysBetween, stageByKey, type CourtDocket, type DocketCase } from "@/lib/employee/court-docket";
+import {
+  COVER_BACK_DAYS,
+  PAYMENT_PENDING_DAYS,
+  SUMMONS_UPDATE_DAYS,
+  coverNotBack,
+  coverNotSubmitted,
+  holdsCmoView,
+  summonsWithoutUpdate,
+  unpaidProcess,
+  type StuckProcess,
+} from "@/lib/employee/cmo-view";
+import { COURT_LIMITS, DAY_MS, STAGES, daysBetween, stageByKey, type CourtDocket, type DocketCase } from "@/lib/employee/court-docket";
 import { formatDay } from "@/lib/employee/court-flow";
 import { forYouListHref, FOR_YOU_LISTS, type ForYouListId } from "@/lib/employee/for-you-lists";
 import { PAGE_SIZE, type HearingsPageSize } from "@/lib/employee/hearings";
 import { HEARING_SOON_DAYS } from "@/lib/employee/magistrate-dashboard";
 import { JUDGMENT_DUE_DAYS, farOffCases, reservedForJudgment, silentCases, undatedCases } from "@/lib/employee/magistrate-view";
 import { formatCount } from "@/lib/employee/register-rows";
+import { dashList, type ListRow } from "@/lib/employee/role-dashboard";
 import { rowActivation, rowOpener, rowOpenerClass } from "@/lib/employee/row-activation";
 import { cn } from "@/lib/utils";
 
@@ -249,13 +260,14 @@ const withCaption = (main: React.ReactNode, caption: string) => (
 );
 
 /**
- * Calls `visit` with the list's spec: one place that knows every list's columns. `cmo`:
- * the CMO / FSO is reading, whose no-next-hearing rows lead nowhere (note 1.2, 3c).
+ * Calls `visit` with the list's spec: one place that knows every list's columns. `noDates`:
+ * a seat that gives no dates is reading, so no-next-hearing rows lead nowhere (the CMO /
+ * FSO, note 1.2, 3c; the bench clerk, owner 2026-12-17).
  */
 function withList<R>(
   id: ForYouListId,
   docket: CourtDocket,
-  cmo: boolean,
+  noDates: boolean,
   visit: <T extends Row>(spec: ListSpec<T>) => R,
 ): R {
   const base = { id, title: titleOf(id), href: forYouListHref(id) };
@@ -296,7 +308,7 @@ function withList<R>(
           { header: "Last hearing", cell: (r) => (r.case.previousPosting === null ? "–" : formatDay(r.case.previousPosting)) },
           { header: "Since", numeric: true, cell: (r) => dayCount(r.days) },
         ],
-        opens: cmo ? null : "the scheduling flow for this case",
+        opens: noDates ? null : "the scheduling flow for this case",
       });
     }
     case "far": {
@@ -424,6 +436,112 @@ function withList<R>(
           { id: "unpaid", label: "Unpaid", test: (r) => r.unpaid },
           { id: "no-update", label: "No update", test: (r) => !r.unpaid },
         ],
+      });
+    }
+    /* The bench clerk's lists (note 1.2 §4 C–D, owner 2026-12-17) read the dashboard's own
+       rows, so the card's count and its page's always agree. */
+    case "hearingSoon": {
+      const rows = dashList("hearingSoon", docket).rows ?? [];
+      const soonest = rows.length ? rows[0].days : 0;
+      return visit<ListRow>({
+        ...base,
+        rows,
+        fact: rows.length ? (soonest === 0 ? "the nearest hearing today" : `the nearest hearing in ${dayCount(soonest)}`) : "",
+        stat: rows.length ? { value: soonest, days: true, label: "to the nearest hearing", warn: true } : null,
+        rule: `Process not paid or not served, with the hearing ${COURT_LIMITS.process.hearingWithinDays} days off or nearer`,
+        empty: "none",
+        preview: { header: "Hearing in", cell: (r) => withCaption(dayCount(r.days), r.note ?? "Process") },
+        full: [
+          stageCell(),
+          { header: "Pending", cell: (r) => r.note ?? "–" },
+          nextHearing,
+          { header: "Hearing in", numeric: true, cell: (r) => (r.days === 0 ? "Today" : dayCount(r.days)) },
+        ],
+        opens: "the case's process status",
+      });
+    }
+    case "undelivered": {
+      const rows = dashList("undelivered", docket).rows ?? [];
+      return visit<ListRow>({
+        ...base,
+        rows,
+        fact: rows.length ? `longest ${dayCount(rows[0].days)} since paid` : "",
+        stat: rows.length ? { value: rows[0].days, days: true, label: "longest since paid", warn: true } : null,
+        rule: `Process paid for more than ${COURT_LIMITS.process.deliveryPendingDays} days ago and not delivered`,
+        empty: "none",
+        preview: { header: "Not delivered for", cell: (r) => withCaption(dayCount(r.days), r.note ?? "Process") },
+        full: [
+          stageCell(),
+          { header: "Process", cell: (r) => r.note ?? "–" },
+          { header: "Paid", cell: (r) => formatDay(docket.today - r.days * DAY_MS) },
+          { header: "Not delivered for", numeric: true, cell: (r) => dayCount(r.days) },
+          nextHearing,
+        ],
+        opens: "the case's process status",
+      });
+    }
+    case "overdue": {
+      /* One list, its stages as parts (owner, 2026-12-17): the card counts them together. */
+      const rows = dashList("overdue", docket).rows ?? [];
+      const limit = (r: ListRow) => (r.case.stage ? COURT_LIMITS.stages[r.case.stage] : 0);
+      return visit<ListRow>({
+        ...base,
+        rows,
+        fact: rows.length ? `longest ${dayCount(rows[0].days)} in a stage` : "",
+        stat: rows.length ? { value: rows[0].days, days: true, label: "longest in a stage", warn: true } : null,
+        rule: `Longer in the stage than its limit: ${STAGES.map((st) => `${st.label} ${COURT_LIMITS.stages[st.key]}`).join(" · ")} days`,
+        empty: "none",
+        preview: { header: "In the stage", cell: (r) => withCaption(dayCount(r.days), `limit ${dayCount(limit(r))}`) },
+        full: [
+          stageCell(),
+          { header: "Limit", numeric: true, cell: (r) => dayCount(limit(r)) },
+          { header: "In the stage", numeric: true, cell: (r) => dayCount(r.days) },
+          nextHearing,
+        ],
+        opens: "the case file",
+        parts: STAGES.map((st) => ({ id: st.key, label: st.label, test: (r: ListRow) => r.case.stage === st.key })),
+      });
+    }
+    /* The cover lists are demo data: DRISTI records no covers (`cmo-view.ts`, owner
+       2026-12-17). The payment date stands in for the day a cover went out. */
+    case "coverNotSubmitted": {
+      const rows = coverNotSubmitted(docket);
+      return visit({
+        ...base,
+        rows,
+        fact: rows.length ? `longest ${dayCount(rows[0].days)} since paid` : "",
+        stat: rows.length ? { value: rows[0].days, days: true, label: "longest since paid", warn: true } : null,
+        rule: "Process paid for, cover not handed in",
+        empty: "none",
+        preview: { header: "Cover not in for", cell: (r) => withCaption(dayCount(r.days), r.process.type) },
+        full: [
+          stageCell(),
+          { header: "Process", cell: (r) => r.process.type },
+          { header: "Paid", cell: (r) => formatDay(r.process.paid!) },
+          { header: "Cover not in for", numeric: true, cell: (r) => dayCount(r.days) },
+          nextHearing,
+        ],
+        opens: "the case's process status",
+      });
+    }
+    case "coverNotBack": {
+      const rows = coverNotBack(docket);
+      return visit({
+        ...base,
+        rows,
+        fact: rows.length ? `longest ${dayCount(rows[0].days)} since sent` : "",
+        stat: rows.length ? { value: rows[0].days, days: true, label: "longest since sent", warn: true } : null,
+        rule: `Cover sent and not back, with the hearing ${COVER_BACK_DAYS} days off or nearer`,
+        empty: "none",
+        preview: { header: "Not back for", cell: (r) => withCaption(dayCount(r.days), r.process.type) },
+        full: [
+          stageCell(),
+          { header: "Process", cell: (r) => r.process.type },
+          { header: "Sent", cell: (r) => formatDay(r.process.paid!) },
+          { header: "Not back for", numeric: true, cell: (r) => dayCount(r.days) },
+          nextHearing,
+        ],
+        opens: "the case's process status",
       });
     }
   }
@@ -614,12 +732,13 @@ export function ForYouListCard({
 /** A list in full, on its own page: the count under the title, then every case. */
 export function ForYouListScreen({ id }: { id: ForYouListId }) {
   const docket = useCourtDocket();
-  const cmo = holdsCmoView(useCourtRole());
+  const role = useCourtRole();
+  const noDates = holdsCmoView(role) || role === "bench-clerk";
   const [opening, setOpening] = React.useState<{ item: string; opens: string } | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const asked = useSearchParams().get("part");
-  return withList(id, docket, cmo, (spec) => {
+  return withList(id, docket, noDates, (spec) => {
     const n = spec.rows.length;
     const opens = spec.opens;
     /* A part with no cases shows no tab, and a list left with one part needs none. */

@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 
 import { courtDocket, courtMeasures, daysInStage, STAGES } from "./court-docket";
 import {
+  benchClerkCards,
   CARD_IDS,
+  cmoCards,
   endings,
   judgmentYear,
   needsCards,
@@ -12,6 +14,7 @@ import {
   yearBand,
   yearBands,
 } from "./magistrate-dashboard";
+import { forYouListBySlug } from "./for-you-lists";
 import { dashList, judgmentPace, type HealthStat } from "./role-dashboard";
 
 const docket = courtDocket("2026-12-15");
@@ -155,22 +158,12 @@ describe("needs you", () => {
     for (const c of cards) assert.ok(c.rows.length > 0);
   });
 
-  it("merges the CMO's unpaid process and summons with no update, longest first", () => {
-    const chase = cards.find((c) => c.id === "chase");
-    const expected = (dashList("unpaid", docket).rows?.length ?? 0) + (dashList("summons", docket).rows?.length ?? 0);
-    if (expected) {
-      assert.ok(chase);
-      assert.equal(chase.rows.length, expected);
-      assert.equal(new Set(chase.rows.map((r) => r.key)).size, expected);
-      for (let i = 1; i < chase.rows.length; i++) assert.ok(chase.rows[i - 1].days >= chase.rows[i].days);
-    }
+  it("holds only the magistrate's lists: the CMO's process is on the scrutiny officer's seat", () => {
+    for (const c of cards) assert.ok(["ready", "far", "silent"].includes(c.id), c.id);
   });
 
-  it("gives every case somewhere to open: unpaid to its payment, no update to its process status", () => {
+  it("gives every case somewhere to open", () => {
     for (const c of cards) for (const r of c.rows) assert.ok(r.opens.length > 0, `${c.id} ${r.key}`);
-    const chase = cards.find((c) => c.id === "chase");
-    for (const r of chase?.rows ?? [])
-      assert.equal(r.opens, r.key.startsWith("unpaid-") ? "the payment task for this process" : "the case's process status");
   });
 
   it("previews each card by next hearing, soonest first", () => {
@@ -183,13 +176,87 @@ describe("needs you", () => {
     }
   });
 
-  it("opens every card's list on a page of its own, the CMO's process included", () => {
-    for (const c of cards) assert.match(c.href, /^\/employee\/for-you\/[a-z-]+$/);
-    const chase = cards.find((c) => c.id === "chase");
-    if (chase) assert.equal(chase.href, "/employee/for-you/process-to-chase");
+  it("opens every card's list on a page of its own", () => {
+    for (const c of cards) assert.match(c.href ?? "", /^\/employee\/for-you\/[a-z-]+$/);
   });
 
   it("keeps reserved for judgment first when it has cases", () => {
     if ((dashList("ready", docket).rows ?? []).length) assert.equal(cards[0].id, "ready");
+  });
+});
+
+describe("the CMO's needs you, on the scrutiny officer's seat", () => {
+  const cards = cmoCards(docket);
+  type Listed = "silent" | "unpaid" | "coverNotSubmitted" | "summons" | "undated" | "coverNotBack";
+
+  it("holds only the CMO's lists, in the note's order, and leaves out an empty one", () => {
+    const order = ["silent", "unpaid", "coverNotSubmitted", "summons", "undated", "coverNotBack"];
+    const ids = cards.map((c) => c.id as string);
+    assert.deepEqual(ids, order.filter((id) => ids.includes(id)));
+    for (const c of cards) assert.ok(c.rows.length > 0);
+  });
+
+  it("shows all six on the demo court, silent cases and covers from demo data", () => {
+    assert.equal(cards.length, 6);
+  });
+
+  it("counts what each list counts", () => {
+    for (const c of cards) assert.equal(c.rows.length, dashList(c.id as Listed, docket).rows?.length);
+  });
+
+  it("opens each card's own list page", () => {
+    for (const c of cards) {
+      assert.match(c.href ?? "", /^\/employee\/for-you\/[a-z-]+$/);
+      assert.equal(forYouListBySlug(c.href!.split("/").pop()!)?.id, c.id);
+    }
+  });
+
+  it("opens nothing from an undated case, and somewhere from every other", () => {
+    for (const c of cards) {
+      assert.equal(Boolean(c.inert), c.id === "undated");
+      if (!c.inert) for (const r of c.rows) assert.ok(r.opens.length > 0, `${c.id} ${r.key}`);
+    }
+  });
+
+  it("previews undated cases longest waiting first", () => {
+    const undated = cards.find((c) => c.id === "undated");
+    for (let i = 1; i < (undated?.preview.length ?? 0); i++) assert.ok(undated!.preview[i - 1].days >= undated!.preview[i].days);
+  });
+});
+
+describe("the bench clerk's needs you", () => {
+  const cards = benchClerkCards(docket);
+  type Listed = "hearingSoon" | "unpaid" | "undelivered" | "undated" | "overdue" | "far";
+  const order: Listed[] = ["hearingSoon", "unpaid", "undelivered", "undated", "overdue", "far"];
+
+  it("holds the note's §4 lists, most urgent first, and leaves out an empty one", () => {
+    const ids = cards.map((c) => c.id as string);
+    assert.deepEqual(ids, order.filter((id) => ids.includes(id)));
+    for (const c of cards) assert.ok(c.rows.length > 0);
+  });
+
+  it("shows all six on the demo court, with no silent cases card", () => {
+    assert.equal(cards.length, 6);
+    assert.ok(!cards.some((c) => c.id === "silent"));
+  });
+
+  it("counts what each list counts", () => {
+    for (const c of cards) assert.equal(c.rows.length, dashList(c.id as Listed, docket).rows?.length);
+  });
+
+  it("opens each card's own list page", () => {
+    for (const c of cards) assert.equal(forYouListBySlug(c.href?.split("/").pop() ?? "")?.id, c.id);
+  });
+
+  it("opens nothing from an undated case, as the clerk gives no dates", () => {
+    for (const c of cards) {
+      assert.equal(Boolean(c.inert), c.id === "undated");
+      if (!c.inert) for (const r of c.rows) assert.ok(r.opens.length > 0, `${c.id} ${r.key}`);
+    }
+  });
+
+  it("says what is pending on every case with a hearing coming up", () => {
+    const soon = cards.find((c) => c.id === "hearingSoon")!;
+    for (const r of soon.rows) assert.match(r.note ?? "", /^(Notice|Summons|Warrant)[^;]*, (unpaid|not served)/);
   });
 });

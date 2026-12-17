@@ -182,12 +182,34 @@ function lastActivity(c: DocketCase, today: number): { at: number; what: string 
  */
 export function silentCases(docket: CourtDocket, days = COURT_LIMITS.silentDays): SilentCase[] {
   const today = docket.today;
-  return docket.cases
+  const silent = docket.cases
     .filter((c) => isPending(c) && c.stage !== "registration")
     .map((c) => {
       const { at, what } = lastActivity(c, today);
       return { case: c, days: daysBetween(at, today), last: at, what };
     })
     .filter((r) => r.days > days)
+    .sort((a, b) => b.days - a.days);
+  return silent.length ? silent : demoSilentCases(docket).filter((r) => r.days > days);
+}
+
+/**
+ * DEMO ONLY. The generated court never goes quiet: every pending case has had a hearing
+ * within about a month. So the demo court stands a few cases in as silent (owner,
+ * 2026-12-17: show the CMO's lists with dummy cases). Every fifth pending trial case with
+ * a hearing listed, up to five, each given a last activity 61 to 90 days ago. Used only
+ * when the real reading finds none, so a real court is never padded. Remove with real data.
+ */
+export function demoSilentCases(docket: CourtDocket): SilentCase[] {
+  const today = docket.today;
+  return docket.cases
+    .filter((c) => isPending(c) && c.stage === "trial" && c.nextHearing !== null)
+    .sort((a, b) => a.id - b.id)
+    .filter((_, i) => i % 5 === 0)
+    .slice(0, 5)
+    .map((c) => {
+      const days = 61 + (c.id % 30);
+      return { case: c, days, last: today - days * DAY_MS, what: "Hearing" };
+    })
     .sort((a, b) => b.days - a.days);
 }

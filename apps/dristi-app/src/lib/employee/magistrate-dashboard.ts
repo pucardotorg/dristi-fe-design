@@ -22,7 +22,7 @@ import {
   type DocketCase,
   type StageKey,
 } from "./court-docket";
-import { forYouListHref } from "./for-you-lists";
+import { FOR_YOU_LISTS } from "./for-you-lists";
 import { judgmentMonths } from "./magistrate-view";
 import { courtHealth, dashList, type HealthId, type HealthStat, type ListRow } from "./role-dashboard";
 
@@ -273,10 +273,22 @@ const OPENS = {
   silent: "the case file",
   unpaid: "the payment task for this process",
   summons: "the case's process status",
+  overdue: "the case file",
 } as const;
 
 export type NeedsCard = {
-  id: "ready" | "far" | "silent" | "chase";
+  id:
+    | "ready"
+    | "far"
+    | "silent"
+    | "unpaid"
+    | "summons"
+    | "undated"
+    | "coverNotSubmitted"
+    | "coverNotBack"
+    | "hearingSoon"
+    | "undelivered"
+    | "overdue";
   /** The list's name, small, over the count. */
   label: string;
   /** What the count is of, for a screen reader. */
@@ -289,11 +301,14 @@ export type NeedsCard = {
   fact: string;
   /** What each row's days count, for a screen reader. */
   daysLabel: string;
-  /** The list's own page: "View all". */
-  href: string;
+  /** The list's own page: "View all". None where the list has no page yet. */
+  href?: string;
+  /** Its cases lead nowhere from the card: the undated list on a seat that gives no dates
+      (the CMO, note 1.2, 3c: "no need for link"; the bench clerk, owner 2026-12-17). */
+  inert?: boolean;
 };
 
-/** Hearings this close are ones the CMO can still save by chasing (board 8). */
+/** Hearings this close are ones the CMO can still save by chasing the process (board 8). */
 export const HEARING_SOON_DAYS = 7;
 
 /** Days from the court's today to the case's next hearing; `null` when it has none. */
@@ -309,10 +324,11 @@ function byNextHearing(rows: NeedsRow[]): NeedsRow[] {
 }
 
 /**
- * The magistrate's lists: the judgments waiting on them, dates set far off, cases gone
- * silent, and the CMO's process to chase (the CMO works on the magistrate's seat). Each
- * card previews its cases by next hearing, soonest first, and opens its list's own page.
- * An empty list is left out until its first case.
+ * The magistrate's lists: the judgments waiting on them, dates set far off, and cases
+ * gone silent. Each card previews its cases by next hearing, soonest first, and opens its
+ * list's own page. An empty list is left out until its first case. The CMO's process to
+ * chase left this page on 2026-12-17 (owner): the CMO signs in as the scrutiny officer and
+ * has it on their own dashboard (`cmoCards`).
  */
 export function needsCards(docket: CourtDocket): NeedsCard[] {
   const fromList = (id: "ready" | "far" | "silent", noun: string, fact: string): NeedsCard => {
@@ -330,24 +346,72 @@ export function needsCards(docket: CourtDocket): NeedsCard[] {
     };
   };
 
-  const unpaid = (dashList("unpaid", docket).rows ?? []).map((r) => ({ ...r, key: `unpaid-${r.key}`, note: `${r.note ?? "Process"}, unpaid`, opens: OPENS.unpaid }));
-  const summons = (dashList("summons", docket).rows ?? []).map((r) => ({ ...r, key: `summons-${r.key}`, note: "Summons, no update", opens: OPENS.summons }));
-  const chaseRows = [...unpaid, ...summons].sort((a, b) => b.days - a.days);
-  const chase: NeedsCard = {
-    id: "chase",
-    label: "Process to chase · CMO",
-    noun: "process to chase",
-    rows: chaseRows,
-    preview: byNextHearing(chaseRows).slice(0, PREVIEW),
-    fact: "Days unpaid or without an update",
-    daysLabel: "Days unpaid or without an update",
-    href: forYouListHref("chase"),
-  };
-
   return [
     fromList("ready", "awaiting judgment", "Days since reserved"),
     fromList("far", "dated far off", "Days past the usual gap"),
     fromList("silent", "gone silent", "Days silent"),
-    chase,
   ].filter((card) => card.rows.length > 0);
+}
+
+/**
+ * The CMO / FSO's lists, on the scrutiny officer's seat (owner, 2026-12-17: the CMO / FSO
+ * signs in as the scrutiny officer, so their dashboard shows only their own work). Note
+ * 1.2 §3 in its order: silent cases, payment not made, paid but cover not submitted,
+ * summons with no update, no next hearing date, cover not back before the hearing. Each
+ * card previews by next hearing as the magistrate's do, and an empty list is left out
+ * until its first case. Undated cases open nothing (3c). Silent cases and both cover lists
+ * read demo data on the demo court (`demoSilentCases`, `coverNotSubmitted`, `coverNotBack`).
+ */
+export function cmoCards(docket: CourtDocket): NeedsCard[] {
+  const card = (id: NeedsCard["id"], noun: string, fact: string, opens: string, inert = false) =>
+    seatCard(docket, id, noun, fact, opens, inert);
+  return [
+    card("silent", "gone silent", "Days silent", OPENS.silent),
+    card("unpaid", "with payment not made", "Days since issued", OPENS.unpaid),
+    card("coverNotSubmitted", "with the cover not submitted", "Days since paid", OPENS.summons),
+    card("summons", "summons with no update", "Days since sent", OPENS.summons),
+    card("undated", "with no next hearing date", "Days since the last hearing", "", true),
+    card("coverNotBack", "with the cover not back", "Days since sent", OPENS.summons),
+  ].filter((c) => c.rows.length > 0);
+}
+
+/**
+ * One of a daily seat's lists as a card: titled as the list's own page, so the card and the
+ * page agree, and previewed by next hearing, or longest waiting where there is no date.
+ */
+function seatCard(docket: CourtDocket, id: NeedsCard["id"], noun: string, fact: string, opens: string, inert: boolean): NeedsCard {
+  const list = dashList(id, docket);
+  const rows = (list.rows ?? []).map((r) => ({ ...r, opens }));
+  return {
+    id,
+    label: FOR_YOU_LISTS.find((l) => l.id === id)?.title ?? list.title,
+    noun,
+    rows,
+    preview: byNextHearing(rows).slice(0, PREVIEW),
+    fact,
+    daysLabel: fact,
+    href: list.href,
+    inert,
+  };
+}
+
+/**
+ * The bench clerk's lists (owner, 2026-12-17, from canvas round 1): note 1.2 §4, sections
+ * D, C and B, most urgent first. Process with a hearing coming up, then payment, then
+ * delivery; the undated register; cases past a stage's limit (one list, split by stage on
+ * its page); and dates set far off. No silent cases: §4 does not list them. The clerk gives
+ * no dates, so undated cases open nothing, as for the CMO. Section A, the register check,
+ * is a table beside these, not a list.
+ */
+export function benchClerkCards(docket: CourtDocket): NeedsCard[] {
+  const card = (id: NeedsCard["id"], noun: string, fact: string, opens: string, inert = false) =>
+    seatCard(docket, id, noun, fact, opens, inert);
+  return [
+    card("hearingSoon", "with process pending and a hearing coming up", "Days to the hearing", OPENS.summons),
+    card("unpaid", "with payment not made", "Days since issued", OPENS.unpaid),
+    card("undelivered", "with process not delivered", "Days since paid", OPENS.summons),
+    card("undated", "with no next hearing date", "Days since the last hearing", "", true),
+    card("overdue", "past a stage's limit", "Days in the stage", OPENS.overdue),
+    card("far", "dated far off", "Days past the usual gap", OPENS.far),
+  ].filter((c) => c.rows.length > 0);
 }

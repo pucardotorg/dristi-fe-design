@@ -13,7 +13,7 @@
  * (`court-docket.ts`), so a count here agrees with the same count on `/employee`.
  */
 import type { CourtRole } from "./content";
-import { holdsCmoView, summonsWithoutUpdate, unpaidProcess } from "./cmo-view";
+import { COVER_BACK_DAYS, coverNotBack, coverNotSubmitted, holdsCmoView, summonsWithoutUpdate, unpaidProcess } from "./cmo-view";
 import {
   COURT_LIMITS,
   DAY_MS,
@@ -329,6 +329,11 @@ const FOR_YOU: Partial<Record<ListId, ForYouListId>> = {
   silent: "silent",
   unpaid: "unpaid",
   summons: "summons",
+  coverNotSubmitted: "coverNotSubmitted",
+  coverNotBack: "coverNotBack",
+  hearingSoon: "hearingSoon",
+  undelivered: "undelivered",
+  overdue: "overdue",
 };
 
 /** One list, read on today. Rows are worst first. */
@@ -402,9 +407,16 @@ export function dashList(id: ListId, docket: CourtDocket): DashList {
         rows: STAGES.flatMap((s) => m.overdue[s.key].map((c) => row(c, daysInStage(c, today), s.label))).sort(
           (a, b) => b.days - a.days,
         ),
+        href,
       };
     case "hearingSoon": {
       const process = todoLists(docket).find((l) => l.id === "process");
+      /* What is pending on each case: "Summons, not served". */
+      const pending = new Map<number, string[]>();
+      for (const x of m.hearingSoon) {
+        const said = `${x.process.type}, ${x.process.paid === null ? "unpaid" : "not served"}`;
+        pending.set(x.case.id, [...(pending.get(x.case.id) ?? []), said]);
+      }
       return {
         id,
         title: `Process pending, hearing in ${limits.process.hearingWithinDays} days`,
@@ -413,7 +425,8 @@ export function dashList(id: ListId, docket: CourtDocket): DashList {
         daysLabel: "To hearing",
         soonestFirst: true,
         /* Soonest hearing first: the one about to be lost. */
-        rows: (process?.rows ?? []).map((r) => row(r.case, r.days)),
+        rows: (process?.rows ?? []).map((r) => row(r.case, r.days, pending.get(r.case.id)?.join("; "))),
+        href,
       };
     }
     case "undelivered":
@@ -426,6 +439,7 @@ export function dashList(id: ListId, docket: CourtDocket): DashList {
         rows: m.deliveryPending
           .map((x) => row(x.case, daysBetween(x.process.paid!, today), x.process.type, `${x.case.id}-${x.process.type}`))
           .sort((a, b) => b.days - a.days),
+        href,
       };
     case "unpaid":
       return {
@@ -467,25 +481,26 @@ export function dashList(id: ListId, docket: CourtDocket): DashList {
         rows: null,
         missing: "The paper registers aren't in DRISTI to compare against.",
       };
+    /* Covers are demo data: the docket records none (`cmo-view.ts`, owner 2026-12-17). */
     case "coverNotSubmitted":
       return {
         id,
         title: "Paid, cover not submitted",
         rule: "Process paid for, cover not handed in",
         next: "Ask the party for the cover",
-        daysLabel: "",
-        rows: null,
-        missing: "DRISTI doesn't record covers yet.",
+        daysLabel: "Since paid",
+        rows: coverNotSubmitted(docket).map((r) => row(r.case, r.days, r.process.type, `${r.case.id}-${r.process.type}`)),
+        href,
       };
     case "coverNotBack":
       return {
         id,
-        title: "Cover not back, hearing in 7 days",
-        rule: "Cover not returned a week before the hearing",
+        title: `Cover not back, hearing in ${COVER_BACK_DAYS} days`,
+        rule: `Cover not returned ${COVER_BACK_DAYS} days before the hearing`,
         next: "Chase the cover",
-        daysLabel: "",
-        rows: null,
-        missing: "DRISTI doesn't record covers yet.",
+        daysLabel: "Since sent",
+        rows: coverNotBack(docket).map((r) => row(r.case, r.days, r.process.type, `${r.case.id}-${r.process.type}`)),
+        href,
       };
   }
 }
