@@ -204,6 +204,11 @@ export type SupportPerson = {
   name: string;
   /** "Junior" · "Clerk". */
   role: string;
+  /**
+   * A junior's bar registration ID or a clerk's registration number (PTY-42,
+   * REG-13, REG-13a). Absent when the office register does not hold one.
+   */
+  registrationId?: string;
   /** Every advocate on record this person works under, in team order. */
   advocates: string[];
   /** The sides those advocates appear on. Usually one. */
@@ -338,6 +343,9 @@ type DummyCase = {
 const REGISTER = pack.partyRegister as Record<string, RegisterRow | undefined>;
 
 const CASE_PACK = pack.cases as Partial<Record<string, DummyCase>>;
+
+/** Office members' IDs, keyed by name, as the party register is. */
+const OFFICE_REGISTER = pack.officeRegister as Partial<Record<string, string>>;
 
 /** How a row names its side. */
 export const PARTY_ROLE_LABEL: Record<PartySideId, string> = {
@@ -751,6 +759,7 @@ function supportPeople(teams: LegalTeam[]): SupportPerson[] {
         id: `${team.id}-support-${index}`,
         name: person.name,
         role: person.role,
+        registrationId: OFFICE_REGISTER[person.name],
         advocates: [team.advocate],
         sides: [team.side],
         clients,
@@ -869,7 +878,7 @@ export function numberedWitnesses(
 
 /**
  * Every row in the master list, in render order: the litigants in cause-title
- * order, then the witnesses. One flat list because one `?selected=` addresses
+ * order, then the witnesses, then the office members. One flat list because one `?selected=` addresses
  * all of it — a row's id says which group it belongs to without the URL
  * having to.
  */
@@ -877,6 +886,7 @@ export function participantIds(file: ParticipantsFile): string[] {
   return [
     ...file.litigants.map((litigant) => litigant.id),
     ...file.witnesses.map((witness) => witness.id),
+    ...file.supportPeople.map((person) => person.id),
   ];
 }
 

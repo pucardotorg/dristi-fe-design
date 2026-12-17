@@ -647,6 +647,15 @@
       "entityType": "Proprietorship"
     }
   },
+  "officeRegister": {
+    "Suresh Kumar": "CLK/0412/2021",
+    "Adv. Joel Mathew": "K/2214/2022",
+    "Latha S.": "CLK/0187/2016",
+    "Adv. Nikhil Raj": "K/1968/2021",
+    "Binu George": "CLK/0533/2023",
+    "Adv. Devika Menon": "K/2470/2023",
+    "Reji K.": "CLK/0298/2018"
+  },
   "cases": {
     "c-1001": {
       "parties": [
