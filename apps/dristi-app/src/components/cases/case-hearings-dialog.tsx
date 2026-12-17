@@ -15,7 +15,8 @@ import { Identifier } from "@/components/chrome/identifier";
 import { useTranslations } from "next-intl";
 
 /**
- * The hearings pop-up (§5.4), opened from Overview's "View All Hearings". One
+ * The hearings pop-up, opened from a hearing link (Linked hearing, a Case
+ * History hearing row). §5.4 left the PRD in v1.24; the links stay. One
  * dialog, two steps: the list, then one hearing. Close, Escape, a click outside
  * and the back control all step out of the hearing first; from the list they
  * close the dialog.

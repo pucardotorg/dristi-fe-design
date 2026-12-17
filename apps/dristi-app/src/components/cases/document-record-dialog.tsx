@@ -41,9 +41,9 @@ import { useTranslations } from "next-intl";
 
 /**
  * One filed document, in the application record's frame (owner, Oct 8: the
- * old dialog was oversized, put the document below the fold and gave
- * comments a third of the width). Header: title, status, download, close.
- * Left: the facts in skimmable groups, then comments. Right: the document,
+ * old dialog was oversized and put the document below the fold). Header:
+ * title, status, download, close. Left: the facts in skimmable groups; the
+ * comment box was dropped (PM, 17 Dec). Right: the document,
  * as large as the dialog allows. Halves stack when the dialog is narrow.
  */
 export function DocumentRecordDialog({

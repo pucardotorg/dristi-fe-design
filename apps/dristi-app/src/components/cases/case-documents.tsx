@@ -103,7 +103,6 @@ import {
   SignAndPayDialogs,
   useFilingsRegister,
 } from "@/components/cases/case-applications";
-import { SignReviewDialog } from "@/components/cases/sign-review-dialog";
 import { SubmitDocumentsDialog } from "@/components/cases/submit-documents-form";
 import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
 import {
@@ -334,7 +333,6 @@ function DocumentsReady({
     ].map((person) => [person.id, person]),
   );
   const [filingOpen, setFilingOpen] = useState<string | null>(null);
-  const [reviewing, setReviewing] = useState<ApplicationRecord[]>([]);
   const [signing, setSigning] = useState<ApplicationRecord[]>([]);
   const [paying, setPaying] = useState<ApplicationRecord[]>([]);
   /* A document waiting for a signature is only here, never in the list
@@ -346,11 +344,6 @@ function DocumentsReady({
       .filter((item) => !item.step && item.waitingOn)
       .map((item) => ({ kind: "single" as const, key: item.id, application: item })),
   ];
-  /* The review reads the batch as it is now, replaced files and all. */
-  const reviewingNow = useMemo(
-    () => reviewing.map((item) => filings.find((entry) => entry.id === item.id) ?? item),
-    [reviewing, filings],
-  );
   const openFiling = filings.find((item) => item.id === filingOpen) ?? null;
 
   /* Every row in the list is on the record, so every row opens as a document,
@@ -367,8 +360,8 @@ function DocumentsReady({
      files back in place. */
   const [resuming, setResuming] = useState<SavedDocumentSubmission | null>(null);
 
-  /** As on Applications: one to sign opens what is signed; several open the
-   *  review; payment goes straight to the fee. */
+  /** As on Applications: signing opens what is signed first; payment goes
+   *  straight to the fee. */
   function act(items: ApplicationRecord[]) {
     const [lead] = items;
     if (lead.step === "continue") {
@@ -376,8 +369,7 @@ function DocumentsReady({
       if (saved) setResuming(saved);
     } else if (lead.step === "pay") setPaying(items);
     else if (lead.step === "sign") {
-      if (items.length === 1) setFilingOpen(lead.id);
-      else setReviewing(items);
+      setFilingOpen(lead.id);
     }
   }
 
@@ -669,18 +661,6 @@ function DocumentsReady({
         }}
         onReplaceFile={replaceFile}
       />
-      <SignReviewDialog
-        record={record}
-        applications={reviewingNow}
-        onOpenChange={(open) => {
-          if (!open) setReviewing([]);
-        }}
-        onSign={(items) => {
-          setReviewing([]);
-          setSigning(items);
-        }}
-        onReplaceFile={replaceFile}
-      />
       {resuming ? (
         <SubmitDocumentsDialog
           key={resuming.id}
@@ -707,10 +687,7 @@ function DocumentsReady({
         onSigningChange={setSigning}
         paying={paying}
         onPayingChange={setPaying}
-        onBack={(batch) => {
-          if (batch.length === 1) setFilingOpen(batch[0].id);
-          else setReviewing(batch);
-        }}
+        onBack={(batch) => setFilingOpen(batch[0].id)}
       />
     </>
   );
