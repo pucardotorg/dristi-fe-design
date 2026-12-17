@@ -11,7 +11,6 @@ import {
   isPdfSrc,
   parsePdfSrc,
 } from "@/components/cases/pdf-viewer";
-import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { FlowDialogContent } from "@/components/chrome/flow-dialog";
 import { Identifier } from "@/components/chrome/identifier";
 import { Badge } from "@/components/ui/badge";
@@ -24,8 +23,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   documentSrc,
@@ -63,13 +60,6 @@ export function DocumentRecordDialog({
   /* What was open stays drawn while the dialog animates out. */
   const [shown, setShown] = useState(document);
   if (document && document !== shown) setShown(document);
-  /* Comments live only in this dialog, so a comment typed or posted is what a close
-     would lose. */
-  const [entered, setEntered] = useState(false);
-  const guard = useDiscardGuard(document !== null && entered, () => {
-    setEntered(false);
-    onOpenChange(null);
-  });
   return (
     <Dialog
       open={document !== null}
@@ -80,19 +70,10 @@ export function DocumentRecordDialog({
       <FlowDialogContent
         showCloseButton={false}
         className="flex h-[calc(100dvh---spacing(12))] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
-        {...guard.contentProps}
-        {...guard.outsideProps}
       >
         {shown ? (
-          <DocumentBody
-            key={shown.id}
-            file={file}
-            document={shown}
-            peopleById={peopleById}
-            onEntered={setEntered}
-          />
+          <DocumentBody key={shown.id} file={file} document={shown} peopleById={peopleById} />
         ) : null}
-        <DiscardQuestion guard={guard} />
       </FlowDialogContent>
     </Dialog>
   );
@@ -102,12 +83,10 @@ function DocumentBody({
   file,
   document,
   peopleById,
-  onEntered,
 }: {
   file: DocumentsFile;
   document: CaseDocument;
   peopleById: Map<string, DocumentPerson>;
-  onEntered: (entered: boolean) => void;
 }) {
   const t = useTranslations();
   /* A document filed with several files lists them; the one picked shows. */
@@ -295,8 +274,6 @@ function DocumentBody({
                 </ul>
               </div>
             ) : null}
-
-            <Comments fieldId={`document-comment-${document.id}`} onEntered={onEntered} />
           </div>
 
           {image ? (
@@ -336,83 +313,6 @@ function DocumentBody({
         </div>
       </div>
     </>
-  );
-}
-
-/**
- * Comments on this one file, kept in the dialog and never filed. A section
- * of the facts panel, below the facts, rather than a pane of its own: the
- * document keeps the width.
- */
-function Comments({
-  fieldId,
-  onEntered,
-}: {
-  fieldId: string;
-  onEntered: (entered: boolean) => void;
-}) {
-  const t = useTranslations();
-  const [comments, setComments] = useState<{ id: string; body: string }[]>([]);
-  const [draft, setDraft] = useState("");
-  const scopeId = `${fieldId}-scope`;
-
-  function post() {
-    const body = draft.trim();
-    if (!body) return;
-    setComments((current) => [...current, { id: crypto.randomUUID(), body }]);
-    setDraft("");
-    onEntered(true);
-  }
-
-  return (
-    <section className="flex flex-col gap-2 border-t border-hairline pt-3">
-      {/* The visible heading is the field's label: never placeholder-only. */}
-      <div className="flex flex-col gap-0.5">
-        {/* A section of its own, not one more fact: titled in the ink and
-            weight of a heading, not a fact's muted label (owner, Oct 8). */}
-        <FieldLabel htmlFor={fieldId} className="text-body-compact font-semibold text-foreground">
-          {t("documentRecordDialog_comments")}
-        </FieldLabel>
-        <p id={scopeId} className="text-caption text-muted-foreground">
-          {t("documentRecordDialog_onThisFileOnlyNotA")}
-        </p>
-      </div>
-      {comments.length > 0 ? (
-        <ul className="flex flex-col gap-1.5">
-          {comments.map((comment) => (
-            <li
-              key={comment.id}
-              className="rounded-lg bg-surface-sunken px-3 py-2 text-body-compact whitespace-pre-wrap text-foreground"
-            >
-              {comment.body}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <Field>
-        <Textarea
-          id={fieldId}
-          placeholder={t("documentRecordDialog_writeAComment")}
-          rows={2}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            onEntered(event.target.value.trim() !== "" || comments.length > 0);
-          }}
-          aria-describedby={scopeId}
-        />
-      </Field>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="self-end"
-        disabled={!draft.trim()}
-        onClick={post}
-      >
-        {t("documentRecordDialog_post")}
-      </Button>
-    </section>
   );
 }
 
