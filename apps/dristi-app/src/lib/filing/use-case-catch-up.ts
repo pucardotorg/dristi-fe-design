@@ -14,7 +14,8 @@
  *     the step on screen only if nothing was typed in it since the case was last read
  *     (its part still matches what that read gave it). A step typed in may hold typing not
  *     saved yet, so it waits until it is opened again. Leaving a step saves it, so the
- *     others have nothing unsaved.
+ *     others have nothing unsaved. One return reads once: the tab and the window both
+ *     say so at the same moment, and a read already on its way answers for both.
  *
  * The upload checklist is caught up every time: its own rules keep an upload still on its
  * way (`intakeFromCase`). Outside the filing steps (the scrutiny correction screen) only the
@@ -201,15 +202,25 @@ export function useCaseCatchUp(
   React.useEffect(() => {
     if (!caseId || !ready || !step) return;
     let controller: AbortController | null = null;
+    // Coming back to a tab fires both events below at once. A read already on its way
+    // started a moment ago, so its answer is as fresh as a second one would be: the second
+    // event is skipped rather than cancelling the first, whose case read has already gone
+    // out and would reach the backend anyway. Nothing is held back: the next return after
+    // this read settles reads again, so a co-signer's signature still shows straight away.
+    let reading = false;
     const reread = () => {
-      if (document.visibilityState !== "visible") return;
-      controller?.abort();
+      if (document.visibilityState !== "visible" || reading) return;
+      reading = true;
       controller = new AbortController();
       // The step on screen too, unless typed in since the last read: checked against the
       // draft as it is when the change is written, so typing begun during the read wins.
       const untouched = (s: StepId, d: FilingDraft) =>
         lastRead.current.has(s) && lastRead.current.get(s) === sectionOf(d, s);
-      void catchUp(caseId, (s, d) => s !== step || untouched(s, d), controller.signal);
+      void catchUp(caseId, (s, d) => s !== step || untouched(s, d), controller.signal).finally(
+        () => {
+          reading = false;
+        },
+      );
     };
     // Back to this tab, or to this window from another one beside it (both stay visible, so
     // only focus says so).

@@ -67,6 +67,16 @@ export const FLAGS = {
     source: "alpha-release",
     description: "The notifications bell in the top bar.",
   },
+  FF_SWITCH_PROFILE: {
+    source: "alpha-release",
+    description:
+      "Switching between the litigant and advocate profiles: the Switch profile section in the rail's profile menu and the menu on Settings' role. Off, the role is shown but cannot be changed.",
+  },
+  FF_SETTINGS_PROFILE_EDITS: {
+    source: "alpha-release",
+    description:
+      "Settings' parts with no backend yet: editing the name, the Address and Official ID sections, requesting or editing an advocate profile, and Password. Off, the name is plain text and an advocate's details show without the edit.",
+  },
   FF_HOME_CASES: {
     source: "alpha-release",
     description:
