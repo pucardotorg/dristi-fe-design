@@ -3618,6 +3618,7 @@
   "filingsQueue_sizePerPage": "प्रति पृष्ठ {size}",
   "filingsQueue_startAChequeBounceFiling": "चेक बाउंस फाइलिंग शुरू करें",
   "filingsQueue_tryADifferentNameOrNumber": "कोई दूसरा नाम या संख्या आज़माएँ, या फ़िल्टर साफ़ करें।",
+  "filingsQueue_returnedNeedYou": "संवीक्षा से लौटाए गए: {count}",
   "filingsQueue_yourFilings": "आपकी फाइलिंग",
   "filterRow_advocate": "अधिवक्ता",
   "filterRow_advocateOnTheCase": "मामले के अधिवक्ता",
