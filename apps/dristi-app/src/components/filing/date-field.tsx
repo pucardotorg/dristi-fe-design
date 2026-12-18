@@ -19,6 +19,7 @@ export function DateField({
   ariaLabel,
   className,
   id,
+  maxDate,
 }: {
   value: ISODate;
   onChange: (iso: ISODate) => void;
@@ -26,6 +27,8 @@ export function DateField({
   ariaLabel?: string;
   className?: string;
   id?: string;
+  /** The latest day the calendar offers; later days are greyed out. */
+  maxDate?: ISODate;
 }) {
   const t = useTranslations();
   const disabled = useLockedDisabled();
@@ -49,6 +52,7 @@ export function DateField({
       value={isoToDate(value) ?? null}
       onValueChange={(d) => onChange(dateToIso(d))}
       disabled={disabled}
+      maxDate={maxDate ? isoToDate(maxDate) : undefined}
       placeholder={translateText(t, placeholder)}
       /* Locked in a correction round: the same quiet sunken fill as every other locked
          control (the correction screen restores full opacity; see its centre pane). */

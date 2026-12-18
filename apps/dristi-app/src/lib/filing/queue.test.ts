@@ -107,10 +107,10 @@ describe("draftClock — the File by column", () => {
   it("derives the cause date from a served notice when none was typed", () => {
     const draft = createBlankDraft("d1");
     draft.jurisdiction.filingDate = "2026-08-30";
-    // Served 1 Aug → the drawer's 15 days end 16 Aug → due a month later, 16 Sep.
+    // Served 1 Aug → the drawer's 15 days end 16 Aug → cause of action 17 Aug → due 17 Sep.
     draft.notices[0].delivered = "yes";
     draft.notices[0].deliveryDate = "2026-08-01";
-    assert.equal(draftClock(draft).lead, "16/09/2026");
+    assert.equal(draftClock(draft).lead, "17/09/2026");
   });
 
   it("carries the last-saved date and the case type", () => {

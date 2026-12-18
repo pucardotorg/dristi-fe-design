@@ -4020,7 +4020,7 @@
   "joinJoinCaseDialog_chooseFile": "फ़ाइल चुनें",
   "joinJoinCaseDialog_noFileChosenYet": "अभी तक कोई फ़ाइल नहीं चुनी गई",
   "joinJoinCaseDialog_opensInANewTab": "(नए टैब में खुलता है)",
-  "jurisdictionSection_15DaysAfterTheDemandNotice": "मांग सूचना की तामील {toLongDate} को होने के 15 दिन बाद।",
+  "jurisdictionSection_16DaysAfterTheDemandNotice": "मांग सूचना की तामील {toLongDate} को होने के 16 दिन बाद।",
   "jurisdictionSection_addMore": "और जोड़ें",
   "jurisdictionSection_anyOtherChequeDishonourComplaintPending": "क्या उन्हीं पक्षकारों के बीच कोई अन्य चेक अनादरण परिवाद लंबित है?",
   "jurisdictionSection_bankBranch": "बैंक शाखा",

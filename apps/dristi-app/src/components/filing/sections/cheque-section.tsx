@@ -17,6 +17,7 @@ import { S138_SAFE_REASONS } from "@/lib/filing/options";
 import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   chequeComplete,
+  chequeDateIssue,
   chequeNumberIssue,
   chequePresentIssue,
   chequePresentedLate,
@@ -53,6 +54,7 @@ import {
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
+import { todayIso } from "@/lib/filing/format";
 import { useTranslations } from "next-intl";
 
 /** Tab ids are cheque ids; `null` when a stale id arrives after a removal. */
@@ -186,8 +188,10 @@ export function ChequeSection() {
                 name="dateOnCheque"
                 required
                 tip={t("chequeSection_asWrittenOnTheCheque")}
+                error={chequeDateIssue(cheque)}
               >
                 <DateField
+                  maxDate={todayIso()}
                   value={cheque.dateOnCheque}
                   onChange={(v) => editField("dateOnCheque", v)}
                   ariaLabel={t("chequeSection_dateOnCheque")}
@@ -336,6 +340,7 @@ export function ChequeSection() {
                 error={chequePresentIssue(cheque)}
               >
                 <DateField
+                  maxDate={todayIso()}
                   value={cheque.presentDate}
                   onChange={(v) => editField("presentDate", v)}
                   ariaLabel={t("chequeSection_dateOfPresentationOrDeposit")}
@@ -349,6 +354,7 @@ export function ChequeSection() {
                 error={chequeReturnIssue(cheque)}
               >
                 <DateField
+                  maxDate={todayIso()}
                   value={cheque.returnDate}
                   onChange={(v) => editField("returnDate", v)}
                   ariaLabel={t("chequeSection_dateOfReturn")}

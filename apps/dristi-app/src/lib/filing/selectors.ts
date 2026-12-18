@@ -310,7 +310,22 @@ export function complainantComplete(c: Complainant): boolean {
 /* ───────────────────────────── Case details ────────────────────────── */
 
 export function chequeComplete(c: ChequeDetails): boolean {
-  return !!(c.dateOnCheque && c.amount && c.chequeNumber);
+  return !!(c.dateOnCheque && c.amount && c.chequeNumber) && !chequeDateIssue(c);
+}
+
+/**
+ * What is wrong with the date of something that has already happened, if it is after
+ * today (PRD v50.21: `CHQ-1`, `CHQ-8`, `CHQ-9`, `LDN-2`, `LDN-6`, `LDN-7`). Today itself is
+ * fine. The picker greys out later days, but a date can still arrive from a draft saved
+ * earlier, a document read on upload or a bulk import, so the rule is checked as well.
+ */
+export function futureDateIssue(date: ISODate): string | undefined {
+  return date && date > todayIso() ? "Cannot be in the future." : undefined;
+}
+
+/** What is wrong with the date on the cheque, if anything. */
+export function chequeDateIssue(c: ChequeDetails): string | undefined {
+  return futureDateIssue(c.dateOnCheque);
 }
 
 /** A cheque amount the backend would accept — a positive number (`exclusiveMinimum: 0`). */
@@ -337,6 +352,7 @@ export function chequeFullyComplete(c: ChequeDetails, index: number): boolean {
       ACCOUNT_NUMBER_PATTERN.test(normaliseAccountNumber(c.accountNumber)));
   return (
     !!c.dateOnCheque &&
+    !chequeDateIssue(c) &&
     chequeAmountFilled(c.amount) &&
     CHEQUE_NUMBER_PATTERN.test(c.chequeNumber.trim()) &&
     bankOk &&
@@ -356,10 +372,12 @@ export function chequeValidUntil(c: ChequeDetails): ISODate {
 
 /**
  * What is wrong with the presentation date, if anything. The first link of the
- * limitation chain: a cheque cannot be presented before the date on it. Presentation
+ * limitation chain: a cheque cannot be presented in the future or before the date on it. Presentation
  * after the three-month validity is not an error — see `chequePresentedLate`.
  */
 export function chequePresentIssue(c: ChequeDetails): string | undefined {
+  const future = futureDateIssue(c.presentDate);
+  if (future) return future;
   if (!c.presentDate || !c.dateOnCheque) return undefined;
   if (c.presentDate < c.dateOnCheque) return "Cannot be before the date on the cheque.";
   return undefined;
@@ -377,8 +395,10 @@ export function chequePresentedLate(c: ChequeDetails): string | undefined {
   return `Presented after the cheque's validity. It was valid for presentation until ${toLongDate(lastDay)}, ${CHEQUE_VALIDITY_MONTHS} months from its date. Check that S-138 still applies before filing.`;
 }
 
-/** What is wrong with the return date, if anything: it cannot predate presentation. */
+/** What is wrong with the return date, if anything: it cannot be in the future or predate presentation. */
 export function chequeReturnIssue(c: ChequeDetails): string | undefined {
+  const future = futureDateIssue(c.returnDate);
+  if (future) return future;
   if (!c.returnDate || !c.presentDate || c.returnDate >= c.presentDate) return undefined;
   return "Cannot be before the date of presentation.";
 }
@@ -1334,6 +1354,12 @@ export function feeBill(draft: FilingDraft, schedule: FeeSchedule = KERALA_FEES)
 /** Days the drawer has to pay after the demand notice reaches them. */
 export const PAYMENT_WINDOW_DAYS = 15;
 /**
+ * The cause of action arises the day after those 15 days run out: service + 16 days
+ * (PRD `JUR-9` v50.38: served 25 Oct, cause of action 10 Nov). The backend derives the
+ * same date (dristi-be `CAUSE_OF_ACTION_DAYS_AFTER_SERVICE`) and replaces whatever is sent.
+ */
+export const CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = PAYMENT_WINDOW_DAYS + 1;
+/**
  * The last day to file without condonation: one calendar month after the cause of action
  * (NI Act §142(1)(b)) — the same date next month, or that month's last day when it is
  * shorter (31 January gives 28 or 29 February). The backend applies the same rule
@@ -1352,6 +1378,8 @@ export const NOTICE_WINDOW_DAYS = 30;
  */
 export function noticeDispatchIssue(draft: FilingDraft, index: number): string | undefined {
   const dispatch = draft.notices[index]?.dispatchDate;
+  const future = futureDateIssue(dispatch ?? "");
+  if (future) return future;
   const returns = draft.cheques
     .map((c) => c.returnDate)
     .filter(Boolean)
@@ -1377,9 +1405,11 @@ export function noticeDispatchLate(draft: FilingDraft, index: number): boolean {
   return gap !== null && gap > NOTICE_WINDOW_DAYS;
 }
 
-/** What is wrong with a notice's delivery or return date, if anything. */
+/** What is wrong with a notice's delivery or return date, if anything: in the future, or before dispatch. */
 export function noticeServiceIssue(n: DemandNotice): string | undefined {
   const served = noticeServiceDate(n);
+  const future = futureDateIssue(served);
+  if (future) return future;
   if (!served || !n.dispatchDate || served >= n.dispatchDate) return undefined;
   return `Cannot be before the notice was dispatched on ${toLongDate(n.dispatchDate)}.`;
 }
@@ -1394,14 +1424,14 @@ export function noticeServiceDate(n: DemandNotice): ISODate {
 }
 
 /**
- * When the cause of action arose on one notice: fifteen days after it was served.
+ * When the cause of action arose on one notice: the day after the drawer's fifteen days
+ * to pay ran out, sixteen days after it was served.
  *
- * The drawer has that window to pay; the offence is complete when it closes without
- * payment. Empty until the notice records a service date, because a limitation date
+ * The offence is complete when that window closes without payment. Empty until the notice records a service date, because a limitation date
  * guessed from nothing is worse than no date at all.
  */
 export function noticeCauseDate(n: DemandNotice): ISODate {
-  return addDays(noticeServiceDate(n), PAYMENT_WINDOW_DAYS);
+  return addDays(noticeServiceDate(n), CAUSE_OF_ACTION_DAYS_AFTER_SERVICE);
 }
 
 /**
@@ -1474,7 +1504,7 @@ export function limitationView(draft: FilingDraft): LimitationView {
   // The cause of action cannot arise before the drawer's 15 days to pay have run out.
   const causeIssue =
     draft.jurisdiction.causeDate && derivedCause && draft.jurisdiction.causeDate < derivedCause
-      ? `Cannot be before ${toLongDate(derivedCause)}, ${PAYMENT_WINDOW_DAYS} days after the demand notice was served.`
+      ? `Cannot be before ${toLongDate(derivedCause)}, ${CAUSE_OF_ACTION_DAYS_AFTER_SERVICE} days after the demand notice was served.`
       : undefined;
   const filingIssue =
     causeDate && filingDate && filingDate < causeDate

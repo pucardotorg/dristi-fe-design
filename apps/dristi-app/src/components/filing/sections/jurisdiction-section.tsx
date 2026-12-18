@@ -319,7 +319,7 @@ export function JurisdictionSection() {
           description={t("jurisdictionSection_theComplaintMustBeFiledWithin")}
         >
           {/*
-            Neither of these is really a question. The cause of action is fifteen days
+            Neither of these is really a question. The cause of action is sixteen days
             after the demand notice was served, and the filing date is today — both follow
             from what the form already knows, so they are filled in and the working is
             shown. They are not the filer's to change, so they read as values, with no
@@ -339,7 +339,7 @@ export function JurisdictionSection() {
               }
               help={
                 limitation.causeDerived ? (
-                  t("jurisdictionSection_15DaysAfterTheDemandNotice", {
+                  t("jurisdictionSection_16DaysAfterTheDemandNotice", {
                     toLongDate: toLongDate(serviceDate),
                   })
                 ) : limitation.derivedCause &&
