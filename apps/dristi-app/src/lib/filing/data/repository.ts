@@ -18,6 +18,7 @@
 import type { EvidenceType } from "../evidence";
 import type {
   BankBranch,
+  PinArea,
   CaseListScope,
   CaseStatus,
   CaseSummary,
@@ -309,6 +310,12 @@ export interface CaseFilingRepository {
    * data releases.
    */
   findBankBranch(ifsc: string, signal?: AbortSignal): Promise<BankBranch | null>;
+
+  /**
+   * The district and state this 6-digit pincode is in, or `null` when it is not known (the
+   * filer then types them).
+   */
+  findPinArea(pincode: string, signal?: AbortSignal): Promise<PinArea | null>;
 
   /**
    * The names of the active police stations in the district this 6-digit pincode is in, to

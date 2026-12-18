@@ -13,6 +13,7 @@ import {
   isTargetable,
   readTarget,
   targetControlKind,
+  targetDropDown,
   writeTarget,
 } from "./targets";
 
@@ -118,6 +119,38 @@ describe("the control the inset offers for a corrected value", () => {
     assert.equal(targetControlKind(field("cheque", "dateOnCheque")), "date");
     assert.equal(targetControlKind(field("demand-notice", "dispatchDate")), "date");
     assert.equal(targetControlKind(field("cheque", "ifsc")), "text");
+  });
+
+  it("offers the form's own drop-down for its select fields", () => {
+    const target = (step: "cheque" | "demand-notice", name: string): DefectTarget => ({
+      kind: "field",
+      step,
+      field: name,
+      label: name,
+      sectionLabel: "Case details",
+    });
+    assert.equal(targetControlKind(target("demand-notice", "modeService")), "dropdown");
+    assert.equal(targetDropDown(target("demand-notice", "modeService")), "modeOfService");
+    assert.equal(targetDropDown(target("cheque", "returnReason")), "returnReason");
+    assert.equal(targetDropDown(target("cheque", "ifsc")), null);
+  });
+
+  it("offers yes / no for the radio fields of the jurisdiction and notice steps", () => {
+    const yesNo = (step: "jurisdiction" | "demand-notice", name: string): DefectTarget => ({
+      kind: "field",
+      step,
+      field: name,
+      label: name,
+      sectionLabel: "Case details",
+    });
+    for (const [step, name] of [
+      ["jurisdiction", "deposited"],
+      ["jurisdiction", "otherPending"],
+      ["demand-notice", "delivered"],
+      ["demand-notice", "replied"],
+    ] as const) {
+      assert.equal(targetControlKind(yesNo(step, name)), "yesno", name);
+    }
   });
 
   it("a document has no value control — its inset holds the replacement instead", () => {

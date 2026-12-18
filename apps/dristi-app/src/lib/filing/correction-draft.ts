@@ -133,6 +133,11 @@ function fieldDefectTarget(item: CorrectionDefect, draft: FilingDraft): DefectTa
     item.autoMarked ? null : explainOnlyTargetForRef(item.ref, item.label, item.section);
   const target = fieldTargetForRef(item.ref, item.label, item.section);
   if (!target) return explainOnly();
+  // A power of attorney answered Yes needs a holder's details and two documents, which the
+  // correction screen cannot collect yet, so the answer can only be kept as filed.
+  if (target.kind === "field" && target.step === "complainant" && target.field === "poa") {
+    target.keepOnly = true;
+  }
   // Auto-marked chain flags (dates that follow a flagged source date) are answered
   // automatically once their source is — the filer is never asked about them directly.
   if (item.autoMarked) return null;

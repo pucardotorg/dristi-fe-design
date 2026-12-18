@@ -21,6 +21,7 @@
 
 import type { DefectTarget } from "@/lib/tasks/types";
 import type { Address, FilingDraft, StepId } from "./types";
+import type { FilingDropDowns } from "./use-drop-downs";
 
 type Row = Record<string, unknown>;
 
@@ -303,6 +304,8 @@ export type TargetControlKind =
   | "gender"
   | "yesno"
   | "adr"
+  /** A configured drop-down: which list it takes is `targetDropDown`. */
+  | "dropdown"
   | "text"
   /** Nothing to edit: the flag can only be kept as filed. */
   | "none";
@@ -315,15 +318,37 @@ const YESNO_FIELDS = new Set([
   "rep.differentlyAbled",
   "poaHolder.permSame",
   "jurisdiction",
+  "delivered",
+  "replied",
+  "deposited",
+  "otherPending",
 ]);
+
+/** The form's drop-down fields, by step and field, and the list each one offers. */
+const DROP_DOWN_FIELDS: Record<string, keyof FilingDropDowns> = {
+  "cheque.returnReason": "returnReason",
+  "demand-notice.natureDebt": "natureOfDebt",
+  "demand-notice.modeService": "modeOfService",
+  "demand-notice.nonDeliveryReason": "nonDeliveryReason",
+  "demand-notice.paymentStatus": "paymentStatus",
+  "complainant.entType": "complainantEntityType",
+  "accused.entType": "entityType",
+};
+
+/** The drop-down list a flagged field offers, or `null` when it is not a drop-down. */
+export function targetDropDown(target: DefectTarget): keyof FilingDropDowns | null {
+  if (target.kind !== "field" || target.explainOnly) return null;
+  return DROP_DOWN_FIELDS[`${target.step}.${target.field}`] ?? null;
+}
 
 export function targetControlKind(target: DefectTarget): TargetControlKind {
   if (target.kind !== "field") return "text";
-  if (target.explainOnly) return "none";
+  if (target.explainOnly || target.keepOnly) return "none";
   if (ADDRESS_FIELDS.has(target.field)) return "address";
   if (GENDER_FIELDS.has(target.field)) return "gender";
   if (YESNO_FIELDS.has(target.field)) return "yesno";
   if (target.field === "adr") return "adr";
+  if (targetDropDown(target)) return "dropdown";
   if (AMOUNT_FIELDS.has(target.field)) return "amount";
   if (DATE_FIELDS.has(target.field)) return "date";
   return "text";

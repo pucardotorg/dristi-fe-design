@@ -17,6 +17,7 @@ import { isApiError } from "@/lib/api";
 import { caseFilingCopy as copy } from "../content";
 import type {
   BankBranch,
+  PinArea,
   CaseRole,
   CaseStatus,
   CaseSummary,
@@ -604,6 +605,17 @@ export function districtCodeOf(
 ): string | null {
   const district = ancestors?.find((a) => a.location_type === "district");
   return typeof district?.code === "string" ? district.code : null;
+}
+
+/** The district and state named in a pincode's ancestor chain, or `null` without both. */
+export function pinAreaOf(ancestors: readonly LocationBody[]): PinArea | null {
+  const nameOf = (type: string) => {
+    const name = ancestors.find((a) => a.location_type === type)?.name;
+    return typeof name === "string" ? name.trim() : "";
+  };
+  const district = nameOf("district");
+  const state = nameOf("state");
+  return district && state ? { district, state } : null;
 }
 
 /** The stations' names, trimmed, without blanks or repeats, in alphabetical order. */

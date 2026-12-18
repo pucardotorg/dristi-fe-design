@@ -234,6 +234,40 @@ describe("findBankBranch", () => {
   });
 });
 
+describe("findPinArea", () => {
+  const chain = [
+    { code: "IN", name: "India", location_type: "country" },
+    { code: "IN_KERALA", name: "Kerala", location_type: "state" },
+    { code: "IN_KERALA_ERNAKULAM", name: "Ernakulam", location_type: "district" },
+  ];
+  const failure = (status: number) => () =>
+    Response.json(
+      { errors: [{ code: `E00${status}`, message: "Failed." }], meta: META },
+      { status },
+    );
+
+  it("reads the district and state from the pincode's ancestors", async () => {
+    const { cases, calls } = setup(() => Response.json({ data: chain, meta: META }));
+    assert.deepEqual(await cases.findPinArea("682 001"), {
+      district: "Ernakulam",
+      state: "Kerala",
+    });
+    assert.equal(calls[0].url, "/api/v1/locations/code/PIN_682001/ancestors?is_active=true");
+  });
+
+  it("is null for an unknown pincode, and asks nothing for an incomplete one", async () => {
+    const { cases, calls } = setup(failure(404));
+    assert.equal(await cases.findPinArea("999999"), null);
+    assert.equal(await cases.findPinArea("6820"), null);
+    assert.equal(calls.length, 1);
+  });
+
+  it("passes on a failure that is not a missing pincode", async () => {
+    const { cases } = setup(failure(503));
+    await assert.rejects(cases.findPinArea("682001"));
+  });
+});
+
 describe("listPoliceStations", () => {
   const notFound = () =>
     Response.json(

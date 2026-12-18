@@ -42,6 +42,7 @@ import { policeStationsFor, policeStationsNear } from "../options";
 import { sameMobile } from "../selectors";
 import type {
   BankBranch,
+  PinArea,
   CaseStatus,
   CaseListScope,
   CaseRole,
@@ -1017,6 +1018,11 @@ export class SandboxCaseFiling implements CaseFilingRepository {
     };
   }
 
+  /* A few pincodes for the demo; any other is unknown, and the filer types the two fields. */
+  async findPinArea(pincode: string): Promise<PinArea | null> {
+    return SANDBOX_PIN_AREAS[pincode.replace(/\D/g, "")] ?? null;
+  }
+
   async listPoliceStations(pincode: string): Promise<string[]> {
     return policeStationsNear(pincode);
   }
@@ -1764,6 +1770,15 @@ async function currentAccount(): Promise<SandboxAccount> {
   const account = await getAuthService().getCurrentAccount();
   return { name: account.name ?? "", mobile: account.mobile };
 }
+
+/** The sandbox's stand-in for the pincode locations the backend is seeded with. */
+const SANDBOX_PIN_AREAS: Readonly<Record<string, PinArea>> = {
+  "134109": { district: "Panchkula", state: "Haryana" },
+  "160017": { district: "Chandigarh", state: "Chandigarh" },
+  "380001": { district: "Ahmedabad", state: "Gujarat" },
+  "682001": { district: "Ernakulam", state: "Kerala" },
+  "682031": { district: "Ernakulam", state: "Kerala" },
+};
 
 /** The backend case, answered in this browser. Cases survive a reload, like their drafts. */
 export class IndexedDbCaseFilingRepository extends SandboxCaseFiling {

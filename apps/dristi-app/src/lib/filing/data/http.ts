@@ -23,6 +23,8 @@
  *                                                          → the switch; 404 means off
  *   findBankBranch      GET    /locations/code/{ifsc}?location_type=bank&is_active=true
  *                                                          → the branch, or 404 when unknown
+ *   findPinArea         GET    /locations/code/PIN_{pincode}/ancestors?is_active=true
+ *                                                          → its district and state
  *   listPoliceStations  GET    /locations/code/PIN_{pincode}/ancestors?is_active=true
  *                                                          → the pincode's district, then
  *                       GET    /locations?parent_code={district}&location_type=police_station
@@ -79,6 +81,7 @@ import {
 } from "../signing-package";
 import type {
   BankBranch,
+  PinArea,
   CaseListScope,
   CaseStatus,
   CaseSummary,
@@ -99,6 +102,7 @@ import {
   NATIVELY_DIGITAL_CONFIG,
   PAPER_REASON_CODES,
   toConfigBoolean,
+  pinAreaOf,
   toBankBranch,
   toCaseSummary,
   toDropDownEntries,
@@ -208,6 +212,29 @@ function toCorrectionDefect(item: CorrectionItemBody): CorrectionDefect {
 
 function toCorrectionList(value: unknown): CorrectionDefect[] {
   return Array.isArray(value) ? (value as CorrectionItemBody[]).map(toCorrectionDefect) : [];
+}
+
+/**
+ * The locations above a pincode, active chain only (`PIN_<pincode>`). One the backend does
+ * not have answers 404: an empty chain.
+ */
+async function pinAncestors(
+  client: ApiClient,
+  pin: string,
+  signal?: AbortSignal,
+): Promise<LocationBody[]> {
+  let ancestors: LocationBody[];
+  try {
+    ancestors = await client.get<LocationBody[]>(
+      `locations/code/${encodeURIComponent(`PIN_${pin}`)}/ancestors`,
+      { query: { is_active: "true" }, signal },
+    );
+  } catch (error) {
+    if (isApiError(error) && error.status === 404) return [];
+    throw error;
+  }
+  if (!Array.isArray(ancestors)) throw unexpected("pincode ancestors");
+  return ancestors;
 }
 
 /** The number of items a send-back flagged, 0 when the corrections read is unavailable. */
@@ -504,6 +531,13 @@ export function createCaseFilingApi(client: ApiClient = api) {
       }
     },
 
+    /** A pincode's district and state: its ancestors among the locations (spec 0007 §7). */
+    async findPinArea(pincode: string, signal?: AbortSignal): Promise<PinArea | null> {
+      const pin = pincode.replace(/\D/g, "");
+      if (pin.length !== 6) return null;
+      return pinAreaOf(await pinAncestors(client, pin, signal));
+    },
+
     /**
      * A pincode's police stations (issue #250), in two reads: the pincode's ancestors give
      * its district (`PIN_<pincode>`, active chain only), then that district's active
@@ -513,17 +547,7 @@ export function createCaseFilingApi(client: ApiClient = api) {
     async listPoliceStations(pincode: string, signal?: AbortSignal): Promise<string[]> {
       const pin = pincode.replace(/\D/g, "");
       if (pin.length !== 6) return [];
-      let ancestors: LocationBody[];
-      try {
-        ancestors = await client.get<LocationBody[]>(
-          `locations/code/${encodeURIComponent(`PIN_${pin}`)}/ancestors`,
-          { query: { is_active: "true" }, signal },
-        );
-      } catch (error) {
-        if (isApiError(error) && error.status === 404) return [];
-        throw error;
-      }
-      if (!Array.isArray(ancestors)) throw unexpected("pincode ancestors");
+      const ancestors = await pinAncestors(client, pin, signal);
       const district = districtCodeOf(ancestors);
       if (!district) return [];
       const rows: LocationBody[] = [];

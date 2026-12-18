@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { lookupPin, pinLookupFill } from "@/lib/filing/lookups";
+import { lookupPin, pinLookupFill, pinMissClear } from "@/lib/filing/lookups";
 import { STATES } from "@/lib/filing/options";
 import type { Address } from "@/lib/filing/types";
 import { FormRow } from "@/components/filing/form-card";
@@ -11,7 +11,7 @@ import { OptionSelect, TextField } from "@/components/filing/inputs";
 import { LookupStatus } from "@/components/filing/lookup-status";
 import { useTranslations } from "next-intl";
 
-/** Wait after the sixth digit before asking the PIN service, so typing isn't chased. */
+/** Wait after the sixth digit before looking the PIN up, so typing isn't chased. */
 const PIN_DEBOUNCE_MS = 400;
 
 /** What the PIN lookup filled on this address — cleared as soon as the person types over it. */
@@ -20,11 +20,12 @@ type PinFill = { pin: string; district: boolean; state: boolean };
 /**
  * Address line · pincode · city · district · state.
  *
- * The pincode is the fast path: once six digits are in, the postal service is asked for
- * the district and state. On a first load those two fill only while blank, so a saved
+ * The pincode is the fast path: once six digits are in, the district and state are
+ * looked up. On a first load those two fill only while blank, so a saved
  * address is left as it is; but *changing* the pincode to a different area refreshes both
  * to the new one (issue #58), since a changed pincode means the old district/state no
- * longer belong. A failed lookup says nothing — they just type.
+ * longer belong. A pincode the backend does not know clears what the last lookup filled (and
+ * only that: values the filer typed stay). An unreachable service says nothing — they just type.
  */
 export function AddressFields({
   value,
@@ -65,9 +66,9 @@ export function AddressFields({
 
   // The lookup resolves after the fact, so it reads the newest address through a ref —
   // depending on it would restart the debounce on every key.
-  const latest = React.useRef({ value, onChange });
+  const latest = React.useRef({ value, onChange, pinFill });
   React.useEffect(() => {
-    latest.current = { value, onChange };
+    latest.current = { value, onChange, pinFill };
   });
 
   React.useEffect(() => {
@@ -76,15 +77,24 @@ export function AddressFields({
     const timer = window.setTimeout(() => {
       lookupPin(pin6)
         .then((hit) => {
-          if (cancelled || !hit) return;
-          const { value: addr, onChange: commit } = latest.current;
+          if (cancelled) return;
+          const { value: addr, onChange: commit, pinFill: filled } = latest.current;
+          if (!hit) {
+            // Unknown pincode: what the previous one filled no longer matches it.
+            const cleared = pinMissClear(addr, filled, pin6);
+            if (!cleared) return;
+            commit({ ...addr, ...cleared });
+            appliedPin.current = null;
+            setPinFill(null);
+            return;
+          }
           const fill = pinLookupFill(hit, addr, appliedPin.current, STATES);
           if (!fill) return;
           commit({ ...addr, district: fill.district, state: fill.state });
           appliedPin.current = hit.pin;
           setPinFill({ pin: hit.pin, district: fill.filled.district, state: fill.filled.state });
         })
-        // Best-effort: an unknown PIN or an unreachable service says nothing.
+        // Best-effort: an unreachable service says nothing.
         .catch(() => {});
     }, PIN_DEBOUNCE_MS);
     return () => {

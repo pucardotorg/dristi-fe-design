@@ -965,6 +965,11 @@ export type BankBranch = {
   address: string | null;
 };
 
+/* ────────────────────────────────── Pincodes ───────────────────────────────────────── */
+
+/** The district and state a pincode is in, to pre-fill an address. */
+export type PinArea = { district: string; state: string };
+
 /* ─────────────────────────────────── Profile────────────────────────────────────── */
 
 /**

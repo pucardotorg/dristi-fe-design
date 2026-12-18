@@ -205,6 +205,21 @@ describe("buildCorrectionDefects — accused and witnesses", () => {
   });
 });
 
+describe("buildCorrectionDefects — power of attorney", () => {
+  it("can only keep the answer as filed, as a holder's details cannot be collected here", () => {
+    const { defects } = buildCorrectionDefects(
+      corrections({ flags: [defect({ ref: "LIT-10[0]", section: "LIT", label: "PoA given?" })] }),
+      createBlankDraft("d-poa"),
+    );
+    assert.equal(defects.length, 1);
+    const target = defects[0]?.target;
+    // Still a real field, so keeping it restores the filed value and Undo can write it back.
+    assert.equal(target?.kind === "field" && target.field, "poa");
+    assert.equal(target?.kind === "field" && target.keepOnly, true);
+    assert.equal(target?.kind === "field" && target.explainOnly, undefined);
+  });
+});
+
 describe("hydrateCorrectionDraft", () => {
   it("is stamped with the hydration version, so an older draft is rebuilt", () => {
     const next = hydrateCorrectionDraft(EMPTY_CASE, createBlankDraft("d-ver"), null);
