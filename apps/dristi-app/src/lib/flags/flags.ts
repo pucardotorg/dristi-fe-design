@@ -100,6 +100,11 @@ export const FLAGS = {
     description:
       "Signing the complaint on paper and uploading the signed copy: 'Upload a signed copy instead' on the Sign step, the paper choice in the signing window, and every act of a filing already on paper (Upload signed copy, Replace signed copy, E-sign instead), which stays unusable while the flag is off.",
   },
+  FF_FILING_COPY_LINK: {
+    source: "alpha-release",
+    description:
+      "Copy link after filing: beside the case file number in the payment successful window, and in the filed record on the Sign step. Hidden while the backend gives no case file number.",
+  },
   FF_PROVAKIL_DEMO: {
     source: "alpha-release",
     description: "The Provakil (demo) section in Settings.",
