@@ -97,8 +97,13 @@ export const FLAGS = {
     description: "The Provakil (demo) section in Settings.",
   },
 
-  /* The court side. Kept on: All cases, Register cases, Scrutinise cases, Approve
-     registrations — the screens connected to the backend. */
+  /* The court side. Kept on: Register cases, Scrutinise cases, Approve registrations —
+     the screens connected to the backend. */
+  FF_COURT_ALL_CASES: {
+    source: "alpha-release",
+    description:
+      "All cases: its rail row and every /employee/cases screen (the register and the court's case view), which have no backend yet. Signing in lands on a queue instead.",
+  },
   FF_COURT_DASHBOARD: {
     source: "alpha-release",
     description: "The court Dashboard: its rail row and /employee.",

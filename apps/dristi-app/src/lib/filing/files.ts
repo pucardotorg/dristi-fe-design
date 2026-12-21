@@ -190,6 +190,8 @@ export type RenderedPage = {
   text: string;
   /** Text items with positions, in page pixel space at the render scale. */
   items: { str: string; x: number; y: number; w: number; h: number }[];
+  /** How many pages the whole PDF has. */
+  pageCount?: number;
 };
 
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
@@ -260,6 +262,7 @@ export function renderPdfFirstPage(
         height: canvas.height,
         text,
         items,
+        pageCount: doc.numPages,
       };
       await task.destroy();
       return out;
