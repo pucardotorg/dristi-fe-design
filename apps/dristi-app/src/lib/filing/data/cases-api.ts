@@ -715,6 +715,15 @@ export const NATIVELY_DIGITAL_CONFIG = {
 } as const;
 
 /**
+ * The switch for confirming a paper-signed complaint by OTP (dristi-be `conf.py`). Off
+ * until a state turns it on, and a state without the row has it off.
+ */
+export const PAPER_SIGNING_CONFIRMATION_CONFIG = {
+  set: "ui_efiling",
+  key: "paper_signing_confirmation_on",
+} as const;
+
+/**
  * A boolean configuration entry read as on or off. Only a boolean entry saying so is on: any
  * other value, like a missing row, is off.
  */

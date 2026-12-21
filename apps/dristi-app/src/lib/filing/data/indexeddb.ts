@@ -665,6 +665,12 @@ export class SandboxCaseFiling implements CaseFilingRepository {
   constructor(
     private readonly store: CaseStore,
     private readonly account: () => Promise<SandboxAccount> = async () => null,
+    /**
+     * Whether a paper-signed copy waits for each signer's OTP, as the backend's
+     * `ui_efiling.paper_signing_confirmation_on`. Off, as the backend seeds it: the upload
+     * signs the complaint.
+     */
+    private readonly paperSigningConfirmation = false,
   ) {}
 
   /** Run calls one at a time: each reads, changes and writes a whole case. */
@@ -982,9 +988,12 @@ export class SandboxCaseFiling implements CaseFilingRepository {
     }));
   }
 
-  /** As the backend seeds it for Kerala: the natively digital question is asked. */
+  /**
+   * As the backend seeds it for Kerala: the natively digital question is asked, and a paper
+   * copy is confirmed by OTP only with `paperSigningConfirmation`.
+   */
   async getFilingSettings(): Promise<FilingSettings> {
-    return { nativelyDigital: true };
+    return { nativelyDigital: true, paperSigningConfirmation: this.paperSigningConfirmation };
   }
 
   /** The form's own lists, in the backend's codes: the configuration the backend seeds. */
@@ -1496,13 +1505,22 @@ export class SandboxCaseFiling implements CaseFilingRepository {
         throw refused(400, "Upload the signed complaint as a PDF.", "E00400");
       }
       if (reason === "other" && !note?.trim()) throw refused(400, "Say why.", "E00400");
-      // A new copy: every confirmation starts over, on it.
       pkg.currentFileId = newId();
       pkg.paperUpload = { uploadedAt: new Date().toISOString() };
-      pkg.status = "OPEN";
-      for (const s of pkg.signatories) {
-        s.confirmed = false;
-        s.hasSigned = false;
+      if (this.paperSigningConfirmation) {
+        // A new copy: every confirmation starts over, on it.
+        pkg.status = "OPEN";
+        for (const s of pkg.signatories) {
+          s.confirmed = false;
+          s.hasSigned = false;
+        }
+      } else {
+        // No confirmation asked: the copy signs everyone, as the backend does.
+        pkg.status = "COMPLETE";
+        for (const s of pkg.signatories) {
+          s.confirmed = true;
+          s.hasSigned = true;
+        }
       }
       await this.save(c);
       return structuredClone(pkg);

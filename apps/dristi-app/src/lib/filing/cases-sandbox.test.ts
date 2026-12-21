@@ -24,11 +24,12 @@ const addr = {
   state: "Kerala",
 };
 
-function sandbox(store: CaseStore = memoryCaseStore()) {
-  return new SandboxCaseFiling(store, async () => ({
-    name: "Anjali Nair",
-    mobile: "8009460966",
-  }));
+function sandbox(store: CaseStore = memoryCaseStore(), { paperSigningConfirmation = false } = {}) {
+  return new SandboxCaseFiling(
+    store,
+    async () => ({ name: "Anjali Nair", mobile: "8009460966" }),
+    paperSigningConfirmation,
+  );
 }
 
 /** JSON as it goes over the wire: fields left `undefined` are not sent. */
@@ -325,8 +326,11 @@ describe("the sandbox case", () => {
 
 describe("signing in the sandbox", () => {
   /** A complete case: one complainant with an advocate, and everything else the check asks. */
-  async function completeCase(store: CaseStore = memoryCaseStore()) {
-    const api = sandbox(store);
+  async function completeCase(
+    store: CaseStore = memoryCaseStore(),
+    options: { paperSigningConfirmation?: boolean } = {},
+  ) {
+    const api = sandbox(store, options);
     const { caseId } = await api.startDraft();
     const [body] = complainantBodies(complainant());
     const c = await api.addParty(caseId, "complainants", body);
@@ -441,8 +445,24 @@ describe("signing in the sandbox", () => {
 
   const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
 
-  it("signs on paper: switch, upload, then everyone confirms", async () => {
-    const { api, caseId, participantId } = await completeCase();
+  it("signs on paper: switch, then the upload alone signs everyone", async () => {
+    const { api, caseId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.switchToPaperSigning(caseId);
+    assert.equal((await api.getFilingSettings()).paperSigningConfirmation, false);
+    const uploaded = await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "dsc-not-working");
+    assert.equal(uploaded.status, "COMPLETE");
+    assert.deepEqual(
+      uploaded.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[true, true]],
+    );
+  });
+
+  it("with confirmation on: switch, upload, then everyone confirms", async () => {
+    const { api, caseId, participantId } = await completeCase(memoryCaseStore(), {
+      paperSigningConfirmation: true,
+    });
     await api.submitForSigning(caseId);
     await api.prepareSigningPackage(caseId);
     await rejectsWith(

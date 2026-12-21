@@ -16,7 +16,7 @@ import { isNotIntegratedError } from "@/lib/data/source";
 import { getCaseFilingRepository } from "./data";
 import type { FilingSettings } from "./types";
 
-const OFF: FilingSettings = { nativelyDigital: false };
+const OFF: FilingSettings = { nativelyDigital: false, paperSigningConfirmation: false };
 
 let loading: Promise<FilingSettings> | null = null;
 

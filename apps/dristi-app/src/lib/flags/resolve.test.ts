@@ -33,6 +33,12 @@ describe("resolveFlags", () => {
     assert.equal(resolveFlags({}).FF_BULK_EFILING, false);
   });
 
+  it("keeps a flag released everywhere on, with or without FF_ALPHA_RELEASE", () => {
+    assert.equal(resolveFlags({}).FF_SIGNED_COPY_UPLOAD, true);
+    assert.equal(resolveFlags({ FF_ALPHA_RELEASE: "false" }).FF_SIGNED_COPY_UPLOAD, true);
+    assert.equal(resolveFlags({ FF_ALPHA_RELEASE: "true" }).FF_SIGNED_COPY_UPLOAD, true);
+  });
+
   it("answers every declared flag, and nothing else", () => {
     const flags = resolveFlags({ FF_ALPHA_RELEASE: "true" });
     assert.deepEqual(Object.keys(flags).sort(), Object.keys(FLAGS).sort());
@@ -64,7 +70,9 @@ describe("shownBy", () => {
 });
 
 describe("FLAGS_OFF", () => {
-  it("has every flag off", () => {
-    assert.ok(Object.values(FLAGS_OFF).every((on) => on === false));
+  it("has every alpha-release flag off, and only flags released everywhere on", () => {
+    for (const [name, on] of Object.entries(FLAGS_OFF) as [keyof typeof FLAGS, boolean][]) {
+      assert.equal(on, FLAGS[name].source === "on", name);
+    }
   });
 });

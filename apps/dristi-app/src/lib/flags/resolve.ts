@@ -23,11 +23,17 @@ export function resolveFlags(env: FlagEnv): Flags {
   const alphaRelease = isOn(env.FF_ALPHA_RELEASE);
   const names = Object.keys(FLAGS) as FlagName[]; // the keys of FLAGS, typed by FlagName
   return Object.fromEntries(
-    names.map((name) => [name, FLAGS[name].source === "alpha-release" && alphaRelease]),
+    names.map((name) => {
+      const { source } = FLAGS[name];
+      return [name, source === "on" || (source === "alpha-release" && alphaRelease)];
+    }),
   ) as Flags; // built from every FlagName above, so no flag is missing
 }
 
-/** Every flag off: what a real user sees, and the answer outside the provider. */
+/**
+ * Every alpha-release flag off: what a real user sees, and the answer outside the provider.
+ * A flag released everywhere (source `on`) stays on here too.
+ */
 export const FLAGS_OFF: Flags = resolveFlags({});
 
 /** The entries whose feature is on, in order. An entry that names no flag always shows. */

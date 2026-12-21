@@ -952,6 +952,11 @@ export type FilingSettings = {
    * and show that column in the complaint's list of documents.
    */
   nativelyDigital: boolean;
+  /**
+   * Each signer of a paper-signed complaint confirms it by OTP (`SIG-05`). Off or absent,
+   * uploading the signed copy signs the complaint: no codes, and the case goes on to payment.
+   */
+  paperSigningConfirmation?: boolean;
 };
 
 /* ────────────────────────────────── Bank branches ──────────────────────────────────── */
