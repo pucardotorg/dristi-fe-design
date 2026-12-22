@@ -42,6 +42,27 @@ export function onBlurAutosave(trigger: () => void): AutosaveProps {
 }
 
 /**
+ * A choice (dropdown, yes/no, date picker) saves as soon as it is made. Leaving a field is
+ * not enough for one: a dropdown leaves its field as it opens, so that save carries the old
+ * value, and it gets focus back once chosen, so nothing saves the new one. A refresh then
+ * reads the old answer back from the case. Call the returned function right after the
+ * draft `update`; the save runs once the new value has rendered, so it reads that value.
+ *
+ * `draft` is the step's draft from `useFiling()`: its change is what says the edit landed.
+ */
+export function useSaveOnChoice(save: () => Promise<unknown>, draft: unknown): () => void {
+  const pending = React.useRef(false);
+  React.useEffect(() => {
+    if (!pending.current) return;
+    pending.current = false;
+    void save();
+  }, [draft, save]);
+  return React.useCallback(() => {
+    pending.current = true;
+  }, []);
+}
+
+/**
  * Wrap a step's save so it runs one at a time, collapses overlapping calls into a single
  * trailing save, and is skipped when its `signature` is unchanged since the last save that
  * stuck (or `null`). `fn` reports failure as `{ ok: false }` rather than throwing; an

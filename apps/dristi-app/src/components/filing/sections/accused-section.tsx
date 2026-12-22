@@ -16,6 +16,8 @@ import { InfoIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankAccused } from "@/lib/filing/blank";
+import { nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
 import { ACCUSED_TYPES } from "@/lib/filing/options";
 import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
@@ -72,6 +74,7 @@ import { useTranslations } from "next-intl";
 
 export function AccusedSection() {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
@@ -270,6 +273,7 @@ export function AccusedSection() {
                 label={isIndividual ? t("accusedSection_fullName") : t("accusedSection_entityName")}
                 name="name"
                 required
+                error={isIndividual ? ruleError(nameIssue(a.name)) : undefined}
               >
                 <TextField
                   value={a.name}

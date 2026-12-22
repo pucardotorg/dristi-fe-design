@@ -12,6 +12,11 @@ import * as React from "react";
 import { CreditCardIcon } from "lucide-react";
 
 import { blankCheque } from "@/lib/filing/blank";
+import {
+  ACCOUNT_NUMBER_MAX_DIGITS,
+  CHEQUE_NUMBER_DIGITS,
+  digitsOnly,
+} from "@/lib/filing/field-rules";
 import { accountNumberInvalid, type IfscResult } from "@/lib/filing/lookups";
 import { S138_SAFE_REASONS } from "@/lib/filing/options";
 import { useDropDowns } from "@/lib/filing/use-drop-downs";
@@ -25,6 +30,7 @@ import {
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useSaveOnChoice } from "@/lib/filing/use-autosave";
 import { useChequeEvidence } from "@/lib/filing/use-cheque-evidence";
 import { useContinue } from "@/lib/filing/use-continue";
 import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
@@ -95,6 +101,13 @@ export function ChequeSection() {
       d.cheques[index][key] = value;
     });
 
+  // Dropdowns, yes/no, dates and the IFSC fill save as they land (`useSaveOnChoice`).
+  const saveChoice = useSaveOnChoice(save, draft);
+  const chooseField = (key: ChequeField, value: string) => {
+    editField(key, value);
+    saveChoice();
+  };
+
   /** Retyping the code invalidates whatever the last lookup filled from it. */
   const editIfsc = (value: string) =>
     update((d) => {
@@ -103,7 +116,7 @@ export function ChequeSection() {
     });
 
   /** The registry answered — written by cheque id, since tabs can change mid-lookup. */
-  const fillFromIfsc = (id: string) => (hit: IfscResult) =>
+  const fillFromIfsc = (id: string) => (hit: IfscResult) => {
     update((d) => {
       const c = d.cheques.find((x) => x.id === id);
       if (!c) return;
@@ -112,6 +125,9 @@ export function ChequeSection() {
       c.bankBranch = hit.branch;
       c.ifscFetched = true;
     });
+    // The lookup answers after the IFSC field was left and saved: save what it filled.
+    saveChoice();
+  };
 
   const addCheque = () => {
     update((d) => {
@@ -193,7 +209,7 @@ export function ChequeSection() {
                 <DateField
                   maxDate={todayIso()}
                   value={cheque.dateOnCheque}
-                  onChange={(v) => editField("dateOnCheque", v)}
+                  onChange={(v) => chooseField("dateOnCheque", v)}
                   ariaLabel={t("chequeSection_dateOnCheque")}
                 />
               </FormField>
@@ -224,7 +240,7 @@ export function ChequeSection() {
               >
                 <TextField
                   value={cheque.chequeNumber}
-                  onChange={(v) => editField("chequeNumber", v)}
+                  onChange={(v) => editField("chequeNumber", digitsOnly(v, CHEQUE_NUMBER_DIGITS))}
                   placeholder="6-digit number"
                   inputMode="numeric"
                 />
@@ -301,7 +317,9 @@ export function ChequeSection() {
                   >
                     <TextField
                       value={cheque.accountNumber}
-                      onChange={(v) => editField("accountNumber", v)}
+                      onChange={(v) =>
+                        editField("accountNumber", digitsOnly(v, ACCOUNT_NUMBER_MAX_DIGITS))
+                      }
                       placeholder={t("chequeSection_9To18Digits")}
                       inputMode="numeric"
                       autoComplete="off"
@@ -342,7 +360,7 @@ export function ChequeSection() {
                 <DateField
                   maxDate={todayIso()}
                   value={cheque.presentDate}
-                  onChange={(v) => editField("presentDate", v)}
+                  onChange={(v) => chooseField("presentDate", v)}
                   ariaLabel={t("chequeSection_dateOfPresentationOrDeposit")}
                 />
               </FormField>
@@ -356,7 +374,7 @@ export function ChequeSection() {
                 <DateField
                   maxDate={todayIso()}
                   value={cheque.returnDate}
-                  onChange={(v) => editField("returnDate", v)}
+                  onChange={(v) => chooseField("returnDate", v)}
                   ariaLabel={t("chequeSection_dateOfReturn")}
                 />
               </FormField>
@@ -375,7 +393,7 @@ export function ChequeSection() {
               >
                 <OptionSelect
                   value={cheque.returnReason}
-                  onValueChange={(v) => editField("returnReason", v)}
+                  onValueChange={(v) => chooseField("returnReason", v)}
                   options={dropDowns.returnReason}
                   placeholder={t("chequeSection_selectReason")}
                   ariaLabel={t("chequeSection_returnReason")}

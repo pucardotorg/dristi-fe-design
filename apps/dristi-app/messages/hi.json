@@ -7389,5 +7389,9 @@
   "whatsLeft_missingNames": "Missing: {names}",
   "whatsLeft_requiredFieldsEmpty": "Required fields are still empty",
   "whatsLeft_finishToSign": "Finish what’s left to sign",
-  "slotRow_wrongType": "{file} · Choose a photo (JPG, PNG, WEBP, HEIC) or a PDF"
+  "slotRow_wrongType": "{file} · Choose a photo (JPG, PNG, WEBP, HEIC) or a PDF",
+  "fieldRules_name": "केवल अक्षर, स्पेस और . ' - का उपयोग करें।",
+  "fieldRules_place": "केवल अक्षर, स्पेस और . , ' - ( ) का उपयोग करें।",
+  "fieldRules_street": "केवल अक्षर, अंक, स्पेस और , . / - # ' & ( ) का उपयोग करें।",
+  "fieldRules_email": "name@example.com जैसा ईमेल पता दर्ज करें।"
 }

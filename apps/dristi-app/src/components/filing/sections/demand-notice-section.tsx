@@ -28,6 +28,7 @@ import {
 } from "@/lib/filing/mandate";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useSaveOnChoice } from "@/lib/filing/use-autosave";
 import { useContinue } from "@/lib/filing/use-continue";
 import { useDemandNoticeEvidence } from "@/lib/filing/use-demand-notice-evidence";
 import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
@@ -125,25 +126,15 @@ export function DemandNoticeSection() {
       d.notices[index][key] = value;
     });
 
-  /*
-   * The step saves as focus leaves a field, but a dropdown, a yes/no or a date picker
-   * leaves its field when it opens (saving the old value) and gets focus back once
-   * chosen, so a refresh right after would read the old answer back from the case. A
-   * choice saves itself instead: once the new value has rendered, so the save reads it.
-   */
-  const saveAfterRender = React.useRef(false);
-  React.useEffect(() => {
-    if (!saveAfterRender.current) return;
-    saveAfterRender.current = false;
-    void save();
-  }, [draft, save]);
+  // Dropdowns, yes/no and dates save as they are chosen (`useSaveOnChoice`).
+  const saveChoice = useSaveOnChoice(save, draft);
   const choose = <K extends keyof DemandNotice>(key: K, value: DemandNotice[K]) => {
     set(key, value);
-    saveAfterRender.current = true;
+    saveChoice();
   };
   const chooseField = (key: NoticeField, value: string) => {
     editField(key, value);
-    saveAfterRender.current = true;
+    saveChoice();
   };
 
   const sourceSlot = slots[sourceDoc];

@@ -11,6 +11,8 @@
 import * as React from "react";
 
 import { blankWitness } from "@/lib/filing/blank";
+import { AGE_DIGITS, digitsOnly, nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
 import {
   advocateMobileClashes,
   firstWitnessClash,
@@ -44,6 +46,7 @@ import { useTranslations } from "next-intl";
 
 export function WitnessesSection() {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("witnesses");
@@ -181,7 +184,11 @@ export function WitnessesSection() {
               helpPlacement="above"
             >
               <div className="flex flex-col gap-4">
-                <FormField label={t("witnessesSection_fullName")} name="fullName">
+                <FormField
+                  label={t("witnessesSection_fullName")}
+                  name="fullName"
+                  error={ruleError(nameIssue(w.fullName))}
+                >
                   <TextField
                     value={w.fullName}
                     onChange={(v) => setField("fullName", v)}
@@ -207,7 +214,7 @@ export function WitnessesSection() {
               <FormField label={t("witnessesSection_age")} name="age" optional error={ageError}>
                 <TextField
                   value={w.age}
-                  onChange={(v) => setField("age", v)}
+                  onChange={(v) => setField("age", digitsOnly(v, AGE_DIGITS))}
                   placeholder={t("witnessesSection_eG42")}
                   inputMode="numeric"
                 />

@@ -128,6 +128,17 @@ in orientation docs until PUCAR confirms them.
     are drafted together), so after a reload that pair shows unlinked. Raising both at once
     links them correctly.
 
+## E-filing field rules
+
+- **Which characters a name, place and street may hold** (`lib/filing/field-rules.ts`,
+  2026-12-22, smallest reasonable choice pending PUCAR's confirmation). A person's name:
+  letters of any script, spaces and `. ' -`. City / town: letters, spaces and
+  `. , ' - ( )`. Address line: letters, digits, spaces and `, . / - # ' & ( )`. A value
+  outside these shows an error under the field; it does not stop the step yet. Company
+  names, designations and districts are not checked. Ages take up to 3 digits.
+- **Emails are checked for shape only** (`x@y.z`). A malformed one is shown under its field
+  and left out of the save, as a malformed mobile already is.
+
 ## Evidence still needed
 
 - Confirmed product requirements / JTBD from PUCAR (not only statutory Requirements).

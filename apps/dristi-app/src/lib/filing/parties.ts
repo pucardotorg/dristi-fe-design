@@ -22,6 +22,7 @@
 import { isApiError } from "@/lib/api";
 import { isIndianMobile, toBackendMobile, toNationalMobile } from "@/lib/auth/mobile";
 
+import { sendableEmail } from "./field-rules";
 import type {
   AddressInput,
   ContactLists,
@@ -207,7 +208,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
           // A company's number may be a landline, so it is sent as typed.
           ...contactLists(
             [c.entPhone.trim()],
-            [c.entEmail.trim()],
+            [sendableEmail(c.entEmail)],
             hasAddress(c.entAddr) ? [address(c.entAddr)] : [],
           ),
         }),
@@ -217,7 +218,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
         ...(person
           ? contactLists(
               [phone(c.rep.mobile)],
-              [c.rep.email.trim()],
+              [sendableEmail(c.rep.email)],
               hasAddress(c.rep.addr) ? [address(c.rep.addr)] : [],
             )
           : {}),
@@ -239,7 +240,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
       }),
       ...contactLists(
         [phone(c.mobile)],
-        [c.email.trim()],
+        [sendableEmail(c.email)],
         hasAddress(c.res) ? [address(c.res)] : [],
       ),
       ...(c.permSame === "no" && hasAddress(c.perm) ? { permanent_address: address(c.perm) } : {}),
@@ -261,7 +262,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
  * accused's.
  */
 export function accusedBodies(a: Accused): PartyInput[] {
-  const emails = a.contacts.map((x) => x.email.trim());
+  const emails = a.contacts.map((x) => sendableEmail(x.email));
   const addresses = addressBlocks(a.addresses);
   const declared = accusedContactUnknownDeclared(a);
   const common = {
@@ -312,7 +313,7 @@ export function accusedBodies(a: Accused): PartyInput[] {
   return reps.map((rep) => {
     const own = contactLists(
       [phone(rep.mobile)],
-      [rep.email.trim()],
+      [sendableEmail(rep.email)],
       hasAddress(rep.addr) ? [address(rep.addr, rep.police)] : [],
     );
     return compact({
@@ -342,7 +343,7 @@ export function witnessBodies(w: Witness): WitnessInput[] {
       }),
       ...contactLists(
         w.contacts.map((x) => phone(x.mobile)),
-        w.contacts.map((x) => x.email.trim()),
+        w.contacts.map((x) => sendableEmail(x.email)),
         addressBlocks(w.addresses),
       ),
       designation: w.designation.trim(),

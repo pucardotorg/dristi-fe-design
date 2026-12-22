@@ -4,6 +4,8 @@ import * as React from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { blankAddressBlock, blankContact, blankRepresentative } from "@/lib/filing/blank";
+import { emailIssue, nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
 import { stationLabel, usePoliceStations } from "@/lib/filing/use-police-stations";
 import type { AddressBlock, Contact, Representative } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
@@ -69,6 +71,7 @@ export function ContactList({
   mobileConflicts?: (string | undefined)[];
 }) {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const setAt = (i: number, patch: Partial<Contact>) =>
     onChange(contacts.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   return (
@@ -90,6 +93,7 @@ export function ContactList({
               label={translateText(t, emailLabel)}
               name={`contacts.${i}.email`}
               optional={optional}
+              error={ruleError(emailIssue(c.email))}
             >
               <TextField
                 type="email"
@@ -131,10 +135,13 @@ export function ContactList({
 export function PoliceStationCombo({
   value,
   onChange,
+  onSelect,
   ariaLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
+  /** Fired only when a station is picked from the list (after `onChange`). */
+  onSelect?: () => void;
   /** The field's name for assistive technology, when it is not just "Police station". */
   ariaLabel?: string;
 }) {
@@ -152,6 +159,7 @@ export function PoliceStationCombo({
     <ComboField
       value={value}
       onChange={onChange}
+      onSelect={onSelect ? () => onSelect() : undefined}
       items={stations.status === "ready" ? stations.stations : []}
       // The list reads "SECTOR 17 Police Station"; picking it saves "SECTOR 17", the
       // backend's name, so the filing holds one form whichever list it came from.
@@ -262,6 +270,7 @@ export function RepresentativeList({
   advocateMobile?: string;
 }) {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const setAt = (i: number, patch: Partial<Representative>) =>
     onChange(reps.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
@@ -279,7 +288,12 @@ export function RepresentativeList({
             ) : null}
           </div>
           <FormRow>
-            <FormField label={t("repeatLists_fullName")} name={`reps.${i}.name`} required>
+            <FormField
+              label={t("repeatLists_fullName")}
+              name={`reps.${i}.name`}
+              required
+              error={ruleError(nameIssue(r.name))}
+            >
               <TextField
                 value={r.name}
                 onChange={(v) => setAt(i, { name: v })}
@@ -305,7 +319,12 @@ export function RepresentativeList({
               onChange={(v) => setAt(i, { mobile: v })}
               advocateMobile={advocateMobile}
             />
-            <FormField label={t("repeatLists_emailAddress")} name={`reps.${i}.email`} optional>
+            <FormField
+              label={t("repeatLists_emailAddress")}
+              name={`reps.${i}.email`}
+              optional
+              error={ruleError(emailIssue(r.email))}
+            >
               <TextField
                 type="email"
                 value={r.email}

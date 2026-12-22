@@ -16,6 +16,8 @@ import { TriangleAlertIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankComplainant } from "@/lib/filing/blank";
+import { AGE_DIGITS, digitsOnly, emailIssue, nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
 import { GENDER_OPTIONS } from "@/lib/filing/options";
 import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
@@ -96,6 +98,7 @@ const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
 
 export function ComplainantSection() {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
@@ -371,7 +374,12 @@ export function ComplainantSection() {
                     advocateMobile={advocateMobile}
                     conflict={conflictMessage(conflicts.complainant[active])}
                   />
-                  <FormField label={t("complainantSection_emailAddress")} name="email" optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="email"
+                    optional
+                    error={ruleError(emailIssue(c.email))}
+                  >
                     <TextField
                       type="email"
                       value={c.email}
@@ -390,7 +398,12 @@ export function ComplainantSection() {
               {/* Who this person is; how to reach them is the card above. */}
               <FormCard title={t("complainantSection_basicDetails")}>
                 <FormRow>
-                  <FormField label={t("complainantSection_fullName")} name="name" required>
+                  <FormField
+                    label={t("complainantSection_fullName")}
+                    name="name"
+                    required
+                    error={ruleError(nameIssue(c.name))}
+                  >
                     <TextField
                       value={c.name}
                       onChange={(v) => set("name", v)}
@@ -401,7 +414,7 @@ export function ComplainantSection() {
                   <FormField label={t("complainantSection_age")} name="age" required>
                     <TextField
                       value={c.age}
-                      onChange={(v) => set("age", v)}
+                      onChange={(v) => set("age", digitsOnly(v, AGE_DIGITS))}
                       placeholder={t("complainantSection_eG47")}
                       inputMode="numeric"
                     />
@@ -498,6 +511,7 @@ export function ComplainantSection() {
                         label={t("complainantSection_poAHolderFullName")}
                         name="poaHolder.name"
                         required
+                        error={ruleError(nameIssue(c.poaHolder.name))}
                       >
                         <TextField
                           value={c.poaHolder.name}
@@ -512,7 +526,7 @@ export function ComplainantSection() {
                       >
                         <TextField
                           value={c.poaHolder.age}
-                          onChange={(v) => setPoa("age", v)}
+                          onChange={(v) => setPoa("age", digitsOnly(v, AGE_DIGITS))}
                           placeholder={t("complainantSection_eG52")}
                           inputMode="numeric"
                         />
@@ -578,7 +592,12 @@ export function ComplainantSection() {
                   <FormField label={t("complainantSection_contactNumber")} name="entPhone" optional>
                     <MobileInput value={c.entPhone} onChange={(v) => set("entPhone", v)} />
                   </FormField>
-                  <FormField label={t("complainantSection_emailAddress")} name="entEmail" optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="entEmail"
+                    optional
+                    error={ruleError(emailIssue(c.entEmail))}
+                  >
                     <TextField
                       type="email"
                       value={c.entEmail}
@@ -661,7 +680,12 @@ export function ComplainantSection() {
                   />
                 </HalfWidth>
                 <FormRow>
-                  <FormField label={t("complainantSection_fullName")} name="rep.name" required>
+                  <FormField
+                    label={t("complainantSection_fullName")}
+                    name="rep.name"
+                    required
+                    error={ruleError(nameIssue(c.rep.name))}
+                  >
                     <TextField
                       value={c.rep.name}
                       onChange={(v) => setRep("name", v)}
@@ -671,7 +695,7 @@ export function ComplainantSection() {
                   <FormField label={t("complainantSection_age")} name="rep.age" required>
                     <TextField
                       value={c.rep.age}
-                      onChange={(v) => setRep("age", v)}
+                      onChange={(v) => setRep("age", digitsOnly(v, AGE_DIGITS))}
                       placeholder={t("complainantSection_eG47")}
                       inputMode="numeric"
                     />
@@ -691,7 +715,12 @@ export function ComplainantSection() {
                   </FormField>
                 </HalfWidth>
                 <HalfWidth>
-                  <FormField label={t("complainantSection_emailAddress")} name="rep.email" optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="rep.email"
+                    optional
+                    error={ruleError(emailIssue(c.rep.email))}
+                  >
                     <TextField
                       type="email"
                       value={c.rep.email}

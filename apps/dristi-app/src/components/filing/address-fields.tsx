@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { digitsOnly, PIN_DIGITS, placeIssue, streetIssue } from "@/lib/filing/field-rules";
 import { lookupPin, pinLookupFill, pinMissClear } from "@/lib/filing/lookups";
 import { STATES } from "@/lib/filing/options";
 import type { Address } from "@/lib/filing/types";
@@ -128,7 +129,7 @@ export function AddressFields({
     <FormField label={t("addressFields_pincode")} name={key("pin")} required={required}>
       <TextField
         value={value.pin}
-        onChange={set("pin")}
+        onChange={(v) => set("pin")(digitsOnly(v, PIN_DIGITS))}
         placeholder="6-digit"
         inputMode="numeric"
         maxLength={6}
@@ -137,7 +138,12 @@ export function AddressFields({
     </FormField>
   );
   const cityField = (
-    <FormField label={t("addressFields_cityTown")} name={key("city")} required={required}>
+    <FormField
+      label={t("addressFields_cityTown")}
+      name={key("city")}
+      required={required}
+      error={placeIssue(value.city) ? t("fieldRules_place") : undefined}
+    >
       <TextField
         value={value.city}
         onChange={set("city")}
@@ -186,7 +192,12 @@ export function AddressFields({
      * blur, Continue, or the step closing.
      */
     <div className="flex flex-col gap-4" onBlur={(e) => e.stopPropagation()}>
-      <FormField label={t("addressFields_addressLine")} name={key("line1")} required={required}>
+      <FormField
+        label={t("addressFields_addressLine")}
+        name={key("line1")}
+        required={required}
+        error={streetIssue(value.line1) ? t("fieldRules_street") : undefined}
+      >
         <TextField
           id={idPrefix ? `${idPrefix}-line1` : undefined}
           value={value.line1}
