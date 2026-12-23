@@ -429,11 +429,14 @@ function personPatch(
 /**
  * A company's part of a PATCH. Its contacts go in `institution_contacts`, always whole.
  * `institution` re-links the participant to the company its PAN or CIN names (a new one
- * when there is none), so it is sent only when the company itself changed.
+ * when there is none), so it is sent only when the company itself changed. `accused` says
+ * whether the declaration may be sent at all: the backend refuses it on any other
+ * participant, even as `false` (E07023).
  */
 function institutionPatch(
   institution: InstitutionInput,
   before: InstitutionInput | undefined,
+  accused: boolean,
 ): Pick<ParticipantPatch, "institution" | "institution_contacts"> {
   const split = ({
     mobile_numbers,
@@ -451,7 +454,10 @@ function institutionPatch(
     // Sent whole every time, so a declaration cleared once a contact is added is withdrawn
     // (`false`) rather than silently kept. It rides here, never in `institution`, so the
     // backend never sees it twice.
-    institution_contacts: { ...listsPatch(contacts), contact_details_unknown_declared: declared },
+    institution_contacts: {
+      ...listsPatch(contacts),
+      ...(accused ? { contact_details_unknown_declared: declared } : {}),
+    },
     ...(!before || !same(company, split(before).company) ? { institution: company } : {}),
   };
 }
@@ -474,8 +480,10 @@ export function patchFor(body: AnyPartyInput, before?: AnyPartyInput): Participa
     };
   }
   const previous = before && !isWitness(before) ? before : undefined;
+  // Only an accused says where they reside.
+  const accused = body.resides_within_jurisdiction !== undefined;
   // Only an individual complainant has a permanent address.
-  const hasPermanentAddress = !body.institution && body.resides_within_jurisdiction === undefined;
+  const hasPermanentAddress = !body.institution && !accused;
   return {
     // `null` clears a name cleared in the form; the backend takes null as "not given".
     name_at_filing: body.person?.name ?? body.institution?.entity_name ?? null,
@@ -484,7 +492,7 @@ export function patchFor(body: AnyPartyInput, before?: AnyPartyInput): Participa
     ...(body.person && body.institution ? { designation_at_filing: body.designation ?? null } : {}),
     // An institution with nobody acting for it has no contacts outside `institution`.
     ...(body.person || body.self ? listsPatch(body) : {}),
-    ...(body.institution ? institutionPatch(body.institution, previous?.institution) : {}),
+    ...(body.institution ? institutionPatch(body.institution, previous?.institution, accused) : {}),
     ...personPatch(body, previous, hasPermanentAddress),
     is_party_in_person: body.is_party_in_person,
     ...(body.poa_given !== undefined ? { poa_given: body.poa_given } : {}),

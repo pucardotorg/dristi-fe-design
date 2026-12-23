@@ -629,6 +629,22 @@ describe("patchFor", () => {
     assert.equal(patch.institution && "mobile_numbers" in patch.institution, false);
   });
 
+  it("sends the contacts-unknown declaration for an accused institution only (E07023)", () => {
+    // A complainant institution: the backend refuses the key on it, even as `false`.
+    const complainantPatch = patchFor(company);
+    assert.equal(
+      "contact_details_unknown_declared" in (complainantPatch.institution_contacts ?? {}),
+      false,
+    );
+
+    const a = accused();
+    a.type = "institution";
+    a.entType = "llp";
+    a.reps = [];
+    const accusedPatch = patchFor(accusedBodies(a)[0]);
+    assert.equal(accusedPatch.institution_contacts?.contact_details_unknown_declared, false);
+  });
+
   it("changes a company's contacts without re-linking it", () => {
     const moved = {
       ...company,
