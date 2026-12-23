@@ -430,8 +430,8 @@ function personPatch(
  * A company's part of a PATCH. Its contacts go in `institution_contacts`, always whole.
  * `institution` re-links the participant to the company its PAN or CIN names (a new one
  * when there is none), so it is sent only when the company itself changed. `accused` says
- * whether the declaration may be sent at all: the backend refuses it on any other
- * participant, even as `false` (E07023).
+ * whether the contacts-unknown declaration may be sent at all: the backend refuses it on
+ * any other participant, even as `false` (E07023).
  */
 function institutionPatch(
   institution: InstitutionInput,
