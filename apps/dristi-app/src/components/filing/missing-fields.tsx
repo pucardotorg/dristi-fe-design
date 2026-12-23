@@ -72,16 +72,17 @@ function goToFirst() {
  * the first field already showing its error, the same way the count takes them to an empty
  * one, rather than leave a Continue that does nothing. A "Required" a revealed count marks is
  * not one of these: an empty field does not stop Continue. Call it after switching to the
- * party that holds the value; it waits for that render.
+ * party that holds the value; it waits for that render. A dialog passes its own body as
+ * `root`, so a field on the page behind it is never the one chosen.
  */
-export function goToFirstError() {
+export function goToFirstError(root: ParentNode = document) {
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => goToFirstOf("[data-invalid]:not([data-missing-field])")),
+    requestAnimationFrame(() => goToFirstOf("[data-invalid]:not([data-missing-field])", root)),
   );
 }
 
-function goToFirstOf(selector: string) {
-  const first = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+function goToFirstOf(selector: string, root: ParentNode = document) {
+  const first = Array.from(root.querySelectorAll<HTMLElement>(selector)).find(
     (el) => el.getClientRects().length > 0,
   );
   if (!first) return;
