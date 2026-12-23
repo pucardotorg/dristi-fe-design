@@ -7,6 +7,7 @@
  * connected. `index.ts` picks one by `NEXT_PUBLIC_DATA_SOURCE`.
  */
 
+import type { CaseNumbering, NumberingStep } from "../numbering";
 import type { CaseFileDocument, CaseRecord } from "../types";
 
 export interface CasesRepository {
@@ -22,4 +23,21 @@ export interface CasesRepository {
    * is not data: `lib/cases/case-file-format.ts` sets it per state.
    */
   getCaseFile(caseId: string): Promise<CaseFileDocument[]>;
+  /**
+   * The exhibit and witness numbers on a case, and what each order did to them
+   * (`lib/cases/numbering.ts`). `caseId` is a case record's id, or the case number where
+   * an order's listing has no record of its own.
+   */
+  getNumbering(caseId: string): Promise<CaseNumbering>;
+  /**
+   * An order on the case was triggered: allot, remove or change the numbers its items ask
+   * for, in their order, and answer the case's numbers after it. An order counts once. A
+   * backend that does this itself when the order is triggered can answer the numbers as
+   * they stand.
+   */
+  applyNumbering(
+    caseId: string,
+    orderKey: string,
+    steps: readonly NumberingStep[],
+  ): Promise<CaseNumbering>;
 }

@@ -190,6 +190,7 @@ export function useApplicationOrderDoor(
     context,
     today,
     document: { caseNumber: record.caseNumber, matter },
+    caseRecord: record,
   };
 }
 

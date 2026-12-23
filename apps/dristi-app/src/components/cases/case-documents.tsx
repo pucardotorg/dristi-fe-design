@@ -82,6 +82,8 @@ import {
   type DocumentsFile,
   type DocumentsPageSize,
 } from "@/lib/cases/documents";
+import { caseFileDocIdForRegister } from "@/lib/cases/case-file-digital";
+import { useExhibitNumber } from "@/components/cases/use-case-file-tree";
 import { formatCaseDate, partiesLabel, type CaseRecord } from "@/lib/cases/types";
 import { cn } from "@/lib/utils";
 import { RegisterTrayCard, useOneOpen } from "@/components/cases/register-card";
@@ -104,7 +106,6 @@ import {
   useFilingsRegister,
 } from "@/components/cases/case-applications";
 import { SubmitDocumentsDialog } from "@/components/cases/submit-documents-form";
-import { evidenceMarksKey, parseEvidenceMarks } from "@/lib/cases/evidence-marks";
 import {
   findDocumentSubmission,
   parseSavedDocumentSubmissions,
@@ -283,11 +284,8 @@ function DocumentsReady({
      filing itself, with its step (PM, Oct 8). */
   /* Every document carries its Document number (DOC-15). One still a draft or
      waiting for a signature is only under Needs attention (DSB-09). */
-  /* What the court marked in this visit, over what the record already
-     carries (DSB-14). */
-  const marksRaw = useSessionValue(evidenceMarksKey(record.id));
+  const exhibitFor = useExhibitNumber(record.id);
   const documents = useMemo(() => {
-    const marks = parseEvidenceMarks(marksRaw);
     return withProvisionalIds([
       ...filings.map(documentFromFiling),
       ...applications.flatMap(documentsFromApplication),
@@ -299,15 +297,14 @@ function DocumentsReady({
         /* One exhibit number per paper (DOC-18, CFL-31): a paper that is also in
            the case file shows the number it has there. */
         const caseFileId = caseFileDocIdForRegister(document);
-        const evidenceNumber =
-          marks[document.id] ??
-          (caseFileId ? sampleExhibit(state, caseFileId) : undefined) ??
-          document.evidenceNumber;
+        const evidenceNumber = caseFileId
+          ? (exhibitFor(caseFileId) ?? null)
+          : document.evidenceNumber;
         return evidenceNumber === document.evidenceNumber
           ? document
           : { ...document, evidenceNumber };
       });
-  }, [filings, applications, fromCourt.documents, file.documents, marksRaw, state]);
+  }, [filings, applications, fromCourt.documents, file.documents, exhibitFor]);
 
   /* No Mark here: marking starts only from the Case File (DSB-20). This tab
      shows the exhibit number a document was given there. */

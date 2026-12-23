@@ -27,6 +27,7 @@ export function CaseParties({
   const court = reader === "court";
   return (
     <CaseParticipants
+      record={record}
       file={file}
       caseId={record.id}
       /* The side the signed-in advocate works for on THIS case, from the

@@ -37,6 +37,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 
+const NONE_HELD: readonly { id: string; name: string }[] = [];
+
 type DocumentRow = {
   id: string;
   /** The case file's outline number ("5.1"), as its own index shows it. */
@@ -61,7 +63,8 @@ type DocumentRow = {
  */
 export function OrderCasePanel({
   className,
-  links,
+  links: chosenLinks,
+  held: heldDocuments = NONE_HELD,
   onLinksChange,
   disabled,
   historyContent,
@@ -69,6 +72,12 @@ export function OrderCasePanel({
 }: {
   className?: string;
   links: readonly string[];
+  /**
+   * Documents an item of this order marks, unmarks or renumbers: linked by that
+   * (evidence-marking `EVM-16`), and unlinked only by taking them out of the item. Named
+   * as the item names them: this panel's sample index calls some papers something else.
+   */
+  held?: readonly { id: string; name: string }[];
   onLinksChange: (links: string[]) => void;
   disabled: boolean;
   /** The court's own case history — shows the tab. */
@@ -77,6 +86,8 @@ export function OrderCasePanel({
   dataFlagsContent?: React.ReactNode;
 }) {
   const t = useTranslations();
+  const held = heldDocuments.map((document) => document.id);
+  const links = [...held, ...chosenLinks.filter((id) => !held.includes(id))];
   const [tab, setTab] = React.useState("case-file");
   const [query, setQuery] = React.useState("");
   /* Which sections are open: any holding a paper already linked. */
@@ -121,30 +132,35 @@ export function OrderCasePanel({
     setViewing(null);
   }
 
-  const sections = React.useMemo(
-    () =>
-      CASE_FILE_TREE.map((node) => ({
-        id: node.id,
-        outline: node.number,
-        label: node.label,
-        /* A section that is one document of its own name is that document's row. */
-        single: !isCaseFileFolder(node),
-        rows: (isCaseFileFolder(node) ? flattenLeaves(node.children ?? []) : [node]).map(
-          (leaf): DocumentRow => ({
-            id: leaf.id,
-            outline: leaf.number,
-            label: leaf.label,
-            node: leaf,
-          }),
-        ),
-      })),
-    [],
-  );
+  const sections = React.useMemo(() => {
+    const names = new Map(heldDocuments.map((document) => [document.id, document.name]));
+    return CASE_FILE_TREE.map((node) => ({
+      id: node.id,
+      outline: node.number,
+      label: node.label,
+      /* A section that is one document of its own name is that document's row. */
+      single: !isCaseFileFolder(node),
+      rows: (isCaseFileFolder(node) ? flattenLeaves(node.children ?? []) : [node]).map(
+        (leaf): DocumentRow => ({
+          id: leaf.id,
+          outline: leaf.number,
+          label: names.get(leaf.id) ?? leaf.label,
+          node: leaf,
+        }),
+      ),
+    }));
+  }, [heldDocuments]);
 
   const allRows = sections.flatMap((section) => section.rows);
   const linkedIds = links;
   const linkedRows = linkedIds
-    .map((id) => allRows.find((row) => row.id === id))
+    .map(
+      (id) =>
+        allRows.find((row) => row.id === id) ??
+        heldDocuments
+          .filter((document) => document.id === id)
+          .map((document): DocumentRow => ({ id, label: document.name }))[0],
+    )
     .filter((row): row is DocumentRow => row !== undefined);
 
   const needle = query.trim().toLowerCase();
@@ -158,7 +174,10 @@ export function OrderCasePanel({
     .filter((section) => section.rows.length > 0);
 
   function toggle(id: string) {
-    onLinksChange(links.includes(id) ? links.filter((entry) => entry !== id) : [...links, id]);
+    if (held.includes(id)) return;
+    onLinksChange(
+      chosenLinks.includes(id) ? chosenLinks.filter((entry) => entry !== id) : [...chosenLinks, id],
+    );
   }
 
   /** `from` names the row it was opened from (its `data-opens`), for Back. */
@@ -235,7 +254,7 @@ export function OrderCasePanel({
                       <TooltipContent>{t("orderCasePanel_fullView")}</TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
-                  {disabled ? null : (
+                  {disabled || held.includes(viewing.id) ? null : (
                     <Button
                       type="button"
                       variant="outline"
@@ -329,7 +348,7 @@ export function OrderCasePanel({
                             >
                               <span className="truncate">{row.label}</span>
                             </button>
-                            {disabled ? null : (
+                            {disabled || held.includes(row.id) ? null : (
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -384,7 +403,7 @@ export function OrderCasePanel({
                               />
                             }
                             linked={linkedIds.includes(row.id)}
-                            disabled={disabled}
+                            disabled={disabled || held.includes(row.id)}
                             onOpen={() => open(row, `list:${row.id}`)}
                             opens={`list:${row.id}`}
                             onToggle={() => toggle(row.id)}
@@ -436,7 +455,7 @@ export function OrderCasePanel({
                                 key={row.id}
                                 row={row}
                                 linked={linkedIds.includes(row.id)}
-                                disabled={disabled}
+                                disabled={disabled || held.includes(row.id)}
                                 onOpen={() => open(row, `list:${row.id}`)}
                                 opens={`list:${row.id}`}
                                 onToggle={() => toggle(row.id)}
@@ -476,7 +495,7 @@ export function OrderCasePanel({
               <DialogTitle className="text-title-s font-semibold">{viewing?.label}</DialogTitle>
               <DialogDescription>{t("orderCasePanel_fromTheCaseFile")}</DialogDescription>
             </div>
-            {viewing && !disabled ? (
+            {viewing && !disabled && !held.includes(viewing.id) ? (
               <Button
                 type="button"
                 variant={links.includes(viewing.id) ? "outline" : "default"}

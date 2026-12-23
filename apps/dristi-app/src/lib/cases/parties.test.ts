@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { CASES } from "./fixtures";
 import { PARTY_CASES } from "./party-cases";
-import { numberedWitnesses, participantIds, participantsFile } from "./parties";
+import { numberedPeople, participantIds, participantsFile } from "./parties";
 
 describe("participantsFile", () => {
   /* The builder throws on a name missing from the party register, so a case
@@ -35,9 +35,15 @@ describe("participantsFile", () => {
   });
 
   it("numbers a complainant who has given evidence in her side's series", () => {
-    const file = participantsFile(CASES.find((r) => r.id === "c-1005")!);
+    const record = CASES.find((r) => r.id === "c-1005")!;
+    const file = participantsFile(record);
     assert.equal(file.litigants.find((p) => p.name === "Ayesha Rahman")?.witnessNumber, "PW-1");
-    assert.deepEqual(numberedWitnesses(file), [{ side: "complainant", numberIndex: 1 }]);
+    assert.deepEqual(
+      numberedPeople(record)
+        .filter((person) => person.numberIndex !== undefined)
+        .map(({ side, numberIndex }) => ({ side, numberIndex })),
+      [{ side: "complainant", numberIndex: 1 }],
+    );
   });
 
   /* PTY-42: juniors and clerks with access, with their ID and whose office. */

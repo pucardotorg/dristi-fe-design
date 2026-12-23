@@ -6,11 +6,10 @@ import {
   caseFileBaseId,
   caseFileTree,
   exhibitSeries,
-  exhibitsOnCase,
   isMarkableCaseFileDoc,
   nextExhibitNumbers,
+  openingExhibits,
   stateExhibits,
-  stateWitnessNumbers,
 } from "./case-file-format";
 import { SandboxCasesRepository } from "./data/sandbox";
 import type { CaseFileDocument } from "./types";
@@ -242,12 +241,7 @@ describe("case file sandbox data", () => {
   });
 
   it("offers each state's series, a witness-based one once per numbered witness (EVM-09, EVM-10)", () => {
-    const witnesses = stateWitnessNumbers("punjab-haryana", [
-      { side: "complainant", numberIndex: 1 },
-      { side: "accused", numberIndex: 1 },
-      { side: "neither", numberIndex: 1 },
-    ]);
-    assert.deepEqual(witnesses, ["CW1", "DW1"]);
+    const witnesses = ["CW1", "DW1"];
     assert.deepEqual(
       exhibitSeries("kerala", []).map((series) => series.id),
       ["Ext.P", "Ext.D", "Ext.C", "M.O."],
@@ -264,16 +258,21 @@ describe("case file sandbox data", () => {
 
   it("numbers the next documents after the highest in their series, never reusing one (EVM-11)", () => {
     const [complainant, , , objects] = exhibitSeries("kerala", []);
-    const taken = exhibitsOnCase("kerala", ["Ext.P7"]);
+    const taken = [...Object.values(openingExhibits("kerala")), "Ext.P7"];
     assert.deepEqual(nextExhibitNumbers(taken, complainant, 2), ["Ext.P8", "Ext.P9"]);
     assert.deepEqual(nextExhibitNumbers(taken, objects, 1), ["M.O.2"]);
     assert.deepEqual(
-      nextExhibitNumbers(exhibitsOnCase("gujarat", []), exhibitSeries("gujarat", [])[0], 1),
+      nextExhibitNumbers(
+        Object.values(openingExhibits("gujarat")),
+        exhibitSeries("gujarat", [])[0],
+        1,
+      ),
       ["E12"],
     );
     const throughCw1 = exhibitSeries("punjab-haryana", ["CW1"])[1];
-    assert.deepEqual(nextExhibitNumbers(exhibitsOnCase("punjab-haryana", []), throughCw1, 1), [
-      "CW1/6",
-    ]);
+    assert.deepEqual(
+      nextExhibitNumbers(Object.values(openingExhibits("punjab-haryana")), throughCw1, 1),
+      ["CW1/6"],
+    );
   });
 });

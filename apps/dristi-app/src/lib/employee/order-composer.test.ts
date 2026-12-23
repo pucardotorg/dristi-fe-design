@@ -34,11 +34,11 @@ const beforeJoining: ComposerContext = casePeopleFor({
 const afterJoining: ComposerContext = { ...beforeJoining, accusedJoined: true };
 
 describe("the catalogue", () => {
-  it("has the twenty-six order items, numbered as the catalogue numbers them", () => {
-    assert.equal(ORDER_TEMPLATES.length, 26);
+  it("has the order items, numbered as the catalogue numbers them (#27 is not built)", () => {
+    assert.equal(ORDER_TEMPLATES.length, 30);
     assert.deepEqual(
       ORDER_TEMPLATES.map((entry) => entry.number).sort((a, b) => a - b),
-      Array.from({ length: 26 }, (_, index) => index + 1),
+      [...Array.from({ length: 26 }, (_, index) => index + 1), 28, 29, 30, 31],
     );
   });
 

@@ -5,6 +5,7 @@ import { CalendarDaysIcon } from "lucide-react";
 
 import { formatStructuredAddress } from "@/components/cases/structured-address";
 import { useCourt } from "@/components/court/court-provider";
+import { isNumberingField, NumberingField } from "@/components/employee/order-numbering-fields";
 import { PurposeField } from "@/components/employee/purpose-field";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -32,7 +33,8 @@ import {
   parseIsoDay,
   type CourtHearingPurposeId,
 } from "@/lib/employee/hearings";
-import type { ComposerContext, ItemBlock } from "@/lib/employee/order-composer";
+import { fieldApplies, type ComposerContext, type ItemBlock } from "@/lib/employee/order-composer";
+import { documentIds, exhibitSeriesFor } from "@/lib/employee/order-numbering";
 import { orderTemplate, type OrderField } from "@/lib/employee/order-templates";
 import {
   channelLabel,
@@ -74,7 +76,9 @@ export function OrderItemFields({
   onValue: (key: string, value: string) => void;
   onRecipients: (recipients: ProcessRecipients) => void;
 }) {
-  const fields = orderTemplate(block.type).fields.filter((field) => !field.derived);
+  const fields = orderTemplate(block.type).fields.filter(
+    (field) => !field.derived && fieldApplies(block, field),
+  );
   if (fields.length === 0) return null;
   /* In the catalogue's order, so the fields read in the order the sentence uses them: a
      process's own type first, then who it goes to and how, then who takes the steps. */
@@ -86,8 +90,13 @@ export function OrderItemFields({
       <div className="grid min-w-0 gap-x-4 gap-y-6 @lg:grid-cols-2">
         {group.map((field) => (
           /* `data-field`: a field found by its key — to open an item on a field. */
-          <div key={field.key} data-field={field.key} className="contents">
+          <div
+            key={field.key}
+            data-field={field.key}
+            className={field.kind === "documents" ? "min-w-0 @lg:col-span-2" : "contents"}
+          >
             <OrderField
+              block={block}
               id={`${block.id}-${field.key}`}
               field={field}
               value={block.values[field.key] ?? ""}
@@ -141,6 +150,7 @@ function FieldName({ htmlFor, id, field }: { htmlFor?: string; id?: string; fiel
 }
 
 function OrderField({
+  block,
   id,
   field,
   value,
@@ -149,6 +159,7 @@ function OrderField({
   disabled,
   onChange,
 }: {
+  block: ItemBlock;
   id: string;
   field: OrderField;
   value: string;
@@ -159,6 +170,35 @@ function OrderField({
 }) {
   const t = useTranslations();
   const labelId = `${id}-label`;
+
+  if (isNumberingField(field)) {
+    if (!context.numbering) return null;
+    /* A state with one series has nothing to choose: it is filled in and not asked. */
+    if (
+      field.kind === "exhibit-sequence" &&
+      value &&
+      exhibitSeriesFor(context.numbering).length === 1
+    )
+      return null;
+    /* With several, their order decides who takes which number, so the label says so. */
+    const arranged = field.kind === "documents" && documentIds(value).length > 1;
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <FieldName
+          id={labelId}
+          field={arranged ? { ...field, label: t("numberingDialog_arrange") } : field}
+        />
+        <NumberingField
+          field={field}
+          block={block}
+          context={context.numbering}
+          labelId={labelId}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </div>
+    );
+  }
 
   if (field.kind === "fixed") {
     return (

@@ -27,10 +27,12 @@ import {
   decideOnly,
   paperStatus,
 } from "@/components/employee/order-editor";
+import { useCaseOrderDoor } from "@/components/employee/case-order-screen";
 import { useCourtRole } from "@/components/employee/use-court-role";
 import { OrderMissing, useHearingOrderDoor } from "@/components/employee/order-screen";
 import { CausePostingContext } from "@/components/employee/cause-posting";
 import { useReaderPostsNextHearing } from "@/components/employee/use-next-hearing-entry";
+import { useOrderNumbering } from "@/components/employee/use-order-numbering";
 import { useOrderDraft } from "@/components/employee/use-order-draft";
 import { useOrderSigning } from "@/components/employee/use-order-signing";
 import { usePendingOrders } from "@/components/employee/use-pending-orders";
@@ -50,6 +52,8 @@ import { useApplicationsReady, useLifecycleApplications } from "@/lib/applicatio
 import type { CaseRecord } from "@/lib/cases/types";
 import { localizeDeep } from "@/lib/court/localize";
 import { caseOf } from "@/lib/employee/application-tasks";
+import { caseOfOrderKey, courtCaseRecord } from "@/lib/employee/case-order";
+import { useCourtToday } from "@/components/employee/use-court-today";
 import { applicationIdOfOrderKey } from "@/lib/employee/application-order-draft";
 import {
   cognizanceCaseById,
@@ -111,6 +115,7 @@ export function PendingOrderScreen({ orderKey }: { orderKey: string }) {
       />
     );
   }
+  if (caseOfOrderKey(orderKey)) return <CaseWorkflow key={orderKey} orderKey={orderKey} />;
   const hearing = localizeDeep(hearingById(orderKey), court);
   if (!hearing) return <OrderMissing />;
   return <HearingWorkflow key={hearing.id} hearing={hearing} />;
@@ -122,6 +127,23 @@ function HearingWorkflow({ hearing }: { hearing: CourtHearing }) {
 
 function CognizanceWorkflow({ matter, act }: { matter: CognizanceCase; act: CognizanceAct }) {
   return <WorkflowDoorScreen door={useCognizanceOrderDoor(matter, act)} />;
+}
+
+function CaseWorkflow({ orderKey }: { orderKey: string }) {
+  const today = useCourtToday();
+  const order = caseOfOrderKey(orderKey);
+  const record = React.useMemo(
+    () => (order ? courtCaseRecord(order.caseId, today) : undefined),
+    /* The key names the case; the object read from it is new on every render. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderKey, today],
+  );
+  if (!record || !order) return <OrderMissing />;
+  return <CaseWorkflowDoor record={record} round={order.round} />;
+}
+
+function CaseWorkflowDoor({ record, round }: { record: CaseRecord; round: number }) {
+  return <WorkflowDoorScreen door={useCaseOrderDoor(record, round)} />;
 }
 
 function ApplicationWorkflow({
@@ -176,6 +198,7 @@ function WorkflowDoorBody({ door }: { door: OrderDoor }) {
   const initial = React.useMemo(() => orderInitialDraft(door.initial), [door.initial]);
   const [stored, setDraft] = useOrderDraft(orderDraftKey(door.draftKey), initial);
   const draft = useCausePosting(door, stored);
+  const context = useOrderNumbering(door, draft);
   const [openApplication, setOpenApplication] = React.useState<ListingApplication | null>(null);
   const [ask, setAsk] = React.useState<"sign" | "complete" | null>(null);
   const listing = door.hearing?.applications ?? [];
@@ -216,7 +239,7 @@ function WorkflowDoorBody({ door }: { door: OrderDoor }) {
       return;
     }
     const unfilled = draft.blocks.find(
-      (block) => block.kind === "item" && missingMandatory(block, door.context).length > 0,
+      (block) => block.kind === "item" && missingMandatory(block, context).length > 0,
     );
     if (unfilled && unfilled.kind === "item") {
       notify.neutral(
@@ -262,7 +285,7 @@ function WorkflowDoorBody({ door }: { door: OrderDoor }) {
               onOpenApplication={(id) =>
                 setOpenApplication(listing.find((entry) => entry.id === id) ?? null)
               }
-              context={door.context}
+              context={context}
               applicationItem={door.applicationItem}
               purpose={door.hearing?.purpose}
               inHearing={Boolean(door.hearing)}

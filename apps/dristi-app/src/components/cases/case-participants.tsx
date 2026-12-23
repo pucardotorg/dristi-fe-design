@@ -15,6 +15,15 @@ import {
 import type { CaseRef } from "@/components/cases/party-application";
 import { PoaHolderWell } from "@/components/cases/poa-holder-actions";
 import { RepresentationWell } from "@/components/cases/representation-well";
+import { SidePill } from "@/components/cases/side-pill";
+import {
+  LitigantNumber,
+  MarkWitnessAction,
+  WitnessListNumber,
+  WitnessNumberBadge,
+  WitnessNumbersProvider,
+  WitnessNumberText,
+} from "@/components/cases/witness-number";
 import { Badge } from "@/components/ui/badge";
 import { CardContent } from "@/components/ui/card";
 import {
@@ -27,20 +36,20 @@ import { Separator } from "@/components/ui/separator";
 import {
   PARTY_INLINE_LABEL,
   PARTY_ROLE_LABEL,
+  numberedPeople,
   participantHref,
   type PartySideId,
-  type WitnessSideId,
   type CaseWitness,
   type Litigant,
   type ParticipantsFile,
   type SupportPerson,
 } from "@/lib/cases/parties";
+import type { CaseRecord } from "@/lib/cases/types";
 import { ParticipantGroup } from "@/components/cases/participant-group";
 import { isViewer } from "@/lib/cases/viewer";
 import { cn } from "@/lib/utils";
 import { PartyDetailSlot } from "@/components/cases/party-detail-slot";
 import { displayName } from "@/lib/cases/names";
-import { Identifier } from "@/components/chrome/identifier";
 import { useTranslations } from "next-intl";
 
 /**
@@ -139,6 +148,7 @@ function casePeopleOptions(file: ParticipantsFile, viewerSide: PartySideId) {
 }
 
 export function CaseParticipants({
+  record,
   file,
   caseId,
   caseRef,
@@ -148,6 +158,7 @@ export function CaseParticipants({
   selectedId,
   chosen = false,
 }: {
+  record: CaseRecord;
   file: ParticipantsFile;
   caseId: string;
   /** How the paper names this case — application-type flows print it. */
@@ -177,40 +188,41 @@ export function CaseParticipants({
       {/* Client boundary for session-local additions: the add flow reports
           what it added, the Representation sections render it live. The
           section itself stays a server component. */}
-      <PartiesLiveProvider>
-        {/* The card's own 24px rhythm is set per block instead: the header
+      <WitnessNumbersProvider caseId={caseId} people={numberedPeople(record)}>
+        <PartiesLiveProvider>
+          {/* The card's own 24px rhythm is set per block instead: the header
             strip sits at 16px above and below, the list keeps 24px (owner,
             Dec 17: the header read too airy). */}
-        <RestingCard className="min-w-0 gap-0 py-0">
-          <CardContent className="flex min-w-0 flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 id={HEADING_ID} className="text-body font-semibold">
-                {t("caseParticipants_parties")}
-              </h2>
-              {/* Both counts as plain muted text. The mockup put the litigant
+          <RestingCard className="min-w-0 gap-0 py-0">
+            <CardContent className="flex min-w-0 flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-col gap-1">
+                <h2 id={HEADING_ID} className="text-body font-semibold">
+                  {t("caseParticipants_parties")}
+                </h2>
+                {/* Both counts as plain muted text. The mockup put the litigant
                 count in a filled chip and the witness count in plain text —
                 one data type, two presentations, which is the inconsistency
                 ui-craft names outright. */}
-              <p className="text-caption font-medium text-muted-foreground">
-                <span className="tabular-nums">
-                  {plural(file.counts.litigants, "litigant", "litigants")}
-                </span>
-                {" · "}
-                <span className="tabular-nums">
-                  {plural(file.counts.witnesses, "witness", "witnesses")}
-                </span>
-                {/* Office members join the count once the case has any (owner, Dec 17). */}
-                {file.counts.support > 0 ? (
-                  <>
-                    {" · "}
-                    <span className="tabular-nums">
-                      {plural(file.counts.support, "office member", "office members")}
-                    </span>
-                  </>
-                ) : null}
-              </p>
-            </div>
-            {/* The one teal in the region (Ration teal). The universal
+                <p className="text-caption font-medium text-muted-foreground">
+                  <span className="tabular-nums">
+                    {plural(file.counts.litigants, "litigant", "litigants")}
+                  </span>
+                  {" · "}
+                  <span className="tabular-nums">
+                    {plural(file.counts.witnesses, "witness", "witnesses")}
+                  </span>
+                  {/* Office members join the count once the case has any (owner, Dec 17). */}
+                  {file.counts.support > 0 ? (
+                    <>
+                      {" · "}
+                      <span className="tabular-nums">
+                        {plural(file.counts.support, "office member", "office members")}
+                      </span>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              {/* The one teal in the region (Ration teal). The universal
               Add-people entry (advocate, witness, PoA-holder), with the
               party options built here, on the server, so the dialogs never
               import the authored pack.
@@ -221,25 +233,25 @@ export function CaseParticipants({
               case's own record (`viewerSide`), so an accused-side brief
               flips these pools; the real seam is the signed-in user's
               brief on this case. */}
-            {viewerSide ? (
-              <CaseAddPeople
-                caseRef={caseRef}
-                litigants={file.litigants
-                  .filter((row) => row.side === viewerSide)
-                  .map((row) => ({
-                    id: row.id,
-                    name: row.name,
-                    side: row.side,
-                    poaHolder: row.powerOfAttorneyHolder,
-                  }))}
-                casePeople={casePeopleOptions(file, viewerSide)}
-              />
-            ) : null}
-          </CardContent>
+              {viewerSide ? (
+                <CaseAddPeople
+                  caseRef={caseRef}
+                  litigants={file.litigants
+                    .filter((row) => row.side === viewerSide)
+                    .map((row) => ({
+                      id: row.id,
+                      name: row.name,
+                      side: row.side,
+                      poaHolder: row.powerOfAttorneyHolder,
+                    }))}
+                  casePeople={casePeopleOptions(file, viewerSide)}
+                />
+              ) : null}
+            </CardContent>
 
-          <Separator />
+            <Separator />
 
-          {/* Master and detail, divided by a rule on the card fill rather than
+            {/* Master and detail, divided by a rule on the card fill rather than
             boxed — a panel per pane would be the box-in-box the elevation
             foundation rules out.
 
@@ -249,42 +261,44 @@ export function CaseParticipants({
             already returns the reader wherever they came from, and a stacked
             list keeps the other participants one scroll away rather than one
             navigation away (RESPONSIVE — stack before splitting). */}
-          <CardContent className="grid min-w-0 items-start gap-6 py-6 lg:grid-cols-[minmax(0,18rem)_auto_minmax(0,1fr)]">
-            <MasterList
-              file={file}
-              caseId={caseId}
-              pendingWitnesses={pendingWitnesses}
-              selectedId={selectedId}
-              chosen={chosen}
-            />
-            <PartyDetailSlot
-              title={
-                litigant?.name ??
-                witness?.name ??
-                officeMember?.name ??
-                t("caseParticipants_participant")
-              }
-              chosen={chosen}
-            >
-              {litigant ? (
-                <LitigantDetail
-                  file={file}
-                  litigant={litigant}
-                  caseRef={caseRef}
-                  viewerSide={viewerSide}
-                  viewerCanAct={viewerCanAct}
-                />
-              ) : witness ? (
-                <WitnessDetail witness={witness} viewerSide={viewerSide} />
-              ) : officeMember ? (
-                <OfficeMemberDetail person={officeMember} />
-              ) : (
-                <SectionNote>{t("caseParticipants_selectAParticipantToSeeTheir")}</SectionNote>
-              )}
-            </PartyDetailSlot>
-          </CardContent>
-        </RestingCard>
-      </PartiesLiveProvider>
+            <CardContent className="grid min-w-0 items-start gap-6 py-6 lg:grid-cols-[minmax(0,18rem)_auto_minmax(0,1fr)]">
+              <MasterList
+                file={file}
+                caseId={caseId}
+                pendingWitnesses={pendingWitnesses}
+                selectedId={selectedId}
+                chosen={chosen}
+              />
+              <PartyDetailSlot
+                title={
+                  litigant?.name ??
+                  witness?.name ??
+                  officeMember?.name ??
+                  t("caseParticipants_participant")
+                }
+                chosen={chosen}
+              >
+                {litigant ? (
+                  <LitigantDetail
+                    record={record}
+                    file={file}
+                    litigant={litigant}
+                    caseRef={caseRef}
+                    viewerSide={viewerSide}
+                    viewerCanAct={viewerCanAct}
+                  />
+                ) : witness ? (
+                  <WitnessDetail record={record} witness={witness} viewerSide={viewerSide} />
+                ) : officeMember ? (
+                  <OfficeMemberDetail person={officeMember} />
+                ) : (
+                  <SectionNote>{t("caseParticipants_selectAParticipantToSeeTheir")}</SectionNote>
+                )}
+              </PartyDetailSlot>
+            </CardContent>
+          </RestingCard>
+        </PartiesLiveProvider>
+      </WitnessNumbersProvider>
     </section>
   );
 }
@@ -366,16 +380,7 @@ function MasterList({
                       {PARTY_ROLE_LABEL[row.side]}
                       {/* A party who has given evidence carries their number
                         too (PTY-53): "Complainant · PW-1". */}
-                      {row.witnessNumber ? (
-                        <>
-                          {" · "}
-                          <Identifier
-                            value={row.witnessNumber}
-                            label={t("caseParticipants_witnessNumber")}
-                            copyable={false}
-                          />
-                        </>
-                      ) : null}
+                      <LitigantNumber id={row.id} />
                     </SidePill>
                   }
                   selected={row.id === selectedId}
@@ -415,23 +420,7 @@ function MasterList({
                    number (PTY-40) there is no pill: plain muted text, so it
                    is never read as a number at a glance (owner, Dec 17). The
                    pane names the side in words. */
-                  badge={
-                    row.number ? (
-                      <SidePill side={row.side}>
-                        {/* The whole row is a link, and the pill carries no name of its
-                          own, so the number takes the face without a control. */}
-                        <Identifier
-                          value={row.number}
-                          label={t("caseParticipants_witnessNumber")}
-                          copyable={false}
-                        />
-                      </SidePill>
-                    ) : (
-                      <span className="text-caption text-muted-foreground">
-                        {t("caseParticipants_witnessNoNumber")}
-                      </span>
-                    )
-                  }
+                  badge={<WitnessListNumber id={row.id} side={row.side} />}
                   selected={row.id === selectedId}
                   quietDefault={!chosen}
                 />
@@ -484,56 +473,6 @@ function MasterList({
         </nav>
       ) : null}
     </div>
-  );
-}
-
-/**
- * Which side a participant is on, as a pill in the master list — the label for
- * a litigant, the registry's number for a witness.
- *
- * **Status families carrying a role, on the owner's call (2026-08-26).** The DS
- * closes `success` / `destructive` at three treatments each and means them as
- * status — so on this screen the accused wears the colour the system otherwise
- * spends on errors, before any court has decided anything. Asked, and the
- * answer was the green/red pair; the alternatives offered were a filled-vs-
- * outlined neutral pair and grouping the list under side headings. Recorded
- * here because the next person to read `destructive` on this screen will
- * reasonably assume it means what it means everywhere else.
- *
- * The pill always says in words what the colour says, so the side is never
- * colour alone (Laws, rule 7) — the role for a litigant, and for a witness the
- * number, whose prefix already names the side it belongs to.
- *
- * Every pill carries its own solid as a stroke in every state: a `-muted` fill
- * measures 1.07–1.25:1 on the selected row's `accent-strong`, which is no edge
- * at all, and rule 6a names the solid — an existing treatment, not an invented
- * fourth — as the fix. Applied at rest too, so a pill does not change shape
- * when its row is picked. Measured, both themes: strokes land 3.90–4.85:1 on
- * the selected row and labels 4.54–7.91:1 on their own fill.
- *
- * Master list only. The detail pane's badges stay neutral: one pane shows one
- * participant, so there is nothing there to tell apart.
- */
-const SIDE_PILL: Record<
-  WitnessSideId,
-  { variant: "success" | "destructive" | "info"; stroke: string }
-> = {
-  complainant: { variant: "success", stroke: "border-success" },
-  accused: { variant: "destructive", stroke: "border-destructive" },
-  /* The court's own witness. Filled like its two siblings rather than left
-     hollow: `outline` was the first try, and `border-border` — the loudest
-     neutral stroke there is — measures 1.59:1 on the selected row, so the one
-     pill that was not a status tint was also the only one without an edge.
-     Same data type, same treatment (ui-craft). */
-  neither: { variant: "info", stroke: "border-info" },
-};
-
-function SidePill({ side, children }: { side: WitnessSideId; children: ReactNode }) {
-  const { variant, stroke } = SIDE_PILL[side];
-  return (
-    <Badge variant={variant} className={stroke}>
-      {children}
-    </Badge>
   );
 }
 
@@ -745,12 +684,14 @@ function FactWell({
  * number of sections gives the last one the whole row.
  */
 function LitigantDetail({
+  record,
   file,
   litigant,
   caseRef,
   viewerSide,
   viewerCanAct,
 }: {
+  record: CaseRecord;
   file: ParticipantsFile;
   litigant: Litigant;
   caseRef: CaseRef;
@@ -877,15 +818,8 @@ function LitigantDetail({
         badge={
           <div className="flex shrink-0 items-center gap-2">
             <Badge variant="secondary">{PARTY_ROLE_LABEL[litigant.side]}</Badge>
-            {litigant.witnessNumber ? (
-              <Badge variant="secondary">
-                <Identifier
-                  value={litigant.witnessNumber}
-                  label={t("caseParticipants_witnessNumber")}
-                  copyable={false}
-                />
-              </Badge>
-            ) : null}
+            <WitnessNumberBadge id={litigant.id} />
+            <MarkWitnessAction record={record} id={litigant.id} name={litigant.name} />
             {/* Scenario 10 — a correction to the record is an application, so
                 the pencil opens a pre-filled form ending in the application
                 chain. Own side only, like every other party action here. */}
@@ -953,9 +887,11 @@ function litigantSubline(litigant: Litigant): string {
 
 /** A witness, in the same grammar as a litigant. */
 function WitnessDetail({
+  record,
   witness,
   viewerSide,
 }: {
+  record: CaseRecord;
   witness: CaseWitness;
   viewerSide: PartySideId | null;
 }) {
@@ -974,15 +910,10 @@ function WitnessDetail({
             : `Called by ${PARTY_INLINE_LABEL[witness.side]}`)
         }
         badge={
-          witness.number ? (
-            <Badge variant="secondary" className="shrink-0">
-              <Identifier
-                value={witness.number}
-                label={t("caseParticipants_witnessNumber")}
-                copyable={false}
-              />
-            </Badge>
-          ) : null
+          <div className="flex shrink-0 items-center gap-2">
+            <WitnessNumberBadge id={witness.id} />
+            <MarkWitnessAction record={record} id={witness.id} name={witness.name} />
+          </div>
         }
       />
 
@@ -999,7 +930,7 @@ function WitnessDetail({
           {/* Given by order, so a listed witness may not have one yet (PTY-40). */}
           <WitnessFact
             term={t("caseParticipants_witnessNumberTerm")}
-            value={witness.number ?? t("caseParticipants_witnessNumberNotGiven")}
+            value={<WitnessNumberText id={witness.id} />}
           />
         </DescriptionList>
       </DetailSection>
@@ -1062,7 +993,7 @@ function OfficeMemberDetail({ person }: { person: SupportPerson }) {
  * things. A real `dl` rather than a hand-rolled grid: the Laws name Description
  * list for exactly this, and a term stays a `dt` whatever it is wearing.
  */
-function WitnessFact({ term, value }: { term: string; value?: string }) {
+function WitnessFact({ term, value }: { term: string; value?: ReactNode }) {
   const t = useTranslations();
   return (
     <DescriptionRow className={cn(WELL_CLASS, "grid-cols-1 border-b-0")}>

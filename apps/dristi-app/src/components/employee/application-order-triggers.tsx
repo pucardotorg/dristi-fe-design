@@ -75,7 +75,7 @@ export function ApplicationOrderTriggers() {
   const readerPosts = useReaderPostsNextHearing();
   /* An outcome that could not be applied is said once, not on every render after. */
   const reported = React.useRef(new Set<string>());
-  const leader = useTriggerLock();
+  const leader = useTriggerLock("dristi-order-triggers");
 
   React.useEffect(() => {
     if (!ready || !leader) return;
@@ -197,10 +197,10 @@ export function ApplicationOrderTriggers() {
 }
 
 /**
- * Whether this tab holds the lock that applies triggered orders. Held for as long as the
+ * Whether this tab holds the named lock that applies triggered orders. Held for as long as the
  * tab is open; when it closes, the next tab waiting takes it.
  */
-function useTriggerLock(): boolean {
+export function useTriggerLock(name: string): boolean {
   /* Without Web Locks there is nothing to wait for: every tab acts. Nothing renders
      from this, so the server's `false` cannot disagree with anything on screen. */
   const [held, setHeld] = React.useState<boolean>(
@@ -210,7 +210,7 @@ function useTriggerLock(): boolean {
     if (typeof navigator === "undefined" || !navigator.locks) return;
     const release = new AbortController();
     navigator.locks
-      .request("dristi-order-triggers", { signal: release.signal }, () => {
+      .request(name, { signal: release.signal }, () => {
         setHeld(true);
         return new Promise<void>((resolve) => {
           release.signal.addEventListener("abort", () => resolve());
@@ -223,6 +223,6 @@ function useTriggerLock(): boolean {
       release.abort();
       setHeld(false);
     };
-  }, []);
+  }, [name]);
   return held;
 }

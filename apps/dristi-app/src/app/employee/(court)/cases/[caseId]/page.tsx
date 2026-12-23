@@ -3,28 +3,26 @@ import { notFound } from "next/navigation";
 
 import { CaseDetail } from "@/components/cases/case-detail";
 import { ProfileProvider } from "@/components/shell/profile";
-import { findCaseRecord } from "@/lib/cases/party-cases";
-import { cognizanceCaseById, cognizanceCaseRecord } from "@/lib/employee/cognizance";
+import { courtCaseRecord } from "@/lib/employee/case-order";
+import { cognizanceCaseById } from "@/lib/employee/cognizance";
 import { isoDay } from "@/lib/employee/hearings";
 
 const DEMO_LISTING_ORDER_HREF = "/employee/hearings/h-241/order";
 
-/**
- * A complaint from the cognizance queue first, so its View case opens that complaint and
- * not a case on the advocate's list that happens to share its id.
- */
+/** The case and the order screen Generate order opens for it. */
 function courtCase(caseId: string) {
-  const matter = cognizanceCaseById(caseId);
-  if (matter) {
-    return {
-      record: cognizanceCaseRecord(matter, isoDay(new Date())),
-      orderHref: `/employee/cognizance/${matter.id}/order`,
-    };
-  }
-  const record = findCaseRecord(caseId);
-  /* Any other case opens the order screen of the demo listing it stands in for — the
-     cause list's View case opens this case for every listing (owner, 2026-10-23). */
-  return record ? { record, orderHref: DEMO_LISTING_ORDER_HREF } : undefined;
+  const record = courtCaseRecord(caseId, isoDay(new Date()));
+  /* Any case but a complaint at cognizance opens the order screen of the demo listing it
+     stands in for — the cause list's View case opens this case for every listing (owner,
+     2026-10-23). */
+  return record
+    ? {
+        record,
+        orderHref: cognizanceCaseById(caseId)
+          ? `/employee/cognizance/${caseId}/order`
+          : DEMO_LISTING_ORDER_HREF,
+      }
+    : undefined;
 }
 
 export async function generateMetadata({

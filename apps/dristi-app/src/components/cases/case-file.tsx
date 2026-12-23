@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useCaseRouter } from "@/components/cases/case-reader";
 import {
@@ -54,6 +55,7 @@ import {
   useCanMarkEvidence,
   type MarkTarget,
 } from "@/components/cases/mark-evidence-dialog";
+import { useHeldDocuments } from "@/components/cases/use-numbering-orders";
 import { useCaseFileTree } from "@/components/cases/use-case-file-tree";
 import { buildCaseFileBundle, saveBlob } from "@/lib/cases/case-file-bundle";
 import { caseFileBundleTree } from "@/lib/cases/case-file-download";
@@ -159,17 +161,19 @@ function CaseFileReady({
   const courtText = useCourtText();
 
   /* Marking from the case file (DSB-20), for a seat that marks evidence. */
-  const canMark = useCanMarkEvidence();
+  const canMark = useCanMarkEvidence(record);
   // Where the page column sits beside the rail, so the floating bar centres over it.
   const pageColumn = useChromePageDialog();
-  const { tree, evidenceTarget, exhibitFor } = useCaseFileTree(record, documents);
+  const { tree, exhibitFor } = useCaseFileTree(record, documents);
+  const heldIn = useHeldDocuments(canMark ? record.id : undefined);
   const [marking, setMarking] = useState<MarkTarget[] | null>(null);
-  /* Only the categories in case-file.md §1.2 can be marked (CFL-22), and only once. */
+  /* Only the categories in case-file.md §1.2 can be marked (CFL-22), only once, and not
+     while an order not yet signed is already marking or changing it. */
   const markable = (nodeId: string) =>
     canMark &&
     isMarkableCaseFileDoc(documents, nodeId) &&
-    !evidenceTarget(nodeId).number &&
-    !exhibitFor(caseFileBaseId(nodeId));
+    !exhibitFor(caseFileBaseId(nodeId)) &&
+    !heldIn(caseFileBaseId(nodeId));
 
   /* Several documents at once (CFL-24, CFL-26): Select puts a tick box on every
      document in the index, and a bar under it acts on the ticked ones. */
@@ -231,15 +235,20 @@ function CaseFileReady({
     }
     const blocked = tickedLeaves.find((leaf) => !markable(leaf.id));
     if (blocked) {
-      setSelectError(t("casesCaseFile_labelCantBeMarkedAsEvidence", { label: blocked.label }));
+      const id = caseFileBaseId(blocked.id);
+      const why = exhibitFor(id)
+        ? "casesCaseFile_labelIsAlreadyAnExhibit"
+        : heldIn(id)
+          ? "casesCaseFile_labelIsWaitingInAnOrder"
+          : "casesCaseFile_labelCantBeMarkedAsEvidence";
+      setSelectError(t(why, { label: blocked.label }));
       return;
     }
     // A document ticked in two places (CFL-04) is marked once.
     const targets = new Map<string, MarkTarget>();
     for (const leaf of tickedLeaves) {
-      const target = evidenceTarget(leaf.id, leaf.label);
-      if (!targets.has(target.key))
-        targets.set(target.key, { id: target.key, title: target.title });
+      const id = caseFileBaseId(leaf.id);
+      if (!targets.has(id)) targets.set(id, { id, title: leaf.label });
     }
     setMarking([...targets.values()]);
   }
@@ -320,9 +329,10 @@ function CaseFileReady({
     evidence: {
       canMark: markable,
       onMark: (nodeId: string) => {
-        const target = evidenceTarget(nodeId, findNode(tree, nodeId)?.label);
-        if (markable(nodeId)) setMarking([{ id: target.key, title: target.title }]);
+        const title = findNode(tree, nodeId)?.label;
+        if (title && markable(nodeId)) setMarking([{ id: caseFileBaseId(nodeId), title }]);
       },
+      orderHref: (nodeId: string) => heldIn(caseFileBaseId(nodeId)),
     },
     selection: selecting ? { selected: ticked, onToggle: toggleTicked } : undefined,
   };
@@ -478,14 +488,15 @@ function CaseFileReady({
           {selectBar(false)}
         </div>
       ) : null}
-      <MarkEvidenceDialog
-        record={record}
-        documents={marking}
-        onOpenChange={(open) => {
-          if (!open) setMarking(null);
-        }}
-        onMarked={stopSelecting}
-      />
+      {canMark ? (
+        <MarkEvidenceDialog
+          record={record}
+          documents={marking}
+          onOpenChange={(open) => {
+            if (!open) setMarking(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -519,6 +530,8 @@ export function CaseFileIndex({
   evidence?: {
     canMark: (id: string) => boolean;
     onMark: (id: string) => void;
+    /** The order already marking or changing this document, until it is signed. */
+    orderHref: (id: string) => string | undefined;
   };
   /** Ticking documents to act on several at once (CFL-24, CFL-26); absent when not selecting. */
   selection?: {
@@ -692,6 +705,15 @@ export function CaseFileIndex({
                               </ContextMenuItem>
                               <ContextMenuSeparator />
                             </>
+                          ) : evidence?.orderHref(node.id) ? (
+                            <>
+                              <ContextMenuItem asChild>
+                                <Link href={evidence.orderHref(node.id) ?? ""}>
+                                  {t("casesCaseFile_openTheOrder")}
+                                </Link>
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                            </>
                           ) : null}
                           <ContextMenuItem asChild>
                             <a href={node.href} download>
@@ -717,6 +739,15 @@ export function CaseFileIndex({
                             <>
                               <DropdownMenuItem onSelect={() => evidence.onMark(node.id)}>
                                 {t("casesCaseFile_markAsEvidence")}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          ) : evidence?.orderHref(node.id) ? (
+                            <>
+                              <DropdownMenuItem asChild>
+                                <Link href={evidence.orderHref(node.id) ?? ""}>
+                                  {t("casesCaseFile_openTheOrder")}
+                                </Link>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                             </>

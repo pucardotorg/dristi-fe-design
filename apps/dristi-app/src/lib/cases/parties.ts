@@ -856,20 +856,25 @@ export function participantsFile(record: CaseRecord): ParticipantsFile {
 }
 
 /**
- * Everyone on the case who holds a witness number, parties and witnesses alike,
- * for what is built on the numbers (a state's exhibit series, `stateWitnessNumbers`).
+ * Everyone who can hold a witness number, parties before witnesses, with the sample number
+ * they open with (`openingWitnessNumbers`). A case with no parties on file has nobody.
  */
-export function numberedWitnesses(
-  file: ParticipantsFile,
-): { side: WitnessSideId; numberIndex: number }[] {
-  return [
-    ...file.litigants.map((party) => ({ side: party.side, numberIndex: party.witnessNumberIndex })),
-    ...file.witnesses,
-  ].flatMap((person) =>
-    person.numberIndex === undefined
-      ? []
-      : [{ side: person.side, numberIndex: person.numberIndex }],
-  );
+export function numberedPeople(
+  record: CaseRecord,
+): { id: string; side: WitnessSideId; numberIndex?: number }[] {
+  try {
+    const file = participantsFile(record);
+    return [
+      ...file.litigants.map(({ id, side, witnessNumberIndex }) => ({
+        id,
+        side,
+        numberIndex: witnessNumberIndex,
+      })),
+      ...file.witnesses.map(({ id, side, numberIndex }) => ({ id, side, numberIndex })),
+    ];
+  } catch {
+    return [];
+  }
 }
 
 /* ------------------------------------------------------------------ */

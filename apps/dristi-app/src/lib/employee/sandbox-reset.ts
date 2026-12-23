@@ -8,6 +8,8 @@
  */
 
 import { resetApplications } from "@/lib/applications/store";
+import { resetNumbering } from "@/lib/cases/data/sandbox";
+import { forgetNumbering } from "@/lib/cases/use-case-numbering";
 
 import { readDemoSeed, setDemoSeed, type DemoSeed } from "./demo-seed";
 import { resetHearingSession } from "./hearing-session";
@@ -24,6 +26,9 @@ export function loadDemoSeed(seed: DemoSeed): void {
   resetOrderSigning(day.signing);
   resetPendingOrders(day.pending);
   resetHearingSession(day.session);
+  /* The numbers go with the orders that gave them. */
+  resetNumbering();
+  forgetNumbering();
 }
 
 export function resetSandboxData(): void {

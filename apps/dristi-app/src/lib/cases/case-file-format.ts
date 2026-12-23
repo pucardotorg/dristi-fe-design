@@ -46,8 +46,11 @@ export type CaseFileLabelKey =
 /** Turns a label key into text in the reader's language. */
 export type CaseFileLabel = (key: CaseFileLabelKey, values?: Record<string, string>) => string;
 
-/** A document's exhibit number, if it has one. */
-export type ExhibitFor = (docId: string) => string | undefined;
+/**
+ * A document's exhibit number, if it has one. `null` says it has none, whatever the sample
+ * case gives it: one that was unmarked by order.
+ */
+export type ExhibitFor = (docId: string) => string | null | undefined;
 
 const SECTION_LABEL: Record<SectionId, CaseFileLabelKey> = {
   synopsis: "casesCaseFile_synopsis",
@@ -238,24 +241,23 @@ function sequenceOf(exhibit: string): { sequence: string; group: string; n: numb
 }
 
 /**
- * Every exhibit number on the case for a state: the sample case's own and those marked
- * in this visit, which are stored as given, in the state's own format (evidence-marking.md
- * §6). Exported so Mark as evidence can tell a document that already has a number,
- * whichever way it got it (CFL-31), and so the Documents tab shows the same number.
+ * A document's exhibit number for a state: the one the case has for it, or, where the
+ * case says nothing about it, the sample case's own (evidence-marking.md §6).
  */
-export function stateExhibits(court: CourtId, stored: ExhibitFor): ExhibitFor {
+export function stateExhibits(
+  court: CourtId,
+  stored: ExhibitFor,
+): (docId: string) => string | undefined {
   const sample = SAMPLE_EXHIBITS[court];
-  return (id) => sample[id] ?? stored(id);
+  return (id) => {
+    const number = stored(id);
+    return number === undefined ? sample[id] : (number ?? undefined);
+  };
 }
 
-/** The sample case's exhibit number for a case file document, in a state's format. */
-export function sampleExhibit(court: CourtId, caseFileDocId: string): string | undefined {
-  return SAMPLE_EXHIBITS[court][caseFileDocId];
-}
-
-/** Every exhibit number given on the case: the sample's and those marked since. */
-export function exhibitsOnCase(court: CourtId, marked: string[]): string[] {
-  return [...Object.values(SAMPLE_EXHIBITS[court]), ...marked];
+/** The exhibit numbers the sample case opens with, by case file document id. */
+export function openingExhibits(court: CourtId): Readonly<Record<string, string>> {
+  return SAMPLE_EXHIBITS[court];
 }
 
 /**
@@ -291,38 +293,18 @@ export function exhibitSeries(court: CourtId, witnessNumbers: string[]): Exhibit
  * twice (EVM-11).
  */
 export function nextExhibitNumbers(
-  taken: (string | null | undefined)[],
+  taken: readonly string[],
   series: ExhibitSeries,
   count: number,
 ): string[] {
   const highest = taken.reduce((max, number) => {
-    const { group, n } = sequenceOf(number ?? "");
+    const { group, n } = sequenceOf(number);
     return group === series.id ? Math.max(max, n) : max;
   }, 0);
   return Array.from({ length: count }, (_, index) =>
     series.witness
       ? `${series.witness}/${highest + index + 1}`
       : `${series.id}${highest + index + 1}`,
-  );
-}
-
-/**
- * A witness's number in a state's witness-number sequences, for the series built on it
- * (evidence-marking.md §6). The sample case's witnesses are numbered as in Kerala, PW
- * for the complainant's and DW for the accused's; Punjab & Haryana numbers the
- * complainant's CW and has no sequence for the court's own. Sample data only.
- */
-export function stateWitnessNumbers(
-  court: CourtId,
-  witnesses: { side: string; numberIndex: number }[],
-): string[] {
-  if (court !== "punjab-haryana") return [];
-  return witnesses.flatMap((witness) =>
-    witness.side === "complainant"
-      ? [`CW${witness.numberIndex}`]
-      : witness.side === "accused"
-        ? [`DW${witness.numberIndex}`]
-        : [],
   );
 }
 
