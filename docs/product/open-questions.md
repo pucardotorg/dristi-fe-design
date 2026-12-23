@@ -134,10 +134,14 @@ in orientation docs until PUCAR confirms them.
   2026-12-22, smallest reasonable choice pending PUCAR's confirmation). A person's name:
   letters of any script, spaces and `. ' -`. City / town: letters, spaces and
   `. , ' - ( )`. Address line: letters, digits, spaces and `, . / - # ' & ( )`. A value
-  outside these shows an error under the field; it does not stop the step yet. Company
+  outside these shows an error under the field and keeps the step from counting as
+  complete, so Sign stays locked; it is still saved with the draft (as every step saves
+  partial work). Continue is never disabled for it: pressed, it opens the party with the
+  error and scrolls to and focuses the first field showing one (owner, 2026-12-23). Company
   names, designations and districts are not checked. Ages take up to 3 digits.
-- **Emails are checked for shape only** (`x@y.z`). A malformed one is shown under its field
-  and left out of the save, as a malformed mobile already is.
+- **Emails are checked for shape only** (`x@y.z`). A malformed one is shown under its field,
+  left out of the save as a malformed mobile already is, and does not count as a way to
+  reach the accused.
 
 ## Evidence still needed
 

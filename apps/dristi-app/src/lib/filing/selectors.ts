@@ -3,6 +3,7 @@
 import { isIndianMobile, toNationalMobile } from "@/lib/auth/mobile";
 import { advocateSigning, signingRules } from "./config";
 import { mobileFieldCopy } from "./content";
+import { emailIssue, nameIssue, placeIssue, streetIssue } from "./field-rules";
 import {
   addDays,
   addMonths,
@@ -208,9 +209,76 @@ export function hasValidMobile(value: string): boolean {
   return isIndianMobile(toNationalMobile(value));
 }
 
+/** A mobile or email that would actually reach the backend; a malformed one is left out. */
+export function reachableBy(contact: { mobile: string; email: string }): boolean {
+  return hasValidMobile(contact.mobile) || (!!contact.email.trim() && !emailIssue(contact.email));
+}
+
 /** An age the backend would store — a positive integer (`age_at_filing` not null). */
 export function hasAge(value: string): boolean {
   return /^\d+$/.test(value.trim());
+}
+
+/*
+ * Values the field rules refuse (`field-rules.ts`), on the fields the step shows. Each one is
+ * already red under its field; Continue takes the filer to the first of them, and the party
+ * does not count as complete until it is put right, so Sign stays locked. They mirror the
+ * screens' branches: a value left in a field that is not on screen (a type switched away
+ * from) must not stop Continue with nothing to show.
+ */
+
+function addressRuleIssue(addr: Address): boolean {
+  return !!(placeIssue(addr.city) || streetIssue(addr.line1));
+}
+
+function emailsRuleIssue(contacts: { email: string }[]): boolean {
+  return contacts.some((c) => !!emailIssue(c.email));
+}
+
+/** Whether this complainant has a value the field rules refuse. */
+export function complainantRuleIssue(c: Complainant): boolean {
+  if (c.type === "institution") {
+    return (
+      !!emailIssue(c.entEmail) ||
+      addressRuleIssue(c.entAddr) ||
+      !!nameIssue(c.rep.name) ||
+      !!emailIssue(c.rep.email) ||
+      addressRuleIssue(c.rep.addr)
+    );
+  }
+  const h = c.poaHolder;
+  const holderShown = c.pip !== "yes" && c.poa === "yes";
+  return (
+    !!nameIssue(c.name) ||
+    !!emailIssue(c.email) ||
+    addressRuleIssue(c.res) ||
+    (c.permSame === "no" && addressRuleIssue(c.perm)) ||
+    (holderShown &&
+      (!!nameIssue(h.name) ||
+        addressRuleIssue(h.res) ||
+        (h.permSame === "no" && addressRuleIssue(h.perm))))
+  );
+}
+
+/** Whether this accused has a value the field rules refuse. Only a person's name is checked. */
+export function accusedRuleIssue(a: Accused): boolean {
+  const own =
+    (a.type === "individual" && !!nameIssue(a.name)) ||
+    emailsRuleIssue(a.contacts) ||
+    a.addresses.some((b) => addressRuleIssue(b.addr));
+  if (own || a.type !== "institution") return own;
+  return a.reps.some(
+    (r) => !!nameIssue(r.name) || !!emailIssue(r.email) || addressRuleIssue(r.addr),
+  );
+}
+
+/** Whether this witness has a value the field rules refuse. */
+export function witnessRuleIssue(w: Witness): boolean {
+  return (
+    !!nameIssue(w.fullName) ||
+    emailsRuleIssue(w.contacts) ||
+    w.addresses.some((b) => addressRuleIssue(b.addr))
+  );
 }
 
 /**
@@ -220,9 +288,10 @@ export function hasAge(value: string): boolean {
  * declaration (PRD ACC-6/7). An institution also needs its entity type and at least one
  * named person responsible (s.141), each with their own complete address and police station;
  * their designation is optional (ACC-15). Mobile/email are not required when the contacts are
- * declared unknown, and an accused's age is not required.
+ * declared unknown, and an accused's age is not required. No value the field rules refuse.
  */
 export function accusedComplete(a: Accused): boolean {
+  if (accusedRuleIssue(a)) return false;
   const declared = accusedContactUnknownDeclared(a);
   const reachable = accusedHasContact(a) || declared;
   if (a.type === "institution") {
@@ -234,7 +303,7 @@ export function accusedComplete(a: Accused): boolean {
       .every(
         (r) =>
           addressBlockComplete({ addr: r.addr, police: r.police ?? "" }, true) &&
-          (!!(r.mobile.trim() || r.email.trim()) || declared),
+          (reachableBy(r) || declared),
       );
     return (
       !!a.name.trim() &&
@@ -248,8 +317,14 @@ export function accusedComplete(a: Accused): boolean {
   return !!a.name.trim() && a.addresses.some((b) => addressBlockComplete(b, true)) && reachable;
 }
 
+/**
+ * A mobile or email the backend would get. A malformed one is left out of the save
+ * (`parties.ts`), so it does not count: it must not lift the "contacts unknown" declaration
+ * and leave the accused with neither. An institution's number is sent as typed (it may be a
+ * landline), so any number counts for one.
+ */
 export function accusedHasContact(a: Accused): boolean {
-  return a.contacts.some((c) => c.mobile.trim() || c.email.trim());
+  return a.contacts.some((c) => reachableBy(c) || (a.type === "institution" && !!c.mobile.trim()));
 }
 
 /** The filer's no-contact declaration, which lapses once a phone or email is added. */
@@ -282,9 +357,10 @@ export function poaHolderComplete(c: Complainant): boolean {
  * type, name and CIN/PAN (or the skip declaration), its own complete address, and an
  * authorised representative with their own name, valid mobile, age, designation and complete
  * address. A complainant who gave Power of Attorney also needs a complete holder.
- * (Email, gender and disability are optional.)
+ * (Email, gender and disability are optional.) No value the field rules refuse.
  */
 export function complainantComplete(c: Complainant): boolean {
+  if (complainantRuleIssue(c)) return false;
   if (c.type === "institution") {
     const r = c.rep;
     const institutionOk =
@@ -540,7 +616,7 @@ export function witnessComplete(w: Witness): boolean {
   // A witness needs a name (or designation) and a complete address. The backend no longer
   // asks for a police station on a witness's address (POLICE_STATION_ROLES is accused-only
   // now); their mobile and age are optional too.
-  return named && w.addresses.some((b) => addressFilled(b.addr));
+  return named && !witnessRuleIssue(w) && w.addresses.some((b) => addressFilled(b.addr));
 }
 
 /** Any detail entered for this witness. Until then the row is not a witness at all. */

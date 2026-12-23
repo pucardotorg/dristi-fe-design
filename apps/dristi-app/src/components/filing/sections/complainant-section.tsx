@@ -29,6 +29,7 @@ import { fetchOnCourtRecord } from "@/lib/filing/registry";
 import {
   complainantComplete,
   complainantLabel,
+  complainantRuleIssue,
   complainantsMissingCinPan,
   filingAdvocateMobile,
   isCinOrPan,
@@ -58,6 +59,7 @@ import {
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { AddressFields } from "@/components/filing/address-fields";
+import { goToFirstError } from "@/components/filing/missing-fields";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
@@ -176,6 +178,13 @@ export function ComplainantSection() {
     // A number another party already has stops the step; the filer is taken to it.
     if (clashAt !== undefined) {
       setActiveIndex(clashAt);
+      return;
+    }
+    // A value the field rules refuse: shown red already, and this takes the filer to it.
+    const ruleAt = complainants.findIndex(complainantRuleIssue);
+    if (ruleAt >= 0) {
+      setActiveIndex(ruleAt);
+      goToFirstError();
       return;
     }
     if (continueHref && !askBeforeLeaving(continueHref)) router.push(continueHref);

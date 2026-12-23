@@ -64,7 +64,24 @@ export function withMissing(href: string): string {
 
 /** Put the first empty required field in the middle of the screen, focused. */
 function goToFirst() {
-  const first = Array.from(document.querySelectorAll<HTMLElement>("[data-missing-field]")).find(
+  goToFirstOf("[data-missing-field]");
+}
+
+/**
+ * Continue pressed on a value the field rules refuse (`field-rules.ts`): take the person to
+ * the first field already showing its error, the same way the count takes them to an empty
+ * one, rather than leave a Continue that does nothing. A "Required" a revealed count marks is
+ * not one of these: an empty field does not stop Continue. Call it after switching to the
+ * party that holds the value; it waits for that render.
+ */
+export function goToFirstError() {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => goToFirstOf("[data-invalid]:not([data-missing-field])")),
+  );
+}
+
+function goToFirstOf(selector: string) {
+  const first = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
     (el) => el.getClientRects().length > 0,
   );
   if (!first) return;

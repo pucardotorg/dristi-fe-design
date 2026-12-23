@@ -9,6 +9,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 
 import { blankWitness } from "@/lib/filing/blank";
 import { AGE_DIGITS, digitsOnly, nameIssue } from "@/lib/filing/field-rules";
@@ -19,7 +20,12 @@ import {
   mobileConflicts,
 } from "@/lib/filing/mobile-conflicts";
 import { useProfile } from "@/lib/filing/profile";
-import { filingAdvocateMobile, witnessComplete, witnessEntered } from "@/lib/filing/selectors";
+import {
+  filingAdvocateMobile,
+  witnessComplete,
+  witnessEntered,
+  witnessRuleIssue,
+} from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { removePartyFromCase, useCaseParties } from "@/lib/filing/use-case-parties";
@@ -28,6 +34,7 @@ import { FieldSeparator } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { FilingFooter } from "@/components/filing/filing-footer";
+import { goToFirstError } from "@/components/filing/missing-fields";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
 import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, HalfWidth } from "@/components/filing/form-card";
@@ -47,6 +54,7 @@ import { useTranslations } from "next-intl";
 export function WitnessesSection() {
   const t = useTranslations();
   const ruleError = useFieldRuleError();
+  const router = useRouter();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("witnesses");
@@ -83,9 +91,22 @@ export function WitnessesSection() {
     return n < 1 || n > 150 ? t("witnessesSection_ageMustBeBetween1And150") : undefined;
   })();
 
-  /** A number a complainant or accused already has stops the step; the filer is taken to it. */
-  const showClash = () => {
-    if (clashAt !== undefined) setActiveId(draft.witnesses[clashAt].id);
+  /**
+   * A number a complainant or accused already has stops the step; the filer is taken to it.
+   * So does a value the field rules refuse, which is already red under its field.
+   */
+  const handleContinue = () => {
+    if (clashAt !== undefined) {
+      setActiveId(draft.witnesses[clashAt].id);
+      return;
+    }
+    const withRuleIssue = draft.witnesses.find(witnessRuleIssue);
+    if (withRuleIssue) {
+      setActiveId(withRuleIssue.id);
+      goToFirstError();
+      return;
+    }
+    if (next) router.push(hrefFor(next));
   };
 
   const setField = <K extends keyof Witness>(key: K, value: Witness[K]) =>
@@ -266,8 +287,7 @@ export function WitnessesSection() {
 
       <FilingFooter
         backHref={prev ? hrefFor(prev) : undefined}
-        continueHref={next ? hrefFor(next) : undefined}
-        onContinue={showClash}
+        onContinue={next ? handleContinue : undefined}
         continueBlocked={clashAt !== undefined}
         continueHint={t(
           partyClashAt !== undefined

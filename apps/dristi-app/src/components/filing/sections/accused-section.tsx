@@ -25,8 +25,10 @@ import {
   accusedContactUnknownDeclared,
   accusedHasContact,
   accusedLabel,
+  accusedRuleIssue,
   filingAdvocateMobile,
 } from "@/lib/filing/selectors";
+import { goToFirstError } from "@/components/filing/missing-fields";
 import { useProfile } from "@/lib/filing/profile";
 import { nameList } from "@/lib/filing/format";
 import {
@@ -165,6 +167,13 @@ export function AccusedSection() {
     // A number another party already has stops the step; the filer is taken to it.
     if (clashAt !== undefined) {
       setActiveId(draft.accused[clashAt].id);
+      return;
+    }
+    // A value the field rules refuse: shown red already, and this takes the filer to it.
+    const withRuleIssue = draft.accused.find(accusedRuleIssue);
+    if (withRuleIssue) {
+      setActiveId(withRuleIssue.id);
+      goToFirstError();
       return;
     }
     // Already declared for every one missing a contact: the filer is not asked twice.

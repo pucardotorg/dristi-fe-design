@@ -11,10 +11,14 @@ import {
 } from "./blank";
 import {
   accusedComplete,
+  accusedContactUnknownDeclared,
+  accusedHasContact,
+  accusedRuleIssue,
   advocateMobileIssue,
   chequeFullyComplete,
   chequeNumberIssue,
   complainantComplete,
+  complainantRuleIssue,
   filingAdvocateMobile,
   jurisdictionComplete,
   mobileIssue,
@@ -25,6 +29,7 @@ import {
   sectionComplete,
   witnessComplete,
   witnessEntered,
+  witnessRuleIssue,
 } from "./selectors";
 import type {
   Accused,
@@ -373,6 +378,88 @@ describe("accusedComplete (institution)", () => {
     const a = accusedInstitution();
     a.reps = [rep({ designation: "" })];
     assert.equal(accusedComplete(a), true);
+  });
+
+  it("counts any number as the institution's contact, since a landline is sent as typed", () => {
+    const landline = accusedInstitution();
+    landline.contacts = [{ mobile: "0474 2345678", email: "" }];
+    assert.equal(accusedHasContact(landline), true);
+  });
+});
+
+describe("contacts that would not be saved", () => {
+  it("do not count as the accused's contact or lift the unknown declaration", () => {
+    const a = individualAccused();
+    a.contacts = [{ mobile: "98765", email: "abc@" }];
+    assert.equal(accusedHasContact(a), false);
+    assert.equal(accusedComplete(a), false);
+
+    a.contactUnknownDeclaredAt = "2026-11-19T10:00:00.000Z";
+    assert.equal(accusedContactUnknownDeclared(a), true, "the declaration still stands");
+  });
+});
+
+describe("refused field values hold the step back", () => {
+  it("a name, city, street or email the rules refuse leaves the party incomplete", () => {
+    const badName = individualComplainant();
+    badName.name = "Anita 2";
+    assert.equal(complainantComplete(badName), false);
+
+    const badEmail = individualComplainant();
+    badEmail.email = "anita@example";
+    assert.equal(complainantComplete(badEmail), false);
+
+    const badCity = individualComplainant();
+    badCity.res = { ...FULL_ADDR, city: "Kollam1" };
+    assert.equal(complainantComplete(badCity), false);
+
+    const badStreet = individualAccused();
+    badStreet.addresses = [
+      { addr: { ...FULL_ADDR, line1: "12 MG Road @" }, police: "Kollam East" },
+    ];
+    assert.equal(accusedComplete(badStreet), false);
+
+    const badWitness = fullWitness();
+    badWitness.fullName = "Suresh 2";
+    assert.equal(witnessComplete(badWitness), false);
+  });
+});
+
+describe("rule issues follow what the step shows", () => {
+  it("finds a refused value on the party, so Continue can take the filer to it", () => {
+    const c = individualComplainant();
+    assert.equal(complainantRuleIssue(c), false);
+    c.res = { ...FULL_ADDR, line1: "12 MG Road @" };
+    assert.equal(complainantRuleIssue(c), true);
+
+    const a = individualAccused();
+    a.contacts = [{ mobile: MOBILE, email: "ravi@" }];
+    assert.equal(accusedRuleIssue(a), true);
+
+    const w = fullWitness();
+    assert.equal(witnessRuleIssue(w), false);
+    w.addresses = [{ addr: { ...FULL_ADDR, city: "Kollam$" }, police: "" }];
+    assert.equal(witnessRuleIssue(w), true);
+  });
+
+  it("ignores a value left in a field that is not on screen", () => {
+    // Switched to an institution: the individual's name is no longer shown.
+    const c = institution();
+    c.name = "Asha 2";
+    assert.equal(complainantRuleIssue(c), false);
+
+    // A permanent address only shows when it differs.
+    const same = individualComplainant();
+    same.perm = { ...FULL_ADDR, city: "Kollam1" };
+    assert.equal(complainantRuleIssue(same), false);
+    same.permSame = "no";
+    assert.equal(complainantRuleIssue(same), true);
+
+    // An institution accused's name is an entity name, which is not checked.
+    const entity = individualAccused();
+    entity.type = "institution";
+    entity.name = "Ravi & Sons 2";
+    assert.equal(accusedRuleIssue(entity), false);
   });
 });
 
