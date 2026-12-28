@@ -137,12 +137,6 @@ export function DemandNoticeSection() {
     saveChoice();
   };
 
-  const sourceSlot = slots[sourceDoc];
-  /* Only uploaded documents are offered; with none there is no source rail at all. */
-  const uploadedDocs = (Object.keys(slots) as (keyof typeof slots)[]).filter(
-    (doc) => slots[doc]?.file,
-  );
-
   const addNotice = () => {
     update((d) => {
       d.notices.push(blankNotice());
