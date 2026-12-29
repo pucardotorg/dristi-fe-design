@@ -1,5 +1,5 @@
 /**
- * The case file in the format set by case-file.md (dristi-be PRDs, v30):
+ * The case file in the format set by case-file.md (dristi-be PRDs, v42):
  * sections in the order the state's format gives (§6.2), documents named as
  * §3.1 gives, and Exhibits built from the evidence numbers actually given on
  * the case (CFL-09, CFL-31).
@@ -26,13 +26,15 @@ type CategoryId =
   | "applications"
   | "orders"
   | "judgment"
+  | "roznama"
   | "roznamas"
   | "recorded-statements"
   | "processes"
   | "bail-bonds"
   | "payment-receipts"
   | "other-documents"
-  | "exhibits";
+  | "exhibits"
+  | "all-documents";
 
 const CATEGORY_LABEL: Record<CategoryId, string> = {
   synopsis: "Synopsis",
@@ -43,13 +45,15 @@ const CATEGORY_LABEL: Record<CategoryId, string> = {
   applications: "Applications",
   orders: "Orders",
   judgment: "Judgment",
-  roznamas: "Roznamas",
+  roznama: "Roznama",
+  roznamas: "Individual Roznama PDFs",
   "recorded-statements": "Recorded statements",
   processes: "Processes",
   "bail-bonds": "Bail bonds",
   "payment-receipts": "Payment receipts",
   "other-documents": "Other documents",
   exhibits: "Exhibits",
+  "all-documents": "All documents",
 };
 
 /** Categories whose documents can be marked as evidence (§1.2). */
@@ -61,8 +65,8 @@ const MARKABLE: ReadonlySet<CategoryId> = new Set([
   "other-documents",
 ]);
 
-/** Synopsis, Complaint and Judgment hold one document, numbered as the section (CFL-02). */
-const SINGLE: ReadonlySet<CategoryId> = new Set(["synopsis", "complaint", "judgment"]);
+/** Synopsis, Complaint, Judgment and Roznama hold one document, numbered as the section (CFL-02). */
+const SINGLE: ReadonlySet<CategoryId> = new Set(["synopsis", "complaint", "judgment", "roznama"]);
 
 const PDF = {
   complaint: "/case-file/01-complaint.pdf",
@@ -91,6 +95,8 @@ type Doc = {
   objectsTo?: string;
   /** An execution report: the process it reports on. */
   reportOn?: string;
+  /** The day it came into the case, where its name carries no date: the PDF's own document date. */
+  filed?: string;
 };
 
 /**
@@ -98,13 +104,26 @@ type Doc = {
  * documents came into the case (CFL-02). Dates are the PDFs' own.
  */
 const DOCUMENTS: Doc[] = [
-  { id: "synopsis", name: "Synopsis", href: "/case-file/19-synopsis.pdf", category: "synopsis" },
-  { id: "complaint", name: "Complaint", href: PDF.complaint, category: "complaint" },
+  {
+    id: "synopsis",
+    name: "Synopsis",
+    href: "/case-file/19-synopsis.pdf",
+    category: "synopsis",
+    filed: "12 June 2025",
+  },
+  {
+    id: "complaint",
+    name: "Complaint",
+    href: PDF.complaint,
+    category: "complaint",
+    filed: "12 June 2025",
+  },
 
   /* Upload-slot names in e-filing's order (efiling.md §14, DSB-23); one file
      per slot, so no number. */
   {
     id: "dishonoured-cheque",
+    filed: "12 June 2025",
     name: "Cheque",
     href: PDF.initialFilings,
     page: 4,
@@ -112,6 +131,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "cheque-return-memo",
+    filed: "12 June 2025",
     name: "Cheque return memo",
     href: PDF.initialFilings,
     page: 5,
@@ -119,6 +139,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "legal-demand-notice",
+    filed: "12 June 2025",
     name: "Legal Demand Notice",
     href: PDF.initialFilings,
     page: 2,
@@ -126,6 +147,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "proof-of-dispatch",
+    filed: "12 June 2025",
     name: "Proof of dispatch of demand notice",
     href: PDF.initialFilings,
     page: 3,
@@ -135,6 +157,7 @@ const DOCUMENTS: Doc[] = [
   /* Named for the litigant, not the advocate. */
   {
     id: "vakalatnama-1",
+    filed: "30 June 2025",
     name: "Vakalatnama - Sunil Varghese",
     href: PDF.vakalats,
     page: 3,
@@ -142,6 +165,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "vakalatnama-2",
+    filed: "12 August 2025",
     name: "Vakalatnama - Anand Traders",
     href: PDF.vakalats,
     page: 4,
@@ -153,6 +177,7 @@ const DOCUMENTS: Doc[] = [
      (§1, row 5), not documents of their own. */
   {
     id: "pw1-chief-affidavit-145",
+    filed: "10 September 2025",
     name: "PW-1 chief affidavit under section 145 of the Negotiable Instruments Act",
     href: PDF.affidavits,
     page: 4,
@@ -160,6 +185,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "affidavit-pw2",
+    filed: "11 September 2025",
     name: "Chief affidavit of PW-2",
     href: "/case-file/13-affidavit-pw2.pdf",
     category: "affidavits",
@@ -169,24 +195,28 @@ const DOCUMENTS: Doc[] = [
   /* The pack gives this pending application no number. */
   {
     id: "application-production-return-memo",
+    filed: "8 August 2025",
     name: "Production of documents",
     href: "/case-file/17-application-production-return-memo.pdf",
     category: "applications",
   },
   {
     id: "application-withdrawal",
+    filed: "10 August 2025",
     name: "Application for withdrawal - CMP/241/2025",
     href: "/case-file/16-application-withdrawal.pdf",
     category: "applications",
   },
   {
     id: "application-additional-witnesses",
+    filed: "11 August 2025",
     name: "Application for adding witnesses - CMP/236/2025",
     href: "/case-file/15-application-additional-witnesses.pdf",
     category: "applications",
   },
   {
     id: "application-bail",
+    filed: "12 August 2025",
     name: "Bail - CMP/287/2025",
     href: "/case-file/22-application-documents.pdf",
     page: 2,
@@ -195,6 +225,7 @@ const DOCUMENTS: Doc[] = [
   /* Bail's fixed attachments, named by their field (application-lifecycle.md); one surety, so no number. */
   {
     id: "bail-surety-id",
+    filed: "12 August 2025",
     name: "Document attached: Surety ID proof",
     href: "/case-file/22-application-documents.pdf",
     page: 3,
@@ -203,6 +234,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "bail-solvency",
+    filed: "12 August 2025",
     name: "Document attached: Proof of solvency",
     href: "/case-file/22-application-documents.pdf",
     page: 4,
@@ -211,6 +243,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "application-advancement",
+    filed: "8 September 2025",
     name: "Advance (prepone) - CMP/214/2025",
     href: "/case-file/14-application-advancement.pdf",
     category: "applications",
@@ -218,6 +251,7 @@ const DOCUMENTS: Doc[] = [
   /* A supporting document, named by the filer. */
   {
     id: "advancement-bank-letter",
+    filed: "5 September 2025",
     name: "Document attached: Letter from the bank on PW-2's transfer",
     href: "/case-file/22-application-documents.pdf",
     page: 5,
@@ -226,6 +260,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "objection-advancement",
+    filed: "11 September 2025",
     name: "Objection - CMP/214/2025",
     href: "/case-file/22-application-documents.pdf",
     page: 6,
@@ -319,6 +354,18 @@ const DOCUMENTS: Doc[] = [
     category: "judgment",
   },
 
+  /* Gujarat: one document with a table of all the Roznamas on the case. Its format
+     is not yet set (case-file.md Q-12), so the PDF is a placeholder. It is
+     brought up to date with each Roznama, so it takes the latest one's date. */
+  {
+    id: "roznama-table",
+    name: "Roznama",
+    href: "/case-file/24-roznama-table.pdf",
+    docket: false,
+    category: "roznama",
+    filed: "5 May 2026",
+  },
+
   /* Gujarat: the Roznama of each order, and a Roznama-type order for each
      hearing that had no other order. Neither is linked to documents. */
   ...[
@@ -346,6 +393,7 @@ const DOCUMENTS: Doc[] = [
   /* Plea, the depositions and the examination of the accused, in the order recorded. */
   {
     id: "plea",
+    filed: "12 August 2025",
     name: "Plea record",
     href: PDF.examinationAccused,
     page: 2,
@@ -353,6 +401,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "witness-deposition-pw1",
+    filed: "15 September 2025",
     name: "Deposition of PW-1",
     href: PDF.evidenceComplainant,
     page: 2,
@@ -360,6 +409,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "witness-deposition-pw2",
+    filed: "3 November 2025",
     name: "Deposition of PW-2",
     href: PDF.evidenceComplainant,
     page: 3,
@@ -367,6 +417,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "questionnaire-351-bnss",
+    filed: "1 December 2025",
     name: "Questionnaire under section 351 BNSS",
     href: PDF.examinationAccused,
     page: 3,
@@ -374,6 +425,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "witness-deposition-dw1",
+    filed: "12 January 2026",
     name: "Deposition of DW-1",
     href: PDF.evidenceAccused,
     page: 3,
@@ -382,6 +434,7 @@ const DOCUMENTS: Doc[] = [
 
   {
     id: "bail-bond",
+    filed: "12 August 2025",
     name: "Bail bond - Anand Traders",
     href: "/case-file/21-bail-bonds.pdf",
     page: 2,
@@ -390,6 +443,7 @@ const DOCUMENTS: Doc[] = [
   /* No PRD sets this title yet (case-file.md Q-10); the surety bond's own title stands in. */
   {
     id: "bail-bond-surety",
+    filed: "12 August 2025",
     name: "Document attached: Surety bail bond of S. Mohanan",
     href: "/case-file/21-bail-bonds.pdf",
     page: 3,
@@ -462,6 +516,7 @@ const DOCUMENTS: Doc[] = [
      pack, so they sit here rather than under an application. */
   {
     id: "exhibit-index-p1-p6",
+    filed: "3 November 2025",
     name: "Complainant exhibit index P1–P6",
     href: PDF.evidenceComplainant,
     page: 4,
@@ -469,6 +524,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "signed-statement-accused",
+    filed: "1 December 2025",
     name: "Signed statement of accused",
     href: PDF.examinationAccused,
     page: 4,
@@ -476,6 +532,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "exhibit-index-d1-d3",
+    filed: "2 February 2026",
     name: "Defence exhibit index D1–D3",
     href: PDF.evidenceAccused,
     page: 4,
@@ -483,6 +540,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "memo-cheque-calculation",
+    filed: "24 September 2025",
     name: "Memo of calculation of cheque amount and interest",
     href: "/case-file/10-memo-cheque-calculation.pdf",
     category: "other-documents",
@@ -492,6 +550,7 @@ const DOCUMENTS: Doc[] = [
      are not documents above. Each points at the index page that lists it. */
   {
     id: "invoice-delivery-acknowledgement",
+    filed: "3 November 2025",
     name: "Invoice and delivery acknowledgement",
     href: PDF.evidenceComplainant,
     page: 4,
@@ -499,6 +558,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "bank-statement-extract",
+    filed: "3 November 2025",
     name: "Bank statement extract",
     href: PDF.evidenceComplainant,
     page: 4,
@@ -506,6 +566,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "cash-receipt",
+    filed: "2 February 2026",
     name: "Cash receipt - 20 April 2025",
     href: PDF.evidenceAccused,
     page: 4,
@@ -513,6 +574,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "internal-ledger-extract",
+    filed: "2 February 2026",
     name: "Internal ledger extract",
     href: PDF.evidenceAccused,
     page: 4,
@@ -520,6 +582,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "email-printout-reconciliation",
+    filed: "2 February 2026",
     name: "Email printout on account reconciliation",
     href: PDF.evidenceAccused,
     page: 4,
@@ -529,6 +592,7 @@ const DOCUMENTS: Doc[] = [
      sequences have something in them. */
   {
     id: "bank-record-called-by-court",
+    filed: "2 February 2026",
     name: "Account record called for by the court from the drawee bank",
     href: PDF.evidenceAccused,
     page: 4,
@@ -536,6 +600,7 @@ const DOCUMENTS: Doc[] = [
   },
   {
     id: "cheque-book-accused",
+    filed: "2 February 2026",
     name: "Cheque book of the accused",
     href: PDF.evidenceAccused,
     page: 4,
@@ -545,11 +610,33 @@ const DOCUMENTS: Doc[] = [
 
 type Section = { category: CategoryId };
 
-/** §6.2: the starting format for each state. Roznamas only where the court setting is Yes (§6.1). */
+/**
+ * §6.2: the starting format for each state. Roznama and Individual Roznama PDFs
+ * only where the court setting is Yes (§6.1); All documents in Gujarat only.
+ */
 const FORMAT: Record<CourtId, Section[]> = {
   gujarat: [
     "synopsis",
+    "roznama",
+    "exhibits",
+    "orders",
+    "all-documents",
+    "complaint",
+    "original-filing",
+    "affidavits",
+    "applications",
+    "judgment",
+    "recorded-statements",
+    "processes",
+    "bail-bonds",
+    "vakalatnamas",
+    "other-documents",
+    "payment-receipts",
     "roznamas",
+  ].map((category) => ({ category: category as CategoryId })),
+  "punjab-haryana": [],
+  kerala: [
+    "synopsis",
     "complaint",
     "original-filing",
     "affidavits",
@@ -564,11 +651,7 @@ const FORMAT: Record<CourtId, Section[]> = {
     "other-documents",
     "payment-receipts",
   ].map((category) => ({ category: category as CategoryId })),
-  "punjab-haryana": [],
-  kerala: [],
 };
-/* Kerala: Gujarat's order without Roznamas. */
-FORMAT.kerala = FORMAT.gujarat.filter((s) => s.category !== "roznamas");
 /* Punjab & Haryana: Kerala's order with Orders moved up, straight after Synopsis. */
 FORMAT["punjab-haryana"] = [
   { category: "synopsis" },
@@ -813,6 +896,12 @@ function sequenceOf(exhibit: string): { sequence: string; group: string; n: numb
   return { sequence: "", group: exhibit, n: 0 };
 }
 
+/** The day a document came into the case: its own date, or the date its name ends with. */
+function filedOn(doc: Doc): number {
+  const date = doc.filed ?? /(\d{1,2} [A-Z][a-z]+ \d{4})$/.exec(doc.name)?.[1];
+  return date ? Date.parse(date) : Number.POSITIVE_INFINITY;
+}
+
 /**
  * The case file for a state, numbered as shown (CFL-01, CFL-02, CFL-08).
  * `exhibitFor` gives a document's exhibit number, if it has one.
@@ -856,6 +945,27 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
           const id = `${category}-${group.id.replace(/[^A-Za-z0-9]/g, "")}`;
           return folder(id, sub, group.label, numbered(docs, sub, category, exhibitFor, category));
         }),
+      );
+    }
+
+    if (category === "all-documents") {
+      /* CFL-36: every document once, in the order it came into the case; on the
+         same day, in the order of the list above. Nothing is shown under them. */
+      const all = DOCUMENTS.map((doc, order) => ({ doc, order })).sort(
+        (a, b) => filedOn(a.doc) - filedOn(b.doc) || a.order - b.order,
+      );
+      return folder(
+        category,
+        number,
+        label,
+        all.map(({ doc }, docIndex) => ({
+          id: `${doc.id}${COPY}${category}`,
+          number: `${number}.${docIndex + 1}`,
+          label: named(doc, exhibitFor(doc.id)),
+          href: doc.href,
+          page: doc.page,
+          docket: doc.docket,
+        })),
       );
     }
 
