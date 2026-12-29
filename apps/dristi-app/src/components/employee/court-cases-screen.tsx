@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FolderSearchIcon } from "lucide-react";
 
 import { CourtCaseItemList, CourtCasesTable } from "@/components/employee/court-cases-table";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { CourtFilters, CourtSortSelect } from "@/components/employee/court-filters";
 import { ListFooter } from "@/components/employee/list-footer";
 import { QueueAnnouncer } from "@/components/employee/queue-announcer";
@@ -19,7 +20,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
-  COURT_CASE_COUNT,
   COURT_PRIORITIES,
   courtPriorityById,
   EMPTY_COURT_CASE_FILTERS,
@@ -42,6 +42,7 @@ import {
   sortRows,
   type CourtSortSpec,
 } from "@/lib/employee/court-sort";
+import { useCourtCases } from "@/lib/employee/use-court-data";
 import { useTranslations } from "next-intl";
 import { translateText } from "@/i18n/translate-text";
 
@@ -88,6 +89,7 @@ const COURT_CASES_SORTS: CourtSortSpec<CourtCase, CourtCasesSort>[] = [
 export function CourtCasesScreen() {
   const t = useTranslations();
   const today = useCourtToday();
+  const { data: register, status, reload } = useCourtCases();
   const searchParams = useSearchParams();
 
   /* The category the dashboard sent us to, read once on arrival. It seeds the filter and
@@ -117,7 +119,7 @@ export function CourtCasesScreen() {
 
   const [sort, setSort] = React.useState<CourtCasesSort>("hearing");
 
-  const rows = sortRows(filterCourtCases(filters), COURT_CASES_SORTS, sort);
+  const rows = sortRows(filterCourtCases(filters, register), COURT_CASES_SORTS, sort);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   /* Clamped rather than reset in an effect: a filter that shortens the list must not
      leave the reader on page three of nothing, and deriving it means there is no render
@@ -150,16 +152,18 @@ export function CourtCasesScreen() {
         <h1 className="text-title text-balance font-semibold">{t("courtCasesScreen_allCases")}</h1>
         {/* The count line says what is in view and what the court holds, in that order,
             because when a filter is on the first number is the one being read. */}
-        <p className="text-body text-muted-foreground tabular-nums">
-          {isFiltered
-            ? t("courtCasesScreen_lengthOfCourtCaseCountCases", {
-                length: String(rows.length),
-                COURT_CASE_COUNT: String(COURT_CASE_COUNT),
-              })
-            : t("courtCasesScreen_courtCaseCountCasesOnThis", {
-                COURT_CASE_COUNT: String(COURT_CASE_COUNT),
-              })}
-        </p>
+        {status === "ready" ? (
+          <p className="text-body text-muted-foreground tabular-nums">
+            {isFiltered
+              ? t("courtCasesScreen_lengthOfCourtCaseCountCases", {
+                  length: String(rows.length),
+                  COURT_CASE_COUNT: String(register.length),
+                })
+              : t("courtCasesScreen_courtCaseCountCasesOnThis", {
+                  COURT_CASE_COUNT: String(register.length),
+                })}
+          </p>
+        ) : null}
       </header>
 
       {/* One panel: filter, list and footer are one unit of work, so they share one
@@ -230,9 +234,15 @@ export function CourtCasesScreen() {
         ) : null}
 
         {/* Mounted whatever the list is doing, including empty — see `QueueAnnouncer`. */}
-        <QueueAnnouncer from={start + 1} to={start + pageRows.length} total={rows.length} />
+        <QueueAnnouncer
+          from={start + 1}
+          to={start + pageRows.length}
+          total={status === "ready" ? rows.length : null}
+        />
 
-        {pageRows.length === 0 ? (
+        {status !== "ready" ? (
+          <CourtDataState status={status} onRetry={reload} />
+        ) : pageRows.length === 0 ? (
           <Empty className="px-0 py-6">
             <EmptyHeader>
               <EmptyMedia variant="icon">

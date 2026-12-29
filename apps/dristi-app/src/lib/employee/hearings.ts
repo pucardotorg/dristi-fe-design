@@ -906,21 +906,22 @@ export function hearingsForDay(day: string, today: string): CourtHearing[] {
 }
 
 /**
- * A day's board with its marks applied.
+ * A day's board with its marks applied, from today's listing (`todays`).
  *
  * Today is the live sitting. A past day is shown only when this browser holds its marks
  * — the last day a board was worked here (`hearing-session.ts`) — and it is shown closed:
  * whatever was not heard that day is Abandoned (`HRG-05`). Any other day has nothing
- * listed, as `hearingsForDay` says.
+ * listed.
  */
 export function boardForDay(
   day: string,
   today: string,
   session: HearingMarks & { previous: (HearingMarks & { day: string }) | null },
+  todays: CourtHearing[],
 ): CourtHearing[] {
-  if (day === today) return withHearingSession(hearingsForDay(today, today), session);
+  if (day === today) return withHearingSession(todays, session);
   if (session.previous && session.previous.day === day && day < today) {
-    return closeDay(withHearingSession(hearingsForDay(today, today), session.previous));
+    return closeDay(withHearingSession(todays, session.previous));
   }
   return [];
 }

@@ -10,6 +10,7 @@ import {
   DelayCell,
 } from "@/components/employee/cognizance-table";
 import { CounselCell } from "@/components/employee/counsel-cell";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { ListFooter } from "@/components/employee/list-footer";
 import { QueueAnnouncer } from "@/components/employee/queue-announcer";
 import { CourtFilters, CourtSortSelect } from "@/components/employee/court-filters";
@@ -37,9 +38,7 @@ import { courtProfile } from "@/lib/court/profiles";
 import {
   casesOnTab,
   COGNIZANCE_NOTICE_OPTIONS,
-  COGNIZANCE_QUEUE,
   cognizanceTabsFor,
-  cognizanceTabCount,
   EMPTY_COGNIZANCE_FILTERS,
   filterCognizanceCases,
   type CognizanceCase,
@@ -47,6 +46,7 @@ import {
   type CognizanceNoticeFilter,
   type CognizanceTab,
 } from "@/lib/employee/cognizance";
+import { useCognizanceCases } from "@/lib/employee/use-court-data";
 import { counselFor, PAGE_SIZE, type HearingsPageSize } from "@/lib/employee/hearings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -77,6 +77,7 @@ import { useTranslations } from "next-intl";
  */
 export function CognizanceScreen() {
   const t = useTranslations();
+  const { data: complaints, status, reload } = useCognizanceCases();
   /* Returning from a complaint, the queue slides in from the left — the direction it was
      left in, so coming back reads as coming back. */
   const arrival = useArrival();
@@ -101,7 +102,7 @@ export function CognizanceScreen() {
   const [sort, setSort] = React.useState<CognizanceSort>("oldest");
 
   const rows = sortRows(
-    filterCognizanceCases(casesOnTab(COGNIZANCE_QUEUE, tab, court), filters),
+    filterCognizanceCases(casesOnTab(complaints, tab, court), filters),
     cognizanceSorts(tab),
     sort,
   );
@@ -140,13 +141,15 @@ export function CognizanceScreen() {
         {/* The count is the point of a queue, so the supporting line carries it rather
             than restating the title. Singular is spelled out, because "1 complaints" is
             the kind of thing a court notices. */}
-        <p className="text-body text-muted-foreground">
-          {COGNIZANCE_QUEUE.length === 1
-            ? t("cognizanceScreen_1ComplaintIsOnTheRegister")
-            : t("cognizanceScreen_lengthComplaintsAreOnTheRegister", {
-                length: String(COGNIZANCE_QUEUE.length),
-              })}
-        </p>
+        {status === "ready" ? (
+          <p className="text-body text-muted-foreground">
+            {complaints.length === 1
+              ? t("cognizanceScreen_1ComplaintIsOnTheRegister")
+              : t("cognizanceScreen_lengthComplaintsAreOnTheRegister", {
+                  length: String(complaints.length),
+                })}
+          </p>
+        ) : null}
       </header>
 
       <Tabs
@@ -181,9 +184,11 @@ export function CognizanceScreen() {
                 {/* How many stand here, counted over the whole queue so the number does
                     not move as the search box is typed into. It inherits the trigger's
                     colour, so the count and its label read as one thing. */}
-                <span className="font-normal tabular-nums">
-                  {cognizanceTabCount(queueTab.id, court)}
-                </span>
+                {status === "ready" ? (
+                  <span className="font-normal tabular-nums">
+                    {casesOnTab(complaints, queueTab.id, court).length}
+                  </span>
+                ) : null}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -207,9 +212,15 @@ export function CognizanceScreen() {
                   }}
                 />
 
-                <QueueAnnouncer from={start + 1} to={start + pageRows.length} total={rows.length} />
+                <QueueAnnouncer
+                  from={start + 1}
+                  to={start + pageRows.length}
+                  total={status === "ready" ? rows.length : null}
+                />
 
-                {pageRows.length === 0 ? (
+                {status !== "ready" ? (
+                  <CourtDataState status={status} onRetry={reload} />
+                ) : pageRows.length === 0 ? (
                   <CognizanceEmpty tab={tab} isFiltered={isFiltered} onClear={clearFilters} />
                 ) : (
                   <div className="flex min-w-0 flex-col gap-4">

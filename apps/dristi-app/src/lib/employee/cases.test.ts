@@ -19,10 +19,14 @@ import {
   nextHearingDay,
   registeredDay,
   type CourtCaseFlag,
+  type CourtCaseFilters,
 } from "./cases";
 import { CAUSE_LIST, causeTitle } from "./hearings";
 
 const TODAY = "2026-09-14";
+
+/** The whole register, narrowed. */
+const search = (filters: CourtCaseFilters) => filterCourtCases(filters, COURT_CASES);
 
 describe("the court register", () => {
   /* The dashboard and the cause list must not name the same case two ways. The register
@@ -139,12 +143,12 @@ describe("the bench's six priorities", () => {
 describe("filtering the register", () => {
   it("returns everything with nothing set", () => {
     assert.equal(hasCourtCaseFilters(EMPTY_COURT_CASE_FILTERS), false);
-    assert.equal(filterCourtCases(EMPTY_COURT_CASE_FILTERS).length, COURT_CASE_COUNT);
+    assert.equal(search(EMPTY_COURT_CASE_FILTERS).length, COURT_CASE_COUNT);
   });
 
   it("narrows to a priority, and the count matches its tile", () => {
     for (const priority of COURT_PRIORITIES) {
-      const rows = filterCourtCases({
+      const rows = search({
         ...EMPTY_COURT_CASE_FILTERS,
         priority: priority.id,
       });
@@ -155,17 +159,17 @@ describe("filtering the register", () => {
 
   it("finds a file by number whatever its case or padding", () => {
     for (const query of ["ST/241/2026", "st/241/2026", "  ST/241/2026  "]) {
-      const rows = filterCourtCases({ ...EMPTY_COURT_CASE_FILTERS, query });
+      const rows = search({ ...EMPTY_COURT_CASE_FILTERS, query });
       assert.equal(rows.length, 1);
       assert.equal(rows[0]?.caseNumber, "ST/241/2026");
     }
   });
 
   it("finds a file by either party, and by the cause title", () => {
-    assert.ok(filterCourtCases({ ...EMPTY_COURT_CASE_FILTERS, query: "Sunil" }).length > 0);
-    assert.ok(filterCourtCases({ ...EMPTY_COURT_CASE_FILTERS, query: "Anand Traders" }).length > 0);
+    assert.ok(search({ ...EMPTY_COURT_CASE_FILTERS, query: "Sunil" }).length > 0);
+    assert.ok(search({ ...EMPTY_COURT_CASE_FILTERS, query: "Anand Traders" }).length > 0);
     assert.ok(
-      filterCourtCases({
+      search({
         ...EMPTY_COURT_CASE_FILTERS,
         query: "Varghese v. Anand",
       }).length > 0,
@@ -173,11 +177,11 @@ describe("filtering the register", () => {
   });
 
   it("finds nothing for a number no file holds", () => {
-    assert.equal(filterCourtCases({ ...EMPTY_COURT_CASE_FILTERS, query: "ST/999/2099" }).length, 0);
+    assert.equal(search({ ...EMPTY_COURT_CASE_FILTERS, query: "ST/999/2099" }).length, 0);
   });
 
   it("stacks a stage, a priority and a search rather than replacing them", () => {
-    const rows = filterCourtCases({
+    const rows = search({
       query: "",
       stage: "evidence",
       priority: "stayed",
@@ -185,9 +189,7 @@ describe("filtering the register", () => {
     assert.ok(rows.length > 0);
     assert.ok(rows.every((r) => r.stage === "evidence" && r.flags.includes("stayed")));
     /* Narrower than either on its own is the point of stacking. */
-    assert.ok(
-      rows.length <= filterCourtCases({ ...EMPTY_COURT_CASE_FILTERS, priority: "stayed" }).length,
-    );
+    assert.ok(rows.length <= search({ ...EMPTY_COURT_CASE_FILTERS, priority: "stayed" }).length);
   });
 });
 

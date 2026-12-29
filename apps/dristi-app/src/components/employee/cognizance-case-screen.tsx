@@ -12,6 +12,7 @@ import {
 
 import { ARRIVAL } from "@/components/chrome/motion";
 import { COGNIZANCE_PATH } from "@/components/employee/cognizance-table";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { DocumentScroller } from "@/components/employee/document-scroller";
 import { LabelTip } from "@/components/filing/form-field";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -42,7 +43,6 @@ import {
   cnrFor,
   COGNIZANCE_ACTS,
   cognizanceDocumentsFor,
-  cognizanceCaseById,
   findingsFor,
   actsFor,
   tabFor,
@@ -53,6 +53,7 @@ import {
   type CognizanceField,
   type CognizanceFinding,
 } from "@/lib/employee/cognizance";
+import { useCognizanceCase } from "@/lib/employee/use-court-data";
 import { zoneFor } from "@/lib/employee/document-zones";
 import { causeTitle } from "@/lib/employee/hearings";
 import { cn } from "@/lib/utils";
@@ -77,8 +78,15 @@ import { useTranslations } from "next-intl";
  */
 export function CognizanceCaseScreen({ caseId }: { caseId: string }) {
   const arrival = useArrival();
-  const matter = cognizanceCaseById(caseId);
+  const { data: matter, status, reload } = useCognizanceCase(caseId);
 
+  if (status !== "ready") {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col p-6 md:p-8">
+        <CourtDataState status={status} onRetry={reload} />
+      </div>
+    );
+  }
   if (!matter) return <CaseMissing />;
 
   return (

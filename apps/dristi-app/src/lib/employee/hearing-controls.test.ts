@@ -110,11 +110,11 @@ describe("hearing controls (order-generation §10)", () => {
         passedOverIds: new Set<string>(),
       },
     };
-    const rows = boardForDay(yesterday, TODAY, session);
+    const rows = boardForDay(yesterday, TODAY, session, board());
     assert.equal(rows.find((row) => row.id === a.id)?.status, "abandoned");
     assert.equal(rows.find((row) => row.id === b.id)?.status, "completed");
     assert.ok(rows.every((row) => row.status === "abandoned" || row.status === "completed"));
-    assert.deepEqual(boardForDay("2000-01-04", TODAY, session), []);
+    assert.deepEqual(boardForDay("2000-01-04", TODAY, session, board()), []);
   });
 
   it("stamps today's marks with the day they were made on", () => {

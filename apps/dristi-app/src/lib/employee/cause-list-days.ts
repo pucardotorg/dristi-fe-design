@@ -18,7 +18,7 @@
 import { courtDocket, isPending, msToDay, type DocketCase, type StageKey } from "./court-docket";
 import {
   boardForDay,
-  CAUSE_LIST,
+  hearingsForDay,
   type CourtCaseStage,
   type CourtCounsel,
   type CourtHearing,
@@ -77,11 +77,16 @@ function isWorkedDay(day: string, today: string, session: DayMarks): boolean {
   return day === today || (session.previous?.day === day && day < today);
 }
 
+/** The demo court's listing for a day, before anything marked in this browser. */
+export function causeListAsListed(day: string, today: string): CourtHearing[] {
+  return day === today ? hearingsForDay(day, today) : docketDay(day, today);
+}
+
 /**
- * Every listing on a day that is not worked here, in the court's serial. Items are
- * numbered in the order the docket holds the cases, which is the order they were filed.
+ * Every listing on a day other than today, in the court's serial. Items are numbered in
+ * the order the docket holds the cases, which is the order they were filed.
  */
-function docketDay(day: string, today: string, session: DayMarks): CourtHearing[] {
+function docketDay(day: string, today: string): CourtHearing[] {
   /* The court does not sit on a weekend (`isSittingDay`), whatever the demo docket's
      dates say. */
   if (!isSittingDay(day)) return [];
@@ -104,29 +109,42 @@ function docketDay(day: string, today: string, session: DayMarks): CourtHearing[
       listings.push(docketListing(entry, purpose, "completed"));
     }
   }
-  /* A matter this sitting posted to a day ahead is on that day's list, for the purpose
-     it was posted for. */
-  if (day > today) {
-    for (const hearing of CAUSE_LIST) {
-      const posting = session.postings[hearing.id];
-      if (posting?.next === "list" && posting.nextDate === day && posting.nextPurpose) {
-        listings.push({
-          ...hearing,
-          id: `${hearing.id}@${day}`,
-          purpose: posting.nextPurpose,
-          status: "scheduled",
-        });
-      }
-    }
-  }
   return listings.map((listing, index) => ({ ...listing, item: index + 1 }));
 }
 
-/** The cause list for `day`. */
-export function causeListForDay(day: string, today: string, session: DayMarks): CourtHearing[] {
-  return isWorkedDay(day, today, session)
-    ? boardForDay(day, today, session)
-    : docketDay(day, today, session);
+/** What the court has listed, as its data answers it (`CauseLists`). */
+type Listed = {
+  /** Today's cause list. */
+  todays: CourtHearing[];
+  /** The list for the day being shown. */
+  onDay: CourtHearing[];
+};
+
+/** The cause list for `day`: what is listed, with this browser's marks laid over it. */
+export function causeListForDay(
+  day: string,
+  today: string,
+  session: DayMarks,
+  { todays, onDay }: Listed,
+): CourtHearing[] {
+  if (isWorkedDay(day, today, session)) return boardForDay(day, today, session, todays);
+  if (day < today) return onDay;
+  /* A matter this sitting posted to a day ahead is on that day's list, for the purpose
+     it was posted for. */
+  const posted: CourtHearing[] = [];
+  for (const hearing of todays) {
+    const posting = session.postings[hearing.id];
+    if (posting?.next === "list" && posting.nextDate === day && posting.nextPurpose) {
+      posted.push({
+        ...hearing,
+        id: `${hearing.id}@${day}`,
+        purpose: posting.nextPurpose,
+        status: "scheduled",
+        item: onDay.length + posted.length + 1,
+      });
+    }
+  }
+  return [...onDay, ...posted];
 }
 
 /** How many sitting days the date scrubber reaches either side of the chosen one. */

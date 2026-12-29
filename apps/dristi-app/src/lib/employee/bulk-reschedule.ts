@@ -419,17 +419,17 @@ export function reschedulableHearings(today: string): ReschedulableHearing[] {
 /**
  * The board as this session left it.
  *
- * The fixture with whatever the bench has already moved written over it, back in board
+ * What is listed, with whatever the bench has already moved written over it, back in board
  * order — a matter moved to next Tuesday has to fall into next Tuesday's block, not stay
- * in the one it was pulled out of. Recomputed from the fixture on every read rather than
+ * in the one it was pulled out of. Recomputed from `rows` on every read rather than
  * held as a mutated list, so there is one source for what is listed and the moves are a
  * layer over it that a reload drops.
  */
 export function boardAfterMoves(
-  today: string,
+  rows: ReschedulableHearing[],
   moved: Readonly<Record<string, string>>,
 ): ReschedulableHearing[] {
-  return reschedulableHearings(today)
+  return rows
     .map((row) => {
       const to = moved[row.id];
       /* A move onto the day the matter is already on is not a move, and a row carrying

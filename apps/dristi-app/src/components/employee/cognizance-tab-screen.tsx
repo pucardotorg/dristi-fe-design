@@ -10,6 +10,7 @@ import {
   cognizanceSorts,
   type CognizanceSort,
 } from "@/components/employee/cognizance-screen";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { sortRows } from "@/lib/employee/court-sort";
 import { CognizanceTable } from "@/components/employee/cognizance-table";
 import { ListFooter } from "@/components/employee/list-footer";
@@ -17,14 +18,13 @@ import { QueueAnnouncer } from "@/components/employee/queue-announcer";
 import { useArrival } from "@/components/employee/use-arrival";
 import {
   casesOnTab,
-  cognizanceTabCount,
-  COGNIZANCE_QUEUE,
   cognizanceTabSpec,
   EMPTY_COGNIZANCE_FILTERS,
   filterCognizanceCases,
   type CognizanceFilters,
   type CognizanceTab,
 } from "@/lib/employee/cognizance";
+import { useCognizanceCases } from "@/lib/employee/use-court-data";
 import { PAGE_SIZE, type HearingsPageSize } from "@/lib/employee/hearings";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -59,23 +59,21 @@ export function CognizanceTabScreen({ tab }: { tab: CognizanceTab }) {
 function SplitQueue({ tab }: { tab: CognizanceTab }) {
   const t = useTranslations();
   const arrival = useArrival();
+  const { data: complaints, status, reload } = useCognizanceCases();
   const [filters, setFilters] = React.useState<CognizanceFilters>(EMPTY_COGNIZANCE_FILTERS);
   const [pageSize, setPageSize] = React.useState<HearingsPageSize>(PAGE_SIZE);
   const [page, setPage] = React.useState(1);
 
   const [sort, setSort] = React.useState<CognizanceSort>("oldest");
 
-  const rows = sortRows(
-    filterCognizanceCases(casesOnTab(COGNIZANCE_QUEUE, tab), filters),
-    cognizanceSorts(tab),
-    sort,
-  );
+  const onTab = casesOnTab(complaints, tab);
+  const rows = sortRows(filterCognizanceCases(onTab, filters), cognizanceSorts(tab), sort);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * pageSize;
   const pageRows = rows.slice(start, start + pageSize);
   const isFiltered = filters.query !== "" || (filters.notice ?? "all") !== "all";
-  const total = cognizanceTabCount(tab);
+  const total = onTab.length;
   const label = cognizanceTabSpec(tab).label;
 
   function changeFilters(next: CognizanceFilters) {
@@ -95,11 +93,13 @@ function SplitQueue({ tab }: { tab: CognizanceTab }) {
         <h1 className="text-title text-balance font-semibold">
           {t("cognizanceTabScreen_takeCognizanceLabel", { label })}
         </h1>
-        <p className="text-body text-muted-foreground">
-          {total === 1
-            ? t("cognizanceTabScreen_1ComplaintIsOnTheRegister")
-            : t("cognizanceTabScreen_totalComplaintsAreOnTheRegister", { total: String(total) })}
-        </p>
+        {status === "ready" ? (
+          <p className="text-body text-muted-foreground">
+            {total === 1
+              ? t("cognizanceTabScreen_1ComplaintIsOnTheRegister")
+              : t("cognizanceTabScreen_totalComplaintsAreOnTheRegister", { total: String(total) })}
+          </p>
+        ) : null}
       </header>
 
       <section className="flex min-w-0 flex-col gap-6 rounded-xl border border-hairline bg-card shadow-raised p-6">
@@ -115,9 +115,15 @@ function SplitQueue({ tab }: { tab: CognizanceTab }) {
           }}
         />
 
-        <QueueAnnouncer from={start + 1} to={start + pageRows.length} total={rows.length} />
+        <QueueAnnouncer
+          from={start + 1}
+          to={start + pageRows.length}
+          total={status === "ready" ? rows.length : null}
+        />
 
-        {pageRows.length === 0 ? (
+        {status !== "ready" ? (
+          <CourtDataState status={status} onRetry={reload} />
+        ) : pageRows.length === 0 ? (
           <CognizanceEmpty tab={tab} isFiltered={isFiltered} onClear={clearFilters} />
         ) : (
           <div className="flex min-w-0 flex-col gap-4">

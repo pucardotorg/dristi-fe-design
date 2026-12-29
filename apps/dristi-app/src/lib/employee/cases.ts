@@ -471,10 +471,7 @@ export function hasCourtCaseFilters(filters: CourtCaseFilters): boolean {
  * space-insensitive on the number because "st/241/2026" is the same file as "ST/241/2026"
  * and nobody should have to know that.
  */
-export function filterCourtCases(
-  filters: CourtCaseFilters,
-  register: CourtCase[] = COURT_CASES,
-): CourtCase[] {
+export function filterCourtCases(filters: CourtCaseFilters, register: CourtCase[]): CourtCase[] {
   const query = caseSearchKey(filters.query);
   const priority = filters.priority === null ? null : courtPriorityById(filters.priority);
 
