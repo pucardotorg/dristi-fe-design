@@ -79,6 +79,7 @@ export function EntryOption({
   title,
   caption,
   soon,
+  badge,
 }: {
   href?: string;
   onClick?: () => void;
@@ -86,6 +87,8 @@ export function EntryOption({
   title: string;
   caption: string;
   soon?: boolean;
+  /** Shown before the chevron, such as how many new batches have arrived. */
+  badge?: React.ReactNode;
 }) {
   const body = (
     <>
@@ -109,10 +112,13 @@ export function EntryOption({
           Coming soon
         </Badge>
       ) : (
-        <ChevronRightIcon
-          aria-hidden
-          className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-muted-foreground"
-        />
+        <>
+          {badge}
+          <ChevronRightIcon
+            aria-hidden
+            className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-muted-foreground"
+          />
+        </>
       )}
     </>
   );

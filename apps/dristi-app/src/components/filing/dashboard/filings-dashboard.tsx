@@ -37,19 +37,27 @@ import { batchRows } from "@/lib/bulk/queue-rows";
  * The most recent bulk batch, read from the batch store (`/api/bulk/batches`) — a client's
  * API push or an Excel upload. Bulk filing is built (docs/design/features/bulk-filing.md).
  */
-function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: BatchSummary[] } {
+function useLatestBatch(): {
+  batch: BulkBatch | null;
+  needAction: number;
+  newFromApi: number;
+  all: BatchSummary[];
+} {
   const t = useTranslations();
   const [batch, setBatch] = React.useState<BulkBatch | null>(null);
   // Every batch, for Your filings' one row per batch (Tej, 2026-11-16).
   const [all, setAll] = React.useState<BatchSummary[]>([]);
   // Open batches with any case not yet filed: something in them is waiting on the filer.
   const [needAction, setNeedAction] = React.useState(0);
+  // Batches a client's system sent that nobody has opened yet (owner, 2026-12-29).
+  const [newFromApi, setNewFromApi] = React.useState(0);
   React.useEffect(() => {
     bulkFetch("/api/bulk/batches", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then((list: BatchSummary[]) => {
         setAll(list);
         setNeedAction(list.filter((x) => !x.clubbedInto && x.counts.filed < x.total).length);
+        setNewFromApi(list.filter((x) => x.source.kind === "api" && x.openedAt === null).length);
         const b = list.find((x) => !x.clubbedInto);
         if (!b) return;
         setBatch({
@@ -71,7 +79,7 @@ function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: B
       })
       .catch(() => undefined);
   }, [t]);
-  return { batch, needAction, all };
+  return { batch, needAction, newFromApi, all };
 }
 
 /**
@@ -87,7 +95,7 @@ export function FilingsDashboard() {
   const t = useTranslations();
   // What a pending payment costs follows the selected state's schedule (Settings).
   const courtFees = useCourt().profile.fees;
-  const { batch: latestBatch, needAction, all: batches } = useLatestBatch();
+  const { batch: latestBatch, needAction, newFromApi, all: batches } = useLatestBatch();
   const mounted = useMounted();
   const { profile } = useProfile();
   const { ready, error, notConnected, readAt, drafts, discard, reload } = useDrafts();
@@ -147,7 +155,7 @@ export function FilingsDashboard() {
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
         <StartFilingCard />
-        <BulkImportCard batch={latestBatch} needAction={needAction} />
+        <BulkImportCard batch={latestBatch} needAction={needAction} newFromApi={newFromApi} />
       </div>
 
       {/* Gated on the drafts read only. Cases are a static import and the tasks store
