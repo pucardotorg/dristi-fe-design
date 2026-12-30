@@ -8,8 +8,10 @@
  *  · Fix & check · Add documents · Sign · Pay count the cases waiting at each step, each a
  *    link to that step; Filed shows how many of the batch, with a thin bar, so a finished
  *    batch reads as done at a glance. Red only for to fix, green only for filed.
- *  · Opens on Needs you, soonest File by first, since a missed limitation date is the
- *    costly mistake. Uploads not created yet have their own filter and one sentence.
+ *  · Opens on Needs you, most recently worked on first. There is no File by: each case in
+ *    a batch can have its own date (owner, 2026-12-29). Uploads not created yet have
+ *    their own filter.
+ *  · Source is Excel or API, with a filter for it (owner, 2026-12-29).
  *  · The Complainant column shows only when batches are for more than one complainant.
  */
 
@@ -34,7 +36,7 @@ import {
   tableBodyClass,
   tableRowClass,
 } from "@/components/chrome/table-plate";
-import { PAGE_GROUND, PAGE_GUTTER, PAGE_SUBTITLE, PAGE_TITLE } from "@/components/shell/page-frame";
+import { PAGE_GROUND, PAGE_GUTTER, PAGE_TITLE } from "@/components/shell/page-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -101,9 +103,8 @@ export async function downloadTemplate() {
 
 /* ───────────────────────────── Where a batch stands ───────────────────────────── */
 
-type SortId = "deadline" | "recent" | "fix" | "number";
+type SortId = "recent" | "fix" | "number";
 const SORTS: { id: SortId; label: string }[] = [
-  { id: "deadline", label: "File by, soonest" },
   { id: "recent", label: "Recently worked on" },
   { id: "fix", label: "Most to fix" },
   { id: "number", label: "Newest batch" },
@@ -174,9 +175,6 @@ const STAGES: Stage[] = [
 /** The filer's one next act on a batch, first match wins; `null` when nothing is theirs. */
 type Act = { verb: string; count?: number; href: string };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** "12 Nov", with the year only when it isn't this one. */
 function shortDate(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -201,23 +199,27 @@ const isPartly = (b: BatchSummary) =>
 
 const isDone = (b: BatchSummary) => !!b.clubbedInto || (b.total > 0 && b.counts.filed === b.total);
 
-/** Where it came from, in one muted line: "Excel · tata-…nov.xlsx · 12 Nov". */
+/**
+ * Where it came from, in one muted line: the Excel file's name, or the reference the
+ * client's system gave its send. How it came in and when have their own columns.
+ */
 function originLine(b: BatchSummary): { text: string; title?: string } {
-  const when = shortDate(b.createdAt);
-  if (b.source.kind === "clubbed")
-    return { text: `Clubbed from ${b.clubbedFrom.join(", ")} · ${when}` };
-  // How it came in has its own column; this line is the file or reference and the day.
+  if (b.source.kind === "clubbed") return { text: `Clubbed from ${b.clubbedFrom.join(", ")}` };
   const ref = b.source.reference;
-  return {
-    text: [ref ? middle(ref, 26) : "", when].filter(Boolean).join(" · "),
-    title: ref ?? undefined,
-  };
+  return { text: ref ? middle(ref, 26) : "", title: ref ?? undefined };
 }
 
-/** How the batch came in, for its own column: "Excel" or "Provakil API". */
+type SourceFilter = "all" | "excel" | "api";
+const SOURCE_FILTERS: { id: SourceFilter; label: string }[] = [
+  { id: "all", label: "All sources" },
+  { id: "excel", label: "Excel" },
+  { id: "api", label: "API" },
+];
+
+/** How the batch came in, for its own column: "Excel" or "API". */
 function sourceOf(b: BatchSummary): string {
   if (b.source.kind === "clubbed") return "Clubbed";
-  if (b.source.kind === "api") return `${b.source.system} API`;
+  if (b.source.kind === "api") return "API";
   return b.source.kind === "documents" ? "Documents" : "Excel";
 }
 
@@ -301,20 +303,13 @@ export function BatchesScreen() {
   };
 
   const byUpdated = (a: BatchSummary, b: BatchSummary) => b.updatedAt.localeCompare(a.updatedAt);
-  // Soonest File by first (none last), then the most recently worked on.
-  const byFileBy = (a: BatchSummary, b: BatchSummary) =>
-    (a.fileBy ?? "9999") === (b.fileBy ?? "9999")
-      ? byUpdated(a, b)
-      : (a.fileBy ?? "9999").localeCompare(b.fileBy ?? "9999");
   const inView = (b: BatchSummary, v: View) => (v === "partly" ? isPartly(b) : viewOf(b) === v);
   // Search, order and pages, kept in the address like every other list (owner, 2026-11-17).
   const q = params.get("q") ?? "";
   const term = q.trim().toLowerCase();
-  const sortId = SORTS.some((x) => x.id === params.get("sort"))
-    ? (params.get("sort") as SortId)
-    : view === "needs" || view === "partly"
-      ? "deadline"
-      : "recent";
+  const sortId = SORTS.find((x) => x.id === params.get("sort"))?.id ?? "recent";
+  const sourceId = SOURCE_FILTERS.find((x) => x.id === params.get("source"))?.id ?? "all";
+  const fromSource = (b: BatchSummary) => sourceId === "all" || b.source.kind === sourceId;
   // A size the filer picked is kept in the address; otherwise the window decides (`useFitRows`).
   const asked = Number(params.get("size"));
   const size = Number.isInteger(asked) && asked >= 5 && asked <= 100 ? asked : fit.fit;
@@ -334,29 +329,24 @@ export function BatchesScreen() {
     toListTop(from);
   };
   const sorter: Record<SortId, (a: BatchSummary, b: BatchSummary) => number> = {
-    deadline: byFileBy,
     recent: byUpdated,
-    fix: (a, b) => b.states.fix - a.states.fix || byFileBy(a, b),
+    fix: (a, b) => b.states.fix - a.states.fix || byUpdated(a, b),
     number: (a, b) => Number(b.number.replace(/\D/g, "")) - Number(a.number.replace(/\D/g, "")),
   };
   const matches = (b: BatchSummary) =>
     !term ||
-    [
-      b.number,
-      b.client,
-      b.source.reference ?? "",
-      b.source.kind === "api" ? b.source.system : "Excel",
-    ].some((v) => v.toLowerCase().includes(term));
+    [b.number, b.client, b.source.reference ?? "", sourceOf(b)].some((v) =>
+      v.toLowerCase().includes(term),
+    );
   const listed = all
-    .filter((b) => (view === "all" || inView(b, view)) && matches(b))
+    .filter((b) => (view === "all" || inView(b, view)) && fromSource(b) && matches(b))
     .sort(sorter[sortId]);
   const pageCount = Math.max(1, Math.ceil(listed.length / size));
   const page = Math.min(Math.max(1, Number(params.get("page")) || 1), pageCount);
   const start = (page - 1) * size;
   const shown = listed.slice(start, start + size);
 
-  const count = (v: View) => all.filter((b) => inView(b, v)).length;
-  const needs = all.filter((b) => viewOf(b) === "needs").sort(byFileBy);
+  const count = (v: View) => all.filter((b) => inView(b, v) && fromSource(b)).length;
   const clients = new Set(all.map((b) => b.client).filter(Boolean)).size;
 
   const [deleting, setDeleting] = React.useState<BatchSummary | null>(null);
@@ -372,40 +362,7 @@ export function BatchesScreen() {
     }
   };
 
-  // The page's one plain sentence: what needs the filer, and the soonest date it has.
-  const soonest = needs.find((b) => b.fileBy)?.fileBy ?? null;
-  const summary = !batches
-    ? " "
-    : !all.length
-      ? "Upload an Excel of cases to start a batch."
-      : needs.length
-        ? `${plural(needs.length, "batch", "batches")} ${needs.length === 1 ? "needs" : "need"} you${
-            soonest
-              ? `. The earliest must be filed by ${shortDate(soonest)}${soonest < today() ? ", which has passed" : ""}.`
-              : "."
-          }`
-        : "Nothing needs you right now.";
-
   /* ── Cells ── */
-
-  const fileByCell = (b: BatchSummary) => {
-    if (!b.fileBy || b.notCreated || isDone(b))
-      return <span className="text-muted-foreground/40">–</span>;
-    // Past: the date stays readable and only the word carries the red, so a long list of
-    // late batches doesn't turn into a wall of red.
-    const past = b.fileBy < today();
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center gap-2 tabular-nums",
-          past ? "text-destructive-ink" : "text-foreground",
-        )}
-      >
-        {shortDate(b.fileBy)}
-        {past ? <span className="sr-only">, passed</span> : null}
-      </span>
-    );
-  };
 
   /** The ⋯ menu: only an upload not created yet has anything in it (Delete). */
   const menuCell = (b: BatchSummary) =>
@@ -520,12 +477,7 @@ export function BatchesScreen() {
   return (
     <div className={cn("flex w-full flex-1 flex-col gap-6", PAGE_GROUND, PAGE_GUTTER)}>
       <header className="flex flex-col gap-4 md:flex-row md:items-end">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className={cn(PAGE_TITLE, "text-foreground")}>Bulk filing</h1>
-          <p className={cn(PAGE_SUBTITLE, "tabular-nums")} aria-live="polite">
-            {summary}
-          </p>
-        </div>
+        <h1 className={cn(PAGE_TITLE, "min-w-0 text-foreground")}>Bulk filing</h1>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center md:ml-auto">
           {/* Sandbox: a client's system pushes 300 cases, as a real push arrives. */}
           <SandboxPushMenu />
@@ -581,7 +533,7 @@ export function BatchesScreen() {
                 className="sm:min-w-fit"
                 value={view}
                 onChange={setView}
-                total={all.length}
+                total={all.filter(fromSource).length}
                 filters={VIEWS.map((v) => ({ ...v, count: count(v.id) }))}
                 label="Show batches"
               />
@@ -594,6 +546,23 @@ export function BatchesScreen() {
                   onChange={(v) => setParams({ q: v, page: null })}
                   placeholder="Batch, complainant or file"
                 />
+                <NativeSelect
+                  value={sourceId}
+                  onChange={(e) =>
+                    setParams({
+                      source: e.target.value === "all" ? null : e.target.value,
+                      page: null,
+                    })
+                  }
+                  aria-label="Show batches from"
+                  className="w-full sm:w-auto"
+                >
+                  {SOURCE_FILTERS.map((x) => (
+                    <NativeSelectOption key={x.id} value={x.id}>
+                      {x.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
                 <NativeSelect
                   value={sortId}
                   onChange={(e) => setParams({ sort: e.target.value, page: null })}
@@ -653,16 +622,9 @@ export function BatchesScreen() {
                         </span>
                       </span>
                       <span className="text-muted-foreground tabular-nums">
-                        {b.fileBy && !b.notCreated && !isDone(b) ? (
-                          <>
-                            File by {shortDate(b.fileBy)}
-                            {b.fileBy < today() ? (
-                              <span className="font-medium text-destructive-ink"> · Past</span>
-                            ) : null}
-                          </>
-                        ) : (
-                          `${sourceOf(b)} · ${originLine(b).text}`
-                        )}
+                        {[sourceOf(b), originLine(b).text, shortDate(b.createdAt)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                       {b.notCreated ? (
                         <span className="text-muted-foreground">
@@ -729,9 +691,7 @@ export function BatchesScreen() {
                           <TableHead className={TABLE_HEAD}>Complainant</TableHead>
                         ) : null}
                         <TableHead className={TABLE_HEAD}>Source</TableHead>
-                        <TableHead className={cn(TABLE_HEAD, "whitespace-nowrap")}>
-                          File by
-                        </TableHead>
+                        <TableHead className={TABLE_HEAD}>Created</TableHead>
                         {STAGES.map((st) => (
                           <TableHead
                             key={st.id}
@@ -806,8 +766,8 @@ export function BatchesScreen() {
                             >
                               {sourceOf(b)}
                             </TableCell>
-                            <TableCell className={cn(TABLE_CELL, "whitespace-nowrap")}>
-                              {fileByCell(b)}
+                            <TableCell className={cn(TABLE_CELL, "whitespace-nowrap tabular-nums")}>
+                              {shortDate(b.createdAt)}
                             </TableCell>
                             {across ? (
                               <TableCell className={TABLE_CELL} colSpan={STAGES.length + 1}>
