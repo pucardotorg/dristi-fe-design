@@ -19,7 +19,7 @@ import {
   CHEQUE_NUMBER_PATTERN,
   IFSC_PATTERN,
   normaliseAccountNumber,
-} from "./lookups";
+} from "./patterns";
 import { NON_DELIVERY_REASON_CODES } from "./options";
 import type { ChequeDetails, DemandNotice } from "./types";
 

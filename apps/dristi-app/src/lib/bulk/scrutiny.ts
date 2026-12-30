@@ -40,7 +40,7 @@ import {
   sectionComplete,
 } from "@/lib/filing/selectors";
 import { toLongDate } from "@/lib/filing/format";
-import { ACCOUNT_NUMBER_PATTERN, normaliseAccountNumber } from "@/lib/filing/lookups";
+import { ACCOUNT_NUMBER_PATTERN, normaliseAccountNumber } from "@/lib/filing/patterns";
 import type { Address, FilingDraft, StepId } from "@/lib/filing/types";
 
 import { OFFICE_ADVOCATES } from "./clients";

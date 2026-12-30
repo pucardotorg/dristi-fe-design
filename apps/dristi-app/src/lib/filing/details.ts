@@ -12,7 +12,7 @@
  * backend call lives in `data/cases-api.ts`.
  */
 
-import { IFSC_PATTERN } from "./lookups";
+import { IFSC_PATTERN } from "./patterns";
 import { jurisdictionByPayee, limitationView } from "./selectors";
 import type { AdrPrayer, FilingDraft, Jurisdiction } from "./types";
 

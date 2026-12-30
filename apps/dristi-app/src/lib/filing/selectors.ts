@@ -17,7 +17,7 @@ import {
   CHEQUE_NUMBER_PATTERN,
   IFSC_PATTERN,
   normaliseAccountNumber,
-} from "./lookups";
+} from "./patterns";
 import { KERALA_FEES, type FeeSchedule } from "@/lib/court/fees";
 import {
   caseFilingLabel,
