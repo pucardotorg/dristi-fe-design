@@ -2145,7 +2145,6 @@
   "casesCaseDocuments_clearFilters": "Clear filters",
   "casesCaseDocuments_document": "Document",
   "casesCaseDocuments_documentGroup": "Document group",
-  "casesCaseDocuments_documentId": "document ID",
   "casesCaseDocuments_documents": "Documents",
   "casesCaseDocuments_documentsCouldNotBeLoaded": "Documents could not be loaded",
   "casesCaseDocuments_documentsDocumentsCount": "Documents, {documentsCount}",
