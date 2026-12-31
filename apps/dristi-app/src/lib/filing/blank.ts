@@ -306,6 +306,10 @@ type CaseType = FilingDraft["caseType"];
  * PSS Act: the one document every failed debit needs, its return memo (`DCM-P2`). Debits
  * use the cheques' upload groups: group `i` holds failed debit `i`'s memo.
  */
+/** A failed debit's return memo hint. `DOC_HINTS` speaks of a cheque, so this one stands. */
+export const DEBIT_RETURN_MEMO_HINT =
+  "The bank's or payment aggregator's memo with the return reason.";
+
 export function intakeDebitGroup(n: number): IntakeGroup {
   return {
     n,
@@ -314,7 +318,7 @@ export function intakeDebitGroup(n: number): IntakeGroup {
         key: `c${n}m`,
         docType: "return-memo",
         label: "Return memo",
-        desc: "The bank's or payment aggregator's memo with the return reason.",
+        desc: DEBIT_RETURN_MEMO_HINT,
         required: true,
         file: null,
       },

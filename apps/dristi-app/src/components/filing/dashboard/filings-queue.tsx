@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightIcon,
@@ -31,6 +32,7 @@ import {
 import { money } from "@/lib/filing/format";
 import { NEW_FILING } from "@/lib/filing/steps";
 import { cn } from "@/lib/utils";
+import { translateText } from "@/i18n/translate-text";
 import { withOrigin } from "@/lib/nav/origin";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { RegisterTrayCard, useOneOpen } from "@/components/cases/register-card";
@@ -188,6 +190,7 @@ export function FilingsQueue({
       the row (or the selection) only names what it acts on. */
   onBulk: (kind: "sign" | "pay", rows: QueueRow[]) => void;
 }) {
+  const t = useTranslations();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -431,7 +434,7 @@ export function FilingsQueue({
     >
       {TAB_SORTS[view.tab].map((option) => (
         <NativeSelectOption key={option.value} value={option.value}>
-          {option.label}
+          {translateText(t, option.label)}
         </NativeSelectOption>
       ))}
     </NativeSelect>
@@ -973,7 +976,7 @@ export function FilingsQueue({
                   measure: count,
                   label: (
                     <>
-                      {entry.label}
+                      {translateText(t, entry.label)}
                       <span className="tabular-nums text-muted-foreground">{count}</span>
                     </>
                   ),

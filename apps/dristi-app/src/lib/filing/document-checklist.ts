@@ -14,7 +14,7 @@
  * file added beside the Cheque form is the one the step shows.
  */
 
-import { DOC_HINTS } from "./blank";
+import { DEBIT_RETURN_MEMO_HINT, DOC_HINTS } from "./blank";
 import { targetForRow, type DocumentTarget } from "./case-documents";
 import { documentsProgress, resolveIntakeSlot } from "./selectors";
 import type {
@@ -141,7 +141,7 @@ function fromSlot(
     sourceGroup,
     name,
     shortName: withoutRecord(name, recordSuffix(draft, slot.key)),
-    hint: DOC_HINTS[slot.docType] ?? slot.desc,
+    hint: slot.desc === DEBIT_RETURN_MEMO_HINT ? slot.desc : (DOC_HINTS[slot.docType] ?? slot.desc),
     required: row?.required ?? false,
     file: slot.file,
     syncing: !!slot.syncing,

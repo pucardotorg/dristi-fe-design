@@ -33,6 +33,7 @@ import { useTranslations } from "next-intl";
 import {
   blankCheque,
   blankComplainant,
+  blankDebit,
   blankNotice,
   type CaseRecordKind,
 } from "@/lib/filing/blank";
@@ -71,6 +72,8 @@ export function StartSection() {
   const t = useTranslations();
   const { draft, update, hrefFor } = useFiling();
   const locked = documentsLocked(draft);
+  // A PSS Act draft's first cards are its failed debits, not cheques (brief §8).
+  const pss = draft.caseType === "pss25";
   const slots = useDocumentSlots();
   const removeRecord = useRemoveCaseRecord();
 
@@ -87,6 +90,8 @@ export function StartSection() {
   const name = (kind: RecordKind, record: number) => {
     const many = countOf(kind) > 1;
     const n = String(record + 1);
+    if (kind === "cheque" && pss)
+      return many ? t("startSection_failedDebitN", { n }) : t("startSection_failedDebit");
     if (kind === "cheque")
       return many ? t("startSection_chequeN", { n }) : t("startSection_cheque");
     if (kind === "notice")
@@ -97,7 +102,8 @@ export function StartSection() {
   const add = (kind: RecordKind) =>
     update((d) => {
       // The store keeps each record's document group in step (`syncIntakeCounts`).
-      if (kind === "cheque") d.cheques.push(blankCheque());
+      if (kind === "cheque" && pss) d.debits.push(blankDebit());
+      else if (kind === "cheque") d.cheques.push(blankCheque());
       else if (kind === "notice") d.notices.push(blankNotice());
       else d.complainants.push(blankComplainant());
     });
@@ -200,7 +206,9 @@ export function StartSection() {
       >
         <PlusIcon data-icon="inline-start" aria-hidden />
         {kind === "cheque"
-          ? t("startSection_addAnotherCheque")
+          ? pss
+            ? t("startSection_addAnotherFailedDebit")
+            : t("startSection_addAnotherCheque")
           : kind === "notice"
             ? t("startSection_addAnotherNotice")
             : t("startSection_addAnotherComplainant")}
@@ -209,7 +217,10 @@ export function StartSection() {
 
   /* main's sections, each under its own heading, in main's order. */
   const sections: { kind: StartCard["kind"]; heading: string }[] = [
-    { kind: "cheque", heading: t("startSection_theCheques") },
+    {
+      kind: "cheque",
+      heading: pss ? t("startSection_theFailedDebits") : t("startSection_theCheques"),
+    },
     { kind: "notice", heading: t("startSection_theDemandNotices") },
     { kind: "complainant", heading: t("startSection_theComplainants") },
     { kind: "case", heading: t("startSection_supportingDocuments") },
