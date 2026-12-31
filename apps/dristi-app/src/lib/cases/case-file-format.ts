@@ -1,8 +1,9 @@
 /**
- * The case file in the format set by case-file.md (dristi-be PRDs, v30): sections in
- * the order the state's format gives (§6.2), documents numbered under them (§2), the
- * documents linked to each one level below it (CFL-03), and Exhibits built from the
- * exhibit numbers given on the case (CFL-09, CFL-31).
+ * The case file in the format set by case-file.md (dristi-be PRDs, v42): sections in
+ * the order the state's format gives (§6.1, §6.2), documents numbered under them (§2),
+ * the documents linked to each one level below it (CFL-03), Exhibits built from the
+ * exhibit numbers given on the case (CFL-09, CFL-31), and Gujarat's All documents
+ * (§1, row 18).
  *
  * The documents come from the cases repository (`getCaseFile`); this module only lays
  * them out. A document shown in a second place (CFL-04) gets `<id>@<where>`: an exhibit
@@ -14,8 +15,11 @@ import type { CourtId } from "@/lib/court/profiles";
 import type { CaseFileNode } from "./case-file";
 import type { CaseFileCategory, CaseFileDocument } from "./types";
 
-/** A section of the case file: a category, or Exhibits, which is built from the others. */
-type SectionId = CaseFileCategory | "exhibits";
+/**
+ * A section of the case file: a category, or one built from the others: Exhibits, and
+ * Gujarat's All documents.
+ */
+type SectionId = CaseFileCategory | "exhibits" | "all-documents";
 
 /** The message keys for the case file's section and sub-section names. */
 export type CaseFileLabelKey =
@@ -27,6 +31,7 @@ export type CaseFileLabelKey =
   | "casesCaseFile_applications"
   | "casesCaseFile_orders"
   | "casesCaseFile_judgment"
+  | "casesCaseFile_roznama"
   | "casesCaseFile_roznamas"
   | "casesCaseFile_recordedStatements"
   | "casesCaseFile_processes"
@@ -34,6 +39,7 @@ export type CaseFileLabelKey =
   | "casesCaseFile_paymentReceipts"
   | "casesCaseFile_otherDocuments"
   | "casesCaseFile_exhibits"
+  | "casesCaseFile_allDocuments"
   | "casesCaseFile_ordersLinkedToOtherDocuments"
   | "casesCaseFile_independentOrders"
   | "casesCaseFile_exhibitsOfTheComplainant"
@@ -61,6 +67,7 @@ const SECTION_LABEL: Record<SectionId, CaseFileLabelKey> = {
   applications: "casesCaseFile_applications",
   orders: "casesCaseFile_orders",
   judgment: "casesCaseFile_judgment",
+  roznama: "casesCaseFile_roznama",
   roznamas: "casesCaseFile_roznamas",
   "recorded-statements": "casesCaseFile_recordedStatements",
   processes: "casesCaseFile_processes",
@@ -68,6 +75,7 @@ const SECTION_LABEL: Record<SectionId, CaseFileLabelKey> = {
   "payment-receipts": "casesCaseFile_paymentReceipts",
   "other-documents": "casesCaseFile_otherDocuments",
   exhibits: "casesCaseFile_exhibits",
+  "all-documents": "casesCaseFile_allDocuments",
 };
 
 /** Categories whose documents can be marked as evidence (§1.2). */
@@ -79,13 +87,36 @@ const MARKABLE: ReadonlySet<CaseFileCategory> = new Set([
   "other-documents",
 ]);
 
-/** Synopsis, Complaint and Judgment hold one document, numbered as the section (CFL-02). */
-const SINGLE: ReadonlySet<SectionId> = new Set(["synopsis", "complaint", "judgment"]);
+/** Synopsis, Complaint, Judgment and Consolidated Roznama hold one document, numbered as the section (CFL-02). */
+const SINGLE: ReadonlySet<SectionId> = new Set(["synopsis", "complaint", "judgment", "roznama"]);
 
-/** §6.2: Gujarat's starting format. */
+/**
+ * §6.1: Gujarat's starting format. The two Roznama sections only where the state has
+ * Roznamas (order-generation.md §5.3). All documents is Gujarat's custom section (§1,
+ * row 18), so Gujarat leaves out Original filing documents and Other documents, which
+ * it holds.
+ */
 const GUJARAT: SectionId[] = [
   "synopsis",
+  "roznama",
+  "exhibits",
+  "orders",
+  "all-documents",
+  "complaint",
+  "affidavits",
+  "applications",
+  "judgment",
+  "recorded-statements",
+  "processes",
+  "bail-bonds",
+  "vakalatnamas",
+  "payment-receipts",
   "roznamas",
+];
+
+/** §6.1: Kerala's starting format. No Roznama sections: Kerala has no Roznamas. */
+const KERALA: SectionId[] = [
+  "synopsis",
   "complaint",
   "original-filing",
   "affidavits",
@@ -100,9 +131,6 @@ const GUJARAT: SectionId[] = [
   "other-documents",
   "payment-receipts",
 ];
-
-/** §6.2 and §6.1: Kerala is Gujarat's order without Roznamas, a section only where Roznama is a separate document. */
-const KERALA = GUJARAT.filter((section) => section !== "roznamas");
 
 /** Punjab & Haryana: Kerala's order with Orders moved up, straight after Synopsis. */
 const PUNJAB_HARYANA: SectionId[] = [
@@ -187,6 +215,18 @@ const SAMPLE_EXHIBITS: Record<CourtId, Record<string, string>> = {
   },
 };
 
+/** The categories Gujarat's All documents takes its documents from (case-file.md §1, row 18). */
+const ALL_DOCUMENTS_FROM: ReadonlySet<CaseFileCategory> = new Set([
+  "complaint",
+  "original-filing",
+  "vakalatnamas",
+  "affidavits",
+  "applications",
+  "recorded-statements",
+  "bail-bonds",
+  "other-documents",
+]);
+
 type LinkedKind = "attachments" | "objections" | "reports" | "orders";
 
 /** §6.2, "Linked to each document, in order": the kinds of linked document a section shows under each document. */
@@ -227,6 +267,12 @@ function markable(doc: CaseFileDocument): boolean {
 function named(doc: CaseFileDocument, exhibitFor: ExhibitFor): string {
   const exhibit = exhibitFor(doc.id);
   return exhibit ? `${doc.name} (${exhibit})` : doc.name;
+}
+
+/** The day a document came into the case: its `filed` date, or the date its name ends with. */
+function filedOn(doc: CaseFileDocument): number {
+  const date = doc.filed ?? /(\d{1,2} [A-Z][a-z]+ \d{4})$/.exec(doc.name)?.[1];
+  return date ? Date.parse(date) : Number.POSITIVE_INFINITY;
 }
 
 /** The sequence an exhibit number belongs to, the witness for a witness-based one, and its running number. */
@@ -421,6 +467,12 @@ export function caseFileTree(
           groups.push({ id: sequence.id, key: sequence.key, docs: inSequence });
         }
       }
+      /* CFL-07: a state with only one sequence has no sub-sections; its exhibits are
+         numbered directly under Exhibits. */
+      if (EXHIBIT_SEQUENCES[court].length === 1) {
+        const docs = groups.flatMap((group) => group.docs).sort((a, b) => seq(a).n - seq(b).n);
+        return folder(section, number, key, numbered(docs, number, section, section));
+      }
       return folder(
         section,
         number,
@@ -436,6 +488,31 @@ export function caseFileTree(
             group.values,
           );
         }),
+      );
+    }
+
+    if (section === "all-documents") {
+      /* §1, row 18: the documents of these categories in one sequence, in the order they
+         came into the case, not grouped by category. On the same day, the order they
+         came in: the complaint, then the documents filed with it in filing order. Under
+         each, what its own section shows under it. */
+      const all = documents
+        .map((doc, order) => ({ doc, order }))
+        .filter(
+          ({ doc }) =>
+            ALL_DOCUMENTS_FROM.has(doc.category) &&
+            !doc.submittedWith &&
+            !doc.objectsTo &&
+            !doc.reportOn,
+        )
+        .sort((a, b) => filedOn(a.doc) - filedOn(b.doc) || a.order - b.order);
+      return folder(
+        section,
+        number,
+        key,
+        all.map(({ doc }, docIndex) =>
+          docNode(doc, `${doc.id}${COPY}${section}`, `${number}.${docIndex + 1}`, doc.category),
+        ),
       );
     }
 

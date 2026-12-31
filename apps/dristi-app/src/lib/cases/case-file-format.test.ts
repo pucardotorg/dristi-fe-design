@@ -79,14 +79,39 @@ function byNumber(nodes: CaseFileNode[], number: string): CaseFileNode | undefin
   return undefined;
 }
 
-describe("case file format (case-file.md §2, §6.2)", () => {
-  it("puts Roznamas second in Gujarat and leaves it out elsewhere", () => {
+describe("case file format (case-file.md §2, §6.1, §6.2)", () => {
+  it("lays Gujarat out in v42's order, with All documents and no Original filing or Other documents (§6.1)", () => {
     const gujarat = caseFileTree("gujarat", DOCS, none, label);
+    assert.deepEqual(
+      gujarat.map((node) => node.id),
+      [
+        "synopsis",
+        "roznama",
+        "exhibits",
+        "orders",
+        "all-documents",
+        "complaint",
+        "affidavits",
+        "applications",
+        "judgment",
+        "recorded-statements",
+        "processes",
+        "bail-bonds",
+        "vakalatnamas",
+        "payment-receipts",
+        "roznamas",
+      ],
+    );
+    assert.equal(gujarat[1].label, "roznama");
+    assert.equal(gujarat[14].label, "roznamas");
+  });
+
+  it("leaves both Roznama sections and All documents out of Kerala", () => {
     const kerala = caseFileTree("kerala", DOCS, none, label);
-    assert.equal(gujarat.length, 15);
-    assert.equal(gujarat[1].label, "roznamas");
     assert.equal(kerala.length, 14);
-    assert.ok(!kerala.some((node) => node.id === "roznamas"));
+    for (const id of ["roznama", "roznamas", "all-documents"]) {
+      assert.ok(!kerala.some((node) => node.id === id), id);
+    }
   });
 
   it("puts Orders second in Punjab & Haryana, after Synopsis", () => {
@@ -153,11 +178,12 @@ describe("case file format (case-file.md §2, §6.2)", () => {
        first numbers of each sequence. */
     const markedAs = (number: string) => (id: string) => (id === "cheque" ? number : undefined);
     const gujarat = caseFileTree("gujarat", DOCS, markedAs("E12"), label);
-    assert.equal(byNumber(gujarat, "4.1")?.label, "Cheque (E12)");
+    assert.equal(byNumber(gujarat, "5.2")?.label, "Cheque (E12)", "in All documents");
+    /* CFL-07: Gujarat has one sequence, so no sub-section. */
     const exhibits = gujarat.find((node) => node.id === "exhibits")?.children;
     assert.deepEqual(
-      exhibits?.map((part) => [part.label, part.children?.map((node) => node.id)]),
-      [["exhibits", ["cheque@exhibits"]]],
+      exhibits?.map((node) => [node.number, node.id]),
+      [["3.1", "cheque@exhibits"]],
     );
     const kerala = caseFileTree("kerala", DOCS, markedAs("Ext.P7"), label);
     assert.deepEqual(
@@ -221,12 +247,82 @@ describe("case file sandbox data", () => {
       ["courtExhibits", 1],
       ["materialObjects", 1],
     ]);
-    assert.deepEqual(subSections("gujarat"), [["exhibits", 11]]);
+    /* Gujarat has one sequence: its exhibits sit directly under Exhibits (CFL-07). */
+    const gujaratExhibits = caseFileTree("gujarat", documents, none, label).find(
+      (node) => node.id === "exhibits",
+    )?.children;
+    assert.equal(gujaratExhibits?.length, 11);
+    assert.deepEqual(
+      gujaratExhibits?.slice(0, 2).map((node) => [node.number, node.label]),
+      [
+        ["3.1", "Cheque (E1)"],
+        ["3.2", "Cheque return memo (E2)"],
+      ],
+    );
     assert.deepEqual(subSections("punjab-haryana"), [
       ["exhibitsThroughWitness CW1", 5],
       ["exhibitsThroughWitness CW2", 1],
       ["exhibitsThroughWitness DW1", 3],
     ]);
+  });
+
+  it("numbers Gujarat's Consolidated Roznama as its section, one document", async () => {
+    const documents = await new SandboxCasesRepository().getCaseFile("c-1001");
+    const roznama = caseFileTree("gujarat", documents, none, label)[1];
+    assert.deepEqual(
+      [roznama.id, roznama.number, roznama.children],
+      ["roznama-table", "2", undefined],
+    );
+    assert.equal(roznama.href, "/case-file/24-roznama-table.pdf");
+  });
+
+  it("lists Gujarat's All documents in the order they came in, complaint first (§1, row 18)", async () => {
+    const documents = await new SandboxCasesRepository().getCaseFile("c-1001");
+    const all = caseFileTree("gujarat", documents, none, label).find(
+      (node) => node.id === "all-documents",
+    );
+    const ids = all?.children?.map((node) => caseFileBaseId(node.id)) ?? [];
+    assert.deepEqual(ids.slice(0, 5), [
+      "complaint",
+      "dishonoured-cheque",
+      "cheque-return-memo",
+      "legal-demand-notice",
+      "proof-of-dispatch",
+    ]);
+    const categories = new Set(ids.map((id) => documents.find((doc) => doc.id === id)?.category));
+    assert.deepEqual([...categories].sort(), [
+      "affidavits",
+      "applications",
+      "bail-bonds",
+      "complaint",
+      "original-filing",
+      "other-documents",
+      "recorded-statements",
+      "vakalatnamas",
+    ]);
+    const filed = ids.map((id) => {
+      const doc = documents.find((item) => item.id === id);
+      return Date.parse(doc?.filed ?? doc?.name.split(" - ").pop() ?? "");
+    });
+    assert.ok(
+      filed.every((day, index) => index === 0 || filed[index - 1] <= day),
+      "in date order",
+    );
+    assert.ok(!ids.includes("bail-surety-id"), "an attachment sits under its application");
+    const bail = all?.children?.find((node) => node.id === "application-bail@all-documents");
+    assert.deepEqual(
+      bail?.children?.map((node) => caseFileBaseId(node.id)),
+      ["bail-surety-id", "bail-solvency", "order-appearance-plea-bail"],
+      "under an application: its attachments, then its orders",
+    );
+    const advancement = all?.children?.find(
+      (node) => node.id === "application-advancement@all-documents",
+    );
+    assert.deepEqual(
+      advancement?.children?.map((node) => caseFileBaseId(node.id)),
+      ["advancement-bank-letter", "objection-advancement", "order-day-evidence-complainant"],
+      "an application's objection after its attachments",
+    );
   });
 
   it("knows the sample case's own exhibit numbers, so they are not marked again", () => {

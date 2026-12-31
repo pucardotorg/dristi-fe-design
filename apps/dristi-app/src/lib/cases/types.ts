@@ -141,6 +141,7 @@ export type CaseFileCategory =
   | "applications"
   | "orders"
   | "judgment"
+  | "roznama"
   | "roznamas"
   | "recorded-statements"
   | "processes"
@@ -172,4 +173,10 @@ export type CaseFileDocument = {
   objectsTo?: string;
   /** An execution report: the id of the process it reports on. */
   reportOn?: string;
+  /**
+   * The day it came into the case, where its name carries no date, as "12 June 2025":
+   * the document date printed on its PDF. Orders the All documents section (case-file.md
+   * §1, row 18).
+   */
+  filed?: string;
 };
