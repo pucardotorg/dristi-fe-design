@@ -45,7 +45,7 @@ const CATEGORY_LABEL: Record<CategoryId, string> = {
   applications: "Applications",
   orders: "Orders",
   judgment: "Judgment",
-  roznama: "Roznama",
+  roznama: "Consolidated Roznama",
   roznamas: "Individual Roznama PDFs",
   "recorded-statements": "Recorded statements",
   processes: "Processes",
@@ -65,7 +65,7 @@ const MARKABLE: ReadonlySet<CategoryId> = new Set([
   "other-documents",
 ]);
 
-/** Synopsis, Complaint, Judgment and Roznama hold one document, numbered as the section (CFL-02). */
+/** Synopsis, Complaint, Judgment and Consolidated Roznama hold one document, numbered as the section (CFL-02). */
 const SINGLE: ReadonlySet<CategoryId> = new Set(["synopsis", "complaint", "judgment", "roznama"]);
 
 const PDF = {
@@ -355,15 +355,13 @@ const DOCUMENTS: Doc[] = [
   },
 
   /* Gujarat: one document with a table of all the Roznamas on the case. Its format
-     is not yet set (case-file.md Q-12), so the PDF is a placeholder. It is
-     brought up to date with each Roznama, so it takes the latest one's date. */
+     is not yet set (case-file.md Q-12), so the PDF is a placeholder. */
   {
     id: "roznama-table",
-    name: "Roznama",
+    name: "Consolidated Roznama",
     href: "/case-file/24-roznama-table.pdf",
     docket: false,
     category: "roznama",
-    filed: "5 May 2026",
   },
 
   /* Gujarat: the Roznama of each order, and a Roznama-type order for each
@@ -611,8 +609,10 @@ const DOCUMENTS: Doc[] = [
 type Section = { category: CategoryId };
 
 /**
- * §6.2: the starting format for each state. Roznama and Individual Roznama PDFs
- * only where the court setting is Yes (§6.1); All documents in Gujarat only.
+ * §6.1: the starting format for each state. The two Roznama sections only where the
+ * state has Roznamas (order-generation.md §5.3); All documents is Gujarat's custom
+ * section (§1, row 18), so Gujarat leaves out Original filing documents and Other
+ * documents, which it holds.
  */
 const FORMAT: Record<CourtId, Section[]> = {
   gujarat: [
@@ -622,7 +622,6 @@ const FORMAT: Record<CourtId, Section[]> = {
     "orders",
     "all-documents",
     "complaint",
-    "original-filing",
     "affidavits",
     "applications",
     "judgment",
@@ -630,7 +629,6 @@ const FORMAT: Record<CourtId, Section[]> = {
     "processes",
     "bail-bonds",
     "vakalatnamas",
-    "other-documents",
     "payment-receipts",
     "roznamas",
   ].map((category) => ({ category: category as CategoryId })),
@@ -712,6 +710,18 @@ export function caseFileFormatDoc(value: string | string[] | undefined): string 
 function named(doc: Doc, exhibit: string | undefined): string {
   return exhibit ? `${doc.name} (${exhibit})` : doc.name;
 }
+
+/** The categories Gujarat's All documents takes its documents from (case-file.md §1, row 18). */
+const ALL_DOCUMENTS_FROM: ReadonlySet<CategoryId> = new Set([
+  "complaint",
+  "original-filing",
+  "vakalatnamas",
+  "affidavits",
+  "applications",
+  "recorded-statements",
+  "bail-bonds",
+  "other-documents",
+]);
 
 type LinkedKind = "attachments" | "objections" | "reports" | "orders";
 
@@ -935,6 +945,17 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
           groups.push({ id: sequence.id, label: sequence.label, docs: inSequence });
         }
       }
+      /* CFL-07: a state with only one sequence has no sub-sections; its exhibits
+         are numbered directly under Exhibits. */
+      if (EXHIBIT_SEQUENCES[court].length === 1) {
+        const docs = groups.flatMap((group) => group.docs).sort((a, b) => seq(a).n - seq(b).n);
+        return folder(
+          category,
+          number,
+          label,
+          numbered(docs, number, category, exhibitFor, category),
+        );
+      }
       return folder(
         category,
         number,
@@ -949,23 +970,29 @@ export function caseFileTree(court: CourtId, storedExhibitFor: ExhibitFor): Case
     }
 
     if (category === "all-documents") {
-      /* CFL-36: every document once, in the order it came into the case; on the
-         same day, in the order of the list above. Nothing is shown under them. */
-      const all = DOCUMENTS.map((doc, order) => ({ doc, order })).sort(
-        (a, b) => filedOn(a.doc) - filedOn(b.doc) || a.order - b.order,
-      );
+      /* §1, row 18: the documents of these categories in one sequence, in the
+         order they came into the case, not grouped by category. On the same day,
+         the order of the list above: the complaint, then the documents filed with
+         it in filing order. Under each, what its own section shows under it. */
+      const all = DOCUMENTS.map((doc, order) => ({ doc, order }))
+        .filter(
+          ({ doc }) =>
+            ALL_DOCUMENTS_FROM.has(doc.category) && !doc.parent && !doc.objectsTo && !doc.reportOn,
+        )
+        .sort((a, b) => filedOn(a.doc) - filedOn(b.doc) || a.order - b.order);
       return folder(
         category,
         number,
         label,
-        all.map(({ doc }, docIndex) => ({
-          id: `${doc.id}${COPY}${category}`,
-          number: `${number}.${docIndex + 1}`,
-          label: named(doc, exhibitFor(doc.id)),
-          href: doc.href,
-          page: doc.page,
-          docket: doc.docket,
-        })),
+        all.map(({ doc }, docIndex) =>
+          docNode(
+            doc,
+            `${doc.id}${COPY}${category}`,
+            `${number}.${docIndex + 1}`,
+            doc.category,
+            exhibitFor,
+          ),
+        ),
       );
     }
 
