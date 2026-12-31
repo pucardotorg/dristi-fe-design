@@ -7,7 +7,7 @@
  */
 
 import { addDays, daysBetween, todayIso } from "./format";
-import { IFSC_PATTERN } from "./lookups";
+import { IFSC_PATTERN } from "./patterns";
 import { S25_SAFE_REASONS } from "./options";
 import type { DemandNotice, FailedDebit, FilingDraft, ISODate, Mandate } from "./types";
 

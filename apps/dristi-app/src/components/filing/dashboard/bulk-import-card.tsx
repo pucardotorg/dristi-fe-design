@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { SandboxPushMenu } from "@/components/bulk/sandbox-push";
+import { StatusLine } from "@/components/feedback";
 import { EntryHead, EntryOption, OPTION_TRAY } from "./start-filing-card";
 
 /**
@@ -39,6 +40,10 @@ export type BulkBatch = {
 
 const UPLOAD = `${FILINGS_HOME}/bulk/upload`;
 const BATCHES = `${FILINGS_HOME}/bulk`;
+/** Every batch a client's system sent, opened and not (owner, 2026-12-29). */
+const API_BATCHES = `${BATCHES}?view=all&source=api`;
+
+const newBatches = (n: number) => `${n} new ${n === 1 ? "batch" : "batches"}`;
 
 /**
  * Bulk filing's entry, the same shape as New filing (owner, 2026-11-11): its options are the
@@ -48,9 +53,12 @@ const BATCHES = `${FILINGS_HOME}/bulk`;
  */
 export function BulkImportCard({
   needAction = 0,
+  newFromApi = 0,
 }: {
   batch?: BulkBatch | null;
   needAction?: number;
+  /** Batches a client's system sent that nobody has opened yet. */
+  newFromApi?: number;
 }) {
   const [api, setApi] = React.useState(false);
   const titleId = React.useId();
@@ -90,11 +98,18 @@ export function BulkImportCard({
             icon={PlugIcon}
             title="From a client's system"
             caption="Their system sends the cases through the Bulk Filing API"
+            badge={
+              newFromApi ? (
+                <Badge variant="info" className="shrink-0 tabular-nums">
+                  {newBatches(newFromApi)}
+                </Badge>
+              ) : null
+            }
           />
         </li>
       </ul>
 
-      <ApiDialog open={api} onOpenChange={setApi} />
+      <ApiDialog open={api} onOpenChange={setApi} newFromApi={newFromApi} />
     </Card>
   );
 }
@@ -106,9 +121,11 @@ export function BulkImportCard({
 function ApiDialog({
   open,
   onOpenChange,
+  newFromApi,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  newFromApi: number;
 }) {
   const [copied, setCopied] = React.useState(false);
   const endpoint =
@@ -139,6 +156,11 @@ function ApiDialog({
             batch in All batches, ready for you to check and file.
           </DialogDescription>
         </DialogHeader>
+        {newFromApi ? (
+          <StatusLine tone="info">
+            {`${newBatches(newFromApi)} arrived from a client's system.`}
+          </StatusLine>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           {/* Sandbox: a push as their system would send it, at scale, beside the address it uses. */}
           <div className="flex items-center justify-between gap-3">
@@ -154,10 +176,9 @@ function ApiDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" asChild>
-            <Link href={BATCHES}>View all batches</Link>
+          <Button asChild>
+            <Link href={API_BATCHES}>View batches</Link>
           </Button>
-          <Button onClick={() => onOpenChange(false)}>Done</Button>
         </DialogFooter>
       </ChromeDialogContent>
     </Dialog>
