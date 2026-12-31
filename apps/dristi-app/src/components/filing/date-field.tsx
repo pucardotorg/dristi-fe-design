@@ -19,6 +19,7 @@ export function DateField({
   ariaLabel,
   className,
   id,
+  maxDate,
 }: {
   value: ISODate;
   onChange: (iso: ISODate) => void;
@@ -26,6 +27,8 @@ export function DateField({
   ariaLabel?: string;
   className?: string;
   id?: string;
+  /** The latest day the calendar offers; later days are greyed out. */
+  maxDate?: ISODate;
 }) {
   const t = useTranslations();
   const disabled = useLockedDisabled();

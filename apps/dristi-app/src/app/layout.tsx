@@ -15,6 +15,8 @@ import "./globals.css";
 import "./chrome.css";
 /* A state's own brand colour (Gujarat's navy), keyed off `data-brand-hue` below. */
 import "./court-palette.css";
+import { FlagsProvider } from "@/components/flags/flags-provider";
+import { getFlags } from "@/lib/flags/server";
 /* How a success, failure, warning or notice arrives (components/feedback). */
 
 /** The tab title names the product the state runs — SARAS 2.0 in Gujarat, never DRISTI. */
@@ -42,6 +44,8 @@ export default async function RootLayout({
   // still shows the chosen language as selected.
   const locale = await getLocale();
   const language = parseLanguageCode((await cookies()).get(LOCALE_COOKIE)?.value);
+  // Feature flags, read on the server per request (`lib/flags`), for `useFlag()`.
+  const flags = getFlags();
 
   return (
     <html
@@ -67,7 +71,9 @@ export default async function RootLayout({
               {/* Above both route groups, so office access given on a case
                   (/cases) is still there on the People page (/people). */}
               <AccessProvider>
-                <FeedbackProvider>{children}</FeedbackProvider>
+                <FeedbackProvider>
+                  <FlagsProvider flags={flags}>{children}</FlagsProvider>
+                </FeedbackProvider>
               </AccessProvider>
             </CourtProvider>
           </LocaleProvider>

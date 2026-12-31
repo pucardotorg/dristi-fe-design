@@ -18,6 +18,7 @@
 import { IS_SANDBOX } from "@/lib/data/source";
 
 import { blankCheque, buildDocumentGroups, createBlankDraft, intakeChequeGroup } from "./blank";
+import { CORRECTION_HYDRATION_VERSION, correctionDraftId } from "./correction-draft";
 import { getRepository } from "./data";
 import type { FilingDraft, IntakeSlot, StoredFileRef } from "./types";
 
@@ -26,10 +27,21 @@ import {
   SCRUTINY_DRAFT_ID,
   SCRUTINY_DRAFT_ID_LAKSHMI,
   SCRUTINY_DRAFT_ID_RAFI,
+  SCRUTINY_CASE_ID,
+  SCRUTINY_CASE_ID_LAKSHMI,
+  SCRUTINY_CASE_ID_RAFI,
   SCRUTINY_FILES,
   EXTRA_RETURNS,
   type ExtraReturn,
 } from "@/lib/tasks/scrutiny-return";
+
+/** Maps each demo draftId to its case id, for seeding correction drafts. */
+const CASE_ID_FOR_DRAFT: Readonly<Record<string, string>> = {
+  [SCRUTINY_DRAFT_ID]: SCRUTINY_CASE_ID,
+  [SCRUTINY_DRAFT_ID_LAKSHMI]: SCRUTINY_CASE_ID_LAKSHMI,
+  [SCRUTINY_DRAFT_ID_RAFI]: SCRUTINY_CASE_ID_RAFI,
+  ...Object.fromEntries(EXTRA_RETURNS.map((e) => [e.draftId, e.caseId])),
+};
 
 /** Page geometry of the drawn uploads. */
 const W = 900;
@@ -414,15 +426,34 @@ export function ensureScrutinyDraft(draftId: string): Promise<FilingDraft | null
       const repo = getRepository();
       const existing = await repo.getDraft(draftId);
       await Promise.all(Object.values(SCRUTINY_FILES).map(ensureFile));
+      let draft: FilingDraft;
       if (existing) {
         // Seeded before returns were marked: mark it now, so it stays off Drafts.
-        if (existing.scrutinyReturn) return existing;
-        const marked = { ...existing, scrutinyReturn: { resubmittedAt: null } };
-        await repo.putDraft(marked);
-        return marked;
+        if (existing.scrutinyReturn) {
+          draft = existing;
+        } else {
+          draft = { ...existing, scrutinyReturn: { resubmittedAt: null } };
+          await repo.putDraft(draft);
+        }
+      } else {
+        draft = build();
+        await repo.putDraft(draft);
       }
-      const draft = build();
-      await repo.putDraft(draft);
+      // Seed the correction draft for the backend route (/filings/returned/[caseId]) so
+      // ensureCorrectionDraft finds it without needing a real SandboxCase.
+      const caseId = CASE_ID_FOR_DRAFT[draftId];
+      if (caseId) {
+        const corrId = correctionDraftId(caseId);
+        const existingCorr = await repo.getDraft(corrId);
+        if (existingCorr?.correctionHydration !== CORRECTION_HYDRATION_VERSION) {
+          await repo.putDraft({
+            ...draft,
+            id: corrId,
+            caseId,
+            correctionHydration: CORRECTION_HYDRATION_VERSION,
+          });
+        }
+      }
       return draft;
     })().catch(() => null);
     seeding.set(draftId, pending);
@@ -446,12 +477,24 @@ export async function reseedScrutinyDraft(draftId: string): Promise<FilingDraft 
   try {
     await Promise.all(Object.values(SCRUTINY_FILES).map(ensureFile));
     const draft = build();
-    await getRepository().putDraft(draft);
+    const repo = getRepository();
+    await repo.putDraft(draft);
     seeding.set(draftId, Promise.resolve(draft));
     try {
       window.localStorage.removeItem(`dristi:scrutiny-originals:${draftId}`);
     } catch {
       /* storage refused: nothing kept to clear */
+    }
+    // Also reseed the correction draft so the backend route opens fresh each time.
+    const caseId = CASE_ID_FOR_DRAFT[draftId];
+    if (caseId) {
+      const corrId = correctionDraftId(caseId);
+      await repo.putDraft({
+        ...draft,
+        id: corrId,
+        caseId,
+        correctionHydration: CORRECTION_HYDRATION_VERSION,
+      });
     }
     return draft;
   } catch {

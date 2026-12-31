@@ -14,16 +14,40 @@
 import type {
   EsignTransaction,
   SandboxSigningOutcome,
+  SigningMethod,
   SigningRequest,
   StartSigningInput,
 } from "../types";
 
 export interface EsignRepository {
+  /** The ways to sign the backend offers right now (Aadhaar e-sign as `cdac`, …). */
+  listSigningMethods(signal?: AbortSignal): Promise<SigningMethod[]>;
+
   /** Open a signing attempt; returns the form the browser posts to the provider. */
   startSigning(input: StartSigningInput): Promise<SigningRequest>;
 
+  /**
+   * Send an attempt that failed or was left unfinished back to the provider, as the same
+   * transaction; returns the form the browser posts to the provider again. Refused once
+   * the attempt has succeeded.
+   */
+  retrySigning(transactionId: string): Promise<SigningRequest>;
+
   /** One signing attempt and where it stands. */
   getTransaction(transactionId: string, signal?: AbortSignal): Promise<EsignTransaction>;
+
+  /**
+   * Have the DSC utility on this computer sign an attempt opened with `completion`
+   * `CLIENT_SIGNATURE`; returns its detached signature (base64). Rejects with a
+   * `DscAgentError` when the utility can't be reached or doesn't sign.
+   */
+  signWithDscAgent(request: SigningRequest, signal?: AbortSignal): Promise<string>;
+
+  /**
+   * Hand the DSC's signature to the backend, which checks it against the document and
+   * stores the signed copy; returns the attempt, `SUCCESS` with its signed file.
+   */
+  completeSigning(transactionId: string, pkcs7: string): Promise<EsignTransaction>;
 
   /**
    * The sandbox's stand-in provider page reporting what the person chose, as C-DAC's

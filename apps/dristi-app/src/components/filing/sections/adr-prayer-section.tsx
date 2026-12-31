@@ -19,6 +19,7 @@ import { adrPrayerDetails } from "@/lib/filing/details";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useContinue } from "@/lib/filing/use-continue";
+import { useSaveOnChoice } from "@/lib/filing/use-autosave";
 import { useDetailsSection } from "@/lib/filing/use-details-section";
 import type { AdrPrayer } from "@/lib/filing/types";
 import { FilingFooter } from "@/components/filing/filing-footer";
@@ -55,6 +56,9 @@ export function AdrPrayerSection() {
       d.adr[key] = value;
     });
 
+  // The ADR answer and a generated format save as they land (`useSaveOnChoice`).
+  const saveChoice = useSaveOnChoice(save, draft);
+
   /* Save the section to the case, then move on. A save failure keeps the filer here with
      the reason, so the data loss is visible. */
   const continueHref = next ? hrefFor(next) : undefined;
@@ -73,7 +77,10 @@ export function AdrPrayerSection() {
           <FormField asGroup label={t(ADR_QUESTION)}>
             <Segmented
               value={adr.adr}
-              onValueChange={(v) => set("adr", v)}
+              onValueChange={(v) => {
+                set("adr", v);
+                saveChoice();
+              }}
               options={ADR_OPTIONS}
               ariaLabel={t(ADR_QUESTION)}
             />
@@ -93,12 +100,13 @@ export function AdrPrayerSection() {
               value={adr.otherDetails}
               formatId={adr.detailsFormat}
               onChange={(html) => set("otherDetails", html)}
-              onGenerate={(formatId, html) =>
+              onGenerate={(formatId, html) => {
                 update((d) => {
                   d.adr.detailsFormat = formatId;
                   d.adr.otherDetails = html;
-                })
-              }
+                });
+                saveChoice();
+              }}
               ariaLabel={t(OTHER_DETAILS_QUESTION)}
             />
           </FormField>

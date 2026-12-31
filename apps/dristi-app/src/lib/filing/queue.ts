@@ -19,9 +19,11 @@ import { CASES } from "@/lib/cases/fixtures";
 import type { CaseRecord } from "@/lib/cases/types";
 import type { Case as TaskCase, Task } from "@/lib/tasks/types";
 import { fixHref } from "@/lib/tasks/routes";
+import type { ReturnedFiling } from "./data/repository";
 
 import { daysBetween, money, toDisplayDate } from "./format";
 import {
+  caseTitle,
   draftTitle,
   feeBill,
   limitationDeadline,
@@ -30,9 +32,9 @@ import {
   signatories,
   signingComplete,
 } from "./selectors";
-import { CASE_TYPE, caseTypeNames } from "./options";
-import { stepHref } from "./steps";
-import type { FilingDraft, Signatory, UserProfile } from "./types";
+import { CASE_TYPE, caseTypeNames, PSS_CASE_TYPE } from "./options";
+import { draftBase, NEW_PSS_FILING, payHref, stepHref } from "./steps";
+import type { CaseSummary, FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
 
 /** Tab names say what the filing is waiting on, in the advocate's words (owner, 2026-10-09). */
@@ -67,10 +69,11 @@ export type QueueRow = {
   info: { lead: string; sub?: string; tone: InfoTone };
   /** A count the info column shows as a chip instead of `info.lead`. Returned rows. */
   count?: number;
-  /** The case type's short label — "S138 of NIA". Every tab. */
+  /** The case type's short label — "S-138, NI Act". Every tab. */
   caseType?: string;
   /** When the draft was last touched. Drafts only. */
   progress?: { savedOn: string };
+
   /**
    * Whether the signed-in profile still has a signature to add. Pending-signature rows
    * only — this is what a bulk sign can actually act on: you cannot sign for a party who
@@ -79,7 +82,13 @@ export type QueueRow = {
   youPending?: boolean;
   /** The court fee still owed, in rupees. Pending-payment rows only — for the bulk total. */
   amount?: number;
-  action: { label: string; href: string };
+  /**
+   * Whether the signed-in person may pay this one. Pending-payment rows only; absent means
+   * yes. Only the filing side pays: a complainant matched by mobile sees the row, not the act.
+   */
+  payable?: boolean;
+  /** Absent on rows that have no destination yet — the row is then inert (non-clickable). */
+  action?: { label: string; href: string };
   /** When this row needs attention — ascending puts the most pressing first. */
   urgencyAt: string;
   /** When this row last moved — descending puts the freshest first. */
@@ -106,8 +115,8 @@ export type ColumnId = "ref" | "parties" | "caseType" | "court" | "info" | "prog
 /**
  * What each tab actually shows.
  *
- * Every tab carries a Case type column now that there is more than one (S138 of NIA,
- * S25 of PSA — owner, 2026-10-08). Court is gone from drafts — a draft has not chosen one.
+ * Every tab carries a Case type column now that there is more than one (S-138, NI Act,
+ * S-25, PSS Act — owner, 2026-10-08). Court is gone from drafts — a draft has not chosen one.
  *
  * Drafts split what used to be one "Time to file" cell into two questions a person asks
  * separately: by when (File by — the limitation date, or NA while the clock cannot start)
@@ -227,19 +236,21 @@ export const DEADLINE_WARNING_DAYS = 2;
  * under it: days left in plain ink, the last two days in warning ink, and a closed
  * window in the destructive ink with the condonation consequence spelled out.
  */
-export function draftClock(draft: FilingDraft): {
-  lead: string;
-  sub?: string;
-  tone: InfoTone;
-  dueOn: string;
-} {
+export function draftClock(draft: FilingDraft): DraftClock {
   const lim = limitationView(draft);
-  if (!lim.causeDate) {
+  return causeClock(lim.causeDate, lim.filingDate);
+}
+
+export type DraftClock = { lead: string; sub?: string; tone: InfoTone; dueOn: string };
+
+/** The File by cell from the cause of action date alone, filing on `filingDate`. */
+export function causeClock(causeDate: string | null | undefined, filingDate: string): DraftClock {
+  if (!causeDate) {
     return { lead: NO_DEADLINE, sub: "Notice dates not entered yet", tone: "default", dueOn: "" };
   }
 
-  const dueOn = limitationDeadline(lim.causeDate);
-  const left = daysBetween(lim.filingDate, dueOn);
+  const dueOn = limitationDeadline(causeDate);
+  const left = daysBetween(filingDate, dueOn);
   if (left === null) {
     return { lead: NO_DEADLINE, sub: "Notice dates not entered yet", tone: "default", dueOn: "" };
   }
@@ -270,7 +281,7 @@ function enteredSigning(draft: FilingDraft): boolean {
   return draft.sign.requestedAt !== null || draft.sign.mode === "upload";
 }
 
-/** "S138 of NIA" / "S25 of PSA" — the Case type column, on every tab. */
+/** "S-138, NI Act" / "S-25, PSS Act" — the Case type column, on every tab. */
 function caseTypeLabel(draft: FilingDraft): string {
   return caseTypeNames(draft.caseType).label;
 }
@@ -291,7 +302,12 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
           info,
           caseType,
           progress: { savedOn: toDisplayDate(draft.updatedAt.slice(0, 10)) },
-          action: { label: "Continue filing", href: stepHref(draft.id, draft.lastStep) },
+          action: {
+            label: "Continue filing",
+            // `/filings/<id>` resumes at the step this browser's progress names. A PSS Act
+            // draft has its own filing flow here, so it resumes the same way.
+            href: draftBase(draft.id),
+          },
           // A draft past its window keeps its real date rather than being pushed to the end:
           // it is the most pressing row on the tab, not a finished one.
           urgencyAt: dueOn || NO_URGENCY,
@@ -301,6 +317,33 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
         };
       })
   );
+}
+
+/**
+ * The Drafts tab, from the backend case list: the same row as `draftRows`, built from
+ * what the list returns. A row opens the draft at `/filings/<id>`, which resumes on the
+ * step the filer was last on. The backend has no way to delete a case yet, so these rows
+ * cannot be discarded.
+ */
+export function caseDraftRows(cases: CaseSummary[], today: string): QueueRow[] {
+  return cases.map((c) => {
+    const parties = caseTitle(c);
+    const { dueOn, ...info } = causeClock(c.causeOfActionDate, today);
+    const pss = c.caseType === PSS_CASE_TYPE.code;
+    return {
+      id: c.id,
+      parties,
+      court: "",
+      info,
+      caseType: pss ? PSS_CASE_TYPE.label : CASE_TYPE.label,
+      progress: { savedOn: toDisplayDate(c.updatedAt.slice(0, 10)) },
+      action: { label: "Continue filing", href: pss ? NEW_PSS_FILING : draftBase(c.id) },
+      urgencyAt: dueOn || NO_URGENCY,
+      recencyAt: c.updatedAt.slice(0, 10),
+      discardable: false,
+      haystack: `${parties} ${pss ? PSS_CASE_TYPE.label : CASE_TYPE.label}`.toLowerCase(),
+    };
+  });
 }
 
 /** Who is still asked to sign, read from the filer's own point of view. */
@@ -390,15 +433,37 @@ export function pendingPaymentRows(
     if (draft.scrutinyReturn) return [];
     if (!signingComplete(draft, profile)) return [];
     const parties = draftTitle(draft);
-    const amount = feeBill(draft, schedule).total;
     const since = (draft.sign.requestedAt ?? draft.updatedAt).slice(0, 10);
+    // Paid, but the case has not reached the court yet: nothing is owed, so it carries no
+    // amount (and cannot join a bulk payment) and its act is to check, not to pay.
+    const unfiled = draft.sign.paidNotFiled;
+    if (unfiled) {
+      return [
+        {
+          id: draft.id,
+          parties,
+          court: "",
+          info: {
+            lead: money(unfiled.amount),
+            sub: "Paid · not filed yet",
+            tone: "default",
+          },
+          action: { label: "Check filing", href: stepHref(draft.id, "sign") },
+          urgencyAt: since,
+          recencyAt: draft.updatedAt.slice(0, 10),
+          caseType: caseTypeLabel(draft),
+          haystack: parties.toLowerCase(),
+        },
+      ];
+    }
+    const amount = feeBill(draft, schedule).total;
     const row: QueueRow = {
       id: draft.id,
       parties,
       court: "",
       info: { lead: money(amount), tone: "default" },
       amount,
-      action: { label: "Pay court fee", href: stepHref(draft.id, "sign") },
+      action: { label: "Pay court fee", href: payHref(draft.id) },
       urgencyAt: since,
       recencyAt: draft.updatedAt.slice(0, 10),
       caseType: caseTypeLabel(draft),
@@ -406,6 +471,157 @@ export function pendingPaymentRows(
     };
     return [row];
   });
+}
+
+/** "S-138, NI Act" / "S-25, PSS Act" for a listed case. */
+function summaryTypeLabel(c: CaseSummary): string {
+  return c.caseType === PSS_CASE_TYPE.code ? PSS_CASE_TYPE.label : CASE_TYPE.label;
+}
+
+/**
+ * Pending signature, from the backend case list: every case the signed-in person is on
+ * the complainant's side of, not only the ones filed from this browser. The count, and
+ * whether one of them is theirs, are the backend's. A row whose signatures are all in is
+ * left out: the backend moves it to payment.
+ *
+ * `local` names the cases this browser holds a draft for. Bulk signing works on that copy,
+ * so only those rows can join it, and only where the person is on the filing side.
+ */
+export function casePendingSignatureRows(
+  cases: CaseSummary[],
+  local: ReadonlySet<string> = new Set(),
+): QueueRow[] {
+  return cases.flatMap((c) => {
+    if (c.status !== "PENDING_SIGN") return [];
+    const total = c.signaturesTotal ?? null;
+    const remaining = total === null ? null : Math.max(0, total - (c.signaturesDone ?? 0));
+    if (remaining === 0) return [];
+    const youOwe = c.mySignatureOwed === true;
+    const filingSide = c.filingSide !== false;
+    // The backend says whether one is yours, not how many: count yours as one.
+    const others = remaining === null ? null : Math.max(0, remaining - (youOwe ? 1 : 0));
+    const sub =
+      others === null
+        ? youOwe
+          ? "Waiting on you"
+          : "Waiting on the other parties"
+        : youOwe
+          ? others
+            ? `Waiting on you and ${others} other ${others === 1 ? "party" : "parties"}`
+            : "Waiting on you"
+          : others === 1
+            ? "Waiting on the other party"
+            : `Waiting on ${others} other parties`;
+    const parties = caseTitle(c);
+    return [
+      {
+        id: c.id,
+        parties,
+        court: "",
+        info: {
+          lead: remaining === null ? "—" : String(remaining),
+          sub,
+          tone: youOwe ? "warning" : "default",
+        },
+        count: remaining ?? undefined,
+        action: {
+          label: youOwe ? "Sign" : filingSide ? "Continue signing" : "View signing",
+          href: stepHref(c.id, "sign"),
+        },
+        urgencyAt: c.updatedAt.slice(0, 10),
+        recencyAt: c.updatedAt.slice(0, 10),
+        youPending: youOwe && filingSide && local.has(c.id),
+        caseType: summaryTypeLabel(c),
+        haystack: parties.toLowerCase(),
+      },
+    ];
+  });
+}
+
+/**
+ * Pending payment, from the backend case list. The amount is what the backend's bill still
+ * has due, not this browser's estimate. Only the filing side pays; anyone else on the case
+ * sees that it is waiting on the court fee and can open it to read.
+ */
+export function casePendingPaymentRows(cases: CaseSummary[]): QueueRow[] {
+  return cases.flatMap((c) => {
+    if (c.status !== "PENDING_PAYMENT") return [];
+    const filingSide = c.filingSide !== false;
+    const amount = c.amountDue ?? null;
+    const parties = caseTitle(c);
+    return [
+      {
+        id: c.id,
+        parties,
+        court: "",
+        info: {
+          lead: amount === null ? "—" : money(amount),
+          sub: filingSide
+            ? amount === null
+              ? "Bill not raised yet"
+              : undefined
+            : "To be paid by the filer",
+          tone: "default",
+        },
+        amount: filingSide && amount !== null ? amount : undefined,
+        payable: filingSide,
+        action: filingSide
+          ? { label: "Pay court fee", href: payHref(c.id) }
+          : { label: "View filing", href: stepHref(c.id, "sign") },
+        urgencyAt: c.updatedAt.slice(0, 10),
+        recencyAt: c.updatedAt.slice(0, 10),
+        caseType: summaryTypeLabel(c),
+        haystack: parties.toLowerCase(),
+      },
+    ];
+  });
+}
+
+/**
+ * The Pending signature and Pending payment tabs together.
+ *
+ * `listed` is the backend's list of the cases the person is involved in that wait for
+ * signatures or payment, or `null` while it can't be read. It decides which tab a case is
+ * on, for every case it lists. This browser's drafts fill in what it does not show: a
+ * draft not saved to a case yet, a draft signed on paper (still a draft to the backend, so
+ * in `drafting`), and a case whose signatures are all in but that the list still has
+ * waiting for them (the sandbox's, which never reach payment). A draft whose case the
+ * backend lists nowhere has moved on, and is left out. Without the list, the drafts are
+ * all there is.
+ */
+export function pendingRows({
+  listed,
+  drafting,
+  drafts,
+  profile,
+  schedule,
+}: {
+  listed: CaseSummary[] | null;
+  drafting: CaseSummary[];
+  drafts: FilingDraft[];
+  profile: UserProfile | null;
+  schedule?: FeeSchedule;
+}): { pendingSignature: QueueRow[]; pendingPayment: QueueRow[] } {
+  if (!listed) {
+    return {
+      pendingSignature: pendingSignatureRows(drafts, profile),
+      pendingPayment: pendingPaymentRows(drafts, profile, schedule),
+    };
+  }
+  const local = new Set(drafts.map((d) => d.caseId ?? d.id));
+  const signing = casePendingSignatureRows(listed, local);
+  const paying = casePendingPaymentRows(listed);
+  const shown = new Set([...signing, ...paying].map((row) => row.id));
+  const known = new Set([...listed, ...drafting].map((c) => c.id));
+  const rest = drafts.filter((d) => {
+    const caseId = d.caseId ?? null;
+    if (shown.has(d.id) || (caseId && shown.has(caseId))) return false;
+    return !caseId || known.has(caseId);
+  });
+  return {
+    pendingSignature: [...signing, ...pendingSignatureRows(rest, profile)],
+    pendingPayment: [...paying, ...pendingPaymentRows(rest, profile, schedule)],
+  };
 }
 
 /** Cases the registry has not cleared — the filing is in, the case is not. */
@@ -440,9 +656,97 @@ export function scrutinyRows(today: string, cases: CaseRecord[] = CASES): QueueR
 }
 
 /**
+ * Cases in UNDER_SCRUTINY, from the backend case list (`useCaseList`). The fixture-based
+ * `scrutinyRows` remains for the sandbox; this one is for API mode.
+ */
+export function scrutinySummaryRows(cases: CaseSummary[], today: string): QueueRow[] {
+  return cases.map((c) => {
+    const parties = c.partyTitle ?? "";
+    const filed = c.filedAt?.slice(0, 10) ?? "";
+    const days = daysBetween(filed, today);
+    const ref = c.filingNumber || c.id.toUpperCase();
+    return {
+      id: c.id,
+      ref,
+      parties,
+      court: "",
+      info: {
+        lead: filed ? toDisplayDate(filed) : "",
+        sub:
+          days !== null && days >= 0
+            ? `In scrutiny ${days} ${days === 1 ? "day" : "days"}`
+            : undefined,
+        tone: "default" as InfoTone,
+      },
+      urgencyAt: filed,
+      recencyAt: filed,
+      caseType: CASE_TYPE.label,
+      haystack: `${parties} ${ref}`.toLowerCase(),
+    };
+  });
+}
+
+/**
+ * Registered cases, from the backend case list (`useCaseList`). Court and hearing details
+ * are not yet in `CaseSummary`; they show once engineering adds them to the cases endpoint.
+ */
+export function registeredSummaryRows(cases: CaseSummary[]): QueueRow[] {
+  return cases.map((c) => {
+    const parties = c.partyTitle ?? "";
+    const ref = c.caseNumber || c.filingNumber || c.id.toUpperCase();
+    return {
+      id: c.id,
+      ref,
+      parties,
+      court: "",
+      info: { lead: "Registered", sub: undefined, tone: "default" as InfoTone },
+      urgencyAt: NO_URGENCY,
+      recencyAt: c.updatedAt.slice(0, 10),
+      caseType: CASE_TYPE.label,
+      haystack: `${parties} ${ref ?? c.id}`.toLowerCase(),
+    };
+  });
+}
+
+/**
  * Filings scrutiny sent back. These are tasks, not cases: the defect list, the fix-by
  * deadline and the fix route all belong to `lib/tasks`, and the row links straight into
  * the existing fix flow rather than restating it here.
+ */
+/**
+ * The "Returned from scrutiny" rows, from the filing repository's returned list
+ * (`useReturnedFilings`) rather than the tasks store — the tab shows the filer's cases
+ * scrutiny sent back, with the number of items flagged as the Defects chip. "Fix defects"
+ * navigates to the correction view by the row's id (the case id against the backend).
+ */
+export function returnedFilingRows(filings: ReturnedFiling[]): QueueRow[] {
+  return filings.map((filing) => {
+    const parties = filing.parties || filing.filingNumber || filing.id;
+    return {
+      id: filing.id,
+      ref: filing.filingNumber || filing.id.toUpperCase(),
+      parties,
+      court: "",
+      // The column is headed Defects, so the cell is the number alone, as a chip.
+      info: { lead: String(filing.defectCount), tone: "danger" as InfoTone },
+      count: filing.defectCount,
+      action: {
+        label: "Fix defects",
+        href: `/filings/returned/${encodeURIComponent(filing.id)}`,
+      },
+      urgencyAt: NO_URGENCY,
+      recencyAt: NO_URGENCY,
+      caseType: filing.caseType,
+      haystack: `${parties} ${filing.filingNumber}`.toLowerCase(),
+    };
+  });
+}
+
+/**
+ * Filings scrutiny sent back, from the task list (the advocate Home's Recent card reads
+ * these). The Filings page reads the backend's returned filings instead
+ * (`returnedFilingRows`). Kept beside it by the weekly-51 merge: engineering to decide
+ * whether Home moves to the backend list.
  */
 export function returnedRows(tasks: Task[], cases: TaskCase[]): QueueRow[] {
   const byId = new Map(cases.map((c) => [c.id, c]));

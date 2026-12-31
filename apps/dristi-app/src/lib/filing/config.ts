@@ -29,3 +29,19 @@ export function setSigningRules(rules: SigningRules): void {
 export function signingRules(): SigningRules {
   return active;
 }
+
+/**
+ * Whether advocates sign the complaint at all. Off until the advocate signing flow is
+ * connected: the complainants' signatures alone then open the court fee, and no advocate
+ * row, count or link is shown. Follows `FF_ADVOCATE_SIGNING`, set by `CourtProvider`
+ * beside the signing rules. Off by default, like every flag.
+ */
+let advocatesSign = false;
+
+export function setAdvocateSigning(on: boolean): void {
+  advocatesSign = on;
+}
+
+export function advocateSigning(): boolean {
+  return advocatesSign;
+}

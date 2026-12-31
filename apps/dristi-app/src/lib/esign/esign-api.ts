@@ -3,12 +3,14 @@
  * Kept apart from `data/http.ts` so the translation is tested without a network.
  */
 
-import type {
-  EsignTransaction,
-  SignPlaceholder,
-  SigningRequest,
-  StartSigningInput,
-  TransactionStatus,
+import {
+  CALLBACK_COMPLETION,
+  type EsignTransaction,
+  type SignPlaceholder,
+  type SigningMethod,
+  type SigningRequest,
+  type StartSigningInput,
+  type TransactionStatus,
 } from "./types";
 
 /** `POST /esign/_esign` request body. */
@@ -28,15 +30,32 @@ export type StartSigningBody = {
     location?: string;
     signer_name?: string;
   };
+  signing_method?: string;
 };
 
+/** `GET /esign/methods` response, once the envelope's `meta` is off. */
+export type SigningMethodsResponse = {
+  methods?: unknown;
+};
+
+/**
+ * `POST /esign/_esign` response. Spec 0038 renamed esign_url and form_fields to
+ * action_url and payload, and keeps the old names for one release; the new ones are read
+ * first.
+ */
 export type SigningRequestResponse = {
   transaction_id?: unknown;
   expires_at?: unknown;
+  completion?: unknown;
+  action_url?: unknown;
   esign_url?: unknown;
   form_method?: unknown;
+  payload?: unknown;
   form_fields?: unknown;
 };
+
+/** `POST /esign/transactions/{id}/_complete` request body. */
+export type CompleteSigningBody = { pkcs7: string };
 
 export type TransactionResponse = {
   transaction_id?: unknown;
@@ -82,7 +101,7 @@ function placeholderBody(p: SignPlaceholder): StartSigningBody["sign_placeholder
 }
 
 export function toStartSigningBody(input: StartSigningInput): StartSigningBody {
-  return {
+  const body: StartSigningBody = {
     organization_id: input.organizationId ?? null,
     module: input.module,
     entity_type: input.entityType,
@@ -90,12 +109,25 @@ export function toStartSigningBody(input: StartSigningInput): StartSigningBody {
     file_id: input.fileId,
     sign_placeholder: placeholderBody(input.placeholder),
   };
+  if (input.signingMethod) body.signing_method = input.signingMethod;
+  return body;
+}
+
+/** The methods the backend offers. An entry without a method name is skipped, not fatal. */
+export function toSigningMethods(body: SigningMethodsResponse | null): SigningMethod[] {
+  if (!Array.isArray(body?.methods)) throw unexpected("signing methods");
+  return body.methods.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const name = text("method" in entry ? entry.method : null);
+    const completion = text("completion" in entry ? entry.completion : null) ?? "";
+    return name ? [{ method: name, completion }] : [];
+  });
 }
 
 export function toSigningRequest(body: SigningRequestResponse | null): SigningRequest {
   const transactionId = text(body?.transaction_id);
-  const url = text(body?.esign_url);
-  const fields = body?.form_fields;
+  const url = text(body?.action_url) ?? text(body?.esign_url);
+  const fields = body?.payload ?? body?.form_fields;
   if (!transactionId || !url || typeof fields !== "object" || fields === null) {
     throw unexpected("signing request");
   }
@@ -111,6 +143,7 @@ export function toSigningRequest(body: SigningRequestResponse | null): SigningRe
     // Spec 0015 posts the form; anything else the backend names is read as that.
     method: String(body?.form_method ?? "").toUpperCase() === "GET" ? "GET" : "POST",
     fields: entries,
+    completion: text(body?.completion) ?? CALLBACK_COMPLETION,
   };
 }
 

@@ -16,7 +16,10 @@ import { TriangleAlertIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankComplainant } from "@/lib/filing/blank";
-import { ENTITY_TYPES, GENDER_OPTIONS } from "@/lib/filing/options";
+import { AGE_DIGITS, digitsOnly, emailIssue, nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
+import { GENDER_OPTIONS } from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   advocateMobileClashes,
   firstComplainantClash,
@@ -26,11 +29,11 @@ import { fetchOnCourtRecord } from "@/lib/filing/registry";
 import {
   complainantComplete,
   complainantLabel,
+  complainantRuleIssue,
   complainantsMissingCinPan,
   filingAdvocateMobile,
   isCinOrPan,
   normaliseCinPan,
-  partySourceSlot,
 } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useProfile } from "@/lib/filing/profile";
@@ -56,6 +59,7 @@ import {
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { AddressFields } from "@/components/filing/address-fields";
+import { goToFirstError } from "@/components/filing/missing-fields";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
@@ -81,23 +85,13 @@ import { RichTextEditor } from "@/components/filing/rich-text-editor";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { Segmented, YesNoSegmented } from "@/components/filing/segmented";
 import { YesNoChoice } from "@/components/filing/yes-no-choice";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
 import { useTranslations } from "next-intl";
-
-/** The documents uploaded for a complainant, in the order the panel offers them. */
-const PARTY_DOCS = ["id-proof", "poa", "vakalatnama"] as const;
-type PartyDoc = (typeof PARTY_DOCS)[number];
-
-/** Chip wording when a complainant was added beyond the documents intake asked for. */
-const PARTY_DOC_LABELS: Record<PartyDoc, string> = {
-  "id-proof": "Identity proof",
-  poa: "Power of attorney",
-  vakalatnama: "Vakalatnama",
-};
 
 const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
   { value: "individual", label: "Individual" },
@@ -106,10 +100,15 @@ const COMPLAINANT_TYPES: { value: ComplainantType; label: string }[] = [
 
 export function ComplainantSection() {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const { prev, next } = neighbours("complainant");
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("complainant");
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("complainant", {
+    skipAutosave: inCorrection,
+  });
   const removeRecord = useRemoveCaseRecord();
 
   const complainants = draft.complainants;
@@ -131,8 +130,6 @@ export function ComplainantSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of the complainant's uploads the panel shows; the chips switch between them. */
-  const [sourceDoc, setSourceDoc] = React.useState<PartyDoc>("id-proof");
   const [pendingRemove, setPendingRemove] = React.useState<number | null>(null);
   /** The sandbox stand-in for mobile verification — see the dialog at the foot of the file. */
   const [otpOpen, setOtpOpen] = React.useState(false);
@@ -160,7 +157,6 @@ export function ComplainantSection() {
   const hereHref = hrefFor("complainant");
   /* A correction round locks every field scrutiny did not flag, so there would be no
      adding one; the question stands down rather than point at a shut field. */
-  const inCorrection = useInCorrection();
   const hasMissingCinPan = missingCinPan.length > 0 && !inCorrection;
 
   /**
@@ -182,6 +178,13 @@ export function ComplainantSection() {
     // A number another party already has stops the step; the filer is taken to it.
     if (clashAt !== undefined) {
       setActiveIndex(clashAt);
+      return;
+    }
+    // A value the field rules refuse: shown red already, and this takes the filer to it.
+    const ruleAt = complainants.findIndex(complainantRuleIssue);
+    if (ruleAt >= 0) {
+      setActiveIndex(ruleAt);
+      goToFirstError();
       return;
     }
     if (continueHref && !askBeforeLeaving(continueHref)) router.push(continueHref);
@@ -257,16 +260,9 @@ export function ComplainantSection() {
 
   /* ── source panel ────────────────────────────────────────────────────────── */
 
-  const partySlots = PARTY_DOCS.map((doc) => ({
-    doc,
-    slot: partySourceSlot(draft, active, doc),
-  }));
-  /* Only documents actually uploaded are offered; with none there is no rail at all. */
-  const uploadedDocs = partySlots.filter((s) => s.slot?.file);
-  const shownDoc = uploadedDocs.some((s) => s.doc === sourceDoc) ? sourceDoc : uploadedDocs[0]?.doc;
-  const sourceSlot = partySlots.find((s) => s.doc === shownDoc)?.slot;
-  /** The document in the rail, named as a person would name it, not by its file name. */
-  const sourceDocLabel = sourceSlot?.label ?? PARTY_DOC_LABELS[shownDoc ?? "id-proof"];
+  // This complainant's ID card and PoA papers, beside the form: the same slots the
+  // Documents step shows. The Vakalatnama is the Advocate section's.
+  const documents = useSectionDocuments("complainant", active);
   /** Appearing in person settles the PoA question — see the note on the control. */
   const inPerson = c.pip === "yes";
   // A host whose cases are all advocate-filed doesn't ask (bulk filing).
@@ -387,7 +383,12 @@ export function ComplainantSection() {
                     advocateMobile={advocateMobile}
                     conflict={conflictMessage(conflicts.complainant[active])}
                   />
-                  <FormField label={t("complainantSection_emailAddress")} name="email" optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="email"
+                    optional
+                    error={ruleError(emailIssue(c.email))}
+                  >
                     <TextField
                       type="email"
                       value={c.email}
@@ -406,7 +407,12 @@ export function ComplainantSection() {
               {/* Who this person is; how to reach them is the card above. */}
               <FormCard title={t("complainantSection_basicDetails")}>
                 <FormRow>
-                  <FormField label={t("complainantSection_fullName")} name="name" required>
+                  <FormField
+                    label={t("complainantSection_fullName")}
+                    name="name"
+                    required
+                    error={ruleError(nameIssue(c.name))}
+                  >
                     <TextField
                       value={c.name}
                       onChange={(v) => set("name", v)}
@@ -417,7 +423,7 @@ export function ComplainantSection() {
                   <FormField label={t("complainantSection_age")} name="age" required>
                     <TextField
                       value={c.age}
-                      onChange={(v) => set("age", v)}
+                      onChange={(v) => set("age", digitsOnly(v, AGE_DIGITS))}
                       placeholder={t("complainantSection_eG47")}
                       inputMode="numeric"
                     />
@@ -432,7 +438,12 @@ export function ComplainantSection() {
                       placeholder={t("complainantSection_select")}
                     />
                   </FormField>
-                  <FormField asGroup label={t("complainantSection_differentlyAbled")} optional>
+                  <FormField
+                    asGroup
+                    label={t("complainantSection_differentlyAbled")}
+                    name="differentlyAbled"
+                    optional
+                  >
                     <YesNoChoice
                       value={c.differentlyAbled}
                       onValueChange={(v) =>
@@ -451,7 +462,11 @@ export function ComplainantSection() {
                 description={t("complainantSection_whereTheComplainantCurrentlyLives")}
               >
                 <AddressFields name="res" value={c.res} onChange={setRes} />
-                <FormField asGroup label={t("complainantSection_isThePermanentAddressTheSame")}>
+                <FormField
+                  asGroup
+                  name="permSame"
+                  label={t("complainantSection_isThePermanentAddressTheSame")}
+                >
                   <YesNoSegmented
                     value={c.permSame}
                     onValueChange={(v) => set("permSame", v)}
@@ -470,6 +485,7 @@ export function ComplainantSection() {
               <FormCard title={t("complainantSection_powerOfAttorneyPoA")}>
                 <FormField
                   asGroup
+                  name="poa"
                   label={t("complainantSection_hasTheComplainantAuthorisedAnyPerson")}
                   help={
                     inPerson
@@ -492,6 +508,7 @@ export function ComplainantSection() {
                     <HalfWidth>
                       <MobileField
                         label={t("complainantSection_poAHolderMobileNumber")}
+                        name="poaHolder.mobile"
                         required
                         value={c.poaHolder.mobile}
                         onChange={(v) => setPoa("mobile", v)}
@@ -499,17 +516,26 @@ export function ComplainantSection() {
                       />
                     </HalfWidth>
                     <FormRow>
-                      <FormField label={t("complainantSection_poAHolderFullName")} required>
+                      <FormField
+                        label={t("complainantSection_poAHolderFullName")}
+                        name="poaHolder.name"
+                        required
+                        error={ruleError(nameIssue(c.poaHolder.name))}
+                      >
                         <TextField
                           value={c.poaHolder.name}
                           onChange={(v) => setPoa("name", v)}
                           placeholder={t("complainantSection_fullName")}
                         />
                       </FormField>
-                      <FormField label={t("complainantSection_poAHolderAge")} required>
+                      <FormField
+                        label={t("complainantSection_poAHolderAge")}
+                        name="poaHolder.age"
+                        required
+                      >
                         <TextField
                           value={c.poaHolder.age}
-                          onChange={(v) => setPoa("age", v)}
+                          onChange={(v) => setPoa("age", digitsOnly(v, AGE_DIGITS))}
                           placeholder={t("complainantSection_eG52")}
                           inputMode="numeric"
                         />
@@ -523,7 +549,11 @@ export function ComplainantSection() {
                       value={c.poaHolder.res}
                       onChange={(v) => setPoa("res", v)}
                     />
-                    <FormField asGroup label={t("complainantSection_isThePoAHoldersPermanent")}>
+                    <FormField
+                      asGroup
+                      label={t("complainantSection_isThePoAHoldersPermanent")}
+                      name="poaHolder.permSame"
+                    >
                       <YesNoSegmented
                         value={c.poaHolder.permSame}
                         onValueChange={(v) => setPoa("permSame", v)}
@@ -555,7 +585,7 @@ export function ComplainantSection() {
                     <OptionSelect
                       value={c.entType}
                       onValueChange={(v) => set("entType", v)}
-                      options={ENTITY_TYPES}
+                      options={dropDowns.complainantEntityType}
                       placeholder={t("complainantSection_selectType")}
                     />
                   </FormField>
@@ -568,10 +598,15 @@ export function ComplainantSection() {
                   </FormField>
                 </FormRow>
                 <FormRow>
-                  <FormField label={t("complainantSection_contactNumber")} optional>
+                  <FormField label={t("complainantSection_contactNumber")} name="entPhone" optional>
                     <MobileInput value={c.entPhone} onChange={(v) => set("entPhone", v)} />
                   </FormField>
-                  <FormField label={t("complainantSection_emailAddress")} optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="entEmail"
+                    optional
+                    error={ruleError(emailIssue(c.entEmail))}
+                  >
                     <TextField
                       type="email"
                       value={c.entEmail}
@@ -654,7 +689,12 @@ export function ComplainantSection() {
                   />
                 </HalfWidth>
                 <FormRow>
-                  <FormField label={t("complainantSection_fullName")} name="rep.name" required>
+                  <FormField
+                    label={t("complainantSection_fullName")}
+                    name="rep.name"
+                    required
+                    error={ruleError(nameIssue(c.rep.name))}
+                  >
                     <TextField
                       value={c.rep.name}
                       onChange={(v) => setRep("name", v)}
@@ -664,7 +704,7 @@ export function ComplainantSection() {
                   <FormField label={t("complainantSection_age")} name="rep.age" required>
                     <TextField
                       value={c.rep.age}
-                      onChange={(v) => setRep("age", v)}
+                      onChange={(v) => setRep("age", digitsOnly(v, AGE_DIGITS))}
                       placeholder={t("complainantSection_eG47")}
                       inputMode="numeric"
                     />
@@ -684,7 +724,12 @@ export function ComplainantSection() {
                   </FormField>
                 </HalfWidth>
                 <HalfWidth>
-                  <FormField label={t("complainantSection_emailAddress")} name="rep.email" optional>
+                  <FormField
+                    label={t("complainantSection_emailAddress")}
+                    name="rep.email"
+                    optional
+                    error={ruleError(emailIssue(c.rep.email))}
+                  >
                     <TextField
                       type="email"
                       value={c.rep.email}
@@ -695,7 +740,7 @@ export function ComplainantSection() {
                   </FormField>
                 </HalfWidth>
                 <FormRow>
-                  <FormField label={t("complainantSection_gender")} name="repGender" optional>
+                  <FormField label={t("complainantSection_gender")} name="rep.gender" optional>
                     <OptionSelect
                       value={c.rep.gender}
                       onValueChange={(v) => setRep("gender", v as Representative["gender"])}
@@ -703,7 +748,12 @@ export function ComplainantSection() {
                       placeholder={t("complainantSection_select")}
                     />
                   </FormField>
-                  <FormField asGroup label={t("complainantSection_differentlyAbled")} optional>
+                  <FormField
+                    asGroup
+                    label={t("complainantSection_differentlyAbled")}
+                    name="rep.differentlyAbled"
+                    optional
+                  >
                     <YesNoChoice
                       value={c.rep.differentlyAbled}
                       onValueChange={(v) =>
@@ -751,21 +801,9 @@ export function ComplainantSection() {
         )}
       />
 
-      <SourcePanel
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-        title={sourceDocLabel}
-        chips={uploadedDocs.map(({ doc, slot }) => ({
-          id: doc,
-          label: slot?.file?.name ?? slot?.label ?? PARTY_DOC_LABELS[doc],
-          active: doc === shownDoc,
-          onClick: () => setSourceDoc(doc),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
-        note={t("complainantSection_shownFromYourUploadedDocument")}
-      />
+      {documents.slots.input}
+      {documents.slots.live}
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
 
       {/* Mobile verification — the sandbox stand-in, shown as one. Nothing is sent, so the
           dialog says so in place and the field afterwards says so too. */}

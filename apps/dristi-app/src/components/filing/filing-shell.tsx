@@ -22,6 +22,20 @@ export function useSourceRailSlot(): HTMLElement | null {
 }
 
 /**
+ * Whether the docked source panel is collapsed to its strip, so the form can take back
+ * its full margins. The panel reports it; `FilingMain` reads it.
+ */
+type SourceCollapse = { collapsed: boolean; setCollapsed: (collapsed: boolean) => void };
+const SourceCollapseContext = React.createContext<SourceCollapse>({
+  collapsed: false,
+  setCollapsed: () => undefined,
+});
+
+export function useSourceCollapse(): SourceCollapse {
+  return React.useContext(SourceCollapseContext);
+}
+
+/**
  * Frame for the form sections: the Sections rail, the screen, and the source rail's
  * column — three siblings in the row the filings shell opened. Screens supply their own
  * `FilingMain` + `FilingFooter`.
@@ -30,33 +44,50 @@ export function FilingShell({
   children,
   banner = null,
   rail = true,
+  steps = true,
 }: {
   children: React.ReactNode;
   /** A host's own strip above every section (bulk filing: which case of the batch this is). */
   banner?: React.ReactNode;
-  /** Off where the host carries its own navigation (bulk filing's upload: its step row). */
+  /**
+   * Off where the host carries its own navigation (bulk filing's upload: its step row).
+   * Same effect as `steps={false}`; either one leaves the rail out.
+   */
   rail?: boolean;
+  /**
+   * The Sections rail and its phone trigger. The one-time start screen leaves them out: it
+   * is a setup step before the filing's sections, never one of them (owner, 2026-12-03).
+   */
+  steps?: boolean;
 }) {
+  const showSteps = rail && steps;
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
+  const [sourceCollapsed, setSourceCollapsed] = React.useState(false);
+  const collapse = React.useMemo(
+    () => ({ collapsed: sourceCollapsed, setCollapsed: setSourceCollapsed }),
+    [sourceCollapsed],
+  );
 
   return (
     <LeaveGuardProvider>
-      <SourceRailSlot.Provider value={slot}>
-        {rail ? <SectionsRail /> : null}
+      <SourceCollapseContext.Provider value={collapse}>
+        <SourceRailSlot.Provider value={slot}>
+          {showSteps ? <SectionsRail /> : null}
 
-        {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
+          {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
-        <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-          {rail ? <SectionsTrigger /> : null}
-          {banner}
-          <MissingFieldsProvider>{children}</MissingFieldsProvider>
-        </main>
+          <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
+            {showSteps ? <SectionsTrigger /> : null}
+            {banner}
+            <MissingFieldsProvider>{children}</MissingFieldsProvider>
+          </main>
 
-        {/* Zero-width until a source or signing rail mounts into it. */}
-        <div ref={setSlot} className="flex shrink-0" />
-      </SourceRailSlot.Provider>
+          {/* Zero-width until a source or signing rail mounts into it. */}
+          <div ref={setSlot} className="flex shrink-0" />
+        </SourceRailSlot.Provider>
+      </SourceCollapseContext.Provider>
     </LeaveGuardProvider>
   );
 }
@@ -65,7 +96,7 @@ export function FilingShell({
  * The scrolling column of a filing screen.
  *
  * A `div`, not a `main`: inside `FilingShell` the landmark is the shell's own `main`, and
- * the two screens outside it (upload, sign) carry theirs.
+ * the sign screen outside it carries its own.
  *
  * The column carries `bg-muted` (neutral-2) in light mode — the one warm step that
  * separates the form canvas from the white cards on it. Filling a long form is a
@@ -94,7 +125,9 @@ export function FilingMain({
   onBlur,
 }: {
   children: React.ReactNode;
-  width?: "default" | "wide" | "narrow";
+  /** "centred": the default width, centred in the canvas (the start screen, which has no
+   *  Sections rail to sit beside). */
+  width?: "default" | "wide" | "narrow" | "centred";
   /** The source rail has taken a column, so the form has less width to spend on gutters. */
   sourceOpen?: boolean;
   className?: string;
@@ -111,6 +144,9 @@ export function FilingMain({
    * rather than leaving the form stranded in the centre of a narrow column.
    */
   const inCorrection = useInCorrection();
+  // A collapsed source panel is a strip, not a column: the form keeps its full margins.
+  const { collapsed } = useSourceCollapse();
+  const railTaken = sourceOpen && !collapsed;
   // A section a host has set for every case (bulk filing's advocates) is locked whole.
   const policy = useFieldPolicy();
   const locked = policy?.lockedAt(null) ?? null;
@@ -146,7 +182,7 @@ export function FilingMain({
            8px back on a phone by padding at 16, the product's phone card padding, so a
            field is exactly as wide as it was. */
         "flex-1 bg-muted px-6 pb-8 pt-6 max-sm:[&_[data-slot=card]]:[--card-spacing:--spacing(4)] dark:bg-background",
-        sourceOpen ? "lg:px-6" : "lg:px-12",
+        railTaken ? "lg:px-6" : "lg:px-12",
         className,
       )}
     >
@@ -159,6 +195,7 @@ export function FilingMain({
           centered && width !== "narrow" ? "max-w-5xl" : width === "default" && "max-w-4xl",
           !centered && width === "wide" && "max-w-5xl",
           width === "narrow" && "mx-auto max-w-2xl",
+          width === "centred" && "mx-auto max-w-4xl",
         )}
       >
         {body}

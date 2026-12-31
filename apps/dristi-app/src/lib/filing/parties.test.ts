@@ -113,6 +113,27 @@ describe("complainantBodies", () => {
     assert.equal(complainantBodies(c)[0].person?.disability_status, false);
   });
 
+  it("says whether an individual gave a power of attorney, so the holder's ID is asked for", () => {
+    const c = complainant();
+    c.poa = "yes";
+    const [given] = complainantBodies(c);
+    assert.equal(given.poa_given, true);
+    assert.equal(patchFor(given).poa_given, true);
+    c.poa = "no";
+    const [notGiven] = complainantBodies(c);
+    assert.equal(notGiven.poa_given, false);
+    assert.equal(patchFor(notGiven).poa_given, false);
+  });
+
+  it("never sends an institution's answer to the power-of-attorney question", () => {
+    const c = complainant();
+    c.type = "institution";
+    c.poa = "yes";
+    const [body] = complainantBodies(c);
+    assert.equal("poa_given" in body, false);
+    assert.equal("poa_given" in patchFor(body), false);
+  });
+
   it("marks a party in person", () => {
     const c = complainant();
     c.pip = "yes";
@@ -608,6 +629,22 @@ describe("patchFor", () => {
     assert.equal(patch.institution && "mobile_numbers" in patch.institution, false);
   });
 
+  it("sends the contacts-unknown declaration for an accused institution only (E07023)", () => {
+    // A complainant institution: the backend refuses the key on it, even as `false`.
+    const complainantPatch = patchFor(company);
+    assert.equal(
+      "contact_details_unknown_declared" in (complainantPatch.institution_contacts ?? {}),
+      false,
+    );
+
+    const a = accused();
+    a.type = "institution";
+    a.entType = "llp";
+    a.reps = [];
+    const accusedPatch = patchFor(accusedBodies(a)[0]);
+    assert.equal(accusedPatch.institution_contacts?.contact_details_unknown_declared, false);
+  });
+
   it("changes a company's contacts without re-linking it", () => {
     const moved = {
       ...company,
@@ -678,11 +715,11 @@ function fakeApi(failOn?: Call["op"]) {
         const institution = "institution" in body && body.institution ? "i1" : null;
         return { participantId: `p${++next}`, institutionId: joined ?? institution };
       },
-      async updateParticipant(id: string, patch: ParticipantPatch) {
+      async updateParticipant(_caseId: string, id: string, patch: ParticipantPatch) {
         calls.push({ op: "update", id, patch });
         if (failOn === "update") throw new Error("refused");
       },
-      async removeParticipant(id: string) {
+      async removeParticipant(_caseId: string, id: string) {
         calls.push({ op: "remove", id });
         if (failOn === "remove") throw new Error("refused");
       },
@@ -919,10 +956,10 @@ describe("PoA holder", () => {
           next += 1;
           return { participantId: `h${next}`, mandateIds: [`m${next}`] };
         },
-        async updateParticipant(id: string, patch: ParticipantPatch) {
+        async updateParticipant(_caseId: string, id: string, patch: ParticipantPatch) {
           calls.push({ op: "update", id, patch });
         },
-        async revokePoaMandate(id: string) {
+        async revokePoaMandate(_caseId: string, id: string) {
           calls.push({ op: "revoke", id });
         },
       },

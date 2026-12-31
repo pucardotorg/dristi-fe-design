@@ -75,7 +75,8 @@ export function FilingBreadcrumbs() {
     });
     crumbs.push({ label: courtText(stepTitle(stepId, draftCaseType ?? "s138")) });
   } else if (first) {
-    crumbs.push({ label: CASE_FILING_LABEL });
+    // The start screen sits outside the steps; the draft still names its case type.
+    crumbs.push({ label: draftLabel ?? CASE_FILING_LABEL });
   }
 
   return <Breadcrumbs crumbs={crumbs} />;

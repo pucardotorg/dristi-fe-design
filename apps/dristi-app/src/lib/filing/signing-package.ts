@@ -11,6 +11,7 @@
  */
 
 import { isApiError } from "@/lib/api";
+import { isSessionEndedResponse } from "@/lib/auth/session-ended";
 
 import { sameMobile } from "./selectors";
 import type {
@@ -18,6 +19,7 @@ import type {
   FilingDraft,
   PackagePlaceholder,
   PackageSignatory,
+  SignInstrument,
   SigningPackage,
   UserProfile,
 } from "./types";
@@ -35,6 +37,8 @@ export type SigningPackageResponse = {
   affidavit_page?: unknown;
   signatories?: unknown;
   signature_placeholders?: unknown;
+  signing_option?: unknown;
+  physical_upload?: unknown;
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -52,8 +56,16 @@ function toSignatory(row: unknown): PackageSignatory[] {
       label: text(row.label),
       hasSigned: row.has_signed === true,
       ...(typeof row.is_me === "boolean" ? { isMe: row.is_me } : {}),
+      ...(typeof row.confirmed === "boolean" ? { confirmed: row.confirmed } : {}),
     },
   ];
+}
+
+/** The paper upload's time, or `null` until a copy signed on paper is uploaded. */
+function toPaperUpload(value: unknown): SigningPackage["paperUpload"] {
+  if (!isRecord(value)) return null;
+  const uploadedAt = text(value.uploaded_at);
+  return uploadedAt ? { uploadedAt } : null;
 }
 
 function toPlaceholder(row: unknown): PackagePlaceholder[] {
@@ -91,7 +103,14 @@ export function toSigningPackage(body: SigningPackageResponse | null): SigningPa
     placeholders: Array.isArray(body?.signature_placeholders)
       ? body.signature_placeholders.flatMap(toPlaceholder)
       : [],
+    signingOption: body?.signing_option === "PHYSICAL" ? "PHYSICAL" : "DIGITAL",
+    paperUpload: toPaperUpload(body?.physical_upload),
   };
+}
+
+/** This round is signed on paper: a signed copy is uploaded and each signatory confirms it. */
+export function signsOnPaper(pkg: SigningPackage | null | undefined): boolean {
+  return pkg?.signingOption === "PHYSICAL";
 }
 
 /* ─────────────────────────────── Who is signing ─────────────────────────────────── */
@@ -180,6 +199,39 @@ export function voidedSlots(draft: FilingDraft, pkg: SigningPackage): string[] {
     .map(([slot]) => slot);
 }
 
+/**
+ * Bring the draft's e-signature marks in line with the package, the record of them: slots
+ * the package says are signed are marked signed (made elsewhere: by another party, on
+ * another device, or on the return from C-DAC), and marks the package no longer has are
+ * cleared. `at` stamps a newly marked slot and `instrument` says how it was signed: a DSC
+ * signed in this window says so, and anything else is read as Aadhaar, the only other way
+ * the package is signed. Returns whether anything changed.
+ */
+export function applySigningPackage(
+  draft: FilingDraft,
+  pkg: SigningPackage,
+  at: string,
+  instrument: SignInstrument = "aadhaar",
+): boolean {
+  const voided = voidedSlots(draft, pkg);
+  const newlySigned = signedSlots(draft, pkg).filter((slot) => !draft.sign.signed[slot]);
+  if (!voided.length && !newlySigned.length) return false;
+  for (const slot of voided) delete draft.sign.signed[slot];
+  if (newlySigned.length) {
+    // On paper the backend marks everyone signed at once, when the last of them confirms
+    // the uploaded copy; otherwise the complaint is out for e-signature, whoever sent it.
+    const paper = signsOnPaper(pkg);
+    draft.sign.mode = paper ? "upload" : "digital";
+    draft.sign.requestedAt ??= at;
+    const made = paper ? "paper" : instrument;
+    for (const slot of newlySigned) draft.sign.signed[slot] ??= { at, with: made };
+  } else if (Object.keys(draft.sign.signed).length === 0) {
+    // A new round starts unsigned, and the question how to sign is asked again.
+    draft.sign.requestedAt = null;
+  }
+  return true;
+}
+
 /** Each roster slot the package covers, and whether all its signatories have signed. */
 function slotsOnPackage(draft: FilingDraft, pkg: SigningPackage): Map<string, boolean> {
   const bySlot = new Map<string, boolean>();
@@ -191,7 +243,129 @@ function slotsOnPackage(draft: FilingDraft, pkg: SigningPackage): Map<string, bo
   return bySlot;
 }
 
+/* ─────────────────────────────── Signing again ──────────────────────────────────── */
+
+/**
+ * Whether the case read says it is in a round after its first filing: scrutiny returned it,
+ * the filer submitted the corrections, and the backend cleared every signature and put it
+ * back in `PENDING_SIGN` (`return_to_signing`); or that round is signed and the case waits
+ * in `PENDING_PAYMENT` for a fee the correction raised. The case keeps its first filing
+ * date, which is how either is told apart from a first round (the sandbox never gives one).
+ */
+export function signsAgain(read: { status?: string; filed_at?: string | null }): boolean {
+  return (read.status === "PENDING_SIGN" || read.status === "PENDING_PAYMENT") && !!read.filed_at;
+}
+
+/** Whether the draft holds any signature, signed copy or phone confirmation. */
+function holdsSignatures(draft: FilingDraft): boolean {
+  return (
+    Object.keys(draft.sign.signed).length > 0 ||
+    !!draft.sign.signedCopy ||
+    Object.keys(draft.sign.confirmed).length > 0
+  );
+}
+
+/**
+ * Take an earlier round off the draft: back to a draft with no signatures (any slot's,
+ * advocates' too), signed copy, confirmations or requests, and the way to sign asked again
+ * (the backend resets it to digital). The court fee paid in the first round stays recorded:
+ * it still counts (the backend bills only an increase after a correction), and its receipt
+ * is what the filed record shows once the case is filed again (`markFiledFromCase`). Oaths
+ * carry over, as the backend keeps them unless scrutiny flagged one (`OTH-5`); the
+ * accused's process choices stay too.
+ */
+function reopenForSigning(draft: FilingDraft): void {
+  draft.status = "draft";
+  draft.filedAt = null;
+  draft.sign.mode = "digital";
+  draft.sign.requestedAt = null;
+  draft.sign.notified = {};
+  draft.sign.signed = {};
+  draft.sign.signedCopy = null;
+  draft.sign.paperFallback = null;
+  draft.sign.esignAttempt = null;
+  draft.sign.confirmed = {};
+  draft.sign.signingRound = undefined;
+}
+
+/**
+ * Note on the draft which signing round its signing state belongs to, when this browser
+ * takes a package as current (it just locked the case and made the copy). A later read
+ * then knows the choices made here are this round's. Returns whether anything changed.
+ */
+export function recordSigningRound(draft: FilingDraft, pkg: SigningPackage): boolean {
+  if (draft.sign.signingRound === pkg.signingRound) return false;
+  draft.sign.signingRound = pkg.signingRound;
+  return true;
+}
+
+/**
+ * Clear what an earlier round left on a draft whose case is in a round after its filing
+ * (`signsAgain`), whichever browser filed or signed it. `pkg` is the case's open signing
+ * package, `null` when it has none; never call this when the package could not be read,
+ * or a failed read would wipe real signatures.
+ *
+ * - No package: nobody has signed this round, by any method (a paper copy is uploaded to
+ *   the package too), so a filing, a signature, a signed copy or a confirmation here, or a
+ *   round noted, is from an earlier round: the draft is reopened.
+ * - A package: it is this round's record, and its `signingRound` says which round that is.
+ *   A draft noted for that round is left alone, so choices made in it stay. A draft noted
+ *   for another round, or for none (it never saw this round: filed, or signed on round 1),
+ *   is reopened and noted for this one.
+ *
+ * Returns whether anything changed. Run before `applySigningPackage`.
+ */
+export function clearEarlierRound(draft: FilingDraft, pkg: SigningPackage | null): boolean {
+  if (!pkg) {
+    const earlier =
+      draft.status === "filed" || holdsSignatures(draft) || draft.sign.signingRound !== undefined;
+    if (!earlier) return false;
+    reopenForSigning(draft);
+    return true;
+  }
+  if (draft.sign.signingRound === pkg.signingRound) return false;
+  reopenForSigning(draft);
+  draft.sign.signingRound = pkg.signingRound;
+  return true;
+}
+
+/** Statuses a case is in once it has been filed: paid (or owing nothing) and sent on. */
+const FILED_STATUSES: ReadonlySet<string> = new Set([
+  "UNDER_SCRUTINY",
+  "PENDING_REGISTRATION",
+  "REGISTERED",
+]);
+
+/**
+ * Mark the draft filed when the case read says the case has been filed and the draft does
+ * not show it yet. A case signed again after a correction usually owes no further fee, so
+ * the backend files it on the last signature and nothing is paid in this browser to mark
+ * it; a case paid in another browser is the same. `PENDING_CORRECTION` is left out: the
+ * draft then waits for the corrections, which the scrutiny screen handles. Returns whether
+ * anything changed.
+ */
+export function markFiledFromCase(
+  draft: FilingDraft,
+  read: { status?: string; filed_at?: string | null },
+): boolean {
+  if (draft.status === "filed" || !read.status || !FILED_STATUSES.has(read.status)) return false;
+  draft.status = "filed";
+  draft.filedAt = read.filed_at ?? draft.filedAt ?? null;
+  return true;
+}
+
 /* ─────────────────────────────── Leaving Sign ───────────────────────────────────── */
+
+/**
+ * Whether this draft is signed on its backend case (Aadhaar e-sign of the copy "Continue to
+ * sign" prepared). A draft never saved to the backend stays the in-browser demo; so does a
+ * scrutiny correction, and a filed case has nothing left to sign.
+ */
+export function signsOnBackend(
+  draft: Pick<FilingDraft, "caseId" | "status" | "scrutinyReturn">,
+): boolean {
+  return !!draft.caseId && !draft.scrutinyReturn && draft.status !== "filed";
+}
 
 export type LeavingSign = {
   /** Someone has signed this version of the complaint. */
@@ -200,16 +374,25 @@ export type LeavingSign = {
   requested: boolean;
   /** The filing is signed on the backend case (Aadhaar e-sign), not the in-browser demo. */
   backendCase: boolean;
+  /**
+   * The backend case is locked for signing: a way to sign was chosen and the signing copy
+   * made. Ignored off the backend.
+   */
+  locked?: boolean;
 };
 
 /**
  * Whether leaving Sign asks first, because leaving loses something. A signature always
- * counts. "Sign digitally" counts only off the backend: there it stands for links sent to
- * the other parties, while on the backend case it only marks this draft and this app
- * sends nobody anything, so until someone signs there is no request to recall.
+ * counts. On the backend case, so does the lock: choosing a way to sign is the commitment,
+ * and going back recalls it. Off the backend, "Sign digitally" stands for the same thing.
  */
-export function leavingSignAsks({ anySigned, requested, backendCase }: LeavingSign): boolean {
-  return anySigned || (requested && !backendCase);
+export function leavingSignAsks({
+  anySigned,
+  requested,
+  backendCase,
+  locked = false,
+}: LeavingSign): boolean {
+  return anySigned || (backendCase ? locked : requested);
 }
 
 /* ─────────────────────────────────── Errors ─────────────────────────────────────── */
@@ -227,23 +410,41 @@ export type SigningFailure =
   | "unavailable"
   | "session-ended"
   | "unreachable"
+  /** A DSC that is not the one registered to the signer. */
+  | "certificate-not-permitted"
+  /** A DSC signature the backend found missing, broken, or not over this document. */
+  | "signature-mismatch"
+  /** The signature arrived after the attempt had expired. */
+  | "too-late"
   | "other";
 
 /**
  * Registered codes the signing calls branch on:
  * E03005 (not permitted to sign: not a signer, already signed, wrong file, or someone else
  * is signing; the backend does not say which), E03011 and E07039 (a signing is in progress),
- * E07038 (signed an older copy), E03026 / E03008 (e-sign is switched off or not set up).
+ * E07038 (signed an older copy), E03026 / E03008 / E03028 (e-sign is switched off, not set
+ * up, or the method is not enabled), the DSC completion's E03032 (certificate not
+ * permitted), E03029-E03031 (signature missing, invalid, or not over this document) and
+ * E03014 (arrived too late), and E00102 / E00103 or a 401 (the sign-in has ended, whatever
+ * the status).
  */
 export function signingFailure(error: unknown): SigningFailure {
   if (!isApiError(error)) return "other";
   if (error.kind === "network" || error.kind === "timeout") return "unreachable";
   if (error.kind !== "http") return "other";
+  // Before any 403 reading: E00102 has arrived as a 403 (dristi-fe-develop#102).
+  if (isSessionEndedResponse(error)) return "session-ended";
   if (error.hasCode("E03011") || error.hasCode("E07039")) return "in-progress";
   if (error.hasCode("E07038")) return "stale-copy";
-  if (error.hasCode("E03026") || error.hasCode("E03008")) return "unavailable";
+  if (error.hasCode("E03026") || error.hasCode("E03008") || error.hasCode("E03028")) {
+    return "unavailable";
+  }
+  if (error.hasCode("E03032")) return "certificate-not-permitted";
+  if (error.hasCode("E03029") || error.hasCode("E03030") || error.hasCode("E03031")) {
+    return "signature-mismatch";
+  }
+  if (error.hasCode("E03014")) return "too-late";
   if (error.hasCode("E03005")) return "not-permitted";
-  if (error.status === 401) return "session-ended";
   if (error.status === 403) return "not-permitted";
   return "other";
 }

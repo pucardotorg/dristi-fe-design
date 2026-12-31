@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { createBlankDraft } from "./blank";
+import { addDays, todayIso } from "./format";
 import {
+  chequeComplete,
+  chequeDateIssue,
   chequeFullyComplete,
   chequePresentIssue,
   chequePresentedLate,
+  chequeReturnIssue,
   chequeValidUntil,
   futureServedNotice,
   isDelayed,
@@ -36,12 +40,25 @@ function dated(): FilingDraft {
 }
 
 describe("the limitation chain — return, notice, service, cause of action, filing", () => {
-  it("takes the cause of action as 15 days after service", () => {
+  it("takes the cause of action as 16 days after service", () => {
     const lim = limitationView(dated());
-    assert.equal(lim.causeDate, "2026-08-29");
+    assert.equal(lim.causeDate, "2026-08-30");
     assert.equal(lim.causeDerived, true);
-    assert.equal(lim.elapsed, 12);
+    assert.equal(lim.elapsed, 11);
     assert.equal(lim.withinLimit, true);
+  });
+
+  it("follows the PRD's example, and a filing on the last day is on time (JUR-9)", () => {
+    const d = dated();
+    d.notices[0].deliveryDate = "2026-10-25";
+    d.jurisdiction.filingDate = "2026-12-10";
+    const lim = limitationView(d);
+    assert.equal(lim.causeDate, "2026-11-10");
+    assert.equal(limitationDeadline(lim.causeDate), "2026-12-10");
+    assert.equal(lim.withinLimit, true);
+    assert.equal(isDelayed(d), false);
+    d.jurisdiction.filingDate = "2026-12-11";
+    assert.equal(isDelayed(d), true);
   });
 
   it("warns, without blocking, on a notice sent more than 30 days after the return", () => {
@@ -90,10 +107,10 @@ describe("the limitation chain — return, notice, service, cause of action, fil
   it("asks for condonation past one calendar month, and the fee follows the derived dates", () => {
     const d = dated();
     d.jurisdiction.deposited = "no";
-    // Cause of action 29 Aug → due 29 Sep.
+    // Cause of action 30 Aug → due 30 Sep.
     d.jurisdiction.filingDate = "2026-10-09";
     const lim = limitationView(d);
-    assert.equal(lim.overBy, 10);
+    assert.equal(lim.overBy, 9);
     assert.equal(isDelayed(d), true);
     assert.equal(sectionComplete(d, "jurisdiction"), false);
     d.jurisdiction.condonationReason = "The complainant was abroad.";
@@ -119,7 +136,7 @@ describe("the limitation chain — return, notice, service, cause of action, fil
   it("counts from an earlier notice when a later one is dated after filing", () => {
     const d = dated();
     d.notices.push({ ...d.notices[0], id: "n2", deliveryDate: "2026-09-15" });
-    assert.equal(limitationView(d).causeDate, "2026-08-29");
+    assert.equal(limitationView(d).causeDate, "2026-08-30");
     assert.deepEqual(futureServedNotice(d), { index: 1, served: "2026-09-15" });
   });
 });
@@ -193,5 +210,67 @@ describe("limitationDeadline — one calendar month, as the backend counts it", 
     assert.equal(lim.withinLimit, false);
     assert.equal(lim.overBy, 2);
     assert.equal(isDelayed(d), true);
+  });
+});
+
+describe("dates of past events cannot be in the future (PRD v50.21)", () => {
+  /** A day relative to today, in local time as the form counts it. */
+  const day = (offset: number) => addDays(todayIso(), offset);
+
+  it("accepts today and refuses tomorrow on the cheque's own date", () => {
+    const d = createBlankDraft("draft-future");
+    d.cheques[0].dateOnCheque = day(0);
+    assert.equal(chequeDateIssue(d.cheques[0]), undefined);
+    d.cheques[0].dateOnCheque = day(1);
+    assert.equal(chequeDateIssue(d.cheques[0]), "Cannot be in the future.");
+    assert.equal(
+      chequeComplete({ ...d.cheques[0], amount: "1000", chequeNumber: "123456" }),
+      false,
+    );
+  });
+
+  it("refuses a future presentation or return date before checking their order", () => {
+    const d = createBlankDraft("draft-future");
+    d.cheques[0].dateOnCheque = day(-10);
+    d.cheques[0].presentDate = day(2);
+    d.cheques[0].returnDate = day(1);
+    assert.equal(chequePresentIssue(d.cheques[0]), "Cannot be in the future.");
+    assert.equal(chequeReturnIssue(d.cheques[0]), "Cannot be in the future.");
+  });
+
+  it("refuses a future dispatch, delivery or notice return date", () => {
+    const d = createBlankDraft("draft-future");
+    d.cheques[0].returnDate = day(-20);
+    d.notices[0].dispatchDate = day(3);
+    assert.equal(noticeDispatchIssue(d, 0), "Cannot be in the future.");
+    d.notices[0].dispatchDate = day(-10);
+    d.notices[0].delivered = "yes";
+    d.notices[0].deliveryDate = day(1);
+    assert.equal(noticeServiceIssue(d.notices[0]), "Cannot be in the future.");
+    d.notices[0].delivered = "no";
+    d.notices[0].returnDate = day(1);
+    assert.equal(noticeServiceIssue(d.notices[0]), "Cannot be in the future.");
+    d.notices[0].returnDate = day(0);
+    assert.equal(noticeServiceIssue(d.notices[0]), undefined);
+  });
+
+  it("keeps a cheque with a future date from counting as complete", () => {
+    const d = dated();
+    const c = d.cheques[0];
+    Object.assign(c, {
+      dateOnCheque: day(5),
+      amount: "50000",
+      chequeNumber: "123456",
+      ifsc: "SBIN0000001",
+      bankName: "State Bank of India",
+      bankBranch: "MG Road",
+      accountNumber: "123456789012",
+      presentDate: day(-30),
+      returnDate: day(-25),
+      returnReason: "funds-insufficient",
+    });
+    assert.equal(chequeFullyComplete(c, 0), false);
+    c.dateOnCheque = day(-40);
+    assert.equal(chequeFullyComplete(c, 0), true);
   });
 });

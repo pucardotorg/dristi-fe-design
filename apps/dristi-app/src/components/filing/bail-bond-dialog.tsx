@@ -13,6 +13,7 @@ import {
 import { FlowDialogContent } from "@/components/chrome/flow-dialog";
 import { useBackCloses, useFlowWindow } from "@/components/chrome/flow-window";
 import { Identifier } from "@/components/chrome/identifier";
+import { WindowCaseLines } from "@/components/cases/window-case-lines";
 import { Fact, FactGroup } from "@/components/cases/application-record-dialog";
 import {
   AddressField,
@@ -328,9 +329,9 @@ export function BailBondDialog({
               </p>
             )}
             <p className="text-caption text-muted-foreground">
-              <Identifier value={accessCase.caseNumber} label={t("bailBondDialog_caseNumber")} />
-              <span aria-hidden> · </span>
-              {accessCase.title}
+              <WindowCaseLines name={accessCase.title}>
+                <Identifier value={accessCase.caseNumber} label={t("bailBondDialog_caseNumber")} />
+              </WindowCaseLines>
             </p>
           </DialogHeader>
 

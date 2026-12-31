@@ -14,6 +14,9 @@
 
 import * as React from "react";
 
+import { isApiError } from "@/lib/api";
+import { isNotIntegratedError } from "@/lib/data/source";
+
 import {
   caseUploadFor,
   findSynced,
@@ -26,15 +29,23 @@ import {
   type SavedIds,
   type UnsavedDocument,
 } from "./case-documents";
+import { isCorrectionDraft } from "./correction-draft";
 import { caseFilingErrorMessage, documentPatch, type CaseDocumentMeta } from "./data/cases-api";
-import { getCaseFilingRepository, storeUpload } from "./data";
-import { discardStoredFile, getFileBlob } from "./files";
+import { getCaseFilingRepository } from "./data";
+import {
+  discardStoredFile,
+  forgetFile,
+  getCaseDocumentBlob,
+  getFileBlob,
+  holdUpload,
+  isCaseDocumentRefId,
+  rememberCaseDocument,
+} from "./files";
+import { heldDocumentIds, rivalsInSlot } from "./intake-read";
 import { readability } from "./readability";
-import { findDocumentRow } from "./selectors";
+import { findDocumentRow, findIntakeSlot } from "./selectors";
 import { useFiling } from "./store";
 import type { FilingDraft, StoredFileRef, SyncedFile } from "./types";
-
-const STORE_FAILED = "We couldn't store that file in this browser. Please try again.";
 
 /** The filing store's `update`: a change to the draft, as a recipe. */
 export type DraftUpdate = (recipe: (draft: FilingDraft) => void) => void;
@@ -110,8 +121,11 @@ const linking = new Set<string>();
  * reported on the document; trying it again uploads it with the link.
  */
 async function linkDocument(latest: () => FilingDraft, update: DraftUpdate, link: PendingLink) {
+  const caseId = latest().caseId;
+  if (!caseId) return;
   const key = `${link.caseDocumentId}:${link.participantId ?? link.evidenceId}`;
-  if (linking.has(key)) return;
+  // A saved document means the case exists; without one there is nothing to link.
+  if (!caseId || linking.has(key)) return;
   linking.add(key);
   // Only the copy that was linked: a replaced file goes up with its own link.
   const sameCopy = (r: SyncedFile) => r.caseDocumentId === link.caseDocumentId;
@@ -120,6 +134,7 @@ async function linkDocument(latest: () => FilingDraft, update: DraftUpdate, link
     : { caseEvidenceId: link.evidenceId };
   try {
     await getCaseFilingRepository().updateDocument(
+      caseId,
       link.caseDocumentId,
       fullPatch(latest(), link.target, meta),
     );
@@ -154,11 +169,15 @@ export async function linkSavedDocuments(
 }
 
 /** Take documents off the backend case. A failure leaves the document on the case. */
-function removeFromCase(records: Array<Pick<SyncedFile, "caseDocumentId">>) {
+function removeFromCase(
+  caseId: string | undefined,
+  records: Array<Pick<SyncedFile, "caseDocumentId">>,
+) {
+  if (!caseId) return;
   for (const { caseDocumentId } of records) {
     if (!caseDocumentId) continue;
     getCaseFilingRepository()
-      .deleteDocument(caseDocumentId)
+      .deleteDocument(caseId, caseDocumentId)
       .catch((error) => {
         console.warn("[filing] couldn't remove a document from the case", caseDocumentId, error);
       });
@@ -175,8 +194,10 @@ export function discardDocuments(draft: DocumentsDraft, targets: DocumentTarget[
     nextRun(draft, target);
     const record = findSynced(draft, target);
     if (!record) continue;
-    if (record.file) discardStoredFile(record.file.id);
-    removeFromCase([record]);
+    if (record.file && !isCaseDocumentRefId(record.file.id)) discardStoredFile(record.file.id);
+    // A correction never takes a document off the case: the backend opens only the flagged
+    // one, and only to be replaced.
+    removeFromCase(isCorrectionDraft(draft) ? undefined : draft.caseId, [record]);
   }
 }
 
@@ -187,6 +208,7 @@ function clearCaseDocument(record: SyncedFile) {
   record.syncError = undefined;
   record.linkedParticipantId = undefined;
   record.linkedEvidenceId = undefined;
+  record.correctionReplacement = undefined;
 }
 
 /**
@@ -194,12 +216,46 @@ function clearCaseDocument(record: SyncedFile) {
  * uploaded after its row was saved. A failure is left to the step's next save, which
  * sends the scan again.
  */
-function linkScan(evidenceId: string, caseDocumentId: string) {
+function linkScan(caseId: string, evidenceId: string, caseDocumentId: string) {
   getCaseFilingRepository()
-    .updateEvidence(evidenceId, { caseDocumentId })
+    .updateEvidence(caseId, evidenceId, { caseDocumentId })
     .catch((error) => {
       console.warn("[filing] couldn't link a scan to its evidence", evidenceId, error);
     });
+}
+
+/**
+ * Take the other documents filling this slot off the case, once this one is saved there:
+ * two browsers that each uploaded to the slot would otherwise leave both on the case, and
+ * both go into the signing copy. The later upload wins. A document one of this browser's
+ * own slots holds is never taken; the other browser sees its slot change when it next
+ * reads the case.
+ */
+async function removeRivals(
+  caseId: string,
+  latest: () => FilingDraft,
+  slotKey: string,
+  keepId: string,
+) {
+  const cases = getCaseFilingRepository();
+  try {
+    const [read, documents] = await Promise.all([
+      cases.getCase(caseId),
+      cases.listDocuments(caseId),
+    ]);
+    const intake = latest().intake;
+    const held = heldDocumentIds(intake);
+    for (const id of rivalsInSlot(read, documents, intake, slotKey, keepId)) {
+      if (held.has(id)) continue;
+      await cases.deleteDocument(caseId, id).catch((error: unknown) => {
+        // Already gone: another browser took it off first.
+        if (!(isApiError(error) && error.status === 404)) throw error;
+      });
+    }
+  } catch (error) {
+    if (isNotIntegratedError(error)) return;
+    console.warn("[filing] couldn't take the slot's older document off the case", slotKey, error);
+  }
 }
 
 export function useCaseDocuments(): CaseDocuments {
@@ -234,9 +290,11 @@ export function useCaseDocuments(): CaseDocuments {
           sent,
         );
         if (!stillHere()) {
-          removeFromCase([saved]);
+          removeFromCase(caseId, [saved]);
           return;
         }
+        // What was just sent is the case's copy: showing it needs no download.
+        rememberCaseDocument({ caseId, caseDocumentId: saved.caseDocumentId }, blob);
         patch(target, (r) => {
           r.syncing = false;
           r.caseDocumentId = saved.caseDocumentId;
@@ -256,7 +314,8 @@ export function useCaseDocuments(): CaseDocuments {
           void linkDocument(latest, update, link);
         }
         const scanOf = target.kind === "slot" ? scanEvidenceId(latest(), target.key) : undefined;
-        if (scanOf) linkScan(scanOf, caseDocumentId);
+        if (scanOf) linkScan(caseId, scanOf, caseDocumentId);
+        if (target.kind === "slot") void removeRivals(caseId, latest, target.key, caseDocumentId);
       } catch (error) {
         if (!stillHere()) return;
         patch(target, (r) => {
@@ -275,19 +334,29 @@ export function useCaseDocuments(): CaseDocuments {
 
   const attachFile = React.useCallback(
     async (target: DocumentTarget, file: File): Promise<string | null> => {
-      // A pick, not a run: until this file is stored, the one on the target stays — and
-      // keeps uploading — so a failure here leaves it as it was.
+      // A pick, not a run: until this file is read, the one on the target stays — and
+      // keeps uploading. The file is held in memory only, and sent to the case.
       const isLatestPick = turn(picks, turnKey(latest(), target));
-      let ref: StoredFileRef;
-      try {
-        ref = await storeUpload(file);
-      } catch {
-        return STORE_FAILED;
-      }
-      // A slot's file is checked at intake; a custom row's is checked here.
-      const quality = target.kind === "row" ? await readability(file) : null;
+      const ref = holdUpload(file);
+      // Is it legible? An advisory only: a poor scan is kept and warned about, never refused.
+      const quality = await readability(file);
       if (!isLatestPick()) {
-        discardStoredFile(ref.id);
+        forgetFile(ref.id);
+        return null;
+      }
+      if (isCorrectionDraft(latest())) {
+        // A correction replaces the flagged document on the case itself, from the screen's
+        // commit (`replaceDocument`). Taking the old one off and uploading a new one — what
+        // follows for any other draft — is refused outside the flagged scope, so here the chosen
+        // file is only held on the slot, which keeps the id of the document it will replace.
+        const previous = findSynced(latest(), target)?.file;
+        if (previous && !isCaseDocumentRefId(previous.id) && previous.id !== ref.id) {
+          discardStoredFile(previous.id);
+        }
+        patchSynced(update, target, (record) => {
+          record.file = ref;
+          record.syncError = undefined;
+        });
         return null;
       }
       discard([target]);
@@ -299,6 +368,10 @@ export function useCaseDocuments(): CaseDocuments {
         if (target.kind === "row") {
           const row = findDocumentRow(d.documents, target.id);
           if (row) row.quality = quality;
+        } else {
+          // A slot keeps it as `poor`, which its list row reads (`buildDocumentGroups`).
+          const slot = findIntakeSlot(d.intake, target.key);
+          if (slot) slot.poor = quality === "bad";
         }
       });
       void upload(target, ref, file);
@@ -318,6 +391,9 @@ export function useCaseDocuments(): CaseDocuments {
         if (target.kind === "row") {
           const row = findDocumentRow(d.documents, target.id);
           if (row) row.quality = null;
+        } else {
+          const slot = findIntakeSlot(d.intake, target.key);
+          if (slot) slot.poor = undefined;
         }
       });
     },
@@ -325,18 +401,26 @@ export function useCaseDocuments(): CaseDocuments {
   );
 
   /**
-   * Save a target's file to the case again, from the copy in this browser, replacing any
-   * saved copy. `meta` carries a change not yet in the draft.
+   * Save a target's file to the case again, replacing any saved copy: from the copy in this
+   * browser, or from the case's own copy when the file was read back from the case (another
+   * browser uploaded it). `meta` carries a change not yet in the draft.
    */
   const resave = React.useCallback(
     async (target: DocumentTarget, meta?: CaseDocumentMeta) => {
-      const ref = findSynced(latest(), target)?.file;
+      const held = findSynced(latest(), target);
+      const ref = held?.file;
       if (!caseId || !ref) return;
-      const blob = await getFileBlob(ref.id);
+      const savedId = held.caseDocumentId;
+      const blob =
+        (await getFileBlob(ref.id)) ??
+        (savedId
+          ? // Unreadable for now: left as it is, the same as a file the case no longer has.
+            await getCaseDocumentBlob({ caseId, caseDocumentId: savedId }).catch(() => null)
+          : null);
       const record = findSynced(latest(), target);
       if (!blob || !record || record.file?.id !== ref.id) return;
       nextRun(latest(), target);
-      removeFromCase([record]);
+      removeFromCase(caseId, [record]);
       patch(target, clearCaseDocument);
       void upload(target, ref, blob, meta);
     },
@@ -361,7 +445,7 @@ export function useCaseDocuments(): CaseDocuments {
       if (!caseDocumentId) return;
       const sent = fullPatch(latest(), target, meta);
       try {
-        await getCaseFilingRepository().updateDocument(caseDocumentId, sent);
+        await getCaseFilingRepository().updateDocument(caseId, caseDocumentId, sent);
         patch(target, (r) => {
           if (r.caseDocumentId !== caseDocumentId) return;
           r.syncError = undefined;

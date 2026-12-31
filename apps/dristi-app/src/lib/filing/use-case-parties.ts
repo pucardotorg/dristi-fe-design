@@ -100,15 +100,19 @@ export function savedParticipantIds(party: Party): string[] {
   return savedOf(party).caseParticipantIds ?? [];
 }
 
-/** Take a removed party off the backend case. A failure leaves it on the case. */
-export function removePartyFromCase(party: Party) {
+/**
+ * Take a removed party off the backend case. A failure leaves it on the case. Without a
+ * case (`caseId` unset) nothing was saved, so there is nothing to take off.
+ */
+export function removePartyFromCase(caseId: string | undefined, party: Party) {
   const ids = savedParticipantIds(party);
   lastSaved.delete(party.id);
   // The backend takes a complainant's PoA holder off with them.
   lastPoa.delete(party.id);
+  if (!caseId) return;
   for (const id of ids) {
     getCaseFilingRepository()
-      .removeParticipant(id)
+      .removeParticipant(caseId, id)
       .catch((error) => {
         console.warn("[filing] couldn't remove a party from the case", id, error);
       });
@@ -169,11 +173,26 @@ async function loadFromCase(
   return new Set(replaced);
 }
 
-export function useCaseParties<K extends PartyKind>(kind: K) {
+export function useCaseParties<K extends PartyKind>(
+  kind: K,
+  options?: {
+    /**
+     * Skip the save (and read) this hook otherwise runs as the step opens and closes.
+     *
+     * Set by a correction round: `ensureCorrectionDraft` already hydrates every party from
+     * the case before the screen renders, and a correction's own edits are written by
+     * `saveCorrectionField`, so this step-level save would only repeat that write (or, for
+     * a field nothing changed on, read and write nothing new) each time the advocate opens
+     * a different flagged item.
+     */
+    skipAutosave?: boolean;
+  },
+) {
   const { draft, update } = useFiling();
   const { profile, ready } = useProfile();
   // Read from the case once per visit to the step, before its first save.
   const loaded = React.useRef(false);
+  const skipAutosave = options?.skipAutosave ?? false;
 
   const record = React.useCallback(
     (id: string, patch: (party: SavedParty) => void) =>
@@ -193,6 +212,7 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
   );
 
   const sync = useStepSync(kind, async (latest, caseId) => {
+    if (skipAutosave) return;
     // Who "you" are decides how a complainant is added; wait for it rather than add one twice.
     if (kind === "complainant" && !ready) return;
     let fromCase = new Set<string>();
@@ -245,7 +265,7 @@ export function useCaseParties<K extends PartyKind>(kind: K) {
       });
       if (!partiesOf(latest(), kind).some((p) => p.id === party.id)) {
         // Removed from the form while it was being saved.
-        removePartyFromCase(party);
+        removePartyFromCase(caseId, party);
         continue;
       }
       record(party.id, (p) => {

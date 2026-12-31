@@ -6,7 +6,8 @@
  * Everything a section needs is here: page header, cards of fields, segmented yes/no, a
  * live IFSC lookup, repeat rows, dates, a computed read-only value, and the footer wired
  * to the walk order. Police stations are searched against the station list rather than
- * typed from memory, and an unlisted one is still accepted.
+ * typed from memory (every station the backend lists, for the demo), and an unlisted one
+ * is still accepted.
  */
 
 import * as React from "react";
@@ -16,12 +17,11 @@ import { PlusIcon } from "lucide-react";
 import { jurisdictionCopy } from "@/lib/filing/content";
 import { jurisdictionDetails } from "@/lib/filing/details";
 import { toDisplayDate, toLongDate } from "@/lib/filing/format";
-import { useCourt } from "@/components/court/court-provider";
-import { policeStationsFor } from "@/lib/filing/options";
 import { futureServedNotice, limitationView, noticeServiceDate } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useContinue } from "@/lib/filing/use-continue";
+import { useSaveOnChoice } from "@/lib/filing/use-autosave";
 import { useDetailsSection } from "@/lib/filing/use-details-section";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,9 +31,10 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, FormSubhead, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { IfscField } from "@/components/filing/ifsc-field";
-import { ComboField, ReadOnlyValue, TextField } from "@/components/filing/inputs";
+import { ReadOnlyValue, TextField } from "@/components/filing/inputs";
 import { SectionNotice } from "@/components/filing/notices";
-import { RemoveButton } from "@/components/filing/repeat-lists";
+import { useCorrection } from "@/components/filing/posture";
+import { PoliceStationCombo, RemoveButton } from "@/components/filing/repeat-lists";
 import { YesNoSegmented } from "@/components/filing/segmented";
 import { useTranslations } from "next-intl";
 
@@ -55,8 +56,17 @@ const PSS_COPY = {
 
 export function JurisdictionSection() {
   const t = useTranslations();
-  const stations = policeStationsFor(useCourt().court);
   const { draft, update, hrefFor } = useFiling();
+  /* In a correction these rows are not flagged themselves: they are open only while a flagged
+     "other complaints pending?" answer asks for them. The notice and the add / remove buttons,
+     which are not fields, follow that rule instead of standing alone; the rows themselves also
+     show, read-only, when the record shows the whole filing. */
+  const correction = useCorrection();
+  const otherCasesOpen =
+    !correction ||
+    !!correction.unlockAll ||
+    !!correction.isAutoUnlocked?.(correction.step, 0, "otherCases.court");
+  const otherCasesShown = otherCasesOpen || !!correction?.showAll;
   const j = draft.jurisdiction;
   const pss = draft.caseType === "pss25";
   const copy = pss ? PSS_COPY : S138_COPY;
@@ -70,6 +80,13 @@ export function JurisdictionSection() {
     update((d) => {
       d.jurisdiction[key] = value;
     });
+
+  // Yes/no answers, a picked station and the IFSC fill save as they land (`useSaveOnChoice`).
+  const saveChoice = useSaveOnChoice(save, draft);
+  const choose = <K extends keyof typeof j>(key: K, value: (typeof j)[K]) => {
+    set(key, value);
+    saveChoice();
+  };
 
   /** Retyping the code invalidates whatever the last lookup filled from it. */
   const editIfsc = (value: string) =>
@@ -114,14 +131,15 @@ export function JurisdictionSection() {
       <IfscField
         value={j.ifsc}
         onChange={editIfsc}
-        onFetched={(hit) =>
+        onFetched={(hit) => {
           update((d) => {
             d.jurisdiction.ifsc = hit.ifsc;
             d.jurisdiction.payeeBankName = hit.bank;
             d.jurisdiction.payeeBankBranch = hit.branch;
             d.jurisdiction.payeeFetched = true;
-          })
-        }
+          });
+          saveChoice();
+        }}
         fetched={j.payeeFetched}
         label={pss ? t("jurisdictionSection_ifscCodeOfThePayees") : undefined}
         tip={
@@ -154,12 +172,10 @@ export function JurisdictionSection() {
           name="payeePolice"
           required
         >
-          <ComboField
+          <PoliceStationCombo
             value={j.payeePolice}
             onChange={(v: string) => set("payeePolice", v)}
-            items={stations}
-            placeholder={t("jurisdictionSection_searchStations")}
-            emptyLabel={t("jurisdictionSection_noStationByThatName")}
+            onSelect={saveChoice}
             ariaLabel={t("jurisdictionSection_policeStationOfBankBranch")}
           />
         </FormField>
@@ -197,7 +213,7 @@ export function JurisdictionSection() {
             >
               <YesNoSegmented
                 value={j.deposited}
-                onValueChange={(v) => set("deposited", v)}
+                onValueChange={(v) => choose("deposited", v)}
                 ariaLabel={t("jurisdictionSection_didThePayeeDepositTheCheque")}
               />
             </FormField>
@@ -218,12 +234,10 @@ export function JurisdictionSection() {
                   name="drawerPolice"
                   required
                 >
-                  <ComboField
+                  <PoliceStationCombo
                     value={j.drawerPolice}
                     onChange={(v: string) => set("drawerPolice", v)}
-                    items={stations}
-                    placeholder={t("jurisdictionSection_searchStations")}
-                    emptyLabel={t("jurisdictionSection_noStationByThatName")}
+                    onSelect={saveChoice}
                     ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
                   />
                 </FormField>
@@ -237,21 +251,27 @@ export function JurisdictionSection() {
           <FormField asGroup name="otherPending" label={t(copy.otherQuestion)}>
             <YesNoSegmented
               value={j.otherPending}
-              onValueChange={(v) => set("otherPending", v)}
+              onValueChange={(v) => choose("otherPending", v)}
               ariaLabel={t(copy.otherAria)}
             />
           </FormField>
 
-          {j.otherPending === "yes" ? (
+          {j.otherPending === "yes" && otherCasesShown ? (
             <>
-              <SectionNotice variant="neutral">
-                {t("jurisdictionSection_listEachOneTheCourtAnd")}
-              </SectionNotice>
+              {otherCasesOpen ? (
+                <SectionNotice variant="neutral">
+                  {t("jurisdictionSection_listEachOneTheCourtAnd")}
+                </SectionNotice>
+              ) : null}
               <div className="flex flex-col gap-4">
                 {j.otherCases.map((oc, i) => (
                   <div key={i} className="flex items-end gap-3">
                     <FormRow className="flex-1">
-                      <FormField label={t("jurisdictionSection_court")} required>
+                      <FormField
+                        label={t("jurisdictionSection_court")}
+                        name="otherCases.court"
+                        required
+                      >
                         <TextField
                           value={oc.court}
                           onChange={(v) =>
@@ -262,7 +282,11 @@ export function JurisdictionSection() {
                           placeholder={t("jurisdictionSection_eGJmfcIi")}
                         />
                       </FormField>
-                      <FormField label={t("jurisdictionSection_caseNumber")} required>
+                      <FormField
+                        label={t("jurisdictionSection_caseNumber")}
+                        name="otherCases.caseNumber"
+                        required
+                      >
                         <TextField
                           value={oc.caseNumber}
                           onChange={(v) =>
@@ -274,7 +298,7 @@ export function JurisdictionSection() {
                         />
                       </FormField>
                     </FormRow>
-                    {j.otherCases.length > 1 ? (
+                    {otherCasesOpen && j.otherCases.length > 1 ? (
                       <RemoveButton
                         label={t("jurisdictionSection_removeCaseValue", { value: String(i + 1) })}
                         onClick={() =>
@@ -287,19 +311,21 @@ export function JurisdictionSection() {
                   </div>
                 ))}
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-fit"
-                onClick={() =>
-                  update((d) => {
-                    d.jurisdiction.otherCases.push({ court: "", caseNumber: "" });
-                  })
-                }
-              >
-                <PlusIcon data-icon="inline-start" aria-hidden />
-                {t("jurisdictionSection_addMore")}
-              </Button>
+              {otherCasesOpen ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-fit"
+                  onClick={() =>
+                    update((d) => {
+                      d.jurisdiction.otherCases.push({ court: "", caseNumber: "" });
+                    })
+                  }
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden />
+                  {t("jurisdictionSection_addMore")}
+                </Button>
+              ) : null}
             </>
           ) : null}
         </FormCard>
@@ -310,7 +336,7 @@ export function JurisdictionSection() {
           description={t("jurisdictionSection_theComplaintMustBeFiledWithin")}
         >
           {/*
-            Neither of these is really a question. The cause of action is fifteen days
+            Neither of these is really a question. The cause of action is sixteen days
             after the demand notice was served, and the filing date is today — both follow
             from what the form already knows, so they are filled in and the working is
             shown. They are not the filer's to change, so they read as values, with no
@@ -330,7 +356,7 @@ export function JurisdictionSection() {
               }
               help={
                 limitation.causeDerived ? (
-                  t("jurisdictionSection_15DaysAfterTheDemandNotice", {
+                  t("jurisdictionSection_16DaysAfterTheDemandNotice", {
                     toLongDate: toLongDate(serviceDate),
                   })
                 ) : limitation.derivedCause &&

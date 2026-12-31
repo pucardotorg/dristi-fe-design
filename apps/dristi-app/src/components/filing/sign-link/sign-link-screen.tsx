@@ -17,14 +17,15 @@
  *    signed in does that first, and someone new registers through the same flow as
  *    everywhere else (`SignInBlock`).
  * 3. **E-sign** — Aadhaar OTP or DSC, the same cards as the filer's. On a complaint signed
- *    on paper there is no e-signature: the person confirms by the OTP sent to their own
- *    number that they signed the copy being uploaded (`SIG-05`) — here, on their own
- *    device, never on the uploader's screen.
+ *    on paper there is no e-signature here: the OTP that confirms the hand signature is
+ *    read out and typed in on the filer's screen (`SIG-05`, efiling v50.51), so a paper
+ *    link carries only the oath. It is sent with that OTP, and can be used while the
+ *    filer is still scanning the copy (owner, 2026-12-10).
  * 4. **The oath** — a complainant's, where the state asks for one, recorded by whoever
  *    signs for them: the complainant, their PoA holder or an Institution's representative
  *    (`OathCapture`, `OTH-3`). Advocates never record one.
  *
- * Both acts are shown from the start ("E-sign" or "Confirm by OTP", then "Oath") so the
+ * Both acts are shown from the start ("E-sign", then "Oath") so the
  * second never arrives as a surprise.
  *
  * **A complainant goes into File a case.** Once a litigant has signed in or registered,
@@ -52,17 +53,11 @@ import { SignInBlock } from "@/components/sign-in-block";
 import { signingRules } from "@/lib/filing/config";
 import { money } from "@/lib/filing/format";
 import { COURT } from "@/lib/filing/options";
-import {
-  confirmerSlot,
-  draftTitle,
-  oathTakerName,
-  phoneConfirmed,
-  phoneConfirmers,
-  signatories,
-} from "@/lib/filing/selectors";
+import { draftTitle, oathTakerName, signatories } from "@/lib/filing/selectors";
 import { useLocalStorageValue } from "@/hooks/use-local-storage-value";
 import { ensureSampleDrafts } from "@/lib/filing/sample-drafts";
 import { FilingProvider, useFiling } from "@/lib/filing/store";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import type { OathVideo, SignInstrument, Signatory } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -90,23 +85,21 @@ import {
 import { linkedComplaintHref, rememberLinkedComplaint } from "@/lib/filing/linked-complaints";
 import { useTranslations } from "next-intl";
 
-type Stage = "why" | "account" | "confirm" | "sign" | "otp" | "dsc" | "signed" | "oath" | "done";
-type Start = "why" | "confirm" | "sign" | "oath" | "done";
+type Stage = "why" | "account" | "sign" | "otp" | "dsc" | "signed" | "oath" | "done";
+type Start = "why" | "sign" | "oath" | "done";
 
 /** One order per starting point: the window opens where this person actually is. */
 const ORDER: Record<Start, readonly Stage[]> = {
-  why: ["why", "account", "confirm", "sign", "otp", "dsc", "signed", "oath", "done"],
-  confirm: ["confirm", "signed", "oath", "done", "why", "account", "sign", "otp", "dsc"],
-  sign: ["sign", "otp", "dsc", "signed", "oath", "done", "why", "account", "confirm"],
-  oath: ["oath", "done", "why", "account", "confirm", "sign", "otp", "dsc", "signed"],
-  done: ["done", "why", "account", "confirm", "sign", "otp", "dsc", "signed", "oath"],
+  why: ["why", "account", "sign", "otp", "dsc", "signed", "oath", "done"],
+  sign: ["sign", "otp", "dsc", "signed", "oath", "done", "why", "account"],
+  oath: ["oath", "done", "why", "account", "sign", "otp", "dsc", "signed"],
+  done: ["done", "why", "account", "sign", "otp", "dsc", "signed", "oath"],
 };
 
 /** An act and its outcome share a scene, so the signature settles where it was made. */
 const SCENES: Record<Stage, string> = {
   why: "why",
   account: "account",
-  confirm: "act",
   sign: "sign",
   otp: "act",
   dsc: "act",
@@ -176,6 +169,7 @@ function SignLinkBody({
   const courtText = useCourtText();
   const router = useRouter();
   const { draft, update } = useFiling();
+  const { nativelyDigital } = useFilingSettings();
   // The app-wide language, so a choice made here is kept in the cookie.
   const { locale, setLocale } = useLocale();
   const accountName = useLocalStorageValue(ACCOUNT_NAME_KEY);
@@ -199,17 +193,13 @@ function SignLinkBody({
 
   const isAdvocate = !!me?.id.startsWith("sig-a-");
   const onPaper = draft.sign.mode === "upload";
-  /** On paper, the complainant this link answers for confirms by phone (`SIG-05`). */
-  const confirmer = React.useMemo(
-    () => phoneConfirmers(draft).find((p) => confirmerSlot(p.id) === signatoryId),
-    [draft, signatoryId],
-  );
-  const needsConfirm =
-    onPaper && !!confirmer && me?.status !== "signed" && !phoneConfirmed(draft, confirmer);
+  /* On paper the hand signature is confirmed on the filer's screen, so nothing here signs. */
   const needsSign = !!me && !onPaper && me.status !== "signed";
   /** Only a complainant's slot carries an oath, and only where the state asks for one. */
   const needsOath = !!me && me.oathTaken === false;
-  const owed = needsConfirm || needsSign || needsOath;
+  const owed = needsSign || needsOath;
+  /* Signed already, or on paper: only the oath is left. */
+  const oathOnly = needsOath && !needsSign;
   const filed = draft.status === "filed";
 
   // Opened inside the home, the complaint is the litigant's from now on.
@@ -233,27 +223,15 @@ function SignLinkBody({
     const timer = window.setTimeout(() => {
       greeted.current = true;
       // Arriving from sign-in, the person has read why already; go to what is next.
-      const act: Start = needsConfirm
-        ? "confirm"
-        : needsSign
-          ? "sign"
-          : needsOath
-            ? "oath"
-            : "done";
+      const act: Start = needsSign ? "sign" : needsOath ? "oath" : "done";
       openAt(owed ? (inShell ? act : "why") : "done");
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [canGreet, owed, openAt, inShell, needsConfirm, needsSign, needsOath]);
+  }, [canGreet, owed, openAt, inShell, needsSign, needsOath]);
 
   if (!me) return <LinkUnavailable inShell={inShell} />;
 
-  const nextAct: Start = needsConfirm
-    ? "confirm"
-    : needsSign
-      ? "sign"
-      : needsOath
-        ? "oath"
-        : "done";
+  const nextAct: Start = needsSign ? "sign" : needsOath ? "oath" : "done";
   /** Whether this person has an oath at all — a complainant's slot, with the oath on. */
   const swears = me.oathTaken !== undefined;
 
@@ -315,7 +293,9 @@ function SignLinkBody({
           <h1 className="text-title text-balance font-semibold">
             {filed
               ? tr("signLinkScreen_thisComplaintHasBeenFiled")
-              : tr("signLinkScreen_youHaveBeenAskedToSign")}
+              : oathOnly
+                ? tr("signLinkScreen_youHaveBeenAskedToTakeYourOath")
+                : tr("signLinkScreen_youHaveBeenAskedToSign")}
           </h1>
           <p className="text-body text-pretty text-muted-foreground">
             {tr("signLinkScreen_filerIsFilingPartiesInThe", {
@@ -333,15 +313,11 @@ function SignLinkBody({
         ) : owed ? (
           <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-card p-4 shadow-raised sm:flex-row sm:items-center sm:justify-between">
             <p className="text-body-compact text-muted-foreground">
-              {needsConfirm
-                ? needsOath
-                  ? tr("signLinkScreen_youStillNeedToConfirmYou")
-                  : tr("signLinkScreen_youStillNeedToConfirmYouSigned")
-                : needsSign && needsOath
-                  ? tr("signLinkScreen_youStillNeedToSignAnd")
-                  : needsSign
-                    ? tr("signLinkScreen_youStillNeedToSign")
-                    : tr("signLinkScreen_youStillNeedToRecordYour")}
+              {needsSign && needsOath
+                ? tr("signLinkScreen_youStillNeedToSignAnd")
+                : needsSign
+                  ? tr("signLinkScreen_youStillNeedToSign")
+                  : tr("signLinkScreen_youStillNeedToRecordYour")}
             </p>
             <Button
               type="button"
@@ -370,7 +346,7 @@ function SignLinkBody({
             aria-label={tr("signLinkScreen_complaintDocument")}
             className="max-h-[70vh] overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <CourtDocument draft={draft} />
+            <CourtDocument draft={draft} nativelyDigital={nativelyDigital} />
           </div>
         </section>
       </main>
@@ -386,8 +362,6 @@ function SignLinkBody({
             chequeAmount={draft.cheques[0]?.amount ?? ""}
             signedIn={signedIn}
             needsSign={needsSign}
-            needsConfirm={needsConfirm}
-            confirmTail={(confirmer?.mobile ?? "").replace(/\D/g, "").slice(-4)}
             onPaper={onPaper}
             swears={swears}
             needsOath={needsOath}
@@ -399,13 +373,6 @@ function SignLinkBody({
                 d.sign.signed[me.id] = { at: new Date().toISOString(), with: instrument };
               })
             }
-            onConfirm={() => {
-              if (!confirmer) return;
-              const tail = confirmer.mobile.replace(/\D/g, "").slice(-4);
-              update((d) => {
-                d.sign.confirmed[confirmer.id] = { mobileTail: tail, at: new Date().toISOString() };
-              });
-            }}
             onOath={(video) =>
               update((d) => {
                 d.sign.oaths[me.id] = { at: new Date().toISOString(), video, by: oathName };
@@ -431,8 +398,6 @@ function SignLinkWizard({
   chequeAmount,
   signedIn,
   needsSign,
-  needsConfirm,
-  confirmTail,
   onPaper,
   swears,
   needsOath,
@@ -440,7 +405,6 @@ function SignLinkWizard({
   oath,
   oathName,
   onSign,
-  onConfirm,
   onOath,
   onSignIn,
   onClose,
@@ -453,9 +417,6 @@ function SignLinkWizard({
   chequeAmount: string;
   signedIn: boolean;
   needsSign: boolean;
-  /** On paper: this person's own OTP confirmation is still to come (`SIG-05`). */
-  needsConfirm: boolean;
-  confirmTail: string;
   onPaper: boolean;
   /** This person records an oath — a complainant's slot, with the oath on. */
   swears: boolean;
@@ -463,7 +424,6 @@ function SignLinkWizard({
   isAdvocate: boolean;
   oath: OathVideo | null;
   onSign: (instrument: SignInstrument) => void;
-  onConfirm: () => void;
   onOath: (video: OathVideo) => void;
   onSignIn: () => void;
   onClose: () => void;
@@ -502,20 +462,11 @@ function SignLinkWizard({
    * it the whole trail — from the oath stage that follows, which is where "step 1 done"
    * is the point of showing it.
    */
-  const [signsHere] = React.useState(
-    needsSign || needsConfirm || start === "sign" || start === "confirm",
-  );
+  const [signsHere] = React.useState(needsSign || start === "sign");
 
   /* The steps this person has, in order — the trail and the "what happens next" list. */
   const acts: { key: "sign" | "oath"; label: string }[] = [
-    ...(signsHere
-      ? [
-          {
-            key: "sign" as const,
-            label: onPaper ? tr("signLinkScreen_confirmByOtp") : tr("signLinkScreen_eSign"),
-          },
-        ]
-      : []),
+    ...(signsHere ? [{ key: "sign" as const, label: tr("signLinkScreen_eSign") }] : []),
     ...(sworn ? [{ key: "oath" as const, label: tr("signLinkScreen_oath") }] : []),
   ];
   const trail = (current: "sign" | "oath"): TrailStep[] =>
@@ -544,23 +495,19 @@ function SignLinkWizard({
   /** After "why": sign in first, or go straight to the first act. */
   const proceed = () => {
     if (!signedIn) flow.go("account");
-    else flow.go(needsConfirm ? "confirm" : needsSign ? "sign" : needsOath ? "oath" : "done");
-  };
-
-  /** Paper: the OTP on this person's own number confirms the signature on the copy. */
-  const confirm = () => {
-    onConfirm();
-    flow.go(sworn ? "oath" : "signed");
+    else flow.go(needsSign ? "sign" : needsOath ? "oath" : "done");
   };
 
   const title = {
-    why: tr("signLinkScreen_youHaveBeenAskedToSignWhy"),
+    why:
+      needsOath && !needsSign
+        ? tr("signLinkScreen_youHaveBeenAskedToTakeYourOath")
+        : tr("signLinkScreen_youHaveBeenAskedToSignWhy"),
     account: tr("signLinkScreen_signInFirst"),
-    confirm: tr("signLinkScreen_confirmYouSigned"),
     sign: tr("signLinkScreen_signTheComplaint"),
     otp: tr("signLinkScreen_enterTheOtp"),
     dsc: tr("signLinkScreen_signWithYourDsc"),
-    signed: signedWith ? INSTRUMENT_LABEL[signedWith] : onPaper ? "Confirmed" : "Signed",
+    signed: signedWith ? INSTRUMENT_LABEL[signedWith] : "Signed",
     oath: tr("signLinkScreen_recordYourOath"),
     done: tr("signLinkScreen_allDone"),
   }[flow.stage];
@@ -568,9 +515,6 @@ function SignLinkWizard({
   const description = {
     why: null,
     account: null,
-    confirm: confirmTail
-      ? `Sent to your mobile ending ${confirmTail}.`
-      : tr("signLinkScreen_sentToYourMobile"),
     sign: tr("signLinkScreen_useWhicheverYouHave"),
     otp: tr("signLinkScreen_sentToYourAadhaarLinkedMobile"),
     dsc: tr("signLinkScreen_plugInYourCertificateAndKeep"),
@@ -597,16 +541,6 @@ function SignLinkWizard({
         </Button>
         <Button type="button" onClick={onSignIn}>
           {tr("signLinkScreen_signIn")}
-        </Button>
-      </>
-    ),
-    confirm: (
-      <>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {tr("signLinkScreen_illDoItLater")}
-        </Button>
-        <Button type="button" disabled={otp.length < 6} onClick={confirm}>
-          {tr("signLinkScreen_confirm")}
         </Button>
       </>
     ),
@@ -701,9 +635,6 @@ function SignLinkWizard({
                     },
                   ]
                 : []),
-              ...(needsConfirm
-                ? [{ icon: SignatureIcon, title: tr("signLinkScreen_confirmByOtpThatYouSigned") }]
-                : []),
               ...(sworn && needsOath
                 ? [{ icon: VideoIcon, title: tr("signLinkScreen_recordYourOathOnVideo") }]
                 : []),
@@ -759,20 +690,6 @@ function SignLinkWizard({
         <StageColumn>
           <p className="text-body">{tr("signLinkScreen_signInOrCreateAnAccountIf")}</p>
         </StageColumn>
-      ) : flow.stage === "confirm" ? (
-        <StageColumn>
-          {acts.length > 1 ? <StepTrail steps={trail("sign")} /> : null}
-          <p className="text-body">
-            {tr("signLinkScreen_enteringTheOtpConfirmsThatYou", { filer })}
-          </p>
-          <OtpEntry
-            id="link-confirm-otp"
-            value={otp}
-            onChange={setOtp}
-            resent={resent}
-            onResend={resendOtp}
-          />
-        </StageColumn>
       ) : flow.stage === "sign" ? (
         <StageColumn>
           {acts.length > 1 ? <StepTrail steps={trail("sign")} /> : null}
@@ -804,9 +721,7 @@ function SignLinkWizard({
       ) : flow.stage === "signed" ? (
         <SettledCard
           title={title}
-          headline={
-            signedWith ? INSTRUMENT_LABEL[signedWith] : onPaper ? "Confirmed" : "Signature added"
-          }
+          headline={signedWith ? INSTRUMENT_LABEL[signedWith] : "Signature added"}
           rows={[{ ...me, status: "signed" }]}
           footnote={sworn ? "Next, record your oath." : "Nothing more is needed from you."}
         />
@@ -821,8 +736,8 @@ function SignLinkWizard({
           headline={
             onPaper
               ? sworn
-                ? "Confirmed and oath recorded"
-                : "Confirmed"
+                ? "Oath recorded"
+                : "Signed on paper"
               : sworn
                 ? "Signed and oath recorded"
                 : "Signed"

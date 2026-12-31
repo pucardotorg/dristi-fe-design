@@ -8,7 +8,12 @@ import { accusedFromCase, complainantsFromCase, witnessesFromCase } from "./case
 import { caseFilingCopy } from "./content";
 import { caseFilingSource } from "./data";
 import { caseFilingErrorMessage } from "./data/cases-api";
-import { SANDBOX_ADVOCATES, SandboxCaseFiling, memoryCaseStore } from "./data/indexeddb";
+import {
+  SANDBOX_ADVOCATES,
+  SandboxCaseFiling,
+  memoryCaseStore,
+  type CaseStore,
+} from "./data/indexeddb";
 import { accusedBodies, complainantBodies, saveParty, witnessBodies } from "./parties";
 
 const addr = {
@@ -19,11 +24,12 @@ const addr = {
   state: "Kerala",
 };
 
-function sandbox() {
-  return new SandboxCaseFiling(memoryCaseStore(), async () => ({
-    name: "Anjali Nair",
-    mobile: "8009460966",
-  }));
+function sandbox(store: CaseStore = memoryCaseStore(), { paperSigningConfirmation = false } = {}) {
+  return new SandboxCaseFiling(
+    store,
+    async () => ({ name: "Anjali Nair", mobile: "8009460966" }),
+    paperSigningConfirmation,
+  );
 }
 
 /** JSON as it goes over the wire: fields left `undefined` are not sent. */
@@ -137,7 +143,7 @@ describe("the sandbox case", () => {
     await api.addParty(caseId, "witnesses", body);
     const [back] = witnessesFromCase(await api.getCase(caseId), []).parties;
     assert.deepEqual(wire(witnessBodies(back)), wire([body]));
-    await rejectsWith(api.addParty(caseId, "witnesses", body), 400, "E07032");
+    await rejectsWith(api.addParty(caseId, "witnesses", body), 400, "E07033");
     assert.equal(
       caseFilingErrorMessage(await api.addParty(caseId, "witnesses", body).catch((e) => e)),
       caseFilingCopy.witnessExists,
@@ -193,7 +199,7 @@ describe("the sandbox case", () => {
       additional_details: {},
     });
 
-    await api.removeParticipant(first.participantId);
+    await api.removeParticipant(caseId, first.participantId);
     const read = await api.getCase(caseId);
     assert.deepEqual(
       read.participants.map((p) => [p.role, p.ordinal, p.name_at_filing]),
@@ -216,7 +222,7 @@ describe("the sandbox case", () => {
       represented_participant_ids: [c.participantId],
       additional_details: {},
     });
-    await api.revokePoaMandate(holder.mandateIds[0]);
+    await api.revokePoaMandate(caseId, holder.mandateIds[0]);
     const read = await api.getCase(caseId);
     assert.equal(
       read.participants.some((p) => p.role === "POA_HOLDER"),
@@ -233,7 +239,7 @@ describe("the sandbox case", () => {
     await api.addEvidence(caseId, { evidenceType: "RETURN_MEMO", evidenceInfo: {} });
     const two = await cheque("000102");
     assert.deepEqual([one.ordinal, two.ordinal], [1, 2]);
-    await api.deleteEvidence(one.caseEvidenceId);
+    await api.deleteEvidence(caseId, one.caseEvidenceId);
     const three = await cheque("000103");
     assert.equal(three.ordinal, 3);
   });
@@ -243,15 +249,15 @@ describe("the sandbox case", () => {
     const { caseId } = await api.startDraft();
     const file = new Blob(["scan"], { type: "image/png" });
     const cheque = await api.addEvidence(caseId, { evidenceType: "CHEQUE", evidenceInfo: {} });
-    // A scan never carries its evidence id (E07030).
+    // A scan never carries its evidence id (E07031).
     await rejectsWith(
       api.uploadDocument(caseId, file, "cheque.png", "BOUNCED_CHEQUE", {
         caseEvidenceId: cheque.caseEvidenceId,
       }),
       400,
-      "E07030",
+      "E07031",
     );
-    // A notice paper links only to a demand notice (E07029).
+    // A notice paper links only to a demand notice (E07030).
     const paper = api.uploadDocument(caseId, file, "dispatch.png", "PROOF_OF_DISPATCH", {
       caseEvidenceId: cheque.caseEvidenceId,
     });
@@ -259,9 +265,11 @@ describe("the sandbox case", () => {
     assert.equal(caseFilingErrorMessage(refusedPaper), caseFilingCopy.noticeLinkFailed);
 
     const scan = await api.uploadDocument(caseId, file, "cheque.png", "BOUNCED_CHEQUE");
-    await api.updateEvidence(cheque.caseEvidenceId, { caseDocumentId: scan.caseDocumentId });
+    await api.updateEvidence(caseId, cheque.caseEvidenceId, {
+      caseDocumentId: scan.caseDocumentId,
+    });
     assert.equal((await api.getCase(caseId)).evidence[0].case_document_id, scan.caseDocumentId);
-    await api.deleteDocument(scan.caseDocumentId);
+    await api.deleteDocument(caseId, scan.caseDocumentId);
     assert.equal((await api.getCase(caseId)).evidence[0].case_document_id, null);
   });
 
@@ -318,8 +326,11 @@ describe("the sandbox case", () => {
 
 describe("signing in the sandbox", () => {
   /** A complete case: one complainant with an advocate, and everything else the check asks. */
-  async function completeCase() {
-    const api = sandbox();
+  async function completeCase(
+    store: CaseStore = memoryCaseStore(),
+    options: { paperSigningConfirmation?: boolean } = {},
+  ) {
+    const api = sandbox(store, options);
     const { caseId } = await api.startDraft();
     const [body] = complainantBodies(complainant());
     const c = await api.addParty(caseId, "complainants", body);
@@ -350,6 +361,17 @@ describe("signing in the sandbox", () => {
     assert.deepEqual(await api.getSigningPackage(caseId), pkg);
   });
 
+  it("sends and checks a paper signing OTP only once the case is frozen (SIG-05)", async () => {
+    const { api, caseId } = await completeCase();
+    await rejectsWith(api.sendSigningOtp(caseId, "sig-c-1"), 409, "E07004");
+    await rejectsWith(api.verifySigningOtp(caseId, "sig-c-1", "123456"), 409, "E07004");
+
+    await api.submitForSigning(caseId);
+    await api.sendSigningOtp(caseId, "sig-c-1");
+    assert.equal(await api.verifySigningOtp(caseId, "sig-c-1", "123456"), true);
+    assert.equal(await api.verifySigningOtp(caseId, "sig-c-1", "12345"), false);
+  });
+
   it("refuses edits while frozen, and allows them after going back to draft", async () => {
     const { api, caseId } = await completeCase();
     await api.submitForSigning(caseId);
@@ -360,6 +382,53 @@ describe("signing in the sandbox", () => {
     await api.saveAffidavit(caseId, "<p>Changed.</p>");
     assert.equal(await api.getSigningPackage(caseId), null);
     await rejectsWith(api.returnToDraft(caseId, "again"), 409, "E07004");
+  });
+
+  it("lists a case for its complainant too, from the draft, on the filing side", async () => {
+    const store = memoryCaseStore();
+    const { api, caseId, participantId } = await completeCase(store);
+    // The complainant's own account: the mobile number the filer entered for them.
+    const complainantApi = new SandboxCaseFiling(store, async () => ({
+      name: "Asha Menon",
+      mobile: "9876543210",
+    }));
+    const [draft] = await complainantApi.listCases(["DRAFT_IN_PROGRESS"], undefined, "involved");
+    assert.equal(draft?.id, caseId, "a draft is theirs to work on too");
+    assert.equal(draft.myRole, "COMPLAINANT");
+    assert.equal(draft.filingSide, true);
+    assert.equal(draft.signaturesTotal, null);
+
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    assert.deepEqual(await complainantApi.listCases([]), [], "not one they started");
+    const [row] = await complainantApi.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(row.id, caseId);
+    assert.equal(row.myRole, "COMPLAINANT");
+    assert.equal(row.filingSide, true);
+    assert.equal(row.signaturesDone, 0);
+    assert.equal(row.signaturesTotal, 1);
+    assert.equal(row.mySignatureOwed, true);
+
+    const [filer] = await api.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(filer.myRole, "FILER");
+    assert.equal(filer.filingSide, true);
+    assert.equal(filer.mySignatureOwed, false);
+
+    await api.recordSignature(caseId, participantId, "signed-file-1");
+    const [after] = await complainantApi.listCases(["PENDING_SIGN"], undefined, "involved");
+    assert.equal(after.signaturesDone, 1);
+    assert.equal(after.mySignatureOwed, false);
+  });
+
+  it("lists nobody else's case in the involved scope", async () => {
+    const store = memoryCaseStore();
+    const { api, caseId } = await completeCase(store);
+    await api.submitForSigning(caseId);
+    const stranger = new SandboxCaseFiling(store, async () => ({
+      name: "X",
+      mobile: "9000000001",
+    }));
+    assert.deepEqual(await stranger.listCases([], undefined, "involved"), []);
   });
 
   it("records a signature on top of the current copy", async () => {
@@ -374,10 +443,90 @@ describe("signing in the sandbox", () => {
     await rejectsWith(api.recordSignature(caseId, participantId, "signed-file-2"), 409);
   });
 
-  it("refuses the complaint PDF while the case is incomplete", async () => {
+  it("answers a seeded sample draft, which has no case, with the sample PDF", async (t) => {
     const api = sandbox();
-    const { caseId } = await api.startDraft();
-    await api.addParty(caseId, "complainants", complainantBodies(complainant())[0]);
-    await rejectsWith(api.getComplaintPdf(caseId), 400, "E07005");
+    const pdf = new Blob(["%PDF-"], { type: "application/pdf" });
+    t.mock.method(globalThis, "fetch", async () => new Response(pdf));
+    const got = await api.getComplaintPdf("sample-draft-7");
+    assert.equal(got.type, "application/pdf");
+    await rejectsWith(api.getComplaintPdf("not-a-case"), 404);
+  });
+
+  const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+
+  it("signs on paper: switch, then the upload alone signs everyone", async () => {
+    const { api, caseId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.switchToPaperSigning(caseId);
+    assert.equal((await api.getFilingSettings()).paperSigningConfirmation, false);
+    const uploaded = await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "dsc-not-working");
+    assert.equal(uploaded.status, "COMPLETE");
+    assert.deepEqual(
+      uploaded.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[true, true]],
+    );
+  });
+
+  it("with confirmation on: switch, upload, then everyone confirms", async () => {
+    const { api, caseId, participantId } = await completeCase(memoryCaseStore(), {
+      paperSigningConfirmation: true,
+    });
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await rejectsWith(
+      api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "otp-not-received"),
+      409,
+      "E07044",
+    );
+
+    await api.switchToPaperSigning(caseId);
+    await api.switchToPaperSigning(caseId); // already on paper: nothing changes
+    await rejectsWith(api.resendPaperConfirmation(caseId, participantId), 409, "E07045");
+    const uploaded = await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "dsc-not-working");
+    assert.equal(uploaded.signingOption, "PHYSICAL");
+    assert.ok(uploaded.paperUpload);
+    assert.deepEqual(
+      uploaded.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[false, false]],
+    );
+
+    await api.resendPaperConfirmation(caseId, participantId);
+    await rejectsWith(api.confirmPaperSignature(caseId, participantId, "12"), 400, "E07046");
+    await api.confirmPaperSignature(caseId, participantId, "123456");
+    const pkg = await api.getSigningPackage(caseId);
+    assert.equal(pkg?.status, "COMPLETE");
+    assert.deepEqual(
+      pkg?.signatories.map((s) => [s.confirmed, s.hasSigned]),
+      [[true, true]],
+    );
+    await rejectsWith(api.confirmPaperSignature(caseId, participantId, "123456"), 409, "E07047");
+  });
+
+  it("takes the signed copy as a PDF only, and 'other' only with a note", async () => {
+    const { api, caseId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.switchToPaperSigning(caseId);
+    const photo = new Blob(["x"], { type: "image/jpeg" });
+    await rejectsWith(api.uploadPaperSignedCopy(caseId, photo, "signed.jpg", "other", "x"), 400);
+    await rejectsWith(api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "other"), 400);
+    await api.uploadPaperSignedCopy(caseId, pdf, "signed.pdf", "other", "The printer was out");
+  });
+
+  it("refuses paper once someone has e-signed, and a new round signs digitally again", async () => {
+    const { api, caseId, participantId } = await completeCase();
+    await api.submitForSigning(caseId);
+    await api.prepareSigningPackage(caseId);
+    await api.recordSignature(caseId, participantId, "signed-file-1");
+    await rejectsWith(api.switchToPaperSigning(caseId), 409, "E07044");
+
+    await api.returnToDraft(caseId, "Signing on paper instead");
+    await api.submitForSigning(caseId);
+    await api.switchToPaperSigning(caseId);
+    assert.equal((await api.prepareSigningPackage(caseId)).signingOption, "PHYSICAL");
+    await api.returnToDraft(caseId, "Back to e-signing");
+    await api.submitForSigning(caseId);
+    assert.notEqual((await api.prepareSigningPackage(caseId)).signingOption, "PHYSICAL");
   });
 });

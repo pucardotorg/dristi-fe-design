@@ -22,6 +22,7 @@ import { PAPER_FALLBACK_REASONS } from "@/lib/filing/options";
 import type { PaperFallbackReason } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useTranslations } from "next-intl";
 
@@ -59,15 +60,24 @@ export function PaperFallbackQuestion({
   value,
   onChange,
   reasons = PAPER_FALLBACK_REASONS,
+  note,
+  onNoteChange,
 }: {
   value: PaperFallbackReason | "";
   onChange: (reason: PaperFallbackReason) => void;
   /** A window with one signer drops "Another party can't e-sign" — there is nobody else. */
   reasons?: readonly { id: PaperFallbackReason; label: string }[];
+  /**
+   * What went wrong, asked under "other" when given: the court's server takes "other" only
+   * with a note saying what (SIG-10).
+   */
+  note?: string;
+  onNoteChange?: (note: string) => void;
 }) {
   const t = useTranslations();
   const questionId = React.useId();
   const optionId = React.useId();
+  const noteId = React.useId();
   return (
     <div className="flex flex-col gap-3">
       <h3 id={questionId} className="text-body font-semibold">
@@ -92,6 +102,17 @@ export function PaperFallbackQuestion({
           );
         })}
       </RadioGroup>
+      {value === "other" && onNoteChange ? (
+        <Field>
+          <FieldLabel htmlFor={noteId}>{t("paperFallback_sayWhatWentWrong")}</FieldLabel>
+          <Input
+            id={noteId}
+            value={note ?? ""}
+            maxLength={500}
+            onChange={(e) => onNoteChange(e.target.value)}
+          />
+        </Field>
+      ) : null}
     </div>
   );
 }

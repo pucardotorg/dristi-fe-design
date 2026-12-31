@@ -20,7 +20,13 @@ import {
   IFSC_PATTERN,
   normaliseAccountNumber,
 } from "./lookups";
-import { NON_DELIVERY_REASON_CODES } from "./options";
+import {
+  MODE_OF_SERVICE_VALUE,
+  NATURE_OF_DEBT_VALUE,
+  NON_DELIVERY_REASON_CODES,
+  PAYMENT_STATUS_VALUE,
+  RETURN_REASON_VALUE,
+} from "./options";
 import type { ChequeDetails, DemandNotice } from "./types";
 
 /** Evidence types this module builds (spec 0021 §5.2). */
@@ -58,22 +64,7 @@ export function chequeAmount(amount: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-/**
- * The local return-reason code mapped to the backend's `ReturnReason` enum value. Every
- * design option now has a backend value (the enum gained `SIGNATURE_DIFFERS` and
- * `AMOUNT_MISMATCH`), so an unknown code maps to `null` only as a defensive fallback.
- */
-const RETURN_REASON_VALUE: Record<string, string> = {
-  "funds-insufficient": "FUNDS_INSUFFICIENT",
-  "exceeds-arrangement": "EXCEEDS_ARRANGEMENT",
-  "account-closed": "ACCOUNT_CLOSED",
-  "payment-stopped": "PAYMENT_STOPPED_BY_DRAWER",
-  "refer-to-drawer": "REFER_TO_DRAWER",
-  "stale-cheque": "POST_DATED_OR_STALE",
-  "signature-differs": "SIGNATURE_DIFFERS",
-  "amount-mismatch": "AMOUNT_MISMATCH",
-};
-
+/** The backend's `ReturnReason` value for a local return-reason code (`RETURN_REASON_VALUE`). */
 export function returnReasonValue(code: string): string | null {
   return RETURN_REASON_VALUE[code] ?? null;
 }
@@ -114,32 +105,6 @@ export function returnMemoEvidenceInfo(cheque: ChequeDetails): EvidenceInfoBody 
   if (reason) info.return_reason = reason;
   return info;
 }
-
-/** Local payment-status code → the backend's `PaymentStatus` enum value. */
-const PAYMENT_STATUS_VALUE: Record<"none" | "part", string> = {
-  none: "NO_PAYMENT_MADE",
-  part: "PART_PAYMENT",
-};
-
-/** Local nature-of-debt code → backend `NatureOfDebt` enum value (every option maps). */
-const NATURE_OF_DEBT_VALUE: Record<string, string> = {
-  loan: "LOAN_OR_ADVANCE_REPAYMENT",
-  goods: "GOODS_SUPPLIED",
-  services: "SERVICES_RENDERED",
-  business: "BUSINESS_OR_TRADE_TRANSACTION",
-  borrowed: "BORROWED_MONEY_REPAYMENT",
-  other: "OTHER_LIABILITY",
-};
-
-/** Local mode-of-service code → backend `ModeOfService` enum value (every option maps). */
-const MODE_OF_SERVICE_VALUE: Record<string, string> = {
-  rpad: "REGISTERED_POST",
-  speed: "SPEED_POST",
-  courier: "COURIER",
-  email: "EMAIL",
-  hand: "HAND_DELIVERY",
-  fax: "FAX",
-};
 
 /**
  * Local non-delivery-reason code → backend `NonDeliveryReason` enum value. Every design

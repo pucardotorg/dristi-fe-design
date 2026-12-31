@@ -81,7 +81,7 @@ describe("migrateDraft — drafts written by another branch", () => {
   it("lets the selectors that took the filings screen down run", () => {
     const draft = migrateDraft(settlementShaped());
     assert.equal(sectionComplete(draft, "adr-prayer"), true);
-    assert.equal(typeof draftProgress(draft), "number");
+    assert.equal(typeof draftProgress(draft, draft), "number");
   });
 
   it("falls back to the template when there is no settlement block either", () => {
@@ -108,13 +108,26 @@ describe("migrateDraft — drafts written by another branch", () => {
     }
     const draft = migrateDraft(gutted);
     assert.equal(draft.version, 7);
-    assert.equal(typeof draftProgress(draft), "number");
+    assert.equal(typeof draftProgress(draft, draft), "number");
   });
 
   it("reopens on the first screen when lastStep is an id no branch's migration named", () => {
     const draft = createBlankDraft("draft-unknown-step");
     draft.lastStep = "not-a-real-step" as FilingDraft["lastStep"];
-    assert.equal(migrateDraft(draft).lastStep, "upload");
+    assert.equal(migrateDraft(draft).lastStep, "complainant");
+  });
+});
+
+/* The intake screen before the form is gone (owner, 2026-12-03). */
+describe("the first screen of a draft", () => {
+  it("opens a new draft on Complainant", () => {
+    assert.equal(createBlankDraft("draft-new").lastStep, "complainant");
+  });
+
+  it("reopens a draft left on the old intake screen on Complainant", () => {
+    const draft = createBlankDraft("draft-left-on-intake");
+    draft.lastStep = "upload";
+    assert.equal(migrateDraft(draft).lastStep, "complainant");
   });
 });
 
@@ -223,9 +236,9 @@ describe("sectionComplete — affidavit", () => {
     const draft = createBlankDraft("draft-affidavit");
     assert.equal(sectionComplete(draft, "affidavit"), true);
     // Not done until seen — the tick is held back until the step is opened.
-    assert.equal(sectionState(draft, "affidavit"), "untouched");
+    assert.equal(sectionState(draft, "affidavit", draft), "untouched");
     draft.visited = ["affidavit"];
-    assert.equal(sectionState(draft, "affidavit"), "done");
+    assert.equal(sectionState(draft, "affidavit", draft), "done");
   });
 });
 
@@ -233,25 +246,39 @@ describe("draftProgress — only what the person has done", () => {
   it("starts a blank draft at 0%, though the prayer and witnesses are complete by default", () => {
     const draft = createBlankDraft("draft-blank-progress");
     assert.equal(sectionComplete(draft, "adr-prayer"), true);
-    assert.equal(draftProgress(draft), 0);
-    assert.equal(sectionState(draft, "adr-prayer"), "untouched");
+    assert.equal(draftProgress(draft, draft), 0);
+    assert.equal(sectionState(draft, "adr-prayer", draft), "untouched");
   });
 
   it("counts a default-complete section once it has been opened", () => {
     const draft = createBlankDraft("draft-opened-progress");
     draft.visited = ["complainant", "adr-prayer"];
-    assert.equal(sectionState(draft, "complainant"), "started");
-    assert.equal(sectionState(draft, "adr-prayer"), "done");
-    assert.ok(draftProgress(draft) > 0);
+    assert.equal(sectionState(draft, "complainant", draft), "started");
+    assert.equal(sectionState(draft, "adr-prayer", draft), "done");
+    assert.ok(draftProgress(draft, draft) > 0);
+  });
+
+  it("after Preview, marks every unfinished section as in progress, as the dialog lists it", () => {
+    const draft = createBlankDraft("draft-after-preview");
+    draft.visited = ["complainant", "preview"];
+    assert.equal(sectionState(draft, "documents", draft), "started");
+    // Complete by default but never opened: still not news.
+    assert.equal(sectionState(draft, "adr-prayer", draft), "untouched");
+  });
+
+  it("gives Preview no in-progress mark, only a tick once everything is complete", () => {
+    const draft = createBlankDraft("draft-preview-mark");
+    draft.visited = ["preview"];
+    assert.equal(sectionState(draft, "preview", draft), "untouched");
   });
 
   it("reads a draft saved before sections were tracked as walked up to where it was left", () => {
     const draft = createBlankDraft("draft-legacy-progress");
     delete draft.visited;
     draft.lastStep = "adr-prayer";
-    assert.equal(sectionState(draft, "adr-prayer"), "done");
-    assert.equal(sectionState(draft, "complainant"), "started");
-    assert.equal(sectionState(draft, "documents"), "untouched");
+    assert.equal(sectionState(draft, "adr-prayer", draft), "done");
+    assert.equal(sectionState(draft, "complainant", draft), "started");
+    assert.equal(sectionState(draft, "documents", draft), "untouched");
   });
 });
 
@@ -353,7 +380,7 @@ describe("syncIntakeCounts — form and documents stay in step", () => {
     assert.equal(draft.intake.cheques.length, 2);
     assert.ok(names(draft).includes("Cheque 2"));
     assert.ok(names(draft).includes("Cheque return memo 2"));
-    assert.ok(names(draft).includes("Demand notice"), "one notice stays unnumbered");
+    assert.ok(names(draft).includes("Legal demand notice"), "one notice stays unnumbered");
   });
 
   it("gives the form a notice once the upload step adds one", () => {
@@ -497,9 +524,7 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
   }
 
   function holderRow(draft: FilingDraft) {
-    return draft.documents
-      .flatMap((g) => g.docs)
-      .find((d) => d.name === "Identity proof: PoA holder");
+    return draft.documents.flatMap((g) => g.docs).find((d) => d.name === "ID card · PoA holder");
   }
 
   it("gives every party upload group a slot for it, after the power of attorney", () => {
@@ -519,9 +544,9 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
     draft.complainants[0].poa = "yes";
     draft.documents = buildDocumentGroups(draft);
     assert.deepEqual(rowNames(draft), [
-      "Identity proof: complainant",
-      "Power of attorney",
-      "Identity proof: PoA holder",
+      "ID card",
+      "Power of attorney authorisation",
+      "ID card · PoA holder",
       "Vakalatnama",
     ]);
     assert.equal(holderRow(draft)?.required, true);
@@ -554,5 +579,77 @@ describe("the PoA holder's identity proof (DCM-10)", () => {
       ["p1id", "p1poa", "p1phid", "p1vak"],
     );
     assert.ok(holderRow(migrated));
+  });
+});
+
+/* The list of documents follows PRD §14 (`DCM-1`…`DCM-12`) and its names (owner, 2026-12-03). */
+describe("buildDocumentGroups — the PRD's checklist", () => {
+  const all = (d: FilingDraft) => buildDocumentGroups(d).flatMap((g) => g.docs);
+  const named = (d: FilingDraft, name: string) => all(d).find((x) => x.name === name);
+  const FILE = { id: "f", name: "x.pdf", size: 1, type: "application/pdf", ext: "PDF" };
+
+  it("uses the PRD's names, unnumbered for a single record", () => {
+    const draft = createBlankDraft("draft-names");
+    draft.complainants[0].pip = "no";
+    assert.deepEqual(
+      all(draft).map((x) => x.name),
+      [
+        "Cheque",
+        "Cheque return memo",
+        "Legal demand notice",
+        "Proof of dispatch of demand notice",
+        "Proof of delivery of demand notice (AD card or tracking report)",
+        "Proof of debt / liability",
+        "ID card",
+        "Vakalatnama",
+      ],
+    );
+  });
+
+  it("keeps delivery and proof of debt optional", () => {
+    const draft = createBlankDraft("draft-optional");
+    assert.equal(
+      named(draft, "Proof of delivery of demand notice (AD card or tracking report)")?.required,
+      false,
+    );
+    assert.equal(named(draft, "Proof of debt / liability")?.required, false);
+  });
+
+  it("lists the reply only once the accused replied, or while a file is on it", () => {
+    const draft = createBlankDraft("draft-reply");
+    draft.notices[0].replied = "no";
+    assert.equal(named(draft, "Reply to the demand notice"), undefined);
+    draft.notices[0].replied = "yes";
+    assert.equal(named(draft, "Reply to the demand notice")?.required, false);
+    draft.notices[0].replied = "no";
+    draft.intake.notices[0].slots.find((s) => s.docType === "notice-reply")!.file = FILE;
+    assert.ok(named(draft, "Reply to the demand notice"));
+  });
+
+  it("asks for the PoA authorisation only with a PoA", () => {
+    const draft = createBlankDraft("draft-poa-auth");
+    draft.complainants[0].poa = "no";
+    assert.equal(named(draft, "Power of attorney authorisation"), undefined);
+    draft.complainants[0].poa = "yes";
+    assert.equal(named(draft, "Power of attorney authorisation")?.required, true);
+  });
+
+  it("asks for no Vakalatnama from a party in person", () => {
+    const draft = createBlankDraft("draft-pip");
+    draft.complainants[0].pip = "yes";
+    assert.equal(named(draft, "Vakalatnama"), undefined);
+    draft.complainants[0].pip = "no";
+    assert.equal(named(draft, "Vakalatnama")?.required, true);
+  });
+
+  it("numbers a complainant's documents only when there are several", () => {
+    const draft = createBlankDraft("draft-two-complainants");
+    draft.complainants.push(blankComplainant());
+    syncIntakeCounts(draft);
+    draft.complainants[1].pip = "yes";
+    const names = all(draft).map((x) => x.name);
+    assert.ok(names.includes("ID card · Complainant 1"));
+    assert.ok(names.includes("ID card · Complainant 2"));
+    assert.equal(names.includes("Vakalatnama · Complainant 2"), false);
   });
 });

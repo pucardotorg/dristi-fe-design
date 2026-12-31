@@ -16,14 +16,19 @@ import { InfoIcon } from "lucide-react";
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
 
 import { blankAccused } from "@/lib/filing/blank";
-import { ACCUSED_ENTITY_TYPES, ACCUSED_TYPES } from "@/lib/filing/options";
+import { nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
+import { ACCUSED_TYPES } from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   accusedComplete,
   accusedContactUnknownDeclared,
   accusedHasContact,
   accusedLabel,
+  accusedRuleIssue,
   filingAdvocateMobile,
 } from "@/lib/filing/selectors";
+import { goToFirstError } from "@/components/filing/missing-fields";
 import { useProfile } from "@/lib/filing/profile";
 import { nameList } from "@/lib/filing/format";
 import {
@@ -33,6 +38,7 @@ import {
 } from "@/lib/filing/mobile-conflicts";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useDraftProgress } from "@/lib/filing/use-draft-progress";
 import { removePartyFromCase, useCaseParties } from "@/lib/filing/use-case-parties";
 import type { Accused, AccusedType } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
@@ -52,7 +58,11 @@ import { FilingMain } from "@/components/filing/filing-shell";
 import { FormCard, FormRow, HalfWidth } from "@/components/filing/form-card";
 import { FormField } from "@/components/filing/form-field";
 import { useMobileConflictMessage } from "@/components/filing/mobile-field";
-import { CorrectionInstance } from "@/components/filing/posture";
+import {
+  CorrectionInstance,
+  useCorrectionInstanceRequest,
+  useInCorrection,
+} from "@/components/filing/posture";
 import { OptionSelect, TextField } from "@/components/filing/inputs";
 import { SectionNotice, UnsavedNotice } from "@/components/filing/notices";
 import {
@@ -66,11 +76,17 @@ import { useTranslations } from "next-intl";
 
 export function AccusedSection() {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const advocateMobile = filingAdvocateMobile(useProfile().profile);
   const router = useRouter();
   const { prev, next } = neighbours("accused");
-  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused");
+  const inCorrection = useInCorrection();
+  const { unsaved, retryUnsaved, autosaveProps } = useCaseParties("accused", {
+    skipAutosave: inCorrection,
+  });
+  const { progress, dismiss } = useDraftProgress();
 
   // Tracked by id, so removing an accused cannot leave the tabs pointing at a stale index.
   const [activeId, setActiveId] = React.useState(() => draft.accused[0]?.id ?? "");
@@ -94,6 +110,11 @@ export function AccusedSection() {
 
   const confirmCheckboxId = React.useId();
   const confirmStatementId = React.useId();
+
+  useCorrectionInstanceRequest("accused", (instance) => {
+    const acc = draft.accused[instance];
+    if (acc) setActiveId(acc.id);
+  });
 
   const setField = <K extends keyof Accused>(key: K, value: Accused[K]) =>
     update((d) => {
@@ -120,7 +141,7 @@ export function AccusedSection() {
     const i = draft.accused.findIndex((x) => x.id === id);
     if (i < 0) return;
     const fallback = draft.accused[i + 1] ?? draft.accused[i - 1];
-    removePartyFromCase(draft.accused[i]);
+    removePartyFromCase(draft.caseId, draft.accused[i]);
     update((d) => {
       d.accused.splice(i, 1);
     });
@@ -146,6 +167,13 @@ export function AccusedSection() {
     // A number another party already has stops the step; the filer is taken to it.
     if (clashAt !== undefined) {
       setActiveId(draft.accused[clashAt].id);
+      return;
+    }
+    // A value the field rules refuse: shown red already, and this takes the filer to it.
+    const withRuleIssue = draft.accused.find(accusedRuleIssue);
+    if (withRuleIssue) {
+      setActiveId(withRuleIssue.id);
+      goToFirstError();
       return;
     }
     // Already declared for every one missing a contact: the filer is not asked twice.
@@ -243,7 +271,7 @@ export function AccusedSection() {
                   <OptionSelect
                     value={a.entType}
                     onValueChange={(v) => setField("entType", v)}
-                    options={ACCUSED_ENTITY_TYPES}
+                    options={dropDowns.entityType}
                     placeholder={t("accusedSection_selectType")}
                   />
                 </FormField>
@@ -254,6 +282,7 @@ export function AccusedSection() {
                 label={isIndividual ? t("accusedSection_fullName") : t("accusedSection_entityName")}
                 name="name"
                 required
+                error={isIndividual ? ruleError(nameIssue(a.name)) : undefined}
               >
                 <TextField
                   value={a.name}
@@ -298,15 +327,8 @@ export function AccusedSection() {
 
           {/* Service addresses */}
           <FormCard title={t("accusedSection_addressDetails")}>
-            {!draft.dismissed.accusedAddress ? (
-              <SectionNotice
-                variant="info"
-                onDismiss={() =>
-                  update((d) => {
-                    d.dismissed.accusedAddress = true;
-                  })
-                }
-              >
+            {!progress.dismissed.accusedAddress ? (
+              <SectionNotice variant="info" onDismiss={() => dismiss("accusedAddress")}>
                 {t("accusedSection_theSummonsGoesToEveryAddress")}
               </SectionNotice>
             ) : null}
@@ -320,6 +342,7 @@ export function AccusedSection() {
           <FormCard title={t("accusedSection_jurisdiction")}>
             <FormField
               asGroup
+              name="jurisdiction"
               label={t("accusedSection_doesTheAccusedResideWithinThe")}
               help={t("accusedSection_theCourtDecidesJurisdictionOnThe")}
             >

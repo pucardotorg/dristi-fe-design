@@ -22,6 +22,7 @@
 import { isApiError } from "@/lib/api";
 import { isIndianMobile, toBackendMobile, toNationalMobile } from "@/lib/auth/mobile";
 
+import { sendableEmail } from "./field-rules";
 import type {
   AddressInput,
   ContactLists,
@@ -74,7 +75,9 @@ function phone(value: string): string | undefined {
 
 function age(value: string): number | undefined {
   const v = value.trim();
-  return /^\d+$/.test(v) ? Number(v) : undefined;
+  if (!/^\d+$/.test(v)) return undefined;
+  const n = Number(v);
+  return n >= 1 && n <= 150 ? n : undefined;
 }
 
 function gender(value: Gender): PersonInput["gender"] {
@@ -146,7 +149,7 @@ function representative(rep: Representative): PersonInput {
   });
 }
 
-/** Each value once, in order, blanks dropped; the backend refuses a repeat (E07033). */
+/** Each value once, in order, blanks dropped; the backend refuses a repeat (E07034). */
 function unique(values: Array<string | undefined>, key = (v: string) => v): string[] {
   const seen = new Set<string>();
   return values.filter((v): v is string => {
@@ -205,7 +208,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
           // A company's number may be a landline, so it is sent as typed.
           ...contactLists(
             [c.entPhone.trim()],
-            [c.entEmail.trim()],
+            [sendableEmail(c.entEmail)],
             hasAddress(c.entAddr) ? [address(c.entAddr)] : [],
           ),
         }),
@@ -215,7 +218,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
         ...(person
           ? contactLists(
               [phone(c.rep.mobile)],
-              [c.rep.email.trim()],
+              [sendableEmail(c.rep.email)],
               hasAddress(c.rep.addr) ? [address(c.rep.addr)] : [],
             )
           : {}),
@@ -237,11 +240,13 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
       }),
       ...contactLists(
         [phone(c.mobile)],
-        [c.email.trim()],
+        [sendableEmail(c.email)],
         hasAddress(c.res) ? [address(c.res)] : [],
       ),
       ...(c.permSame === "no" && hasAddress(c.perm) ? { permanent_address: address(c.perm) } : {}),
       is_party_in_person,
+      // Without it the backend never asks for the PoA holder's identity proof (`DCM-10`).
+      poa_given: c.poa === "yes",
       ...affidavit(c),
       additional_details: {},
     },
@@ -257,7 +262,7 @@ export function complainantBodies(c: Complainant, isSelf = false): PartyInput[] 
  * accused's.
  */
 export function accusedBodies(a: Accused): PartyInput[] {
-  const emails = a.contacts.map((x) => x.email.trim());
+  const emails = a.contacts.map((x) => sendableEmail(x.email));
   const addresses = addressBlocks(a.addresses);
   const declared = accusedContactUnknownDeclared(a);
   const common = {
@@ -308,7 +313,7 @@ export function accusedBodies(a: Accused): PartyInput[] {
   return reps.map((rep) => {
     const own = contactLists(
       [phone(rep.mobile)],
-      [rep.email.trim()],
+      [sendableEmail(rep.email)],
       hasAddress(rep.addr) ? [address(rep.addr, rep.police)] : [],
     );
     return compact({
@@ -338,7 +343,7 @@ export function witnessBodies(w: Witness): WitnessInput[] {
       }),
       ...contactLists(
         w.contacts.map((x) => phone(x.mobile)),
-        w.contacts.map((x) => x.email.trim()),
+        w.contacts.map((x) => sendableEmail(x.email)),
         addressBlocks(w.addresses),
       ),
       designation: w.designation.trim(),
@@ -424,11 +429,14 @@ function personPatch(
 /**
  * A company's part of a PATCH. Its contacts go in `institution_contacts`, always whole.
  * `institution` re-links the participant to the company its PAN or CIN names (a new one
- * when there is none), so it is sent only when the company itself changed.
+ * when there is none), so it is sent only when the company itself changed. `accused` says
+ * whether the contacts-unknown declaration may be sent at all: the backend refuses it on
+ * any other participant, even as `false` (E07023).
  */
 function institutionPatch(
   institution: InstitutionInput,
   before: InstitutionInput | undefined,
+  accused: boolean,
 ): Pick<ParticipantPatch, "institution" | "institution_contacts"> {
   const split = ({
     mobile_numbers,
@@ -446,7 +454,10 @@ function institutionPatch(
     // Sent whole every time, so a declaration cleared once a contact is added is withdrawn
     // (`false`) rather than silently kept. It rides here, never in `institution`, so the
     // backend never sees it twice.
-    institution_contacts: { ...listsPatch(contacts), contact_details_unknown_declared: declared },
+    institution_contacts: {
+      ...listsPatch(contacts),
+      ...(accused ? { contact_details_unknown_declared: declared } : {}),
+    },
     ...(!before || !same(company, split(before).company) ? { institution: company } : {}),
   };
 }
@@ -469,8 +480,10 @@ export function patchFor(body: AnyPartyInput, before?: AnyPartyInput): Participa
     };
   }
   const previous = before && !isWitness(before) ? before : undefined;
+  // Only an accused says where they reside.
+  const accused = body.resides_within_jurisdiction !== undefined;
   // Only an individual complainant has a permanent address.
-  const hasPermanentAddress = !body.institution && body.resides_within_jurisdiction === undefined;
+  const hasPermanentAddress = !body.institution && !accused;
   return {
     // `null` clears a name cleared in the form; the backend takes null as "not given".
     name_at_filing: body.person?.name ?? body.institution?.entity_name ?? null,
@@ -479,9 +492,10 @@ export function patchFor(body: AnyPartyInput, before?: AnyPartyInput): Participa
     ...(body.person && body.institution ? { designation_at_filing: body.designation ?? null } : {}),
     // An institution with nobody acting for it has no contacts outside `institution`.
     ...(body.person || body.self ? listsPatch(body) : {}),
-    ...(body.institution ? institutionPatch(body.institution, previous?.institution) : {}),
+    ...(body.institution ? institutionPatch(body.institution, previous?.institution, accused) : {}),
     ...personPatch(body, previous, hasPermanentAddress),
     is_party_in_person: body.is_party_in_person,
+    ...(body.poa_given !== undefined ? { poa_given: body.poa_given } : {}),
     // Accused only. The participant-level declaration is the summoned person's own, so it is
     // sent only with a person; `false` withdraws one once their phone or email is added. An
     // institution with nobody summoned has none here — its own rides in `institution_contacts`.
@@ -605,7 +619,7 @@ export async function saveParty(
   let i = 0;
   try {
     for (; removed < unmatched.length; removed++) {
-      await api.removeParticipant(unmatched[removed].id);
+      await api.removeParticipant(caseId, unmatched[removed].id);
     }
     for (; i < bodies.length; i++) {
       const body = bodies[i];
@@ -613,7 +627,11 @@ export async function saveParty(
       if (k !== undefined) {
         if (olds[k].json !== json[i]) {
           const patch = patchFor(body, olds[k].body);
-          await api.updateParticipant(olds[k].id, companySent ? withoutCompany(patch) : patch);
+          await api.updateParticipant(
+            caseId,
+            olds[k].id,
+            companySent ? withoutCompany(patch) : patch,
+          );
           companySent ||= "institution_contacts" in patch;
         }
         caseParticipantIds.push(olds[k].id);
@@ -631,7 +649,7 @@ export async function saveParty(
       caseParticipantIds.push(added.participantId);
       savedBodies.push(self ? unpatched(body) : json[i]);
       if (self) {
-        await api.updateParticipant(added.participantId, patchFor(body));
+        await api.updateParticipant(caseId, added.participantId, patchFor(body));
         savedBodies[savedBodies.length - 1] = json[i];
       }
     }
@@ -690,7 +708,7 @@ export function poaHolderBody(c: Complainant, isSelf = false): PoaHolderBody | n
 }
 
 /** The case's copy of the holder: everything PATCH may change for them. */
-function poaHolderPatch(body: PoaHolderBody, before?: PoaHolderBody): ParticipantPatch {
+export function poaHolderPatch(body: PoaHolderBody, before?: PoaHolderBody): ParticipantPatch {
   return {
     // `null` clears a name cleared in the form; the backend takes null as "not given".
     name_at_filing: body.person?.name ?? null,
@@ -711,10 +729,14 @@ export type PoaApi = Pick<
 export type PoaSaveResult = { saved?: SavedPoaHolder; error?: unknown };
 
 /** Revoke the holder's mandates; one the backend has already revoked is gone already. */
-export async function endPoaHolder(api: PoaApi, saved: SavedPoaHolder): Promise<void> {
+export async function endPoaHolder(
+  api: PoaApi,
+  caseId: string,
+  saved: SavedPoaHolder,
+): Promise<void> {
   for (const id of saved.mandateIds) {
     try {
-      await api.revokePoaMandate(id);
+      await api.revokePoaMandate(caseId, id);
     } catch (error) {
       if (!(isApiError(error) && error.status === 404)) throw error;
     }
@@ -740,7 +762,7 @@ export async function savePoaHolder(
       current &&
       (!body || !forId || current.forParticipantId !== forId || !!before?.self !== !!body.self)
     ) {
-      await endPoaHolder(api, current);
+      await endPoaHolder(api, caseId, current);
       current = undefined;
     }
     if (!body || !forId) return { saved: current };
@@ -748,7 +770,7 @@ export async function savePoaHolder(
     const json = JSON.stringify(body);
     if (current) {
       if (current.body !== json) {
-        await api.updateParticipant(current.participantId, poaHolderPatch(body, before));
+        await api.updateParticipant(caseId, current.participantId, poaHolderPatch(body, before));
       }
       return { saved: { ...current, body: json } };
     }
@@ -761,7 +783,7 @@ export async function savePoaHolder(
     current = { ...added, forParticipantId: forId, body: body.self ? unpatched(body) : json };
     // As `self`, the backend takes its own record of the filer; what was typed is the case's copy.
     if (body.self) {
-      await api.updateParticipant(added.participantId, poaHolderPatch(body));
+      await api.updateParticipant(caseId, added.participantId, poaHolderPatch(body));
       current = { ...current, body: json };
     }
     return { saved: current };

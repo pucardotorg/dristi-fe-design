@@ -50,8 +50,8 @@ import { DetailFieldMenu } from "@/components/filing/detail-field-menu";
 import { RichTextEditor, type RichTextEditorHandle } from "@/components/filing/rich-text-editor";
 import { useTranslations } from "next-intl";
 
-/** Where the formats this box starts from are set up. */
-const FORMATS_HREF = "/filings/formats";
+/** Where the templates this box starts from are managed: Settings › Templates. */
+const FORMATS_HREF = "/settings?section=templates";
 
 const isEmpty = (html: string) => !html.replace(/<[^>]*>|&nbsp;/g, "").trim();
 
@@ -115,11 +115,14 @@ export function OtherDetailsField({
   const { draft } = useFiling();
   const courtText = useCourtText();
   const editor = React.useRef<RichTextEditorHandle>(null);
-  const formats = React.useSyncExternalStore(
+  const allFormats = React.useSyncExternalStore(
     subscribeToDetailsFormats,
     readDetailsFormats,
     serverDetailsFormats,
   );
+  /* Every format is offered: scoping a template by case type (TMP-12) comes with the
+     templates in Settings, which this repo has not taken from develop yet. */
+  const formats = allFormats;
   // A format waiting on "replace your text?".
   const [pending, setPending] = React.useState<DetailsFormat | null>(null);
 

@@ -35,30 +35,63 @@
  *   representative) confirms by OTP on their own device, through a link sent by SMS, and
  *   records their oath there where the state asks for one (`SIG-05`, `OTH-3`). The OTP is
  *   never entered here — unless the person at this keyboard is that complainant, on their
- *   own device already.
+ *   own device already. On a filing saved to the backend case, the copy is uploaded to the
+ *   case (`case-paper-signing.ts`), the backend texts every signatory on its package their
+ *   link and code, and the rows follow its confirmations, read again every few seconds.
  * `uploaded` — the same, settled.
  * `oath` — a complainant's oath, with their e-signature or their own confirmation
  *   (`oath-capture`). Advocates never take one.
  * `sworn` — the oath, settled.
  *
- * Aadhaar OTP on a filing saved to the backend case goes to C-DAC for real (`startAadhaar`
- * below). Everything else here writes to the draft and nothing more: the DSC, the paper
- * path and the links to other parties call no provider and send no message, and every
- * screen that stands in for a real service says so in place.
+ * On a filing saved to the backend case, the cards are the ways the backend offers, and
+ * both sign for real: Aadhaar OTP through C-DAC (`startAadhaar` below), a DSC through the
+ * signing utility on this computer (`startDsc`), and so does paper (`receiveSignedCopy`).
+ * Everything else here writes to the draft and nothing more: the links to other parties
+ * send no message, and every screen that stands in for a real service says so in place.
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, FileTextIcon, SignatureIcon, UploadIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  SignatureIcon,
+  UploadIcon,
+} from "lucide-react";
 
 import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-guard";
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
 import { IS_SANDBOX, isNotIntegratedError } from "@/lib/data/source";
-import { beginCaseEsign } from "@/lib/filing/case-esign";
-import { signingFailure } from "@/lib/filing/signing-package";
+import { AADHAAR_SIGNING_METHOD, DSC_SIGNING_METHOD, type SigningMethod } from "@/lib/esign/types";
+import {
+  beginCaseEsign,
+  beginSandboxEsign,
+  listSigningMethods,
+  readEsignAttempt,
+  retryCaseEsign,
+  signCaseWithDsc,
+} from "@/lib/filing/case-esign";
+import {
+  paperReasonAfter,
+  reopensAt,
+  retriesSameAttempt,
+  type EsignOutcome,
+} from "@/lib/filing/esign-outcome";
+import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
+import {
+  confirmPaperAsSandbox,
+  isPdfFile,
+  paperProgress,
+  resendPaperLink,
+  uploadPaperCopy,
+} from "@/lib/filing/case-paper-signing";
 import { signingRules } from "@/lib/filing/config";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { storeUpload } from "@/lib/filing/data";
-import { discardStoredFile, formatBytes } from "@/lib/filing/files";
+import { discardStoredFile, formatBytes, getFileBlob } from "@/lib/filing/files";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import { useProfile } from "@/lib/filing/profile";
 import {
   confirmationComplete,
@@ -73,11 +106,14 @@ import {
 import { useFiling } from "@/lib/filing/store";
 import type {
   OathVideo,
+  PackageSignatory,
   PaperFallbackReason,
   PhoneConfirmer,
   SignInstrument,
+  SigningPackage,
   StoredFileRef,
 } from "@/lib/filing/types";
+import { OutcomeHeader, StatusLine } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -101,16 +137,33 @@ import {
   type TrailStep,
 } from "@/components/filing/sign-stages";
 import { pickErrorMessage, useFilePicker } from "@/components/filing/use-file-picker";
-import { esignProblemMessage, type EsignProblem } from "@/components/esign/esign-messages";
+import {
+  esignProblemMessage,
+  esignProblemOf,
+  type EsignInstrument,
+  type EsignProblem,
+} from "@/components/esign/esign-messages";
 import { postProviderForm } from "@/components/esign/post-provider-form";
+import { useFlag } from "@/components/flags/flags-provider";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
 
 /** Where the window opens, decided by what has happened to the complaint so far. */
-export type SignFlowStart = "choose" | "sign" | "fallback" | "paper" | "oath" | "status";
+export type SignFlowStart =
+  "choose" | "sign" | "fallback" | "paper" | "oath" | "status" | "attempt";
 
 type Stage =
-  "choose" | "sign" | "otp" | "dsc" | "done" | "fallback" | "paper" | "uploaded" | "oath" | "sworn";
+  | "choose"
+  | "sign"
+  | "otp"
+  | "dsc"
+  | "done"
+  | "fallback"
+  | "paper"
+  | "uploaded"
+  | "oath"
+  | "sworn"
+  | "attempt";
 
 /**
  * Every stage, in the order the act moves through them — read by `useStagedFlow` for the
@@ -161,6 +214,20 @@ const ORDER: Record<SignFlowStart, readonly Stage[]> = {
   ],
   paper: ["paper", "uploaded", "oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback"],
   oath: ["oath", "sworn", "choose", "sign", "otp", "dsc", "done", "fallback", "paper", "uploaded"],
+  /* Back from Aadhaar e-sign without a signature: the outcome first, then the way on. */
+  attempt: [
+    "attempt",
+    "sign",
+    "otp",
+    "dsc",
+    "done",
+    "oath",
+    "sworn",
+    "fallback",
+    "paper",
+    "uploaded",
+    "choose",
+  ],
 };
 
 /**
@@ -179,6 +246,42 @@ const SCENES: Record<Stage, string> = {
   uploaded: "paper",
   oath: "oath",
   sworn: "oath",
+  attempt: "attempt",
+};
+
+/** What the window says about an attempt that came back without a signature. */
+function attemptCopy(
+  t: ReturnType<typeof useTranslations>,
+  outcome: EsignOutcome,
+): { title: string; body: string } {
+  switch (outcome) {
+    case "unfinished":
+      return { title: t("esignOutcome_unfinishedTitle"), body: t("esignOutcome_unfinishedBody") };
+    case "failed":
+      return { title: t("esignOutcome_failedTitle"), body: t("esignOutcome_failedBody") };
+    case "expired":
+      return { title: t("esignOutcome_expiredTitle"), body: t("esignOutcome_expiredBody") };
+    case "pending":
+      return { title: t("esignOutcome_pendingTitle"), body: t("esignOutcome_pendingBody") };
+    case "not-recorded":
+      return {
+        title: t("esignOutcome_notRecordedTitle"),
+        body: t("esignOutcome_notRecordedBody"),
+      };
+  }
+}
+
+/**
+ * Nothing was signed in any of them, but only two are failures. Leaving C-DAC's page is
+ * the person's own choice and a lapsed request is nothing wrong: both neutral. Not heard
+ * back yet is sent, not decided: info.
+ */
+const ATTEMPT_TONE: Record<EsignOutcome, "error" | "neutral" | "info"> = {
+  unfinished: "neutral",
+  failed: "error",
+  expired: "neutral",
+  pending: "info",
+  "not-recorded": "error",
 };
 
 /** How a signature names what made it — the whole line, not a fragment. */
@@ -193,18 +296,36 @@ export function SignFlowDialog({
   open,
   start,
   onOpenChange,
-  onPrint,
+  onDownload,
   statusActions,
   completeNote,
   unlocks,
   outcome,
   justSigned,
+  esignOutcome,
+  onCommit,
+  onSigned,
+  signingPackage,
+  onSigningPackage,
+  onRefreshPackage,
 }: {
   open: boolean;
   /** Where to open — computed by the step from the draft, once, as the window opens. */
   start: SignFlowStart;
+  /**
+   * Runs when a way to sign is chosen ("Sign digitally", or "Continue to upload" after the
+   * reason), before the window moves on: Sign locks the backend case here. Answers an error
+   * message to stay on the choice and show, or `null` to go on.
+   */
+  onCommit?: (mode: CommitMode) => Promise<string | null>;
+  /**
+   * A signature was just made and recorded on the backend case from inside the window (a
+   * DSC). Sign reads the package again here; the window shows the outcome once it settles.
+   */
+  onSigned?: (instrument: SignInstrument) => Promise<void>;
   onOpenChange: (open: boolean) => void;
-  onPrint: () => void;
+  /** Save the backend's complaint PDF, for signing on paper; without it there is none to save. */
+  onDownload?: () => void;
   /** The status stage's footer, in place of Done — a host's own controls (the scrutiny
    *  correction screen: reminder, sandbox, then the send). */
   statusActions?: React.ReactNode;
@@ -219,6 +340,17 @@ export function SignFlowDialog({
   outcome?: { title: string; headline: string; footnote: string };
   /** Opened on the outcome of a signature just made elsewhere (back from Aadhaar e-sign). */
   justSigned?: SignInstrument;
+  /** Opened on an Aadhaar e-sign attempt that came back without a signature (`attempt`). */
+  esignOutcome?: EsignOutcome;
+  /**
+   * The backend case's signing package, when this filing signs there. On paper its
+   * signatories confirm the uploaded copy from their own phones, and the rows follow it.
+   */
+  signingPackage?: SigningPackage | null;
+  /** The package the backend answered an upload with, for the host to keep. */
+  onSigningPackage?: (pkg: SigningPackage) => void;
+  /** Read the package again, to see confirmations made on other phones. */
+  onRefreshPackage?: () => Promise<SigningPackage | null>;
 }) {
   /* A fresh opening is a fresh act: the body remounts so it starts on the stage the
      complaint is actually at, with nothing typed into it from last time. */
@@ -236,39 +368,63 @@ export function SignFlowDialog({
           key={`${opening}:${start}`}
           start={start}
           onClose={() => onOpenChange(false)}
-          onPrint={onPrint}
+          onDownload={onDownload}
           statusActions={statusActions}
           completeNote={completeNote}
           unlocks={unlocks}
           outcome={outcome}
           justSigned={justSigned}
+          esignOutcome={esignOutcome}
+          onCommit={onCommit}
+          onSigned={onSigned}
+          signingPackage={signingPackage}
+          onSigningPackage={onSigningPackage}
+          onRefreshPackage={onRefreshPackage}
         />
       ) : null}
     </Dialog>
   );
 }
 
+/** How often the paper stage reads the confirmations made on other phones. */
+const PAPER_REFRESH_MS = 10_000;
+
+/** The two ways to sign a choice in this window commits to. */
+export type CommitMode = "digital" | "upload";
+
 function SignFlowBody({
   start,
   onClose,
-  onPrint,
+  onDownload,
   statusActions,
   completeNote,
   unlocks = "The court fee opens",
   outcome,
   justSigned,
+  esignOutcome,
+  onCommit,
+  onSigned,
+  signingPackage,
+  onSigningPackage,
+  onRefreshPackage,
 }: {
   start: SignFlowStart;
   onClose: () => void;
-  onPrint: () => void;
+  onDownload?: () => void;
   statusActions?: React.ReactNode;
   completeNote?: string;
   unlocks?: string;
   outcome?: { title: string; headline: string; footnote: string };
   justSigned?: SignInstrument;
+  esignOutcome?: EsignOutcome;
+  onCommit?: (mode: CommitMode) => Promise<string | null>;
+  onSigned?: (instrument: SignInstrument) => Promise<void>;
+  signingPackage?: SigningPackage | null;
+  onSigningPackage?: (pkg: SigningPackage) => void;
+  onRefreshPackage?: () => Promise<SigningPackage | null>;
 }) {
   const t = useTranslations();
-  const { draft, update, hrefFor } = useFiling();
+  const { draft, update, hrefFor, flush } = useFiling();
   const { profile } = useProfile();
   const router = useRouter();
   const { pick, input } = useFilePicker();
@@ -318,6 +474,8 @@ function SignFlowBody({
     return c && c.type === "individual" && c.poa === "yes" ? c.name.trim() || undefined : undefined;
   })();
   const onPaperPath = start === "paper" || sign.mode === "upload";
+  /** Whether paper can be chosen here (`FF_SIGNED_COPY_UPLOAD`). */
+  const paperOffered = useFlag("FF_SIGNED_COPY_UPLOAD");
   /** The two acts, named for an advocate before the first one starts. */
   const trail = (current: "sign" | "oath"): TrailStep[] => [
     {
@@ -348,6 +506,18 @@ function SignFlowBody({
     const saved = sign.paperFallback?.reason;
     return saved && fallbackReasons.some((r) => r.id === saved) ? saved : "";
   });
+  const [fallbackNote, setFallbackNote] = React.useState(sign.paperFallback?.note ?? "");
+  /** To paper from an attempt's outcome: the reason it points to starts selected. */
+  const paperFromAttempt = () => {
+    const guess = attemptOutcome ? paperReasonAfter(attemptOutcome) : null;
+    if (!fallbackReason && guess && fallbackReasons.some((r) => r.id === guess)) {
+      setFallbackReason(guess);
+    }
+    flow.go("fallback");
+  };
+  /** "Other" says what went wrong: the court's server takes it only with a note (SIG-10). */
+  const fallbackGiven =
+    fallbackReason !== "" && (fallbackReason !== "other" || fallbackNote.trim() !== "");
   /** Requests already out on the digital path, which turning to paper withdraws. */
   const requested = sign.mode === "digital" && sign.requestedAt !== null;
   const anySigned = sign.mode === "digital" && everyone.some((s) => s.status === "signed");
@@ -407,12 +577,27 @@ function SignFlowBody({
 
   /* ── acts ──────────────────────────────────────────────────────────────── */
 
+  /** The host's step for a chosen way to sign (locking the case) is running, or failed. */
+  const [commit, setCommit] = React.useState<
+    { status: "idle" } | { status: "running" } | { status: "failed"; message: string }
+  >({ status: "idle" });
+  /** Run the host's step; `true` when the window may go on. */
+  const committed = async (mode: CommitMode): Promise<boolean> => {
+    if (!onCommit) return true;
+    setCommit({ status: "running" });
+    const message = await onCommit(mode);
+    setCommit(message ? { status: "failed", message } : { status: "idle" });
+    return message === null;
+  };
+  const committing = commit.status === "running";
+
   /**
    * The commitment, made by pressing the card that describes it. The draft stops being
    * private here: every other signatory is asked, by link, to sign this exact document.
    */
-  const chooseDigital = () => {
-    if (everyone.length === 0) return;
+  const chooseDigital = async () => {
+    if (everyone.length === 0 || committing) return;
+    if (!(await committed("digital"))) return;
     const now = new Date().toISOString();
     update((d) => {
       d.sign.mode = "digital";
@@ -431,10 +616,12 @@ function SignFlowBody({
    * hand regardless. A draft already on paper (one from before this question existed)
    * only gains the reason; its copy and confirmations stay where they are.
    */
-  const continueToPaper = () => {
-    if (!fallbackReason) return;
+  const continueToPaper = async () => {
+    if (!fallbackReason || !fallbackGiven || committing) return;
+    if (!(await committed("upload"))) return;
     const now = new Date().toISOString();
-    const paperFallback = { reason: fallbackReason, at: now };
+    const note = fallbackReason === "other" ? fallbackNote.trim() : "";
+    const paperFallback = { reason: fallbackReason, ...(note ? { note } : {}), at: now };
     const alreadyOnPaper = sign.mode === "upload";
     update((d) => {
       d.sign.paperFallback = paperFallback;
@@ -456,34 +643,304 @@ function SignFlowBody({
   };
 
   /*
-   * Aadhaar e-sign through C-DAC, for a filing saved on the backend case. "Aadhaar OTP"
-   * leaves the app: the backend opens a signing attempt on the case's current signing copy
-   * and the browser posts its form to C-DAC in this tab. The OTP is entered on C-DAC's
-   * page, and the result comes back to the landing route, which records it and returns
-   * here. A scrutiny correction (a demo) and the DSC keep the simulated signature below.
+   * Real e-signing, for a filing saved on the backend case. The cards are the ways the
+   * backend offers (`GET /esign/methods`), read when this stage opens.
+   *
+   * "Aadhaar OTP" leaves the app: the backend opens a signing attempt on the case's current
+   * signing copy and the browser posts its form to C-DAC in this tab. The OTP is entered on
+   * C-DAC's page, and the result comes back to the landing route, which records it and
+   * returns here.
+   *
+   * "My DSC" stays here: the DSC utility on this computer signs (asking for the token's PIN
+   * in its own window), the backend checks and stores the signature, it is recorded on the
+   * case, and the window moves to its outcome once Sign has read the package again.
+   *
+   * A scrutiny correction (a demo) keeps the simulated signatures below.
    */
   const caseEsign = !!draft.caseId && !draft.scrutinyReturn;
+
+  /* ── paper, on the backend case ────────────────────────────────────────── */
+  const paper = paperProgress(signingPackage);
+  /* Whether each signer confirms the copy by OTP (`ui_efiling.paper_signing_confirmation_on`).
+     Off, the upload itself signs the complaint. A copy already up that still waits on
+     confirmations is confirmed whatever the setting says here: the backend asked for them,
+     and a setting this tab could not read must not leave the filer with nothing to do. */
+  const { paperSigningConfirmation = false } = useFilingSettings();
+  const confirming = caseEsign
+    ? paperSigningConfirmation || (paper.uploaded && !paper.complete)
+    : paperSigningConfirmation;
+  const [uploadingCopy, setUploadingCopy] = React.useState(false);
+  /** The signatory whose link and code were just sent again. */
+  const [paperResent, setPaperResent] = React.useState<string | null>(null);
+  const [paperRowError, setPaperRowError] = React.useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  /** What a refused paper call says: "not connected yet" as itself, else the court's reason. */
+  const paperProblem = (error: unknown): string =>
+    isNotIntegratedError(error)
+      ? t("signFlowDialog_paperNotConnected")
+      : caseFilingErrorMessage(error);
+
+  const resendPaper = async (caseParticipantId: string) => {
+    const caseId = draft.caseId;
+    if (!caseId) return;
+    setPaperRowError(null);
+    try {
+      await resendPaperLink(caseId, caseParticipantId);
+      setPaperResent(caseParticipantId);
+    } catch (error) {
+      setPaperRowError({ id: caseParticipantId, message: paperProblem(error) });
+    }
+  };
+
+  /** Sandbox only: what the signatory's own link would do, then the rows read it. */
+  const sandboxConfirm = async (caseParticipantId: string) => {
+    const caseId = draft.caseId;
+    if (!caseId) return;
+    setPaperRowError(null);
+    try {
+      await confirmPaperAsSandbox(caseId, caseParticipantId);
+      await onRefreshPackage?.();
+    } catch (error) {
+      setPaperRowError({ id: caseParticipantId, message: paperProblem(error) });
+    }
+  };
+
+  /* Each signatory confirms on their own phone, so the rows read the package again while
+     the copy waits on them. */
+  const watchingConfirmations =
+    caseEsign && confirming && flow.stage === "paper" && paper.uploaded && !paper.complete;
+  React.useEffect(() => {
+    if (!watchingConfirmations || !onRefreshPackage) return;
+    const timer = window.setInterval(() => void onRefreshPackage(), PAPER_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [watchingConfirmations, onRefreshPackage]);
   const [esign, setEsign] = React.useState<
-    { status: "idle" } | { status: "opening" } | { status: "blocked"; problem: EsignProblem }
+    | { status: "idle" }
+    | { status: "opening" }
+    | { status: "dsc-signing" }
+    | { status: "blocked"; problem: EsignProblem; instrument: EsignInstrument; detail?: string }
   >({ status: "idle" });
+  const esignBusy = esign.status === "opening" || esign.status === "dsc-signing";
+
+  const [methods, setMethods] = React.useState<
+    | { status: "loading" }
+    | { status: "ready"; offered: SigningMethod[] }
+    | { status: "failed"; problem: EsignProblem }
+  >({ status: "loading" });
+  const onInstrumentStage = flow.stage === "sign";
+  React.useEffect(() => {
+    if (!caseEsign || !onInstrumentStage || methods.status !== "loading") return;
+    const controller = new AbortController();
+    listSigningMethods(controller.signal).then(
+      (offered) => {
+        if (!controller.signal.aborted) setMethods({ status: "ready", offered });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setMethods({ status: "failed", problem: esignProblemOf(error).problem });
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [caseEsign, onInstrumentStage, methods.status]);
+  const offers = (method: string) =>
+    methods.status === "ready" && methods.offered.some((m) => m.method === method);
+
+  /** A new attempt on the signed-in person's next box, and off to C-DAC with it. */
+  const openNewAttempt = async (caseId: string) => {
+    const started = await beginCaseEsign(caseId, draft, profile, AADHAAR_SIGNING_METHOD);
+    if (started.kind !== "redirect") {
+      // An Aadhaar attempt the backend answers with DSC fields can't be posted to C-DAC.
+      const problem = started.kind === "client-signature" ? "bad-provider" : started.kind;
+      setEsign({ status: "blocked", problem, instrument: "aadhaar" });
+      return;
+    }
+    // Remembered before the page leaves: C-DAC opens in this tab, and a person who comes
+    // back without finishing (the browser's Back) returns to a Sign step that would not
+    // otherwise know an attempt is open.
+    update((d) => {
+      d.sign.esignAttempt = {
+        transactionId: started.transactionId,
+        startedAt: new Date().toISOString(),
+        expiresAt: started.expiresAt,
+      };
+    });
+    await flush();
+    // Kept "opening" while the browser leaves for the provider.
+    postProviderForm(started.form);
+  };
+
+  /** Sandbox only: the same trip for a draft with no backend case (`beginSandboxEsign`). */
+  const openSandboxAttempt = async () => {
+    const started = await beginSandboxEsign(draft.id);
+    if (!started) {
+      setEsign({ status: "blocked", problem: "bad-provider", instrument: "aadhaar" });
+      return;
+    }
+    update((d) => {
+      d.sign.esignAttempt = {
+        transactionId: started.transactionId,
+        startedAt: new Date().toISOString(),
+        expiresAt: started.expiresAt,
+      };
+    });
+    await flush();
+    postProviderForm(started.form);
+  };
+
+  /** A new attempt: on the backend case, or the sandbox's stand-in for a sample draft. */
+  const openAttempt = async () => {
+    if (draft.caseId) await openNewAttempt(draft.caseId);
+    else if (IS_SANDBOX) await openSandboxAttempt();
+  };
+
+  /** Sandbox only: Aadhaar e-sign through the stand-in C-DAC page, from any draft. */
+  const trySandboxAttempt = async () => {
+    if (esignBusy) return;
+    setEsign({ status: "opening" });
+    try {
+      await openSandboxAttempt();
+    } catch (error) {
+      blockedBy(error);
+    }
+  };
+
+  const blockedBy = (error: unknown) =>
+    setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
 
   const startAadhaar = async () => {
     const caseId = draft.caseId;
-    if (!caseId || esign.status === "opening") return;
+    if (!caseId || esignBusy) return;
     setEsign({ status: "opening" });
     try {
-      const started = await beginCaseEsign(caseId, draft, profile);
-      if (started.kind !== "redirect") {
-        setEsign({ status: "blocked", problem: started.kind });
+      await openNewAttempt(caseId);
+    } catch (error) {
+      blockedBy(error);
+    }
+  };
+
+  /*
+   * "Try again" on an attempt C-DAC closed without a signature: the same transaction, sent
+   * to C-DAC again through the backend's retry, so the backend keeps one attempt per
+   * signature rather than a new one each time (backend team, 2026-12-02). Signed at C-DAC
+   * but not added to the case: only the recording is tried again. An attempt left by the
+   * browser's Back (still PENDING, which the retry refuses), a lapsed one, or a backend
+   * without the retry connected yet starts a new attempt (`retriesSameAttempt`).
+   */
+  const tryAgain = async () => {
+    const id = sign.esignAttempt?.transactionId;
+    if ((!draft.caseId && !IS_SANDBOX) || esignBusy) return;
+    if (attemptOutcome === "not-recorded" && id) {
+      router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
+      return;
+    }
+    setEsign({ status: "opening" });
+    try {
+      if (!id || !attemptOutcome || !retriesSameAttempt(attemptOutcome)) {
+        await openAttempt();
         return;
       }
-      // Kept "opening" while the browser leaves for the provider.
-      postProviderForm(started.form);
+      let form: Awaited<ReturnType<typeof retryCaseEsign>>;
+      try {
+        form = await retryCaseEsign(id);
+      } catch (error) {
+        if (!isNotIntegratedError(error)) throw error;
+        await openAttempt();
+        return;
+      }
+      if (!form) {
+        setEsign({ status: "blocked", problem: "bad-provider", instrument: "aadhaar" });
+        return;
+      }
+      // The attempt on the draft is still this one; kept "opening" while the page leaves.
+      postProviderForm(form);
     } catch (error) {
-      setEsign({
-        status: "blocked",
-        problem: isNotIntegratedError(error) ? "not-connected" : signingFailure(error),
-      });
+      blockedBy(error);
+    }
+  };
+
+  /*
+   * An attempt that came back without a signature. "Try again" sends it to C-DAC again
+   * (`tryAgain`); the paper path stays one press away. Closing the window is how the person stops: there is no
+   * separate "Stop signing", because the open attempt is the backend's to let go of.
+   */
+  const [attemptOutcome, setAttemptOutcome] = React.useState<EsignOutcome | null>(
+    esignOutcome ?? null,
+  );
+  const [checking, setChecking] = React.useState(false);
+  /** C-DAC has not reported yet: ask the backend again, on the person's word. */
+  const checkAgain = async () => {
+    const id = sign.esignAttempt?.transactionId;
+    if (!id || checking) return;
+    setChecking(true);
+    try {
+      const now = await readEsignAttempt(id);
+      if (now === "finish") {
+        // Signed: the landing route records it and comes back here on "Signature added".
+        router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(id)}`);
+        return;
+      }
+      // Still open: C-DAC has not reported, so the window keeps saying so.
+      if (now !== "unfinished") setAttemptOutcome(now);
+    } catch (error) {
+      setEsign({ status: "blocked", instrument: "aadhaar", ...esignProblemOf(error) });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  /*
+   * Left by the browser's Back: the attempt stays open at the backend, which refuses a new
+   * one for the same signer until it expires (backend, 2026-12-11). Until then the window
+   * says when Aadhaar e-sign reopens; at that time it reads the attempt again, which by
+   * then has usually lapsed ("expired", with its own Try again).
+   */
+  const [now, setNow] = React.useState(() => new Date());
+  const reopen = attemptOutcome ? reopensAt(attemptOutcome, sign.esignAttempt, now) : null;
+  const reopenTime = reopen?.getTime() ?? null;
+  const openAttemptId = sign.esignAttempt?.transactionId ?? null;
+  React.useEffect(() => {
+    if (reopenTime === null || !openAttemptId) return;
+    const timer = window.setTimeout(
+      () => {
+        setNow(new Date());
+        readEsignAttempt(openAttemptId).then(
+          (then) => {
+            if (then !== "unfinished" && then !== "finish") setAttemptOutcome(then);
+          },
+          // Unread: the button is back either way, and the backend answers the press.
+          () => undefined,
+        );
+      },
+      Math.max(0, reopenTime - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [reopenTime, openAttemptId]);
+
+  const startDsc = async () => {
+    const caseId = draft.caseId;
+    if (!caseId || esignBusy) return;
+    setEsign({ status: "dsc-signing" });
+    try {
+      const started = await beginCaseEsign(caseId, draft, profile, DSC_SIGNING_METHOD);
+      if (started.kind !== "client-signature") {
+        // A DSC attempt the backend answers with a provider form has no utility to go to.
+        const problem = started.kind === "redirect" ? "bad-provider" : started.kind;
+        setEsign({ status: "blocked", problem, instrument: "dsc" });
+        return;
+      }
+      if (!(await signCaseWithDsc(started.attempt))) {
+        setEsign({ status: "blocked", problem: "other", instrument: "dsc" });
+        return;
+      }
+      await onSigned?.("dsc");
+      setEsign({ status: "idle" });
+      setSignedWith("dsc");
+      flow.go("done");
+    } catch (error) {
+      setEsign({ status: "blocked", instrument: "dsc", ...esignProblemOf(error) });
     }
   };
 
@@ -506,6 +963,27 @@ function SignFlowBody({
 
   const receiveSignedCopy = async (file: File) => {
     const previous = sign.signedCopy;
+    // The court takes the copy as a PDF only. With confirmations it goes to the case at
+    // once: it texts every signatory, and a new copy starts their confirmations over.
+    // Without, it is only held here, so a wrong file can still be replaced: uploading it
+    // signs the complaint, so that waits for "Submit as fully signed".
+    if (caseEsign && !isPdfFile(file)) {
+      setUploadError(t("signFlowDialog_signedCopyMustBePdf"));
+      return;
+    }
+    const caseId = caseEsign && confirming ? draft.caseId : undefined;
+    if (caseId) {
+      setUploadingCopy(true);
+      try {
+        onSigningPackage?.(await uploadPaperCopy(caseId, file, sign.paperFallback));
+      } catch (error) {
+        setUploadError(paperProblem(error));
+        return;
+      } finally {
+        setUploadingCopy(false);
+      }
+      setPaperResent(null);
+    }
     let ref: StoredFileRef;
     try {
       ref = await storeUpload(file);
@@ -567,6 +1045,43 @@ function SignFlowBody({
     if (signingRules().oath && !sign.oaths[confirmerSlot(person.id)]) flow.go("oath");
   };
 
+  const finishPaper = () => {
+    update((d) => {
+      d.sign.mode = "upload";
+    });
+    flow.go("uploaded");
+  };
+
+  /** With no confirmation asked: send the held copy to the case, which signs everyone. */
+  const uploadAndSign = async () => {
+    const caseId = draft.caseId;
+    const held = sign.signedCopy;
+    if (!caseId || !held) return;
+    setUploadError(null);
+    const blob = await getFileBlob(held.id);
+    if (!blob) {
+      setUploadError(t("signFlowDialog_chooseTheSignedCopyAgain"));
+      return;
+    }
+    setUploadingCopy(true);
+    let pkg: SigningPackage;
+    try {
+      pkg = await uploadPaperCopy(
+        caseId,
+        new File([blob], held.name, { type: blob.type || "application/pdf" }),
+        sign.paperFallback,
+      );
+    } catch (error) {
+      setUploadError(paperProblem(error));
+      return;
+    } finally {
+      setUploadingCopy(false);
+    }
+    onSigningPackage?.(pkg);
+    // The backend asked for confirmations after all: the rows show, and Submit waits.
+    if (paperProgress(pkg).complete) finishPaper();
+  };
+
   /**
    * An uploaded copy is the complaint *after* every party has signed it, so it settles
    * the whole sheet rather than the uploader's own row — and each complainant has
@@ -574,7 +1089,17 @@ function SignFlowBody({
    * before this can be pressed.
    */
   const submitSignedCopy = () => {
-    if (!sign.signedCopy || !allConfirmed) return;
+    // On the backend case the last confirmation signed everyone already, or, with no
+    // confirmation asked, uploading the copy does now; Sign marks the roster from the package.
+    if (caseEsign) {
+      if (paper.complete) {
+        finishPaper();
+        return;
+      }
+      if (!confirming) void uploadAndSign();
+      return;
+    }
+    if (!sign.signedCopy || (paperSigningConfirmation && !allConfirmed)) return;
     const at = new Date().toISOString();
     update((d) => {
       for (const s of everyone) d.sign.signed[s.id] = { at, with: "paper" };
@@ -615,16 +1140,20 @@ function SignFlowBody({
     uploaded: t("signFlowDialog_signedCopyAccepted"),
     oath: t("signFlowDialog_takeYourOath"),
     sworn: t("signFlowDialog_oathRecorded"),
+    attempt: attemptOutcome ? attemptCopy(t, attemptOutcome).title : "",
   }[flow.stage];
   /* Once the host has acted (sent to scrutiny), the roster stages say so. */
   const settledStage = flow.stage === "done" || flow.stage === "sworn";
   const title = outcome && settledStage ? outcome.title : baseTitle;
   const settledOrUploaded =
-    flow.stage === "done" || flow.stage === "uploaded" || flow.stage === "sworn";
+    flow.stage === "done" ||
+    flow.stage === "uploaded" ||
+    flow.stage === "sworn" ||
+    flow.stage === "attempt";
   /* How many have signed, on the roster's label row now that the header steps aside. */
   const signedCount = (
-    <Badge variant="success">
-      <CheckIcon aria-hidden />
+    <Badge variant={pending === 0 ? "success" : "secondary"}>
+      {pending === 0 ? <CheckIcon aria-hidden /> : null}
       {t("signFlowDialog_valueOfLengthSigned", {
         value: String(everyone.length - pending),
         length: String(everyone.length),
@@ -643,11 +1172,16 @@ function SignFlowBody({
       : t("signFlowDialog_sentToYourAadhaarLinkedMobile"),
     dsc: t("signFlowDialog_yourCertificateHasToBePlugged"),
     done: null,
-    fallback: t("signFlowDialog_eSigningIsQuickerForEveryone"),
+    fallback: t(
+      paperSigningConfirmation
+        ? "signFlowDialog_eSigningIsQuickerForEveryone"
+        : "signFlowDialog_eSigningIsQuickerUploadTheSignedCopy",
+    ),
     paper: null,
     uploaded: null,
     oath: t("signFlowDialog_recordYourselfReadingTheOathIt"),
     sworn: null,
+    attempt: null,
   }[flow.stage];
 
   const footer = {
@@ -699,11 +1233,17 @@ function SignFlowBody({
         <Button
           type="button"
           variant="outline"
-          onClick={() => (start === "fallback" ? onClose() : flow.go("choose"))}
+          onClick={() =>
+            start === "fallback" ? onClose() : flow.go(start === "attempt" ? "attempt" : "choose")
+          }
         >
           {t("signFlowDialog_keepESigning")}
         </Button>
-        <Button type="button" disabled={!fallbackReason} onClick={continueToPaper}>
+        <Button
+          type="button"
+          disabled={!fallbackGiven || committing}
+          onClick={() => void continueToPaper()}
+        >
           {t("signFlowDialog_continueToUpload")}
         </Button>
       </>
@@ -715,7 +1255,14 @@ function SignFlowBody({
         </Button>
         <Button
           type="button"
-          disabled={!sign.signedCopy || !allConfirmed}
+          disabled={
+            uploadingCopy ||
+            (caseEsign
+              ? confirming
+                ? !paper.complete
+                : !paper.complete && !sign.signedCopy
+              : !sign.signedCopy || (paperSigningConfirmation && !allConfirmed))
+          }
           onClick={submitSignedCopy}
         >
           {t("signFlowDialog_submitAsFullySigned")}
@@ -743,7 +1290,50 @@ function SignFlowBody({
         {t("signFlowDialog_done")}
       </Button>
     ),
+    attempt:
+      attemptOutcome === "pending" ? (
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t("signFlowDialog_illSignLater")}
+          </Button>
+          <Button type="button" disabled={checking} onClick={() => void checkAgain()}>
+            {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+            {t("esignOutcome_checkAgain")}
+          </Button>
+        </>
+      ) : (
+        <>
+          {paperOffered ? (
+            <Button type="button" variant="outline" onClick={paperFromAttempt}>
+              {t("esignOutcome_uploadASignedCopyInstead")}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            disabled={esign.status === "opening" || reopen !== null}
+            onClick={() => void tryAgain()}
+          >
+            {esign.status === "opening" ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+            {attemptOutcome === "unfinished"
+              ? t("esignOutcome_continueWithAadhaarESign")
+              : t("esignOutcome_tryAgain")}
+          </Button>
+        </>
+      ),
   }[flow.stage];
+
+  /** Said on the stage the choice was made on, while the host locks the case or after it failed. */
+  const commitStatus =
+    commit.status === "running" ? (
+      <p role="status" className="flex items-center gap-3 text-body-compact text-muted-foreground">
+        <Spinner className="size-5" />
+        {t("signFlowDialog_preparingTheCopyToSign")}
+      </p>
+    ) : commit.status === "failed" ? (
+      <SectionNotice variant="warning" announce="polite" still={false}>
+        {commit.message}
+      </SectionNotice>
+    ) : null;
 
   return (
     <>
@@ -762,13 +1352,42 @@ function SignFlowBody({
         motion={flow.motion}
         footer={footer}
       >
-        {flow.stage === "choose" ? (
+        {flow.stage === "attempt" && attemptOutcome ? (
+          <>
+            <OutcomeHeader
+              tone={ATTEMPT_TONE[attemptOutcome]}
+              icon={attemptOutcome === "expired" ? ClockIcon : SignatureIcon}
+              titleFrom="dialog"
+              focusTitle
+              title={title}
+              body={
+                reopen
+                  ? t("esignOutcome_unfinishedWaitBody", {
+                      time: new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(reopen),
+                    })
+                  : attemptCopy(t, attemptOutcome).body
+              }
+              surface="card"
+            />
+            {esign.status === "blocked" ? (
+              <div className="mx-auto w-full max-w-xl px-4 pb-4 sm:px-6 sm:pb-6">
+                <SectionNotice variant="warning" announce="polite" still={false}>
+                  {esignProblemMessage(t, esign.problem, {
+                    instrument: esign.instrument,
+                    detail: esign.detail,
+                  })}
+                </SectionNotice>
+              </div>
+            ) : null}
+          </>
+        ) : flow.stage === "choose" ? (
           <StageColumn>
+            {commitStatus}
             <ChoiceCard
               title={t("signFlowDialog_signDigitally")}
               tone="bg-brand-muted text-brand-muted-foreground"
               icon={<SignatureIcon className="size-5" />}
-              onClick={chooseDigital}
+              onClick={() => void chooseDigital()}
             >
               {t("signFlowDialog_youSignTheComplaintWithYour")}
               {otherSigners > 0 ? (
@@ -780,7 +1399,7 @@ function SignFlowBody({
               ) : null}
             </ChoiceCard>
 
-            <PaperFallbackLink onClick={() => flow.go("fallback")} />
+            {paperOffered ? <PaperFallbackLink onClick={() => flow.go("fallback")} /> : null}
           </StageColumn>
         ) : flow.stage === "fallback" ? (
           <StageColumn>
@@ -804,7 +1423,10 @@ function SignFlowBody({
               reasons={fallbackReasons}
               value={fallbackReason}
               onChange={setFallbackReason}
+              note={fallbackNote}
+              onNoteChange={setFallbackNote}
             />
+            {commitStatus}
           </StageColumn>
         ) : flow.stage === "sign" ? (
           <StageColumn>
@@ -825,25 +1447,52 @@ function SignFlowBody({
 
             {esign.status === "blocked" ? (
               <SectionNotice variant="warning" announce="polite" still={false}>
-                {esignProblemMessage(t, esign.problem)}
+                {esignProblemMessage(t, esign.problem, {
+                  instrument: esign.instrument,
+                  detail: esign.detail,
+                })}
               </SectionNotice>
             ) : null}
 
-            {esign.status === "opening" ? (
+            {esign.status === "opening" ||
+            esign.status === "dsc-signing" ||
+            (caseEsign && methods.status === "loading") ? (
               <p
                 role="status"
                 className="flex items-center gap-3 py-6 text-body-compact text-muted-foreground"
               >
                 <Spinner className="size-5" />
-                {t("signFlowDialog_openingAadhaarESign")}
+                {esign.status === "opening"
+                  ? t("signFlowDialog_openingAadhaarESign")
+                  : esign.status === "dsc-signing"
+                    ? t("signFlowDialog_waitingForYourDsc")
+                    : t("signFlowDialog_checkingHowYouCanSign")}
               </p>
+            ) : caseEsign && methods.status === "failed" ? (
+              <div className="flex flex-col items-start gap-3">
+                <SectionNotice variant="warning" announce="polite" still={false}>
+                  {esignProblemMessage(t, methods.problem)}
+                </SectionNotice>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setMethods({ status: "loading" })}
+                >
+                  {t("signFlowDialog_tryAgain")}
+                </Button>
+              </div>
+            ) : caseEsign && !offers(AADHAAR_SIGNING_METHOD) && !offers(DSC_SIGNING_METHOD) ? (
+              <SectionNotice variant="warning" announce="polite" still={false}>
+                {esignProblemMessage(t, "no-methods")}
+              </SectionNotice>
+            ) : caseEsign ? (
+              <InstrumentChoice
+                onAadhaar={offers(AADHAAR_SIGNING_METHOD) ? () => void startAadhaar() : undefined}
+                onDsc={offers(DSC_SIGNING_METHOD) ? () => void startDsc() : undefined}
+              />
             ) : (
               <InstrumentChoice
                 onAadhaar={() => {
-                  if (caseEsign) {
-                    void startAadhaar();
-                    return;
-                  }
                   setOtp("");
                   flow.go("otp");
                 }}
@@ -853,6 +1502,21 @@ function SignFlowBody({
                 }}
               />
             )}
+
+            {/* A sample draft has no backend case, so Aadhaar OTP above is the pretend OTP.
+                This takes it through the stand-in C-DAC page instead, where success,
+                failure, a cancel and the browser's Back can each be tried. */}
+            {IS_SANDBOX && !caseEsign && esign.status !== "opening" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="self-start text-muted-foreground"
+                onClick={() => void trySandboxAttempt()}
+              >
+                <FlaskConicalIcon data-icon="inline-start" aria-hidden />
+                {t("signFlowDialog_sandboxTryCDacsPage")}
+              </Button>
+            ) : null}
           </StageColumn>
         ) : flow.stage === "otp" ? (
           <StageColumn>
@@ -903,8 +1567,26 @@ function SignFlowBody({
             file={sign.signedCopy}
             error={uploadError}
             onChoose={chooseSignedCopy}
+            uploading={uploadingCopy}
+            pdfOnly={caseEsign}
+            confirmations={confirming}
+            /* Signed on the case: the backend takes no other copy now. */
+            locked={caseEsign && paper.complete}
+            backendRows={
+              caseEsign ? (
+                <PaperSignatoryRows
+                  rows={signingPackage?.signatories ?? []}
+                  uploaded={paper.uploaded}
+                  resent={paperResent}
+                  error={paperRowError}
+                  onResend={(id) => void resendPaper(id)}
+                  onSandboxConfirm={IS_SANDBOX ? (id) => void sandboxConfirm(id) : undefined}
+                />
+              ) : undefined
+            }
+            total={caseEsign ? paper.total : undefined}
             rows={confirmRows}
-            confirmedCount={confirmedCount}
+            confirmedCount={caseEsign ? paper.confirmed : confirmedCount}
             isConfirmed={isConfirmed}
             isOtpIn={(person) => phoneConfirmed(draft, person)}
             isYou={isYouRow}
@@ -928,7 +1610,7 @@ function SignFlowBody({
               onClose();
               router.push(hrefFor("complainant"));
             }}
-            onPrint={onPrint}
+            onDownload={onDownload}
           />
         ) : flow.stage === "uploaded" ? (
           <SettledCard
@@ -978,6 +1660,12 @@ function PaperStage({
   file,
   error,
   onChoose,
+  uploading = false,
+  pdfOnly = false,
+  confirmations = true,
+  locked = false,
+  backendRows,
+  total,
   rows,
   confirmedCount,
   isConfirmed,
@@ -996,11 +1684,23 @@ function PaperStage({
   onResendRow,
   onConfirmRow,
   onAddNumber,
-  onPrint,
+  onDownload,
 }: {
   file: StoredFileRef | null;
   error: string | null;
   onChoose: () => void;
+  /** The copy is on its way to the court's server. */
+  uploading?: boolean;
+  /** The court's server takes the copy as a PDF only. */
+  pdfOnly?: boolean;
+  /** Each complainant confirms the copy by OTP; off, the copy alone signs (`SIG-05`). */
+  confirmations?: boolean;
+  /** The copy has signed the case, so it can no longer be replaced. */
+  locked?: boolean;
+  /** The backend case's signatories, in place of the draft's rows (`PaperSignatoryRows`). */
+  backendRows?: React.ReactNode;
+  /** How many confirm, when that is not `rows.length`. */
+  total?: number;
   rows: PhoneConfirmer[];
   confirmedCount: number;
   isConfirmed: (person: PhoneConfirmer) => boolean;
@@ -1021,7 +1721,7 @@ function PaperStage({
   onResendRow: (id: string) => void;
   onConfirmRow: (person: PhoneConfirmer) => void;
   onAddNumber: () => void;
-  onPrint: () => void;
+  onDownload?: () => void;
 }) {
   const t = useTranslations();
   return (
@@ -1040,25 +1740,35 @@ function PaperStage({
               {formatBytes(file.size) ? ` · ${formatBytes(file.size)}` : ""}
             </p>
           </div>
-          <Button type="button" variant="ghost" onClick={onChoose}>
-            {t("signFlowDialog_replace")}
-          </Button>
+          {locked ? null : (
+            <Button type="button" variant="ghost" disabled={uploading} onClick={onChoose}>
+              {uploading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {t("signFlowDialog_replace")}
+            </Button>
+          )}
         </div>
       ) : (
         <button
           type="button"
           onClick={onChoose}
-          className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-card p-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          disabled={uploading}
+          className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-card p-6 text-center outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60"
         >
-          <UploadIcon className="size-8 text-muted-foreground" aria-hidden />
-          <span className="text-body-compact text-muted-foreground">
-            {t.rich("signFlowDialog_chooseTheSignedFileFromMy", {
-              span: (chunks) => (
-                <span className="font-medium text-primary underline underline-offset-2">
-                  {chunks}
-                </span>
-              ),
-            })}
+          {uploading ? (
+            <Spinner className="size-8 text-muted-foreground" aria-hidden />
+          ) : (
+            <UploadIcon className="size-8 text-muted-foreground" aria-hidden />
+          )}
+          <span className="text-body-compact text-muted-foreground" aria-live="polite">
+            {uploading
+              ? t("signFlowDialog_uploadingSignedCopy")
+              : t.rich("signFlowDialog_chooseTheSignedFileFromMy", {
+                  span: (chunks) => (
+                    <span className="font-medium text-primary underline underline-offset-2">
+                      {chunks}
+                    </span>
+                  ),
+                })}
           </span>
         </button>
       )}
@@ -1074,68 +1784,171 @@ function PaperStage({
       ) : null}
 
       <p className="text-body-compact text-muted-foreground">
-        {t("signFlowDialog_uploadJpgPngJpegWebpOr")}
+        {pdfOnly
+          ? t("signFlowDialog_uploadPdfMaxSize")
+          : t("signFlowDialog_uploadJpgPngJpegWebpOr")}
       </p>
 
       {/* The rows carry their own dividers, so the header keeps the card's padding and
           the list sits inside it — a `gap` between the two left the first row 20px from
           the sentence above it and the last one 28px from the edge (owner, 2026-09-24). */}
-      <div className="rounded-xl border border-hairline bg-card">
-        <div className="flex flex-col gap-1 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-body font-semibold">
-              {t("signFlowDialog_confirmEachComplainant")}
-            </h3>
-            <span className="text-body-compact font-medium text-muted-foreground tabular-nums">
-              {t("signFlowDialog_confirmedCountOfLengthConfirmed", {
-                confirmedCount: String(confirmedCount),
-                length: String(rows.length),
-              })}
-            </span>
+      {confirmations ? (
+        <div className="rounded-xl border border-hairline bg-card">
+          <div className="flex flex-col gap-1 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-body font-semibold">
+                {t("signFlowDialog_confirmEachComplainant")}
+              </h3>
+              <span className="text-body-compact font-medium text-muted-foreground tabular-nums">
+                {t("signFlowDialog_confirmedCountOfLengthConfirmed", {
+                  confirmedCount: String(confirmedCount),
+                  length: String(total ?? rows.length),
+                })}
+              </span>
+            </div>
+            <p className="text-body-compact text-muted-foreground">
+              {/* The court's server takes no oath with the confirmation. */}
+              {oathOn && !backendRows
+                ? t("signFlowDialog_eachOneGetsALinkBy")
+                : t("signFlowDialog_eachOneGetsALinkBySms")}
+            </p>
           </div>
-          <p className="text-body-compact text-muted-foreground">
-            {oathOn
-              ? t("signFlowDialog_eachOneGetsALinkBy")
-              : t("signFlowDialog_eachOneGetsALinkBySms")}
-          </p>
+          {backendRows ?? (
+            <ul className="border-t border-hairline px-4">
+              {rows.map((person, i) => (
+                <ConfirmRow
+                  key={person.id}
+                  person={person}
+                  index={i}
+                  confirmed={isConfirmed(person)}
+                  otpIn={isOtpIn(person)}
+                  you={isYou(person)}
+                  oathOn={oathOn}
+                  linkResent={linkResent === person.id}
+                  onResendLink={() => onResendLink(person)}
+                  onRecordOath={onRecordOath}
+                  linkHref={linkFor(person)}
+                  open={otpFor === person.id}
+                  otp={otpFor === person.id ? rowOtp : ""}
+                  resent={rowResent === person.id}
+                  onOpen={() => onOpenRow(person.id)}
+                  onOtp={onRowOtp}
+                  onResend={() => onResendRow(person.id)}
+                  onConfirm={() => onConfirmRow(person)}
+                  onAddNumber={onAddNumber}
+                />
+              ))}
+            </ul>
+          )}
         </div>
-        <ul className="border-t border-hairline px-4">
-          {rows.map((person, i) => (
-            <ConfirmRow
-              key={person.id}
-              person={person}
-              index={i}
-              confirmed={isConfirmed(person)}
-              otpIn={isOtpIn(person)}
-              you={isYou(person)}
-              oathOn={oathOn}
-              linkResent={linkResent === person.id}
-              onResendLink={() => onResendLink(person)}
-              onRecordOath={onRecordOath}
-              linkHref={linkFor(person)}
-              open={otpFor === person.id}
-              otp={otpFor === person.id ? rowOtp : ""}
-              resent={rowResent === person.id}
-              onOpen={() => onOpenRow(person.id)}
-              onOtp={onRowOtp}
-              onResend={() => onResendRow(person.id)}
-              onConfirm={() => onConfirmRow(person)}
-              onAddNumber={onAddNumber}
-            />
-          ))}
-        </ul>
-      </div>
+      ) : null}
 
-      <p className="flex flex-wrap items-center gap-1 text-body-compact">
-        {t.rich("signFlowDialog_needTheUnsignedDocumentToSign", {
-          button: (chunks) => (
-            <Button type="button" variant="link" className="h-auto p-0 underline" onClick={onPrint}>
-              {chunks}
-            </Button>
-          ),
-        })}
-      </p>
+      {onDownload ? (
+        <p className="flex flex-wrap items-center gap-1 text-body-compact">
+          {t.rich("signFlowDialog_needTheUnsignedDocumentToSign", {
+            button: (chunks) => (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 underline"
+                onClick={onDownload}
+              >
+                {chunks}
+              </Button>
+            ),
+          })}
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/* ──────────── The backend case's signatories (paper path) ──────────── */
+
+/**
+ * The signatories on the backend case's package, as it follows their confirmations of the
+ * uploaded copy. Each confirms on their own phone, from the link and code the court's
+ * server texts them, so a row only follows it, and can have the text sent again.
+ */
+function PaperSignatoryRows({
+  rows,
+  uploaded,
+  resent,
+  error,
+  onResend,
+  onSandboxConfirm,
+}: {
+  rows: PackageSignatory[];
+  /** A copy is on the case, so every row has been texted. */
+  uploaded: boolean;
+  resent: string | null;
+  error: { id: string; message: string } | null;
+  onResend: (caseParticipantId: string) => void;
+  /** Sandbox only: confirm as the signatory's link would. */
+  onSandboxConfirm?: (caseParticipantId: string) => void;
+}) {
+  const t = useTranslations();
+  return (
+    <ul className="border-t border-hairline px-4">
+      {rows.map((s, i) => (
+        <li key={s.caseParticipantId} className="border-b border-hairline py-3 last:border-b-0">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-caption font-medium text-secondary-foreground tabular-nums"
+            >
+              {i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-body-compact font-semibold text-foreground">{s.name}</p>
+              {s.label && s.label !== s.name ? (
+                <p className="text-body-compact text-muted-foreground">{s.label}</p>
+              ) : null}
+            </div>
+            {s.confirmed ? (
+              <Badge variant="success">
+                <CheckIcon aria-hidden />
+                {t("signFlowDialog_confirmed")}
+              </Badge>
+            ) : uploaded ? (
+              <Badge variant="secondary">{t("signFlowDialog_waiting")}</Badge>
+            ) : null}
+          </div>
+          {uploaded && !s.confirmed ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 ps-9 text-body-compact text-muted-foreground">
+              <span>
+                {resent === s.caseParticipantId
+                  ? t("signFlowDialog_paperLinkSentAgain")
+                  : t("signFlowDialog_paperLinkSent")}
+              </span>
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 underline"
+                onClick={() => onResend(s.caseParticipantId)}
+              >
+                {t("signFlowDialog_resendLink")}
+              </Button>
+              {onSandboxConfirm ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 underline"
+                  onClick={() => onSandboxConfirm(s.caseParticipantId)}
+                >
+                  {t("signFlowDialog_sandboxConfirmForThem")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {error?.id === s.caseParticipantId ? (
+            <StatusLine tone="error" className="mt-2 ms-9">
+              {error.message}
+            </StatusLine>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

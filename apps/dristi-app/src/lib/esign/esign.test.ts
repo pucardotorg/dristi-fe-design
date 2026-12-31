@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { toSigningRequest, toStartSigningBody, toTransaction } from "./esign-api";
+import { toSigningMethods, toSigningRequest, toStartSigningBody, toTransaction } from "./esign-api";
 import { isSettled, parseEsignReturn, providerForm } from "./esign-flow";
 import type { SigningRequest } from "./types";
 
@@ -45,6 +45,45 @@ describe("toStartSigningBody", () => {
   });
 });
 
+describe("toStartSigningBody signing_method", () => {
+  const input = {
+    module: "esign",
+    entityType: "CASE_FILING" as const,
+    entityId: "case-1",
+    fileId: "file-1",
+    placeholder: { page: 1, x: 0, y: 0, width: 10, height: 10 },
+  };
+
+  it("sends the chosen signing method", () => {
+    const body = toStartSigningBody({ ...input, signingMethod: "cdac" });
+    assert.equal(body.signing_method, "cdac");
+  });
+
+  it("leaves the key out when no method is given", () => {
+    assert.equal("signing_method" in toStartSigningBody(input), false);
+  });
+});
+
+describe("toSigningMethods", () => {
+  it("reads the methods the backend offers", () => {
+    assert.deepEqual(toSigningMethods({ methods: [{ method: "cdac", completion: "CALLBACK" }] }), [
+      { method: "cdac", completion: "CALLBACK" },
+    ]);
+  });
+
+  it("skips an entry without a method name and keeps the rest", () => {
+    assert.deepEqual(
+      toSigningMethods({ methods: [{ completion: "CALLBACK" }, null, { method: "dsc" }] }),
+      [{ method: "dsc", completion: "" }],
+    );
+  });
+
+  it("refuses a response without a list", () => {
+    assert.throws(() => toSigningMethods({}));
+    assert.throws(() => toSigningMethods(null));
+  });
+});
+
 describe("toSigningRequest", () => {
   it("keeps the form fields verbatim", () => {
     const read = toSigningRequest({
@@ -55,6 +94,34 @@ describe("toSigningRequest", () => {
     });
     assert.equal(read.method, "POST");
     assert.deepEqual(read.fields, { eSignRequest: "<Esign/>", aspTxnID: "esign-1" });
+  });
+
+  it("reads a C-DAC request without `completion` as a callback", () => {
+    const read = toSigningRequest({
+      transaction_id: UUID,
+      esign_url: "https://esign.example/form",
+      form_fields: { eSignRequest: "<Esign/>" },
+    });
+    assert.equal(read.completion, "CALLBACK");
+  });
+
+  it("reads spec 0038's names first: a DSC request for the utility on this computer", () => {
+    const read = toSigningRequest({
+      transaction_id: UUID,
+      completion: "CLIENT_SIGNATURE",
+      action_url: "http://localhost:1620/sign",
+      esign_url: "http://old.example/form",
+      form_method: "POST",
+      payload: { digest: "9f86", hash_algorithm: "sha256", transaction_id: UUID },
+      form_fields: { old: "x" },
+    });
+    assert.equal(read.completion, "CLIENT_SIGNATURE");
+    assert.equal(read.url, "http://localhost:1620/sign");
+    assert.deepEqual(read.fields, {
+      digest: "9f86",
+      hash_algorithm: "sha256",
+      transaction_id: UUID,
+    });
   });
 
   it("refuses a field that is not text", () => {

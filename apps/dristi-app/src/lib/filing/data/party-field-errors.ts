@@ -13,7 +13,7 @@ import type { ApiError } from "@/lib/api";
 import { partyFieldCopy as copy } from "../content";
 
 /** The contact was given more than once in its list. */
-const E_DUPLICATE_CONTACT = "E07033";
+const E_DUPLICATE_CONTACT = "E07034";
 /** The field does not apply to this participant — the form sent it in error. */
 const E_FIELD_NOT_APPLICABLE = "E07023";
 /** A value the backend will not take — here, a declaration made while a contact is present. */

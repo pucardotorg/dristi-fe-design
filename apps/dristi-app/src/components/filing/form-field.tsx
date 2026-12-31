@@ -15,8 +15,8 @@ import {
 } from "@/components/filing/posture";
 import { useFieldPolicy } from "@/components/filing/field-policy";
 import { defectState } from "@/lib/tasks/defects";
-import { useTranslations } from "next-intl";
 import { inferEmpty, useMissingField } from "@/components/filing/missing-fields";
+import { useTranslations } from "next-intl";
 
 /** The `*` / "optional" marker after a label. */
 export function RequiredMark({ optional }: { optional?: boolean }) {
@@ -79,6 +79,7 @@ export function FormField({
   helpPlacement = "below",
   error: ownError,
   empty: emptyProp,
+  missingError,
   asGroup = false,
   className,
   children,
@@ -103,6 +104,11 @@ export function FormField({
    * where the field holds a group or its value is not the answer.
    */
   empty?: boolean;
+  /**
+   * What the field says once the guide marks it, where "Required" would be wrong: the box
+   * holds text that is not an answer yet (a search not followed by a choice).
+   */
+  missingError?: React.ReactNode;
   asGroup?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -112,15 +118,20 @@ export function FormField({
   const instance = useCorrectionInstance();
   // A host's check on this field (bulk filing), when the section has nothing of its own to say.
   const policy = useFieldPolicy();
-  const { missing, flagged } = useMissingField(
+  const { missing, flagged, settled } = useMissingField(
     required && !optional ? (emptyProp ?? inferEmpty(children)) : null,
   );
   const hostIssue = policy && name ? policy.issueAt(instance, name) : null;
   // Put right earlier in this visit: it stays where the filer fixed it, saying so.
   const hostFixed = !hostIssue && !!policy && !!name && !!policy.fixedAt?.(instance, name);
-  const error = ownError ?? hostIssue ?? (flagged ? t("formField_requiredError") : undefined);
+  const error =
+    ownError ?? hostIssue ?? (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
-  const locked = !!correction && !defect;
+  const autoUnlocked =
+    correction && name && !defect
+      ? correction.isAutoUnlocked?.(correction.step, instance, name)
+      : false;
+  const locked = !!correction && !defect && !autoUnlocked && !correction.unlockAll;
 
   const marker = required || optional ? <RequiredMark optional={optional} /> : null;
 
@@ -174,7 +185,15 @@ export function FormField({
 
   const field = (
     <Field
-      className={cn(asGroup ? "gap-3" : "gap-2", className)}
+      className={cn(
+        asGroup ? "gap-3" : "gap-2",
+        /* Asked for by the count: the red arrives softly and its halo fades after a beat,
+           leaving the border and "Required" (owner, 2026-12-03). */
+        flagged &&
+          "[&_[aria-invalid=true]]:transition-[border-color,box-shadow] [&_[aria-invalid=true]]:duration-500 motion-reduce:[&_[aria-invalid=true]]:transition-none",
+        flagged && settled && "[&_[aria-invalid=true]]:ring-transparent",
+        className,
+      )}
       data-invalid={error ? true : undefined}
       data-missing-field={missing || undefined}
       data-flagged={hostIssue || hostFixed ? true : undefined}
@@ -187,7 +206,17 @@ export function FormField({
       {help && helpPlacement === "above" ? <FieldDescription>{help}</FieldDescription> : null}
       {children}
       {help && helpPlacement === "below" ? <FieldDescription>{help}</FieldDescription> : null}
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error ? (
+        <FieldError
+          className={
+            flagged
+              ? "animate-in duration-200 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none"
+              : undefined
+          }
+        >
+          {error}
+        </FieldError>
+      ) : null}
       {hostFixed && !error ? (
         <p className="flex items-center gap-1.5 text-body-compact text-success-ink">
           <CheckIcon aria-hidden className="size-4 shrink-0" />
@@ -223,6 +252,12 @@ export function FormField({
         </FieldReadOnly>
       </div>
     );
+  }
+
+  // Auto-unlocked: part of the correction scope but no defect card — the advocate can
+  // change these if the upstream date they depend on has changed (spec 0024 §3.3).
+  if (autoUnlocked) {
+    return <div data-auto-unlocked>{field}</div>;
   }
 
   /*

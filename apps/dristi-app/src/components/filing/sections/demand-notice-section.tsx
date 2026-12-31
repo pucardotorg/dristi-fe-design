@@ -11,15 +11,9 @@
 import * as React from "react";
 
 import { blankNotice } from "@/lib/filing/blank";
-import {
-  MODE_OF_SERVICE,
-  NATURE_OF_DEBT,
-  NON_DELIVERY_REASONS,
-  PAYMENT_STATUS,
-} from "@/lib/filing/options";
+import { useDropDowns } from "@/lib/filing/use-drop-downs";
 import {
   natureDebtOtherNeeded,
-  noticeSourceSlot,
   noticeComplete,
   noticeDispatchIssue,
   noticeDispatchLate,
@@ -34,6 +28,7 @@ import {
 } from "@/lib/filing/mandate";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useSaveOnChoice } from "@/lib/filing/use-autosave";
 import { useContinue } from "@/lib/filing/use-continue";
 import { useDemandNoticeEvidence } from "@/lib/filing/use-demand-notice-evidence";
 import { useRemoveCaseRecord } from "@/lib/filing/use-remove-case-record";
@@ -50,19 +45,14 @@ import { OptionSelect, PrefixInput, TextField } from "@/components/filing/inputs
 import { SectionNotice } from "@/components/filing/notices";
 import { SectionTabs } from "@/components/filing/section-tabs";
 import { YesNoSegmented } from "@/components/filing/segmented";
+import { useSectionDocuments } from "@/components/filing/documents/use-section-documents";
 import {
   SourcePanel,
   ViewSourceButton,
   useSourceOpenState,
 } from "@/components/filing/source-panel";
+import { todayIso } from "@/lib/filing/format";
 import { useTranslations } from "next-intl";
-
-/** Chip wording when a notice was added beyond the documents intake asked for. */
-const DOC_LABELS = {
-  "demand-notice": "Demand notice",
-  "dispatch-proof": "Proof of dispatch",
-  "delivery-proof": "Proof of delivery",
-} as const;
 
 /**
  * The words that name the instrument. A PSS Act notice is about a failed electronic
@@ -99,7 +89,6 @@ const PSS_COPY = {
   partAmountHelp: "demandNoticeSection_deductedFromTheTransferAmount",
   trackingTip: "demandNoticeSection_usedToTrackDelivery",
 } as const satisfies Record<keyof typeof S138_COPY, string>;
-
 /** Tab ids are notice ids; `null` when a stale id arrives after a removal. */
 function indexOfId(notices: { id: string }[], id: string): number | null {
   const i = notices.findIndex((n) => n.id === id);
@@ -108,6 +97,7 @@ function indexOfId(notices: { id: string }[], id: string): number | null {
 
 export function DemandNoticeSection() {
   const t = useTranslations();
+  const dropDowns = useDropDowns();
   const { draft, update, hrefFor } = useFiling();
   const removeRecord = useRemoveCaseRecord();
   const { prev, next } = neighbours("demand-notice");
@@ -123,8 +113,6 @@ export function DemandNoticeSection() {
    * there; below that it is a sheet over the form, opened by "View source document".
    */
   const [sourceOpen, setSourceOpen] = useSourceOpenState();
-  /** Which of this notice's uploads the rail shows. */
-  const [sourceDoc, setSourceDoc] = React.useState<keyof typeof DOC_LABELS>("demand-notice");
 
   const index = Math.min(active, notices.length - 1);
   const notice = notices[index];
@@ -159,12 +147,9 @@ export function DemandNoticeSection() {
   /* A scrutiny defect on "Demand notice 1 › Tracking number" selects that tab first. */
   useCorrectionInstanceRequest("demand-notice", setActive);
 
-  // The three uploads behind this notice; any of them may not be uploaded yet.
-  const slots = {
-    "demand-notice": noticeSourceSlot(draft, index, "demand-notice"),
-    "dispatch-proof": noticeSourceSlot(draft, index, "dispatch-proof"),
-    "delivery-proof": noticeSourceSlot(draft, index, "delivery-proof"),
-  };
+  // This notice's papers and the proof of debt, beside its form: the same slots the
+  // Documents step shows. The reply's slot arrives once the accused replied (`DCM-6`).
+  const documents = useSectionDocuments("demand-notice", index);
 
   const set = <K extends keyof DemandNotice>(key: K, value: DemandNotice[K]) =>
     update((d) => {
@@ -176,11 +161,16 @@ export function DemandNoticeSection() {
       d.notices[index][key] = value;
     });
 
-  const sourceSlot = slots[sourceDoc];
-  /* Only uploaded documents are offered; with none there is no source rail at all. */
-  const uploadedDocs = (Object.keys(slots) as (keyof typeof slots)[]).filter(
-    (doc) => slots[doc]?.file,
-  );
+  // Dropdowns, yes/no and dates save as they are chosen (`useSaveOnChoice`).
+  const saveChoice = useSaveOnChoice(save, draft);
+  const choose = <K extends keyof DemandNotice>(key: K, value: DemandNotice[K]) => {
+    set(key, value);
+    saveChoice();
+  };
+  const chooseField = (key: NoticeField, value: string) => {
+    editField(key, value);
+    saveChoice();
+  };
 
   const addNotice = () => {
     update((d) => {
@@ -256,8 +246,8 @@ export function DemandNoticeSection() {
               >
                 <OptionSelect
                   value={notice.natureDebt}
-                  onValueChange={(v) => editField("natureDebt", v)}
-                  options={NATURE_OF_DEBT}
+                  onValueChange={(v) => chooseField("natureDebt", v)}
+                  options={dropDowns.natureOfDebt}
                   ariaLabel={t("demandNoticeSection_natureOfDebtOrOtherLiability")}
                 />
               </FormField>
@@ -293,16 +283,17 @@ export function DemandNoticeSection() {
                 tip={t(copy.dispatchTip)}
               >
                 <DateField
+                  maxDate={todayIso()}
                   value={notice.dispatchDate}
-                  onChange={(v) => editField("dispatchDate", v)}
+                  onChange={(v) => chooseField("dispatchDate", v)}
                   ariaLabel={t("demandNoticeSection_dateOfDispatchOfDemandNotice")}
                 />
               </FormField>
               <FormField label={t("demandNoticeSection_modeOfService")} name="modeService" required>
                 <OptionSelect
                   value={notice.modeService}
-                  onValueChange={(v) => editField("modeService", v)}
-                  options={MODE_OF_SERVICE}
+                  onValueChange={(v) => chooseField("modeService", v)}
+                  options={dropDowns.modeOfService}
                   ariaLabel={t("demandNoticeSection_modeOfService")}
                 />
               </FormField>
@@ -338,7 +329,7 @@ export function DemandNoticeSection() {
             >
               <YesNoSegmented
                 value={notice.delivered}
-                onValueChange={(v) => set("delivered", v)}
+                onValueChange={(v) => choose("delivered", v)}
                 ariaLabel={t("demandNoticeSection_whetherTheDemandNoticeWasDelivered")}
               />
             </FormField>
@@ -354,8 +345,9 @@ export function DemandNoticeSection() {
                     help={t("demandNoticeSection_the15DayPaymentWindowRuns")}
                   >
                     <DateField
+                      maxDate={todayIso()}
                       value={notice.deliveryDate}
-                      onChange={(v) => editField("deliveryDate", v)}
+                      onChange={(v) => chooseField("deliveryDate", v)}
                       ariaLabel={t("demandNoticeSection_dateOfDelivery")}
                     />
                   </FormField>
@@ -367,7 +359,7 @@ export function DemandNoticeSection() {
                 >
                   <YesNoSegmented
                     value={notice.replied}
-                    onValueChange={(v) => set("replied", v)}
+                    onValueChange={(v) => choose("replied", v)}
                     ariaLabel={t("demandNoticeSection_hasTheAccusedRepliedToThe")}
                   />
                 </FormField>
@@ -383,8 +375,9 @@ export function DemandNoticeSection() {
                     tip={pss ? t("demandNoticeSection_dateOnWhichTheDemandNotice") : undefined}
                   >
                     <DateField
+                      maxDate={todayIso()}
                       value={notice.returnDate}
-                      onChange={(v) => set("returnDate", v)}
+                      onChange={(v) => choose("returnDate", v)}
                       ariaLabel={t("demandNoticeSection_dateOfReturnAsNotDelivered")}
                     />
                   </FormField>
@@ -395,8 +388,8 @@ export function DemandNoticeSection() {
                   >
                     <OptionSelect
                       value={notice.nonDeliveryReason}
-                      onValueChange={(v) => set("nonDeliveryReason", v)}
-                      options={NON_DELIVERY_REASONS}
+                      onValueChange={(v) => choose("nonDeliveryReason", v)}
+                      options={dropDowns.nonDeliveryReason}
                       ariaLabel={t("demandNoticeSection_reasonForNonDelivery")}
                     />
                   </FormField>
@@ -419,8 +412,8 @@ export function DemandNoticeSection() {
               >
                 <OptionSelect
                   value={notice.paymentStatus}
-                  onValueChange={(v) => set("paymentStatus", v as DemandNotice["paymentStatus"])}
-                  options={PAYMENT_STATUS}
+                  onValueChange={(v) => choose("paymentStatus", v as DemandNotice["paymentStatus"])}
+                  options={dropDowns.paymentStatus}
                   ariaLabel={t(copy.paymentQuestion)}
                 />
               </FormField>
@@ -476,21 +469,9 @@ export function DemandNoticeSection() {
         onConfirm={confirmRemove}
       />
 
-      <SourcePanel
-        open={sourceOpen}
-        onOpenChange={setSourceOpen}
-        title={sourceSlot?.label ?? DOC_LABELS[sourceDoc]}
-        chips={uploadedDocs.map((doc) => ({
-          id: doc,
-          label: slots[doc]?.file?.name ?? slots[doc]?.label ?? DOC_LABELS[doc],
-          active: doc === sourceDoc,
-          onClick: () => setSourceDoc(doc),
-        }))}
-        file={sourceSlot?.file ?? null}
-        uploadHref={hrefFor("upload")}
-        imageAlt={`Uploaded ${sourceSlot?.label ?? "document"}`}
-        note={t("demandNoticeSection_shownFromYourUploadedDocument")}
-      />
+      {documents.slots.input}
+      {documents.slots.live}
+      <SourcePanel {...documents} open={sourceOpen} onOpenChange={setSourceOpen} />
     </>
   );
 }

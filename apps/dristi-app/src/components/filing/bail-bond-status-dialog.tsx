@@ -24,6 +24,7 @@ import { pick, type Locale } from "@/lib/onboarding/content";
 import type { AccessCase } from "@/lib/access/content";
 import { bondCopy, fillCopy, BOND_ID } from "@/lib/bail/content";
 import { Identifier } from "@/components/chrome/identifier";
+import { WindowCaseLines } from "@/components/cases/window-case-lines";
 import { useTranslations } from "next-intl";
 
 /**
@@ -71,13 +72,13 @@ export function BailBondStatusDialog({
           </DialogTitle>
           <DialogDescription className="text-pretty">
             {/* No copy control inside the dialog's accessible description. */}
-            <Identifier
-              value={accessCase.caseNumber}
-              label={t("bailBondStatusDialog_caseNumber")}
-              copyable={false}
-            />
-            <span aria-hidden> · </span>
-            {accessCase.title}
+            <WindowCaseLines name={accessCase.title}>
+              <Identifier
+                value={accessCase.caseNumber}
+                label={t("bailBondStatusDialog_caseNumber")}
+                copyable={false}
+              />
+            </WindowCaseLines>
           </DialogDescription>
         </DialogHeader>
 

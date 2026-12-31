@@ -29,7 +29,15 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { notify, OutcomeAmount, OutcomeHeader, OutcomeSummary } from "@/components/feedback";
+import {
+  notify,
+  OutcomeHeader,
+  OutcomeSummary,
+  StatusLine,
+  StatusMark,
+} from "@/components/feedback";
+import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog";
+import { signingAllowed, useSigningReadiness } from "@/lib/filing/use-signing-readiness";
 import {
   DescriptionDetails,
   DescriptionList,
@@ -40,22 +48,42 @@ import {
   BellIcon,
   CheckIcon,
   CopyIcon,
+  FileXIcon,
   FlaskConicalIcon,
-  PrinterIcon,
-  SignatureIcon,
-  UploadIcon,
+  LifeBuoyIcon,
+  LockIcon,
   PenOffIcon,
   SendIcon,
-  FileXIcon,
-  LockIcon,
+  SignatureIcon,
+  UploadIcon,
+  ChevronRightIcon,
 } from "lucide-react";
 
 import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
-import { returnCaseToDraft as reopenCaseOnBackend } from "@/lib/filing/case-esign";
+import {
+  lockForSigning,
+  readEsignAttempt,
+  returnCaseToDraft as reopenCaseOnBackend,
+  type ReturnToDraftResult,
+} from "@/lib/filing/case-esign";
+import { parseEsignOutcome, type EsignOutcome } from "@/lib/filing/esign-outcome";
+import { lockForPaperSigning } from "@/lib/filing/case-paper-signing";
+import { ESIGN_RETURN_PATH } from "@/lib/esign/esign-flow";
+import { useComplaintPdfDownload } from "@/lib/filing/use-complaint-pdf-download";
 import { newCaseFileNumber, newPaymentRef } from "@/lib/filing/data";
-import { leavingSignAsks, signedSlots, voidedSlots } from "@/lib/filing/signing-package";
+import {
+  applySigningPackage,
+  leavingSignAsks,
+  recordSigningRound,
+  signedSlots,
+  signsOnBackend,
+  voidedSlots,
+} from "@/lib/filing/signing-package";
 import { useSigningPackage } from "@/lib/filing/use-signing-package";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import { discardStoredFile } from "@/lib/filing/files";
 import { money, toLongDate } from "@/lib/filing/format";
 import {
@@ -67,23 +95,25 @@ import {
 } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import {
-  confirmationComplete,
-  confirmerSlot,
   feeBill,
   isOutstanding,
-  isYourConfirmation,
-  phoneConfirmers,
   processPlan,
   signatories,
   type AccusedPlan,
-  type BilledLine,
 } from "@/lib/filing/selectors";
-import { FILINGS_HOME, neighbours } from "@/lib/filing/steps";
+import { FILINGS_HOME, neighbours, PAY_INTENT_PARAM } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { markDraftPaid, readCasePayment } from "@/lib/filing/case-payment";
+import { PAYMENT_RESULT_PARAM } from "@/lib/payments/payment-flow";
+import type { Payment } from "@/lib/payments/types";
 import { useTasks } from "@/lib/tasks/store";
+import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
-import type { Signatory } from "@/lib/filing/types";
+import type { PendingPayment, SignInstrument, Signatory } from "@/lib/filing/types";
+import { SAMPLE_DECLINE_MESSAGE } from "@/lib/payment/gateway";
+import type { GatewayAnswer, UnpaidAnswer } from "@/lib/payment/gateway";
 import { IS_SANDBOX } from "@/lib/data/source";
+import { useFlag } from "@/components/flags/flags-provider";
 import { cn } from "@/lib/utils";
 import {
   Accordion,
@@ -124,6 +154,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useSourceDock } from "@/hooks/use-min-width";
 import { TOP_BAR_HEIGHT } from "@/components/filing/chrome";
 import { ConfirmDialog } from "@/components/filing/confirm-dialog";
+import { DownloadPdfButton } from "@/components/filing/download-pdf-button";
+import { CasePaymentDialog } from "@/components/filing/case-payment-dialog";
+import { FeeGroup } from "@/components/filing/fee-group";
+import { useBrowserBackGuard } from "@/components/filing/browser-back-guard";
 import { SectionNotice } from "@/components/filing/notices";
 import { FilingFooter } from "@/components/filing/filing-footer";
 import { FilingPageHeader } from "@/components/filing/filing-page-header";
@@ -131,7 +165,14 @@ import { FilingMain, useSourceRailSlot } from "@/components/filing/filing-shell"
 import { useCourt, useCourtText } from "@/components/court/court-provider";
 import { useLeaveGuard } from "@/components/filing/leave-guard";
 import { useTaskActions } from "@/components/tasks/use-task-actions";
-import { SignFlowDialog, type SignFlowStart } from "@/components/filing/sign-flow-dialog";
+import {
+  SignFlowDialog,
+  type CommitMode,
+  type SignFlowStart,
+} from "@/components/filing/sign-flow-dialog";
+import { GatewayResultMenu } from "@/components/payment/gateway-result-menu";
+import { GATEWAY_MS } from "@/components/payment/payment-steps";
+import { useStageFade } from "@/components/chrome/stage-fade";
 import { ComplaintPdf } from "@/components/filing/sections/preview/complaint-pdf";
 import { CourtDocument } from "@/components/filing/sections/preview/court-document";
 import { useFilePicker } from "@/components/filing/use-file-picker";
@@ -141,7 +182,31 @@ import { useTranslations } from "next-intl";
 import { translateText } from "@/i18n/translate-text";
 
 type ModalKey =
-  "esign" | "dsc" | "upload" | "payment" | "procaddr" | "processing" | "success" | null;
+  | "esign"
+  | "dsc"
+  | "upload"
+  | "payment"
+  | "procaddr"
+  | "processing"
+  | "success"
+  | "pending"
+  | "not-filed"
+  | null;
+
+/** The pay window's stages, in the order it moves through them. */
+type PayStage = "bill" | "outcome";
+const PAY_STAGES: readonly PayStage[] = ["bill", "outcome"];
+/** A status check asks about a payment already made: cancelling is no longer possible. */
+const CHECK_ANSWERS: readonly GatewayAnswer[] = [
+  "success",
+  "paid-not-filed",
+  "pending",
+  "failed",
+  "offline",
+  "unreachable",
+];
+/** Sandbox: once paid, a check asks only whether the case has reached the court. */
+const FILING_CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "paid-not-filed"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -154,6 +219,22 @@ type ModalKey =
  * state it never entered (owner's colleague, 2026-09-23).
  */
 /** One row's status, as its one chip: done, oath still due, or waiting on them. */
+/**
+ * What to tell the filer when the case could not go back to draft for editing. Null when
+ * their sign-in has ended: the shell's session-ended dialog already says so and offers
+ * Sign in, and "couldn't reopen" beside it would read as a fault with the case
+ * (dristi-fe-develop#102).
+ */
+function reopenFailureMessage(
+  tr: ReturnType<typeof useTranslations>,
+  result: Exclude<ReturnToDraftResult, "returned">,
+): string | null {
+  if (result === "session-ended") return null;
+  return result === "someone-signing"
+    ? tr("signSection_someoneIsSigningNow")
+    : tr("signSection_couldntReopenTheCase");
+}
+
 function rowChip(s: Signatory, requested: boolean) {
   if (s.status === "signed" && s.oathTaken === false) {
     return <Badge variant="secondary">Oath due</Badge>;
@@ -322,76 +403,10 @@ function SignatureSummary({
   );
 }
 
-/* ───────────────────────────── Fees ────────────────────────────────── */
-
-/**
- * One group of the bill: its lines, and what they come to.
- *
- * A line states its rate and its multiplier whenever it is charged more than once
- * ("₹49 × 3 addresses"), so the number on the right can always be accounted for. The
- * group is a well inside the dialog panel, and its total is the only bold thing in it.
- */
-function FeeGroup({
-  title,
-  caption,
-  lines,
-  total,
-  summary = false,
-}: {
-  title: React.ReactNode;
-  caption?: string;
-  lines: BilledLine[];
-  total: number;
-  /** One line — the group's name and its total, no breakdown. */
-  summary?: boolean;
-}) {
-  if (!lines.length) return null;
-  if (summary) {
-    return (
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sunken p-4">
-        <h3 className="text-body-compact font-semibold text-foreground">{title}</h3>
-        <span className="text-body-compact font-semibold tabular-nums">{money(total)}</span>
-      </div>
-    );
-  }
-  return (
-    <div className="flex shrink-0 flex-col gap-3 rounded-lg bg-surface-sunken p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-body-compact font-semibold text-foreground">{title}</h3>
-        <span className="text-body-compact font-semibold tabular-nums">{money(total)}</span>
-      </div>
-      {caption ? <p className="text-caption text-muted-foreground">{caption}</p> : null}
-      <dl className="flex flex-col divide-y divide-hairline">
-        {lines.map((line) => (
-          <div key={line.key} className="flex items-baseline justify-between gap-4 py-2">
-            <dt className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-body-compact text-foreground">
-                {line.label}
-                {line.unitNote ? (
-                  <span className="text-muted-foreground tabular-nums">
-                    {" "}
-                    · {money(line.rate)} × {line.unitNote}
-                  </span>
-                ) : null}
-              </span>
-              {/* What the charge is for — only where a source says so. */}
-              {line.note ? (
-                <span className="text-caption text-muted-foreground">{line.note}</span>
-              ) : null}
-            </dt>
-            <dd className="shrink-0 text-body-compact font-medium tabular-nums">
-              {money(line.amount)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 export function SignSection() {
   const tr = useTranslations();
   const courtText = useCourtText();
+  const { nativelyDigital } = useFilingSettings();
   const { draft, update, hrefFor, flush } = useFiling();
   const { profile } = useProfile();
   const { prev } = neighbours("sign");
@@ -408,20 +423,68 @@ export function SignSection() {
    */
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const [esignReturn] = React.useState(() => searchParams.get("esign") === "signed");
-  /** The signing window, and the stage the complaint is actually at when it opens. */
-  const [flowOpen, setFlowOpen] = React.useState(esignReturn);
-  const [flowStart, setFlowStart] = React.useState<SignFlowStart>(
-    esignReturn ? "status" : "choose",
+  const [esignBack] = React.useState(() => parseEsignOutcome(searchParams.get("esign")));
+  const esignReturn = esignBack === "signed";
+  /*
+   * Back from Aadhaar e-sign without a signature (`?esign=failed`, …), or found on arrival
+   * from the attempt the draft remembers: the window opens on what happened, with the way
+   * forward, until it is closed.
+   */
+  const [esignOutcome, setEsignOutcome] = React.useState<EsignOutcome | null>(
+    esignBack && esignBack !== "signed" ? esignBack : null,
   );
-  /** Where the person asked to go while this version is out for signature. */
-  const [leaveTo, setLeaveTo] = React.useState<string | null>(null);
+  /** The signing window, and the stage the complaint is actually at when it opens. */
+  const [flowOpen, setFlowOpen] = React.useState(esignBack !== null);
+  const [flowStart, setFlowStart] = React.useState<SignFlowStart>(
+    esignReturn ? "status" : esignBack ? "attempt" : "choose",
+  );
+  /** How the person asked to leave while this version is out for signature. */
+  const [leaveTo, setLeaveTo] = React.useState<{ go: () => void } | null>(null);
   /** The other way round, asked only when there is an uploaded copy to discard. */
   const [digitalSwitchOpen, setDigitalSwitchOpen] = React.useState(false);
   /** A reminder just went out — said once, then it goes quiet again. */
   const [reminded, setReminded] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
+  /** Sandbox: what the gateway answers to the next Pay or status check. */
+  const [gateway, setGateway] = React.useState<GatewayAnswer>("success");
+  /** Why the last attempt took nothing, told before the bill comes back. */
+  const [unpaid, setUnpaid] = React.useState<UnpaidAnswer>("failed");
+  /** The gateway's own words for a decline, when it gives any. */
+  const [declineReason, setDeclineReason] = React.useState<string | null>(null);
+  /** A status check that never reached the gateway; the attempt is still pending. */
+  /** Why the last status check got no answer: the payer's connection, or the gateway. */
+  const [checkFailed, setCheckFailed] = React.useState<"offline" | "unreachable" | null>(null);
+  /*
+   * The pay window has two stages: the bill, and the failed outcome a declined payment
+   * opens on. "Try again" fades it back to the bill in the same window
+   * (`useStageFade`), so the failure is told as an outcome first, like success.
+   */
+  const payFlow = useStageFade<PayStage>("bill", PAY_STAGES);
+  const payButtonRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (payFlow.changed && payFlow.stage === "bill") payButtonRef.current?.focus();
+  }, [payFlow.changed, payFlow.stage]);
+  /** Open the pay window on its bill, wherever it is opened from. */
+  const openBill = () => {
+    payFlow.resetStage("bill");
+    setModal("payment");
+  };
+  /** The pending outcome was just reached, so it plays; reopened, it stays still. */
+  const [pendingFresh, setPendingFresh] = React.useState(false);
+  /** The attempt the pending window shows, kept while it closes after the gateway answers. */
+  const [pendingShown, setPendingShown] = React.useState<PendingPayment | null>(null);
+  /** Asking the gateway about the pending attempt; the window stays and its button waits. */
+  const [checking, setChecking] = React.useState(false);
+  /** The paid-but-not-filed outcome was just reached, so it plays; reopened, it stays still. */
+  const [notFiledFresh, setNotFiledFresh] = React.useState(false);
+  /** The payment that window shows, kept while it closes once the case is filed. */
+  const [notFiledShown, setNotFiledShown] = React.useState<PendingPayment | null>(null);
+  /**
+   * The case was filed by a check after the payment had already been received, so the
+   * success window leads with the filing, not the payment the person already knew about.
+   */
+  const [filedOnCheck, setFiledOnCheck] = React.useState(false);
 
+  const [copied, setCopied] = React.useState(false);
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
   const copyTimer = React.useRef<number | null>(null);
@@ -434,8 +497,24 @@ export function SignSection() {
     [],
   );
 
+  // Main's Copy link after filing (#198), shown only with FF_FILING_COPY_LINK.
+  const copyLink = () => {
+    if (typeof window !== "undefined") {
+      try {
+        void navigator.clipboard?.writeText(appUrl(hrefFor("preview")));
+      } catch {
+        /* clipboard blocked — the case number is on screen either way */
+      }
+    }
+    setCopied(true);
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+  };
+
   const filed = draft.status === "filed";
   const sign = draft.sign;
+  const pendingAttempt = sign.paymentPending ?? pendingShown;
+  const unfiledPayment = sign.paidNotFiled ?? notFiledShown;
 
   /*
    * A filing scrutiny returned. After the corrections it comes back through this same
@@ -457,17 +536,57 @@ export function SignSection() {
    */
   const requested = sign.requestedAt !== null;
   const onPaper = sign.mode === "upload";
+  /**
+   * Whether paper signing is shown at all (`FF_SIGNED_COPY_UPLOAD`). Off, it can't be
+   * chosen, and a filing already on paper shows none of its acts: it stays unusable until
+   * the flag is on again (reviewer, 2026-12-15).
+   */
+  const paperOffered = useFlag("FF_SIGNED_COPY_UPLOAD");
+  const copyLinkShown = useFlag("FF_FILING_COPY_LINK");
+  /** A filing left on paper while paper signing is off: none of its acts are shown. */
+  const paperShelved = onPaper && !paperOffered;
 
   /*
-   * A filing saved on the backend case is signed there: "Continue to sign" froze the case
-   * and prepared the copy everyone signs, and Aadhaar e-sign signs that copy through C-DAC.
+   * A filing saved on the backend case is signed there. It arrives here as a checked draft;
+   * choosing a way to sign locks it and creates the copy everyone signs (`commitToSigning`),
+   * and Aadhaar e-sign signs that copy through C-DAC. A case with a copy is locked.
    * The roster below is still the draft's; each slot whose backend signatories have all
    * signed is marked signed here, so signatures made elsewhere (by another party, or on
    * the return from C-DAC) show on arrival. A scrutiny correction stays the demo it is.
    */
-  const caseEsign = !!draft.caseId && !returned && !filed;
-  const { state: packageState, clear: clearPackage } = useSigningPackage(
-    caseEsign ? draft.caseId : undefined,
+  const caseEsign = signsOnBackend(draft);
+  const {
+    state: packageState,
+    clear: clearPackage,
+    adopt: adoptPackage,
+    refresh: refreshPackage,
+  } = useSigningPackage(caseEsign ? draft.caseId : undefined);
+  /*
+   * Locked in the steps menu until the filing is complete; reached anyway (a bookmark, a
+   * reload), a draft not on the backend goes back to Preview, which lists what is left. A
+   * backend case is never sent back on this device's check: the backend decides, when Sign
+   * is asked for and again when a way to sign is chosen (`lockForSigning`).
+   */
+  const lockedHere = signStepLocked(draft, profile);
+  React.useEffect(() => {
+    if (lockedHere) router.replace(hrefFor("preview"));
+  }, [lockedHere, router, hrefFor]);
+  /*
+   * What made a signature the package newly shows. Aadhaar comes back through C-DAC and a
+   * fresh page; a DSC signs inside the window, which says so here before the package is
+   * read again (`afterSignature`). The effect below takes the note once that package shows
+   * a new signature. If the read fails, or shows none, the note is dropped here, so it can't
+   * label a signature noticed later.
+   */
+  const signedOnPage = React.useRef<SignInstrument | null>(null);
+  const afterSignature = React.useCallback(
+    async (instrument: SignInstrument) => {
+      signedOnPage.current = instrument;
+      const pkg = await refreshPackage();
+      const showsNewSignature = !!pkg && signedSlots(draft, pkg).some((slot) => !sign.signed[slot]);
+      if (!showsNewSignature) signedOnPage.current = null;
+    },
+    [refreshPackage, draft, sign.signed],
   );
   const signingPackage = packageState.status === "ready" ? packageState.pkg : null;
   const newlySignedKey = (signingPackage ? signedSlots(draft, signingPackage) : [])
@@ -476,29 +595,116 @@ export function SignSection() {
   // Aadhaar marks the package no longer has: the case was returned to draft and prepared
   // again, so this round starts unsigned (and the question how to sign is asked again).
   const voidedKey = (signingPackage ? voidedSlots(draft, signingPackage) : []).join(" ");
+  // The draft already caught up with the package as it opened (`useCaseCatchUp`); this keeps
+  // it in line while the step is open, as signatures arrive.
   React.useEffect(() => {
-    if (!newlySignedKey && !voidedKey) return;
+    if (!signingPackage || (!newlySignedKey && !voidedKey)) return;
     const at = new Date().toISOString();
+    const instrument = signedOnPage.current ?? "aadhaar";
+    signedOnPage.current = null;
     update((d) => {
-      for (const slot of voidedKey ? voidedKey.split(" ") : []) delete d.sign.signed[slot];
-      if (newlySignedKey) {
-        // Signatures exist, so the complaint is out for e-signature, whoever sent it.
-        d.sign.mode = "digital";
-        d.sign.requestedAt ??= at;
-        for (const slot of newlySignedKey.split(" ")) {
-          d.sign.signed[slot] ??= { at, with: "aadhaar" };
-        }
-      } else if (Object.keys(d.sign.signed).length === 0) {
-        d.sign.requestedAt = null;
-      }
+      applySigningPackage(d, signingPackage, at, instrument);
     });
-  }, [newlySignedKey, voidedKey, update]);
+  }, [signingPackage, newlySignedKey, voidedKey, update]);
 
   /** The window's outcome names the Aadhaar signature until it is first closed. */
   const [returnOutcome, setReturnOutcome] = React.useState(esignReturn);
   React.useEffect(() => {
-    if (esignReturn) router.replace(pathname);
-  }, [esignReturn, pathname, router]);
+    if (!esignBack) return;
+    router.replace(pathname);
+    // Signed: nothing left to say about the attempt. Otherwise it is kept until the window
+    // closes, so "Try again" sends the same attempt to C-DAC again.
+    if (esignBack === "signed") {
+      update((d) => {
+        d.sign.esignAttempt = null;
+      });
+    }
+  }, [esignBack, pathname, router, update]);
+
+  /*
+   * Arriving with an attempt still remembered and no result from the landing route: the
+   * person left C-DAC's page some other way (the browser's Back, a closed tab). Ask the
+   * backend where it stands and say so, once.
+   */
+  const attemptId = sign.esignAttempt?.transactionId ?? null;
+  const askedAttempt = React.useRef(esignBack !== null);
+  React.useEffect(() => {
+    if (!attemptId || askedAttempt.current || filed) return;
+    // Marked asked only once the answer is in: an aborted read (a re-render) asks again.
+    const controller = new AbortController();
+    readEsignAttempt(attemptId, controller.signal).then(
+      (now) => {
+        if (controller.signal.aborted) return;
+        askedAttempt.current = true;
+        if (now === "finish") {
+          router.replace(`${ESIGN_RETURN_PATH}?transaction_id=${encodeURIComponent(attemptId)}`);
+          return;
+        }
+        setEsignOutcome(now);
+        setFlowStart("attempt");
+        setFlowOpen(true);
+      },
+      () => {
+        // The backend no longer knows it (a reset sandbox, say): nothing to say about it.
+        if (controller.signal.aborted) return;
+        askedAttempt.current = true;
+        update((d) => {
+          d.sign.esignAttempt = null;
+        });
+      },
+    );
+    return () => controller.abort();
+  }, [attemptId, filed, router, update]);
+
+  /*
+   * The browser's Back from C-DAC can restore this page exactly as it was left: the window
+   * open on "Opening Aadhaar e-sign…" for ever. Load it afresh instead, so it reads where
+   * the attempt stands.
+   */
+  React.useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
+  /** The paid bill, recorded on the draft, and its outcome shown. */
+  const recordFiled = (payment: Payment | null) => {
+    const now = new Date().toISOString();
+    update((d) => markDraftPaid(d, payment, now));
+    setModal("success");
+  };
+
+  /*
+   * Back from the payment gateway (`?payment=<id>`, set by `/payments/return`, which has
+   * already waited for the outcome): a paid bill shows "Payment successful"; anything else
+   * opens the pay window, which says what happened. The query is dropped, once.
+   */
+  const [paymentReturn] = React.useState(() => searchParams.get(PAYMENT_RESULT_PARAM));
+  React.useEffect(() => {
+    if (!paymentReturn) return;
+    router.replace(pathname);
+    let live = true;
+    readCasePayment(paymentReturn).then(
+      (payment) => {
+        if (!live) return;
+        if (payment.status === "SUCCESS") {
+          const now = new Date().toISOString();
+          update((d) => markDraftPaid(d, payment, now));
+          setModal("success");
+        } else {
+          setModal("payment");
+        }
+      },
+      () => {
+        if (live) setModal("payment");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [paymentReturn, pathname, router, update]);
 
   /** The bill, derived from this draft — see `feeBill` for what makes it specific. */
   // The selected state's schedule (`CourtSwitch`); Kerala's is the default.
@@ -522,6 +728,33 @@ export function SignSection() {
   const complete = everyone.length > 0 && !everyone.some(isOutstanding);
   /* Already complete when the page opened: the notice stands still (skill `feedback-states`). */
   const [completeOnOpen] = React.useState(complete);
+
+  /*
+   * Arrived from "Pay court fee" (`?pay=1`): once the signatures have been read, the pay
+   * window opens if every one is in. Either way the intent is used up then, so a signature
+   * arriving later while the person is still here never opens payment unasked (over the
+   * signing window, say). A filing still waiting on someone, filed already, or returned by
+   * scrutiny just shows Sign. On the backend the signatures are settled once the package has
+   * been read and applied to the draft; a draft off the backend has them already.
+   */
+  const [payIntent, setPayIntent] = React.useState(
+    () => searchParams.get(PAY_INTENT_PARAM) === "1",
+  );
+  const signaturesSettled =
+    !caseEsign ||
+    ((packageState.status === "ready" || packageState.status === "failed") &&
+      !newlySignedKey &&
+      !voidedKey);
+  if (payIntent && signaturesSettled) {
+    // Adjusted while rendering, so the window opens in the same pass (react.dev,
+    // "adjusting some state when a prop changes").
+    setPayIntent(false);
+    if (complete && !filed && !returned) setModal("payment");
+  }
+  const payQuery = searchParams.get(PAY_INTENT_PARAM);
+  React.useEffect(() => {
+    if (!payIntent && payQuery) router.replace(pathname);
+  }, [payIntent, payQuery, router, pathname]);
   const anySigned = everyone.some((s) => s.status === "signed");
   const pending = everyone.filter((s) => s.status === "pending").length;
   /** Complainants who have signed and not yet sworn — advocates carry no oath (`OTH-3`). */
@@ -529,24 +762,30 @@ export function SignSection() {
   const yourOathOwed = oathsOwed.some((s) => s.you);
   /** Your oath follows your signature — one act, one CTA. */
   const yourOathAhead = yous.some((s) => s.oathTaken === false);
-  /**
-   * Other people with something still to do, by link. On paper that is the complainants
-   * still to confirm on their own device (with their oath), not the signature rows: the
-   * copy carries the signatures (`SIG-05`).
-   */
-  const paperOthers = React.useMemo(
-    () =>
-      onPaper && !allSigned
-        ? phoneConfirmers(draft).filter(
-            (p) => !isYourConfirmation(p, profile) && !confirmationComplete(draft, p),
-          )
-        : [],
-    [onPaper, allSigned, draft, profile],
-  );
+  /* Other people with something still to do, by link. On paper that is only an oath:
+     each OTP is read out and typed into the signing window, and the oath link goes out
+     with it (owner, 2026-12-10), so before the upload only those already sent count. */
   const othersOutstanding: Signatory[] =
     onPaper && !allSigned
-      ? complainants.filter((s) => paperOthers.some((p) => confirmerSlot(p.id) === s.id))
+      ? everyone.filter((s) => !s.you && s.oathTaken === false && !!sign.notified[s.id])
       : everyone.filter((s) => !s.you && isOutstanding(s));
+  /*
+   * Sandbox only: back signed from the stand-in C-DAC page on a draft with no backend case
+   * (a sample draft). Nothing recorded the signature on a case, so it is marked here, as
+   * the pretend OTP does.
+   */
+  const markedSampleSignature = React.useRef(false);
+  React.useEffect(() => {
+    if (!IS_SANDBOX || !esignReturn || draft.caseId || markedSampleSignature.current) return;
+    if (yous.length === 0) return;
+    markedSampleSignature.current = true;
+    const at = new Date().toISOString();
+    const ids = yous.map((s) => s.id);
+    update((d) => {
+      for (const id of ids) d.sign.signed[id] ??= { at, with: "aadhaar" };
+    });
+  }, [esignReturn, draft.caseId, yous, update]);
+
   /** Everyone the requests go out to — the signatories who are not at this keyboard. */
   const otherSigners = Math.max(0, everyone.length - yous.length);
   const others =
@@ -576,12 +815,27 @@ export function SignSection() {
    * something else. So the guard catches "asked but nobody has signed yet" too.
    */
   /*
-   * A case frozen for signing refuses every edit on the backend, so going back to edit
-   * returns it to draft first: signatures cleared, the signing copy dropped. Nothing to
-   * lose (nobody asked, nobody signed) means nothing to ask; otherwise the question below
-   * is asked first. Refused while someone is mid-signature (E07039): the person stays.
+   * A case locked for signing refuses every edit on the backend, so going back to edit
+   * returns it to draft first, once the question below is answered: signatures cleared,
+   * the signing copy dropped. A case not locked (no way to sign chosen yet) has nothing to
+   * lose and goes without asking. Refused while someone is mid-signature (E07039): the
+   * person stays. Until the package has been read, the case counts as locked.
    */
   const frozenOnBackend = caseEsign && !(packageState.status === "ready" && !packageState.pkg);
+
+  /*
+   * A backend draft not yet locked is checked as the step opens, as "Continue to sign" and
+   * the rail check it: the step is also reached without them (a draft resumes on the step
+   * this browser last showed). Until the backend finds nothing missing, no way to sign is
+   * offered; what is missing is listed with a way to each step that fixes it.
+   */
+  const unlockedOnBackend = caseEsign && packageState.status === "ready" && !packageState.pkg;
+  const { state: readiness, retry: recheckReadiness } = useSigningReadiness(
+    unlockedOnBackend && !filed ? draft.caseId : undefined,
+  );
+  const mayChooseSigning = signingAllowed(readiness);
+  /** The list of what is missing opens on arrival; closed, the rail keeps a way back to it. */
+  const [missingClosed, setMissingClosed] = React.useState(false);
   const returnCaseToDraft = React.useCallback(async (): Promise<boolean> => {
     const caseId = draft.caseId;
     if (!frozenOnBackend || !caseId) return true;
@@ -592,53 +846,84 @@ export function SignSection() {
       clearPackage();
       return true;
     }
-    notify.error(
-      result === "someone-signing"
-        ? tr("signSection_someoneIsSigningNow")
-        : tr("signSection_couldntReopenTheCase"),
-    );
+    const message = reopenFailureMessage(tr, result);
+    if (message) notify.error(message);
     return false;
   }, [draft.caseId, frozenOnBackend, tr, clearPackage]);
 
-  const guardLeaving = React.useCallback(
-    (href: string) => {
+  /**
+   * Every way off this step runs this first: the footer's Back, the steps rail and the
+   * browser's back button. `go` is how that way leaves. `false` means nothing stands in the
+   * way and the caller goes now; `true` means this took over, and `go` runs once the case
+   * is back in draft, or after the question below is answered, or not at all.
+   */
+  const askBeforeLeaving = React.useCallback(
+    (go: () => void) => {
       if (filed) return false;
-      if (!leavingSignAsks({ anySigned, requested, backendCase: caseEsign })) {
-        // Nobody has signed: how to sign is asked again on the next visit.
-        const forgetChoice = () => {
-          if (!requested) return;
+      const asks = leavingSignAsks({
+        anySigned,
+        requested,
+        backendCase: caseEsign,
+        locked: frozenOnBackend,
+      });
+      if (!asks) {
+        // Nothing to lose: how to sign is asked again on the next visit.
+        if (requested) {
           update((d) => {
             d.sign.requestedAt = null;
             d.sign.notified = {};
           });
-        };
-        if (!frozenOnBackend) {
-          forgetChoice();
-          return false;
         }
-        void returnCaseToDraft().then((reopened) => {
-          if (!reopened) return;
-          forgetChoice();
-          router.push(href);
-        });
-        return true;
+        return false;
       }
-      setLeaveTo(href);
+      setLeaveTo({ go });
       return true;
     },
-    [
-      filed,
-      anySigned,
-      requested,
-      caseEsign,
-      update,
-      setLeaveTo,
-      frozenOnBackend,
-      returnCaseToDraft,
-      router,
-    ],
+    [filed, anySigned, requested, caseEsign, frozenOnBackend, update, setLeaveTo],
+  );
+
+  /**
+   * A way to sign was chosen in the window: lock the case and create the copy everyone
+   * signs, before the window goes on. Turning to paper on a case locked for e-signing takes
+   * it back to draft first and locks it again, then switches the round to paper
+   * (`lockForPaperSigning`), so the backend holds a copy for the way actually chosen.
+   * Answers what to say when it could not, so the window stays on the choice.
+   */
+  const commitToSigning = async (mode: CommitMode): Promise<string | null> => {
+    const caseId = draft.caseId;
+    if (!caseEsign || !caseId) return null;
+    try {
+      if (mode === "upload" && !onPaper && frozenOnBackend) {
+        const reopened = await reopenCaseOnBackend(caseId);
+        if (reopened !== "returned") {
+          // The window stays on the choice whatever went wrong; under the session-ended
+          // dialog it says why in the e-sign words already used for an ended sign-in.
+          return reopenFailureMessage(tr, reopened) ?? tr("esign_sessionEnded");
+        }
+        clearPackage();
+      }
+      const pkg = await (mode === "upload" ? lockForPaperSigning(caseId) : lockForSigning(caseId));
+      // The choice about to be written belongs to this round: a later read must not take
+      // it for an earlier round's and clear it (`clearEarlierRound`).
+      update((d) => {
+        recordSigningRound(d, pkg);
+      });
+      adoptPackage(pkg);
+      return null;
+    } catch (error) {
+      return caseFilingErrorMessage(error);
+    }
+  };
+  const guardLeaving = React.useCallback(
+    (href: string) => askBeforeLeaving(() => router.push(href)),
+    [askBeforeLeaving, router],
   );
   useLeaveGuard(guardLeaving);
+  // The browser's back button too. Closing the tab or typing an address can't be caught,
+  // but needs nothing: the draft reopens on this step, so a frozen case is never edited.
+  useBrowserBackGuard(!!draft.caseId && !returned, (leave) => {
+    if (!askBeforeLeaving(leave)) leave();
+  });
 
   /**
    * Take this version of the complaint out of signature: signatures void, requests
@@ -668,11 +953,11 @@ export function SignSection() {
   };
 
   const confirmLeave = async () => {
-    const href = leaveTo;
+    const leaving = leaveTo;
     setLeaveTo(null);
     if (!(await returnCaseToDraft())) return;
     discardSignatures();
-    if (href) router.push(href);
+    leaving?.go();
   };
 
   // A filed draft must reach storage even if the tab closes on the success screen.
@@ -680,11 +965,23 @@ export function SignSection() {
     if (filed) void flush();
   }, [filed, flush]);
 
-  const printFile = () => {
-    if (typeof window !== "undefined") window.print();
-  };
+  /*
+   * The backend's own PDF, saved as a file: printing the page would bring the rail and the
+   * rest of the screen with it. Every place it is offered fetches it afresh, so it works
+   * where no PDF is on screen (the paper window, the filed record). A draft that never
+   * reached the backend, or a scrutiny correction (whose changes are in this browser, not
+   * in the backend's PDF), offers none.
+   */
+  const pdf = useComplaintPdfDownload(draft.scrutinyReturn ? undefined : draft.caseId, (error) =>
+    notify.error(tr("signSection_couldntDownloadThePdf"), {
+      description: caseFilingErrorMessage(error),
+    }),
+  );
 
-  const closeModal = () => setModal(null);
+  const closeModal = () => {
+    setModal(null);
+    setCheckFailed(null);
+  };
 
   /**
    * Open the signing window where the complaint actually is. Nobody reaches the upload
@@ -692,6 +989,10 @@ export function SignSection() {
    * (one from before the question existed) opens on the question first.
    */
   const openFlow = (at: SignFlowStart) => {
+    if (!mayChooseSigning) {
+      if (readiness.status === "incomplete") setMissingClosed(false);
+      return;
+    }
     setFlowStart(at === "paper" && !sign.paperFallback ? "fallback" : at);
     setFlowOpen(true);
   };
@@ -715,8 +1016,19 @@ export function SignSection() {
    * The short delay is the point of it: the screen paints, the reader sees where they
    * are, and then the question arrives over it.
    */
+  // A backend case is asked about only once it is known not to be locked: a locked case had
+  // its way to sign chosen already (perhaps in another tab or on another device).
   const shouldAsk =
-    !esignReturn && !filed && !requested && !onPaper && everyone.length > 0 && !allSigned;
+    esignBack === null &&
+    !esignOutcome &&
+    !filed &&
+    !requested &&
+    !onPaper &&
+    everyone.length > 0 &&
+    !allSigned &&
+    !frozenOnBackend &&
+    mayChooseSigning &&
+    !lockedHere;
   /** Asked already on this visit — a close is not undone by a re-render. */
   const askedThisVisit = React.useRef(false);
   React.useEffect(() => {
@@ -742,9 +1054,12 @@ export function SignSection() {
 
   /**
    * Back to e-signing. Nothing goes out until the choice is made in the window, so this
-   * only has something to undo when a copy was already uploaded or confirmed.
+   * only has something to undo when a copy was already uploaded or confirmed. A case locked
+   * for paper goes back to draft first; choosing "Sign digitally" then locks it again.
    */
-  const backToDigital = () => {
+  const backToDigital = async () => {
+    setDigitalSwitchOpen(false);
+    if (onPaper && frozenOnBackend && !(await returnCaseToDraft())) return;
     const copy = sign.signedCopy;
     update((d) => {
       d.sign.mode = "digital";
@@ -754,7 +1069,6 @@ export function SignSection() {
       d.sign.signedCopy = null;
     });
     if (copy) discardStoredFile(copy.id);
-    setDigitalSwitchOpen(false);
     openFlow("choose");
   };
 
@@ -766,18 +1080,10 @@ export function SignSection() {
   const sandboxSignOthers = () => {
     const at = new Date().toISOString();
     update((d) => {
-      if (onPaper) {
-        // On paper the others confirm, and swear, on their own devices.
-        for (const p of paperOthers) {
-          d.sign.confirmed[p.id] = { mobileTail: p.mobile.replace(/\D/g, "").slice(-4), at };
-          const slot = confirmerSlot(p.id);
-          if (signingRules().oath && !d.sign.oaths[slot]) d.sign.oaths[slot] = { at, video: null };
-        }
-        return;
-      }
       for (const s of everyone) {
         if (s.you) continue;
-        if (!d.sign.signed[s.id]) d.sign.signed[s.id] = { at, with: "aadhaar" };
+        // On paper the signatures are the copy's; only the oaths are by link.
+        if (!onPaper && !d.sign.signed[s.id]) d.sign.signed[s.id] = { at, with: "aadhaar" };
         // No recording stands behind this one, and the roster says so.
         if (s.oathTaken === false) d.sign.oaths[s.id] = { at, video: null };
       }
@@ -841,38 +1147,134 @@ export function SignSection() {
       if (chosen.length) next.addresses = chosen;
     });
 
-  const payNow = () => {
-    setModal("processing");
-    if (payTimer.current) window.clearTimeout(payTimer.current);
-    payTimer.current = window.setTimeout(() => {
-      const now = new Date().toISOString();
-      const ref = newPaymentRef();
-      const caseNumber = newCaseFileNumber();
-      update((d) => {
-        d.sign.paid = true;
-        d.sign.paidAt = now;
-        d.sign.paidAmount = bill.total;
-        d.sign.paymentRef = ref;
-        d.sign.caseFileNumber = caseNumber;
-        d.status = "filed";
-        d.filedAt = now;
-        d.sign.deliveryChannel = DELIVERY_CHANNEL;
-      });
-      setModal("success");
-    }, 2600);
+  /*
+   * Paid files the case. Failed (the bank declined) and cancelled (the payer backed out on
+   * the bank's page) are both told as "didn't go through": if money left the account, the
+   * gateway refunds it. Unreachable (no internet, or the gateway is down) and refused
+   * (the gateway rejected the request over our own setup, E06014) never reached the bank
+   * and took nothing; refused points to support, since trying again fails the same way. Each is told as an outcome, then the bill
+   * comes back. Pending means the money may have left
+   * the bank: the draft keeps the attempt and Pay stays closed until the gateway
+   * answers, so the fee cannot be taken twice. Paid but not filed (the backend could not
+   * send the case to scrutiny) keeps the payment on the draft and Pay closed; the filer
+   * can only check again. How the real gateway reports these is engineering's (efiling
+   * §19.4).
+   *
+   * `at` is when the payment went through: a case filed later keeps that as its filing
+   * date, as the backend does (`filed_at` from the payment's completion).
+   */
+  const settlePaid = (
+    ref: string,
+    amount: number,
+    at = new Date().toISOString(),
+    afterCheck = false,
+  ) => {
+    const caseNumber = newCaseFileNumber();
+    update((d) => {
+      d.sign.paid = true;
+      d.sign.paidAt = at;
+      d.sign.paidAmount = amount;
+      d.sign.paymentRef = ref;
+      d.sign.paymentPending = null;
+      d.sign.paidNotFiled = null;
+      d.sign.caseFileNumber = caseNumber;
+      d.status = "filed";
+      d.filedAt = at;
+      d.sign.deliveryChannel = DELIVERY_CHANNEL;
+    });
+    setFiledOnCheck(afterCheck);
+    setModal("success");
   };
 
-  const copyLink = () => {
-    if (typeof window !== "undefined") {
-      try {
-        void navigator.clipboard?.writeText(appUrl(hrefFor("preview")));
-      } catch {
-        /* clipboard blocked — the case number is on screen either way */
-      }
-    }
-    setCopied(true);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+  const settleNotFiled = (ref: string, amount: number) => {
+    const now = new Date().toISOString();
+    update((d) => {
+      d.sign.paymentPending = null;
+      d.sign.paidNotFiled = { ref, amount, at: now, checkedAt: null };
+    });
+    setNotFiledFresh(true);
+    setModal("not-filed");
+  };
+
+  const settleUnpaid = (kind: UnpaidAnswer, reason: string | null = null) => {
+    update((d) => {
+      d.sign.paymentPending = null;
+    });
+    setUnpaid(kind);
+    setDeclineReason(reason);
+    payFlow.resetStage("outcome");
+    setModal("payment");
+  };
+
+  const askGateway = (answer: (result: GatewayAnswer) => void) => {
+    if (payTimer.current) window.clearTimeout(payTimer.current);
+    const result = gateway;
+    payTimer.current = window.setTimeout(() => answer(result), GATEWAY_MS);
+  };
+
+  const payNow = () => {
+    const ref = newPaymentRef();
+    const amount = bill.total;
+    setModal("processing");
+    askGateway((result) => {
+      if (result === "success") return settlePaid(ref, amount);
+      if (result === "paid-not-filed") return settleNotFiled(ref, amount);
+      if (result === "failed") return settleUnpaid(result, SAMPLE_DECLINE_MESSAGE);
+      if (result !== "pending") return settleUnpaid(result);
+      const now = new Date().toISOString();
+      update((d) => {
+        d.sign.paymentPending = { ref, amount, at: now, checkedAt: null };
+      });
+      setPendingFresh(true);
+      setModal("pending");
+    });
+  };
+
+  /*
+   * Ask the gateway again about the attempt it has not answered yet. A status check is
+   * not a payment, so the window stays put and only its button waits; still pending
+   * moves "Last checked" on. A check that cannot reach the gateway changes nothing about
+   * the attempt, so the window says so in place and stays.
+   */
+  const checkPayment = () => {
+    const pending = sign.paymentPending;
+    if (!pending || checking) return;
+    setChecking(true);
+    setCheckFailed(null);
+    setPendingFresh(false);
+    setPendingShown(pending);
+    askGateway((result) => {
+      setChecking(false);
+      if (result === "success") return settlePaid(pending.ref, pending.amount);
+      if (result === "paid-not-filed") return settleNotFiled(pending.ref, pending.amount);
+      if (result === "offline" || result === "unreachable") return setCheckFailed(result);
+      if (result !== "pending") return settleUnpaid("failed", SAMPLE_DECLINE_MESSAGE);
+      const now = new Date().toISOString();
+      update((d) => {
+        if (d.sign.paymentPending) d.sign.paymentPending.checkedAt = now;
+      });
+    });
+  };
+
+  /*
+   * Ask again whether the paid case has reached the court. Against the backend this is
+   * `submit-for-scrutiny`, which files a paid case: after the backend's own few retries
+   * it is the only thing that does. Still refused moves "Last checked" on.
+   */
+  const checkFiling = () => {
+    const payment = sign.paidNotFiled;
+    if (!payment || checking) return;
+    setChecking(true);
+    setNotFiledFresh(false);
+    setNotFiledShown(payment);
+    askGateway((result) => {
+      setChecking(false);
+      if (result === "success") return settlePaid(payment.ref, payment.amount, payment.at, true);
+      const now = new Date().toISOString();
+      update((d) => {
+        if (d.sign.paidNotFiled) d.sign.paidNotFiled.checkedAt = now;
+      });
+    });
   };
 
   /**
@@ -936,14 +1338,21 @@ export function SignSection() {
       </dl>
 
       <div className="flex flex-col gap-2">
-        <Button type="button" variant="outline" onClick={copyLink}>
-          <CopyIcon data-icon="inline-start" aria-hidden />
-          {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
-        </Button>
-        <Button type="button" variant="ghost" onClick={printFile}>
-          <PrinterIcon data-icon="inline-start" aria-hidden />
-          {tr("signSection_printOrSaveAsPdf")}
-        </Button>
+        {copyLinkShown ? (
+          <Button type="button" variant="outline" onClick={copyLink}>
+            <CopyIcon data-icon="inline-start" aria-hidden />
+            {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
+          </Button>
+        ) : null}
+        {pdf.download ? (
+          <DownloadPdfButton
+            variant="ghost"
+            onDownload={pdf.download}
+            downloading={pdf.downloading}
+          >
+            {tr("signSection_downloadPdf")}
+          </DownloadPdfButton>
+        ) : null}
       </div>
     </div>
   );
@@ -964,7 +1373,7 @@ export function SignSection() {
    * their side, or everyone else can be marked done in one go.
    */
   const sandboxLinks =
-    IS_SANDBOX && othersOutstanding.length > 0 ? (
+    IS_SANDBOX && othersOutstanding.length > 0 && !paperShelved ? (
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -1033,16 +1442,18 @@ export function SignSection() {
         {signingRules().oath ? tr("signSection_andEveryoneHasTakenTheOath") : "."}{" "}
         {returned
           ? tr("signSection_youCanSendTheCorrectionsTo")
-          : tr("signSection_youCanPayTheCourtFee")}
+          : sign.paidNotFiled || sign.paymentPending
+            ? null /* a payment is already out: never invite another */
+            : tr("signSection_youCanPayTheCourtFee")}
       </SectionNotice>
-      {onPaper ? (
+      {onPaper && !paperShelved ? (
         <Button type="button" variant="ghost" className="w-full" onClick={() => openFlow("paper")}>
           <UploadIcon data-icon="inline-start" aria-hidden />
           {tr("signSection_replaceSignedCopy")}
         </Button>
       ) : null}
     </div>
-  ) : onPaper && !allSigned ? (
+  ) : paperShelved && !allSigned ? null : onPaper && !allSigned ? (
     /* ── A physical document ── */
     <div className="flex flex-col gap-3">
       <p className="text-body-compact text-muted-foreground">
@@ -1060,7 +1471,7 @@ export function SignSection() {
         onClick={() => {
           /* Only worth a question when there is something to discard. */
           if (sign.signedCopy || anySigned) setDigitalSwitchOpen(true);
-          else backToDigital();
+          else void backToDigital();
         }}
       >
         <SignatureIcon data-icon="inline-start" aria-hidden />
@@ -1102,7 +1513,7 @@ export function SignSection() {
             {reminded ? tr("signSection_reminderSent") : tr("signSection_sendAReminder")}
           </Button>
         ) : null}
-        {!onPaper && !allSigned ? (
+        {paperOffered && !onPaper && !allSigned ? (
           <Button
             type="button"
             variant="ghost"
@@ -1118,6 +1529,38 @@ export function SignSection() {
       </div>
     </div>
   );
+
+  /** In place of the acts while the backend's check holds signing back (`readiness`). */
+  const readinessLine =
+    readiness.status === "incomplete" ? (
+      <StatusLine
+        tone="neutral"
+        still
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={() => setMissingClosed(false)}>
+            {tr("signSection_seeWhatsMissing")}
+          </Button>
+        }
+      >
+        {tr("signSection_detailsStillNeededBeforeSigning")}
+      </StatusLine>
+    ) : readiness.status === "failed" ? (
+      <StatusLine
+        tone="error"
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={recheckReadiness}>
+            {tr("signSection_tryAgain")}
+          </Button>
+        }
+      >
+        {tr("signSection_couldntCheckTheFiling")}
+      </StatusLine>
+    ) : (
+      <p role="status" className="flex items-center gap-3 text-body-compact text-muted-foreground">
+        <Spinner className="size-5" />
+        {tr("signSection_checkingTheFilingIsComplete")}
+      </p>
+    );
 
   /**
    * The rail is the record: who must sign, and where each of them has got to. It used to
@@ -1135,7 +1578,7 @@ export function SignSection() {
         onPaper={onPaper}
         action={sandboxLinks}
       />
-      {signActions}
+      {mayChooseSigning ? signActions : readinessLine}
     </section>
   );
 
@@ -1194,32 +1637,36 @@ export function SignSection() {
           <CardContent>{railBody}</CardContent>
         </Card>
 
-        {/* Printing belongs to the document, not to the step: the footer carries the
+        {/* Downloading belongs to the document, not to the step: the footer carries the
             walk through the filing, and a control for the paper in the column was
             competing with it (owner, 2026-09-24). */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-body font-semibold text-foreground">
             {tr("signSection_theComplaint")}
           </h2>
-          <Button type="button" variant="outline" size="sm" onClick={printFile}>
-            <PrinterIcon data-icon="inline-start" aria-hidden />
-            {tr("signSection_printOrSaveAsPdf")}
-          </Button>
+          {pdf.download ? (
+            <DownloadPdfButton size="sm" onDownload={pdf.download} downloading={pdf.downloading}>
+              {tr("signSection_downloadPdf")}
+            </DownloadPdfButton>
+          ) : null}
         </div>
 
-        {/* A case locked for signing shows the backend's copy, signatures and all; it is
-            fetched again whenever the package moves on (a new copy, a new signature).
-            Without a package (a local draft, a correction round, a filing never prepared)
-            the sheet is the draft's own. */}
+        {/* The backend's PDF: for a case locked for signing, its copy, signatures and all,
+            fetched again whenever the package moves on (locked, a new copy, a new
+            signature); before that, the draft drawn as it stands. Without a backend case
+            (a local draft, a correction round) the sheet is the draft's own. */}
         {caseEsign && packageState.status === "loading" ? (
           <div className="flex items-center justify-center py-16">
             <Spinner className="size-5 text-muted-foreground" />
           </div>
-        ) : caseEsign && signingPackage && draft.caseId ? (
+        ) : caseEsign && draft.caseId ? (
           <ComplaintPdf
-            key={`${signingPackage.currentFileId}:${signingPackage.signatories.filter((s) => s.hasSigned).length}`}
+            key={
+              signingPackage
+                ? `${signingPackage.currentFileId}:${signingPackage.signatories.filter((s) => s.hasSigned).length}`
+                : "draft"
+            }
             caseId={draft.caseId}
-            validate={false}
           />
         ) : (
           /* Scrolls on its own, so it is focusable — a keyboard user must be able to
@@ -1230,7 +1677,7 @@ export function SignSection() {
             aria-label={tr("signSection_complaintDocument")}
             className="max-h-[calc(100vh-18rem)] overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <CourtDocument draft={draft} />
+            <CourtDocument draft={draft} nativelyDigital={nativelyDigital} />
           </div>
         )}
       </FilingMain>
@@ -1264,7 +1711,11 @@ export function SignSection() {
           continueLabel={
             returned
               ? tr("signSection_sendCorrectionsToScrutiny")
-              : tr("signSection_continueToPayFees")
+              : sign.paidNotFiled
+                ? tr("signSection_checkFiling")
+                : sign.paymentPending
+                  ? tr("signSection_checkPayment")
+                  : tr("signSection_continueToPayFees")
           }
           /*
            * Nothing to pay for until the sheet is signed, so the step's one real action
@@ -1291,10 +1742,30 @@ export function SignSection() {
               setSendOpen(true);
               return;
             }
-            setModal("payment");
+            if (sign.paidNotFiled) {
+              setNotFiledFresh(false);
+              setModal("not-filed");
+              return;
+            }
+            if (sign.paymentPending) {
+              setPendingFresh(false);
+              setModal("pending");
+              return;
+            }
+            openBill();
           }}
         />
       )}
+
+      <MissingDetailsDialog
+        problems={readiness.status === "incomplete" && !missingClosed ? readiness.problems : null}
+        draft={draft}
+        onClose={() => setMissingClosed(true)}
+        onGoTo={(step) => {
+          const href = hrefFor(step);
+          if (!guardLeaving(href)) router.push(href);
+        }}
+      />
 
       {/*
         ── Signing itself ──
@@ -1306,10 +1777,26 @@ export function SignSection() {
         start={flowStart}
         onOpenChange={(open) => {
           setFlowOpen(open);
-          if (!open) setReturnOutcome(false);
+          if (!open) {
+            setReturnOutcome(false);
+            // Closing the window on an attempt's outcome is how the person stops: it is
+            // not asked about again.
+            if (esignOutcome) {
+              update((d) => {
+                d.sign.esignAttempt = null;
+              });
+            }
+            setEsignOutcome(null);
+          }
         }}
-        onPrint={printFile}
+        onDownload={pdf.download}
         justSigned={returnOutcome ? "aadhaar" : undefined}
+        esignOutcome={esignOutcome ?? undefined}
+        onCommit={commitToSigning}
+        onSigned={afterSignature}
+        signingPackage={caseEsign ? signingPackage : null}
+        onSigningPackage={adoptPackage}
+        onRefreshPackage={refreshPackage}
       />
 
       {/* ── Choose process & address ── */}
@@ -1527,7 +2014,7 @@ export function SignSection() {
           </div>
 
           <DialogFooter>
-            <Button type="button" onClick={() => setModal("payment")}>
+            <Button type="button" onClick={openBill}>
               {tr("signSection_backToFees")}
             </Button>
           </DialogFooter>
@@ -1544,58 +2031,173 @@ export function SignSection() {
         no switch here any more: what is being paid for was decided on the step before,
         process by process, and this screen only adds it up.
       */}
-      <Dialog open={modal === "payment"} onOpenChange={(open) => !open && closeModal()}>
+      {/*
+        A filing on a backend case pays the bill the backend raised, online through e-GRAS
+        (`CasePaymentDialog`); the window below is the in-browser demo bill, for drafts
+        with no backend case.
+      */}
+      {caseEsign && draft.caseId ? (
+        <CasePaymentDialog
+          open={modal === "payment"}
+          onOpenChange={(open) => !open && closeModal()}
+          caseId={draft.caseId}
+          onFiled={recordFiled}
+        />
+      ) : null}
+      <Dialog
+        open={modal === "payment" && !(caseEsign && draft.caseId)}
+        onOpenChange={(open) => !open && closeModal()}
+      >
         <ChromeDialogContent
           mobileSheet
-          className="grid-rows-[auto_minmax(0,1fr)_auto] max-h-[calc(100svh-2rem)] sm:max-w-xl"
+          style={payFlow.panelStyle}
+          showCloseButton={payFlow.stage === "bill"}
+          className={cn(
+            "max-h-[calc(100svh-2rem)] sm:max-w-xl",
+            payFlow.stage === "bill"
+              ? "grid-rows-[auto_minmax(0,1fr)_auto]"
+              : "gap-0 overflow-hidden p-0",
+          )}
           onInteractOutside={(event) => event.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle>{tr("signSection_payCourtFees")}</DialogTitle>
-            <DialogDescription>
-              {tr("signSection_payableToTheCourtTextFor", { courtText: courtText(COURT.name) })}
-            </DialogDescription>
-          </DialogHeader>
+          {payFlow.stage === "outcome" ? (
+            /* ── Nothing taken: told as an outcome first, as success is ── */
+            <div className={cn("flex flex-col", payFlow.sceneClassName)}>
+              {/* A cancel on the bank's page is told as a decline: neither went through,
+                  and the gateway does not reliably report a cancel. Money may still leave
+                  the account and come back later, so nothing promises it was not taken.
+                  Unreachable and refused never reached the bank, so nothing was taken. */}
+              <OutcomeHeader
+                key={unpaid}
+                compact
+                titleFrom="dialog"
+                tone="error"
+                title={
+                  unpaid === "refused"
+                    ? tr("signSection_paymentCouldntBeStarted")
+                    : unpaid === "offline"
+                      ? tr("signSection_couldntConnect")
+                      : unpaid === "unreachable"
+                        ? tr("signSection_paymentServiceIsntAvailable")
+                        : tr("signSection_paymentDidntGoThrough")
+                }
+                body={
+                  unpaid === "refused"
+                    ? tr("signSection_noMoneyWasDebitedTryAgainLater")
+                    : unpaid === "offline"
+                      ? tr("signSection_checkYourInternetConnectionAndTryAgain")
+                      : unpaid === "unreachable"
+                        ? tr("signSection_noMoneyWasDebitedTryAgainIn")
+                        : tr("signSection_ifAnyAmountWasDebitedItWill")
+                }
+              />
+              {unpaid === "failed" && declineReason ? (
+                <div className="p-6">
+                  <OutcomeSummary>
+                    <DescriptionList>
+                      <DescriptionRow className="border-hairline">
+                        <DescriptionTerm>{tr("signSection_reason")}</DescriptionTerm>
+                        <DescriptionDetails>{declineReason}</DescriptionDetails>
+                      </DescriptionRow>
+                    </DescriptionList>
+                  </OutcomeSummary>
+                </div>
+              ) : null}
+              <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="sm:flex-1"
+                  onClick={closeModal}
+                >
+                  {tr("signSection_close")}
+                </Button>
+                {/* Refused fails the same way until the backend's setup is fixed, so the
+                    way forward is support, not another attempt. */}
+                {unpaid === "refused" ? (
+                  <Button asChild size="lg" className="sm:flex-1">
+                    <Link href="/support">
+                      <LifeBuoyIcon data-icon="inline-start" aria-hidden />
+                      {tr("signSection_contactSupport")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="sm:flex-1"
+                    onClick={() => payFlow.setStage("bill")}
+                  >
+                    {tr("signSection_tryAgain")}
+                  </Button>
+                )}
+              </footer>
+            </div>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>{tr("signSection_payCourtFees")}</DialogTitle>
+                <DialogDescription>
+                  {tr("signSection_payableToTheCourtTextFor", { courtText: courtText(COURT.name) })}
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-            <FeeGroup
-              title={tr("signSection_courtFees")}
-              caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
-              lines={bill.court}
-              total={bill.courtTotal}
-            />
+              <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+                <FeeGroup
+                  title={tr("signSection_courtFees")}
+                  caption={tr("signSection_dueBeforeTheComplaintIsRegistered")}
+                  lines={bill.court}
+                  total={bill.courtTotal}
+                />
 
-            {/* One line, not itemised (owner, 2026-10-08): what was chosen per process is
-                on Change process & address, below, for anyone who wants the detail. */}
-            <FeeGroup
-              title={tr("signSection_processFees")}
-              lines={bill.process}
-              total={bill.processTotal}
-              summary
-            />
+                {/* One line, not itemised (owner, 2026-10-08): what was chosen per process is
+                    on Change process & address, below, for anyone who wants the detail. */}
+                <FeeGroup
+                  title={tr("signSection_processFees")}
+                  lines={bill.process}
+                  total={bill.processTotal}
+                  summary
+                />
 
-            <FeeGroup
-              title={tr("signSection_deliveryOfSummonsDeliveryChannel", { DELIVERY_CHANNEL })}
-              lines={bill.delivery}
-              total={bill.deliveryTotal}
-              summary
-            />
-          </div>
+                <FeeGroup
+                  title={tr("signSection_deliveryOfSummonsDeliveryChannel", { DELIVERY_CHANNEL })}
+                  lines={bill.delivery}
+                  total={bill.deliveryTotal}
+                  summary
+                />
+              </div>
 
-          <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
-            <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
-            <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
-          </div>
+              <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-4">
+                <span className="text-body font-semibold">{tr("signSection_payableNow")}</span>
+                <span className="text-title-s font-semibold tabular-nums">{money(bill.total)}</span>
+              </div>
 
-          <Button type="button" size="lg" className="w-full" onClick={payNow}>
-            {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
-          </Button>
+              <Button
+                ref={payButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={payNow}
+              >
+                {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
+              </Button>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setModal("procaddr")}>
-              {tr("signSection_changeProcessAddress")}
-            </Button>
-          </DialogFooter>
+              {/*
+                "Change process & address" (which opens the window above) is hidden for now.
+                The backend bills the state's default process rounds at every address of each
+                accused (dristi-be PR 406), and the choice can only be changed while the case
+                is a draft (`PUT /cases/{id}/upfront-processes`, refused once signed). Bring it
+                back, before signing, once upfront process choice is integrated; until then
+                both bills use the defaults.
+              */}
+              {IS_SANDBOX ? (
+                <DialogFooter className="flex-row items-center">
+                  <GatewayResultMenu value={gateway} onChange={setGateway} />
+                </DialogFooter>
+              ) : null}
+            </>
+          )}
         </ChromeDialogContent>
       </Dialog>
 
@@ -1620,6 +2222,233 @@ export function SignSection() {
         </ChromeDialogContent>
       </Dialog>
 
+      {/* ── Payment pending ── */}
+      {/*
+        The gateway took the attempt but has not said whether the bank paid. Nothing
+        here pays again: the only way on is to ask the gateway, and the draft keeps the
+        attempt so Pay stays closed even after this window is shut.
+      */}
+      <Dialog
+        open={modal === "pending" && !!pendingAttempt}
+        onOpenChange={(open) => {
+          if (!open && !checking) closeModal();
+        }}
+      >
+        <ChromeDialogContent
+          mobileSheet
+          showCloseButton={false}
+          className="gap-0 overflow-hidden p-0 sm:max-w-lg"
+        >
+          <OutcomeHeader
+            compact
+            titleFrom="dialog"
+            tone="info"
+            still={!pendingFresh}
+            title={tr("signSection_paymentPending")}
+            body={tr("signSection_waitingForTheBankDontPayAgain")}
+          />
+
+          <div className="flex flex-col gap-4 p-6">
+            {checkFailed ? (
+              <StatusLine tone="error">
+                {checkFailed === "offline"
+                  ? tr("signSection_couldntConnectCheckYourInternetThenCheckAgain")
+                  : tr("signSection_couldntReachTheGatewayCheckAgain")}
+              </StatusLine>
+            ) : null}
+            {/* The amount is the first fact, on the same columns as the rest: not yet
+                confirmed, so it carries no tick. */}
+            <OutcomeSummary still={!pendingFresh}>
+              <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amount")}</DescriptionTerm>
+                  <DescriptionDetails className="font-semibold tabular-nums">
+                    {pendingAttempt ? money(pendingAttempt.amount) : "—"}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
+                  <DescriptionDetails>
+                    {pendingAttempt ? (
+                      <Identifier
+                        value={pendingAttempt.ref}
+                        label={tr("signSection_paymentReferenceLabel")}
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                {pendingAttempt?.checkedAt ? (
+                  <DescriptionRow className="border-hairline">
+                    <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
+                    <DescriptionDetails className="tabular-nums">
+                      <DateTimeValue iso={pendingAttempt.checkedAt} />
+                    </DescriptionDetails>
+                  </DescriptionRow>
+                ) : null}
+              </DescriptionList>
+            </OutcomeSummary>
+          </div>
+
+          <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
+            {/* The sandbox flask rides beside Close, so a phone keeps two rows. */}
+            <div className="flex items-center gap-3 sm:contents">
+              <GatewayResultMenu value={gateway} onChange={setGateway} answers={CHECK_ANSWERS} />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                disabled={checking}
+                onClick={closeModal}
+              >
+                {tr("signSection_close")}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="sm:flex-1"
+              aria-busy={checking}
+              disabled={checking}
+              onClick={checkPayment}
+            >
+              {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {tr("signSection_checkStatus")}
+            </Button>
+          </footer>
+        </ChromeDialogContent>
+      </Dialog>
+
+      {/* ── Paid, not filed yet ── */}
+      {/*
+        The gateway confirmed the payment but the backend could not file the case (its
+        scrutiny or court-routing rules refused it). The backend retries only briefly, so
+        the copy promises nothing beyond when to look again: checking again asks it to file, and support is the way
+        out when that keeps failing. Pay stays closed while the draft holds the payment.
+      */}
+      <Dialog
+        open={modal === "not-filed" && !!unfiledPayment}
+        onOpenChange={(open) => {
+          if (!open && !checking) closeModal();
+        }}
+      >
+        <ChromeDialogContent
+          mobileSheet
+          showCloseButton={false}
+          className="gap-0 overflow-hidden p-0 sm:max-w-lg"
+        >
+          <OutcomeHeader
+            compact
+            titleFrom="dialog"
+            tone="info"
+            still={!notFiledFresh}
+            title={tr("signSection_paymentReceivedCaseNotFiledYet")}
+            body={tr("signSection_youDoNotNeedToPayAgainCheck")}
+          />
+
+          <div className="flex flex-col gap-4 p-6">
+            {/* The amount is the first fact, on the same columns as the rest. The tick
+                follows the number, so the value still starts on the value column: the bank
+                confirmed it, whatever the court says. The label already says "paid", so the
+                tick is decorative. */}
+            <OutcomeSummary still={!notFiledFresh}>
+              <DescriptionList>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amountPaid")}</DescriptionTerm>
+                  <DescriptionDetails className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                    {unfiledPayment ? money(unfiledPayment.amount) : "—"}
+                    {unfiledPayment ? <StatusMark size={14} tone="success" still /> : null}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paymentReference")}</DescriptionTerm>
+                  <DescriptionDetails>
+                    {unfiledPayment ? (
+                      <Identifier
+                        value={unfiledPayment.ref}
+                        label={tr("signSection_paymentReferenceLabel")}
+                      />
+                    ) : (
+                      "—"
+                    )}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_paidOn")}</DescriptionTerm>
+                  <DescriptionDetails className="tabular-nums">
+                    {unfiledPayment ? <DateTimeValue iso={unfiledPayment.at} /> : "—"}
+                  </DescriptionDetails>
+                </DescriptionRow>
+                {unfiledPayment?.checkedAt ? (
+                  <DescriptionRow className="border-hairline">
+                    <DescriptionTerm>{tr("signSection_lastChecked")}</DescriptionTerm>
+                    <DescriptionDetails className="tabular-nums">
+                      <DateTimeValue iso={unfiledPayment.checkedAt} />
+                    </DescriptionDetails>
+                  </DescriptionRow>
+                ) : null}
+              </DescriptionList>
+            </OutcomeSummary>
+            {/* The way out, anchored as its own row under the facts (owner, 2026-12-09). It
+                says when to use it, so the header only has to answer why this window opened. */}
+            <Button
+              asChild
+              variant="ghost"
+              className="h-auto w-full items-start justify-start gap-3 rounded-xl border-hairline px-4 py-3 text-body-compact"
+            >
+              <Link href="/support">
+                <LifeBuoyIcon aria-hidden className="mt-0.5 text-muted-foreground" />
+                <span className="flex min-w-0 flex-col items-start gap-0.5 text-left whitespace-normal">
+                  {tr("signSection_contactSupport")}
+                  <span className="font-normal text-muted-foreground">
+                    {tr("signSection_ifTheCaseIsStillNotFiled")}
+                  </span>
+                </span>
+                <ChevronRightIcon aria-hidden className="mt-0.5 ml-auto text-muted-foreground" />
+              </Link>
+            </Button>
+          </div>
+
+          <footer className="flex shrink-0 flex-col gap-3 border-t border-hairline bg-surface-sunken px-6 pt-4 pb-[calc(--spacing(4)+env(safe-area-inset-bottom))] sm:flex-row sm:items-center">
+            {/* The sandbox flask rides beside Close, so a phone keeps two rows. */}
+            <div className="flex items-center gap-3 sm:contents">
+              <GatewayResultMenu
+                value={gateway === "success" ? "success" : "paid-not-filed"}
+                onChange={setGateway}
+                answers={FILING_CHECK_ANSWERS}
+                labels={{
+                  success: tr("gatewayResultMenu_getsFiled"),
+                  "paid-not-filed": tr("gatewayResultMenu_stillNotFiled"),
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                disabled={checking}
+                onClick={closeModal}
+              >
+                {tr("signSection_close")}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="sm:flex-1"
+              aria-busy={checking}
+              disabled={checking}
+              onClick={checkFiling}
+            >
+              {checking ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {tr("signSection_checkAgain")}
+            </Button>
+          </footer>
+        </ChromeDialogContent>
+      </Dialog>
+
       {/* ── Payment successful ── */}
       <Dialog open={modal === "success"} onOpenChange={(open) => !open && closeModal()}>
         <ChromeDialogContent
@@ -1631,21 +2460,27 @@ export function SignSection() {
           <OutcomeHeader
             compact
             titleFrom="dialog"
-            title={tr("signSection_paymentSuccessful")}
+            title={
+              filedOnCheck ? tr("signSection_complaintFiled") : tr("signSection_paymentSuccessful")
+            }
             body={tr("signSection_yourCaseFileIsComplete")}
-          >
-            <OutcomeAmount
-              label={tr("signSection_amountPaid")}
-              value={money(sign.paidAmount ?? bill.total)}
-            />
-          </OutcomeHeader>
+          />
 
           <div className="flex flex-col gap-4 p-6">
+            {/* The amount is the first fact, as in every payment window, ticked like the
+                paid-but-not-filed one; every value starts on the same column. */}
             <OutcomeSummary>
               <DescriptionList>
-                <DescriptionRow className="items-center border-hairline">
+                <DescriptionRow className="border-hairline">
+                  <DescriptionTerm>{tr("signSection_amountPaid")}</DescriptionTerm>
+                  <DescriptionDetails className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                    {money(sign.paidAmount ?? bill.total)}
+                    <StatusMark size={14} tone="success" still />
+                  </DescriptionDetails>
+                </DescriptionRow>
+                <DescriptionRow className="border-hairline">
                   <DescriptionTerm>{tr("signSection_caseFileNumber")}</DescriptionTerm>
-                  <DescriptionDetails className="flex flex-wrap items-center justify-end gap-2">
+                  <DescriptionDetails className="flex flex-wrap items-center gap-2">
                     {sign.caseFileNumber ? (
                       <Identifier
                         value={sign.caseFileNumber}
@@ -1654,10 +2489,12 @@ export function SignSection() {
                     ) : (
                       <span className="tabular-nums">—</span>
                     )}
-                    <Button type="button" variant="ghost" onClick={copyLink}>
-                      <CopyIcon data-icon="inline-start" aria-hidden />
-                      {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
-                    </Button>
+                    {copyLinkShown ? (
+                      <Button type="button" variant="ghost" onClick={copyLink}>
+                        <CopyIcon data-icon="inline-start" aria-hidden />
+                        {copied ? tr("signSection_copied") : tr("signSection_copyLink")}
+                      </Button>
+                    ) : null}
                   </DescriptionDetails>
                 </DescriptionRow>
                 <DescriptionRow className="border-hairline">
@@ -1682,16 +2519,16 @@ export function SignSection() {
             <Button asChild variant="outline" size="lg" className="sm:flex-1">
               <Link href={FILINGS_HOME}>{tr("signSection_backToDashboard")}</Link>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="sm:flex-1"
-              onClick={printFile}
-            >
-              <PrinterIcon data-icon="inline-start" aria-hidden />
-              {tr("signSection_printOrSaveAsPdf")}
-            </Button>
+            {pdf.download ? (
+              <DownloadPdfButton
+                size="lg"
+                className="sm:flex-1"
+                onDownload={pdf.download}
+                downloading={pdf.downloading}
+              >
+                {tr("signSection_downloadPdf")}
+              </DownloadPdfButton>
+            ) : null}
           </footer>
         </ChromeDialogContent>
       </Dialog>
@@ -1752,8 +2589,24 @@ export function SignSection() {
         confirmLabel={tr("signSection_eSignInstead")}
         cancelLabel={tr("signSection_keepThePhysicalDocument")}
         icon={FileXIcon}
-        onConfirm={backToDigital}
+        onConfirm={() => void backToDigital()}
       />
+    </>
+  );
+}
+
+/*
+ * A date and time that may wrap only between the two ("Wed 9 Dec," / "2:18 pm"). Kept
+ * on one line it would widen its value column on a phone and push that row's value off
+ * the column the other rows share.
+ */
+function DateTimeValue({ iso }: { iso: string }) {
+  const [day, time] = dateTime(iso).split(", ");
+  if (!time) return day;
+  return (
+    <>
+      <span className="whitespace-nowrap">{day},</span>{" "}
+      <span className="whitespace-nowrap">{time}</span>
     </>
   );
 }

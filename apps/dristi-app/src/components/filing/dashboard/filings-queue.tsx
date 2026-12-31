@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightIcon,
@@ -31,6 +32,7 @@ import {
 import { money } from "@/lib/filing/format";
 import { NEW_FILING } from "@/lib/filing/steps";
 import { cn } from "@/lib/utils";
+import { translateText } from "@/i18n/translate-text";
 import { withOrigin } from "@/lib/nav/origin";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { RegisterTrayCard, useOneOpen } from "@/components/cases/register-card";
@@ -160,14 +162,17 @@ const BULK_KIND: Partial<Record<QueueTab, "discard" | "sign" | "pay">> = {
 
 /**
  * Whether one row can join this tab's bulk act. Every drafts row can be discarded and
- * every pending-payment row can be paid, but a pending-signature row is only yours to
+ * every pending-payment row with a fee still owed can be paid (one already paid, waiting
+ * to reach the court, carries no amount), but a pending-signature row is only yours to
  * bulk-sign when you are one of the people still asked — ticking it would otherwise
  * promise a signature the batch cannot actually collect.
  */
 function rowBulkable(tab: QueueTab, row: QueueRow): boolean {
   // A batch is acted on in its own steps, never ticked here with single filings.
   if (row.batch) return false;
-  return tab === "pendingSignature" ? !!row.youPending : true;
+  if (tab === "pendingSignature") return !!row.youPending;
+  if (tab === "pendingPayment") return row.amount !== undefined && row.payable !== false;
+  return true;
 }
 
 export function FilingsQueue({
@@ -185,6 +190,7 @@ export function FilingsQueue({
       the row (or the selection) only names what it acts on. */
   onBulk: (kind: "sign" | "pay", rows: QueueRow[]) => void;
 }) {
+  const t = useTranslations();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -327,6 +333,7 @@ export function FilingsQueue({
   const here = `${pathname}${writeView(view)}`;
 
   const rows = data[view.tab];
+  const returnedCount = ready ? data.returned.length : 0;
   const layout = TAB_LAYOUT[view.tab];
   const courts = React.useMemo(() => courtsOf(rows), [rows]);
   const sort = sortOptionFor(view.tab, view.sort);
@@ -427,7 +434,7 @@ export function FilingsQueue({
     >
       {TAB_SORTS[view.tab].map((option) => (
         <NativeSelectOption key={option.value} value={option.value}>
-          {option.label}
+          {translateText(t, option.label)}
         </NativeSelectOption>
       ))}
     </NativeSelect>
@@ -551,12 +558,14 @@ export function FilingsQueue({
                   }
                   actions={
                     <>
-                      <Button asChild>
-                        <Link href={withOrigin(row.action.href, here)}>
-                          {row.action.label}
-                          <ArrowRightIcon data-icon="inline-end" aria-hidden />
-                        </Link>
-                      </Button>
+                      {row.action ? (
+                        <Button asChild>
+                          <Link href={withOrigin(row.action.href, here)}>
+                            {row.action.label}
+                            <ArrowRightIcon data-icon="inline-end" aria-hidden />
+                          </Link>
+                        </Button>
+                      ) : null}
                       {row.discardable ? (
                         <Button variant="outline" onClick={() => onDiscard([row.id])}>
                           <Trash2Icon data-icon="inline-start" aria-hidden />
@@ -771,9 +780,13 @@ export function FilingsQueue({
                        own clicks. */
                     // OPEN DECISION (see PR #31): the cards' light teal wash, not the DS
                     // beige `accent-strong` that Cases and Pending tasks still use.
-                    {...rowActivation(
-                      "border-hairline data-[state=selected]:bg-brand-muted/50 data-[state=selected]:hover:bg-brand-muted/75",
-                    )}
+                    {...(row.action
+                      ? rowActivation(
+                          "border-hairline data-[state=selected]:bg-brand-muted/50 data-[state=selected]:hover:bg-brand-muted/75",
+                        )
+                      : {
+                          className: "border-hairline data-[state=selected]:bg-brand-muted/50",
+                        })}
                     data-state={selected.has(row.id) ? "selected" : undefined}
                   >
                     {selectable ? (
@@ -963,7 +976,7 @@ export function FilingsQueue({
                   measure: count,
                   label: (
                     <>
-                      {entry.label}
+                      {translateText(t, entry.label)}
                       <span className="tabular-nums text-muted-foreground">{count}</span>
                     </>
                   ),
@@ -1073,16 +1086,16 @@ function renderCell(
     case "action":
       return (
         <div className="flex items-center justify-end gap-1">
-          {/* Each act as wide as its words, every one ending on the same right edge on
-              every tab (the bin's slot is held only where a row on the page has one). */}
-          <Button asChild variant="outline" size="sm">
-            {/* The row's opener: a click anywhere on the row is handed to it
-                (`rowActivation`), so the button is only where it is visible. */}
-            <Link href={withOrigin(row.action.href, here)} {...rowOpener}>
-              {row.action.label}
-              <ArrowRightIcon data-icon="inline-end" aria-hidden />
-            </Link>
-          </Button>
+          {row.action ? (
+            <Button asChild variant="outline" size="sm">
+              {/* The row's opener: a click anywhere on the row is handed to it
+                  (`rowActivation`), so the button is only where it is visible. */}
+              <Link href={withOrigin(row.action.href, here)} {...rowOpener}>
+                {row.action.label}
+                <ArrowRightIcon data-icon="inline-end" aria-hidden />
+              </Link>
+            </Button>
+          ) : null}
           {row.discardable ? (
             <Button
               variant="ghost"

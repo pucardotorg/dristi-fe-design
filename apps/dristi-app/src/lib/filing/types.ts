@@ -124,6 +124,14 @@ export type SyncedFile = {
   linkedParticipantId?: string;
   /** The demand notice's evidence row a saved notice paper is linked to, once it is. */
   linkedEvidenceId?: string;
+  /**
+   * A correction round only: this file replaced the document scrutiny flagged. Names the
+   * flagged document (the flag points at it, however many times it is replaced since) and the
+   * local file already sent for it, so reopening the screen neither loses the flag nor sends
+   * the same file again. `fileId` is absent after undo of a committed replacement: the
+   * association is kept so the slot is still findable, but no file has been chosen yet.
+   */
+  correctionReplacement?: { flaggedDocumentId: string; fileId?: string };
 };
 
 export type IntakeSlot = SyncedFile & {
@@ -133,7 +141,11 @@ export type IntakeSlot = SyncedFile & {
   desc?: string;
   /** Required for filing; optional slots render the "Optional" chip. */
   required: boolean;
-  /** Bulk filing: what reading the document found, and whether it was too poor to trust. */
+  /**
+   * Bulk filing: what reading the document found. `poor`: too poor to trust — set by bulk
+   * filing's reading, and by the browser's readability check (`readability.ts`) on a file
+   * added to a single filing. An advisory only.
+   */
   extract?: DocExtract;
   poor?: boolean;
 };
@@ -531,6 +543,8 @@ export type PhoneConfirmer = {
   /** The capacity they answer in — "Complainant 1 · Individual", "PoA holder for …". */
   role: string;
   mobile: string;
+  /** Who they sign for, when it is not themselves: a PoA holder, or an institution's representative. */
+  actsFor?: { capacity: "poa" | "representative"; name: string };
 };
 
 /**
@@ -584,6 +598,8 @@ export type PaperFallbackReason =
  */
 export type PaperFallback = {
   reason: PaperFallbackReason;
+  /** What went wrong, in the person's words: asked for "other", which the backend requires. */
+  note?: string;
   /** ISO timestamp of the confirmation. */
   at: string;
 };
@@ -593,6 +609,17 @@ export type SignatureRecord = {
   /** ISO timestamp — IST in the live service. */
   at: string;
   with: SignInstrument;
+};
+
+/** One Aadhaar e-sign attempt, as the backend named it when it opened. */
+export type EsignAttempt = {
+  transactionId: string;
+  startedAt: string;
+  /**
+   * When the backend lets the attempt go, if it said. Until then it refuses a new attempt
+   * for the same signer (backend, 2026-12-11).
+   */
+  expiresAt?: string;
 };
 
 export type SignState = {
@@ -626,6 +653,13 @@ export type SignState = {
    */
   paperFallback: PaperFallback | null;
   /**
+   * The Aadhaar e-sign attempt this browser last sent to C-DAC, until its outcome has been
+   * shown here. C-DAC opens in this tab, so a person who comes back without finishing (the
+   * browser's Back, a closed page) returns to a Sign step that would otherwise not know an
+   * attempt is open on the backend. Absent on drafts from before it existed.
+   */
+  esignAttempt?: EsignAttempt | null;
+  /**
    * Signatory id → phone confirmation, for the upload path only. Every complainant row
    * has to be confirmed before an uploaded copy can be submitted.
    */
@@ -652,6 +686,38 @@ export type SignState = {
   paidAmount: number | null;
   paymentRef: string | null;
   caseFileNumber: string | null;
+  /**
+   * The backend signing round (`SigningPackage.signingRound`) this signing state belongs
+   * to, once this browser has taken a package as current. A read in a later round (after a
+   * correction) then knows the marks and choices here are earlier ones (`clearEarlierRound`).
+   * Absent before then, and on drafts from before it existed.
+   */
+  signingRound?: number;
+  /**
+   * A payment the gateway took but has not confirmed yet. While it is set, Pay stays
+   * closed so the fee cannot be taken twice; it clears when the gateway answers, paid or
+   * failed. Draft rule, not from a PRD: see `docs/product/open-questions.md`.
+   */
+  paymentPending?: PendingPayment | null;
+  /**
+   * A payment the gateway confirmed while the case has not reached the court yet (the
+   * backend could not file it). The money is in, so Pay stays closed; the filer can only
+   * check again. Cleared once the case is filed. Draft rule: see
+   * `docs/product/open-questions.md`.
+   */
+  paidNotFiled?: PendingPayment | null;
+};
+
+/**
+ * One payment attempt awaiting an answer: the gateway's (`paymentPending`), or the
+ * court's once paid (`paidNotFiled`). Times are ISO strings.
+ */
+export type PendingPayment = {
+  ref: string;
+  amount: number;
+  at: string;
+  /** When the filer last asked; null until they do. */
+  checkedAt: string | null;
 };
 
 /**
@@ -688,9 +754,18 @@ export type FilingDraft = {
    */
   caseType: "s138" | "pss25";
   status: "draft" | "filed";
-  /** Where the person last was — "Continue draft" resumes here. */
+  /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for (a sample,
+   * a bulk case, an older save): saved progress always wins.
+   *
+   * Where the person last was — "Continue draft" resumes here.
+   */
   lastStep: StepId;
   /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for.
+   *
    * Every section the person has opened. A section counts towards progress, and earns
    * its tick in the rail, only once it has been opened: some sections are complete before
    * anyone touches them (the prayer is pre-written, witnesses are optional), and a blank
@@ -728,6 +803,10 @@ export type FilingDraft = {
   affidavitProvided?: boolean;
   documents: DocumentGroup[];
   sign: SignState;
+  /**
+   * @deprecated Read and write progress with `useDraftProgress` (`lib/filing/draft-progress.ts`).
+   * Only the starting point for a draft this browser has saved no progress for.
+   */
   dismissed: DismissedNotices;
   createdAt: string;
   updatedAt: string;
@@ -740,6 +819,25 @@ export type FilingDraft = {
    * carried over from an earlier round (`OTH-5`, `SCR-14`).
    */
   scrutinyReturn?: { resubmittedAt: string | null; signingFrom?: string };
+  /**
+   * A correction's working copy only: which version of `hydrateCorrectionDraft` built it. A
+   * draft built by an older one lacks something the screen now reads (the parties on their own,
+   * the case's documents on their slots, the witnesses), so it is rebuilt from the case.
+   */
+  correctionHydration?: number;
+  /**
+   * A correction's working copy only: which send-back round this draft was built for. A draft
+   * built for an earlier round is rebuilt so each round starts from fresh backend values and
+   * cleared replacement state.
+   */
+  correctionRound?: number | null;
+  /**
+   * A correction's working copy only: the value each flagged field had when the screen first
+   * saw its flag, by flag id (flags are per round, so a later round starts from its own
+   * values). A field counts as corrected once it differs from this, and the draft holds the
+   * corrected value from then on — so it cannot be read back from the draft after a reload.
+   */
+  correctionBaseline?: Record<string, string>;
 };
 
 /* ──────────────────────────── Signing package (backend) ─────────────────────────── */
@@ -759,6 +857,11 @@ export type PackageSignatory = {
    * it does, the app works it out from the draft (`mySignatories`).
    */
   isMe?: boolean;
+  /**
+   * Signing on paper: this signatory has confirmed the uploaded copy with the code sent to
+   * their own phone. Absent, or `null`, when the case is signed digitally.
+   */
+  confirmed?: boolean | null;
 };
 
 /** Where one signatory's signature goes, as the backend computed it. */
@@ -789,9 +892,115 @@ export type SigningPackage = {
   affidavitPage: number;
   signatories: PackageSignatory[];
   placeholders: PackagePlaceholder[];
+  /** How every party signs this round: digitally, or on paper. Absent means digitally. */
+  signingOption?: "DIGITAL" | "PHYSICAL";
+  /** The copy signed on paper, once one is uploaded; `null` (or absent) until then. */
+  paperUpload?: { uploadedAt: string } | null;
 };
 
-/* ─────────────────────────────────── Profile ────────────────────────────────────── */
+/* ──────────────────────────────── The cases list ────────────────────────────────── */
+
+/** Where a backend case is in e-filing, in the backend's own words (`CaseStatus`). */
+export type CaseStatus =
+  | "DRAFT_IN_PROGRESS"
+  | "PENDING_SIGN"
+  | "PENDING_PAYMENT"
+  | "UNDER_SCRUTINY"
+  | "PENDING_CORRECTION"
+  | "PENDING_REGISTRATION"
+  | "REGISTERED";
+
+/**
+ * One of the signed-in person's cases, as the cases list shows it: enough for a row
+ * without reading the whole case.
+ */
+export type CaseSummary = {
+  id: string;
+  caseType: FilingDraft["caseType"];
+  status: CaseStatus;
+  /** "First complainant vs first accused"; `null` until both are on the case. */
+  partyTitle: string | null;
+  /** YYYY-MM-DD; `null` until the jurisdiction and limitation step is saved. */
+  causeOfActionDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  filedAt: string | null;
+  /** The signed-in person's part on the case; `null` (or absent) when none applies. */
+  myRole?: CaseRole | null;
+  /**
+   * Whether the signed-in person may change the filing and move it on (sign for the case,
+   * pay, send it back to draft). A complainant or PoA holder matched by the mobile number
+   * entered for them is on the filing side too; false when the backend says they only read.
+   */
+  filingSide?: boolean;
+  /** Signatures made so far this round; `null` while the case is a draft. */
+  signaturesDone?: number | null;
+  /** Signatures the round needs; `null` while the case is a draft. */
+  signaturesTotal?: number | null;
+  /** Whether the case is waiting for the signed-in person's own signature. */
+  mySignatureOwed?: boolean;
+  /** Rupees still to pay on the filing bill while pending payment; `null` otherwise. */
+  amountDue?: number | null;
+  /** Assigned when the case is filed; `null` until then. */
+  filingNumber?: string | null;
+  /** Assigned at registration; `null` until then. */
+  caseNumber?: string | null;
+};
+
+/** Someone's part on a case, as the cases list reports it: the first that applies. */
+export type CaseRole = "FILER" | "ADVOCATE" | "POA_HOLDER" | "COMPLAINANT";
+
+/** Whose cases a list holds: the ones you filed, or every one you are on the filing side of. */
+export type CaseListScope = "mine" | "involved";
+
+/* ─────────────────────────────────── Drop-downs ───────────────────────────────────── */
+
+/** The filing form's drop-downs whose options the backend's configuration lists. */
+export type DropDownName =
+  | "entityType"
+  | "returnReason"
+  | "natureOfDebt"
+  | "modeOfService"
+  | "nonDeliveryReason"
+  | "paymentStatus";
+
+/** One option as the backend lists it: its code and the label to show. */
+export type DropDownEntry = { code: string; label: string };
+
+/** The drop-downs the backend lists, each in display order; one it does not list is absent. */
+export type DropDownLists = Partial<Record<DropDownName, DropDownEntry[]>>;
+
+/** Per-state switches for the filing form, from the backend's public configuration. */
+export type FilingSettings = {
+  /**
+   * Ask, per uploaded document, whether it is natively digital (born digital, not a scan),
+   * and show that column in the complaint's list of documents.
+   */
+  nativelyDigital: boolean;
+  /**
+   * Each signer of a paper-signed complaint confirms it by OTP (`SIG-05`). Off or absent,
+   * uploading the signed copy signs the complaint: no codes, and the case goes on to payment.
+   */
+  paperSigningConfirmation?: boolean;
+};
+
+/* ────────────────────────────────── Bank branches ──────────────────────────────────── */
+
+/** A bank branch found by its IFSC, to fill a cheque's or the payee's bank details. */
+export type BankBranch = {
+  ifsc: string;
+  bank: string;
+  branch: string;
+  /** The branch's address, when the registry has one. */
+  address: string | null;
+};
+
+/* ────────────────────────────────── Pincodes ───────────────────────────────────────── */
+
+/** The district and state a pincode is in, to pre-fill an address. */
+export type PinArea = { district: string; state: string };
+
+/* ─────────────────────────────────── Profile────────────────────────────────────── */
 
 /**
  * The signed-in person, as far as this flow needs to know. A stand-in for the product's

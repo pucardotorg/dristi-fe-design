@@ -64,6 +64,7 @@ import { GATEWAY_MS, PaymentFacts, PaymentProcessing } from "@/components/paymen
 import { OutcomeAmount, OutcomeHeader, StatusLine } from "@/components/feedback";
 import { cn } from "@/lib/utils";
 import { Identifier } from "@/components/chrome/identifier";
+import { WindowCaseLines } from "@/components/cases/window-case-lines";
 import { useCourtText } from "@/components/court/court-provider";
 import { UploadedDocField as SharedUploadedDocField } from "@/components/cases/uploaded-doc-field";
 import { useTranslations } from "next-intl";
@@ -600,12 +601,12 @@ export function BailApplicationDialog({
               <OutcomeAmount label={pick(advDialog.paidAmount, locale)} value={BAIL_FEE} />
               {/* The case this filing belongs to, as on every other stage. */}
               <p className="pt-2 text-caption text-muted-foreground">
-                <Identifier
-                  value={accessCase.caseNumber}
-                  label={t("bailApplicationDialog_caseNumber")}
-                />
-                <span aria-hidden> · </span>
-                {accessCase.title}
+                <WindowCaseLines name={accessCase.title}>
+                  <Identifier
+                    value={accessCase.caseNumber}
+                    label={t("bailApplicationDialog_caseNumber")}
+                  />
+                </WindowCaseLines>
               </p>
             </OutcomeHeader>
           ) : (
@@ -622,12 +623,12 @@ export function BailApplicationDialog({
               ) : null}
               {/* The case this filing belongs to is constant across stages. */}
               <p className="text-caption text-muted-foreground">
-                <Identifier
-                  value={accessCase.caseNumber}
-                  label={t("bailApplicationDialog_caseNumber")}
-                />
-                <span aria-hidden> · </span>
-                {accessCase.title}
+                <WindowCaseLines name={accessCase.title}>
+                  <Identifier
+                    value={accessCase.caseNumber}
+                    label={t("bailApplicationDialog_caseNumber")}
+                  />
+                </WindowCaseLines>
               </p>
             </DialogHeader>
           )}

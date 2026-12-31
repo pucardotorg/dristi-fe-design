@@ -4,8 +4,9 @@ import * as React from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { blankAddressBlock, blankContact, blankRepresentative } from "@/lib/filing/blank";
-import { useCourt } from "@/components/court/court-provider";
-import { policeStationsFor } from "@/lib/filing/options";
+import { emailIssue, nameIssue } from "@/lib/filing/field-rules";
+import { useFieldRuleError } from "@/lib/filing/use-field-rule-error";
+import { stationLabel, usePoliceStations } from "@/lib/filing/use-police-stations";
 import type { AddressBlock, Contact, Representative } from "@/lib/filing/types";
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/components/filing/address-fields";
@@ -70,6 +71,7 @@ export function ContactList({
   mobileConflicts?: (string | undefined)[];
 }) {
   const t = useTranslations();
+  const ruleError = useFieldRuleError();
   const setAt = (i: number, patch: Partial<Contact>) =>
     onChange(contacts.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   return (
@@ -91,6 +93,7 @@ export function ContactList({
               label={translateText(t, emailLabel)}
               name={`contacts.${i}.email`}
               optional={optional}
+              error={ruleError(emailIssue(c.email))}
             >
               <TextField
                 type="email"
@@ -125,6 +128,50 @@ export function ContactList({
 }
 
 /**
+ * A police station field: every station the backend lists is suggested, with no pincode
+ * needed (for the demo, 2026-12-14). The field stays open to any name, so an empty or
+ * failed list only says why there is nothing to pick.
+ */
+export function PoliceStationCombo({
+  value,
+  onChange,
+  onSelect,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** Fired only when a station is picked from the list (after `onChange`). */
+  onSelect?: () => void;
+  /** The field's name for assistive technology, when it is not just "Police station". */
+  ariaLabel?: string;
+}) {
+  const t = useTranslations();
+  const stations = usePoliceStations();
+  const emptyLabel =
+    stations.status === "loading"
+      ? t("repeatLists_loadingStations")
+      : stations.status === "failed"
+        ? t("repeatLists_couldNotLoadStations")
+        : stations.status === "not-connected"
+          ? t("repeatLists_stationsNotConnected")
+          : t("repeatLists_noStationByThatName");
+  return (
+    <ComboField
+      value={value}
+      onChange={onChange}
+      onSelect={onSelect ? () => onSelect() : undefined}
+      items={stations.status === "ready" ? stations.stations : []}
+      // The list reads "SECTOR 17 Police Station"; picking it saves "SECTOR 17", the
+      // backend's name, so the filing holds one form whichever list it came from.
+      renderItem={(item) => stationLabel(String(item))}
+      placeholder={t("repeatLists_searchStations")}
+      emptyLabel={emptyLabel}
+      ariaLabel={ariaLabel ?? t("repeatLists_policeStation")}
+    />
+  );
+}
+
+/**
  * "Address N" blocks: address fields and the police station the address falls under.
  *
  * The latitude/longitude field that used to sit beside the station is gone. Nobody knows
@@ -149,7 +196,6 @@ export function AddressBlockList({
   policeOptional?: boolean;
 }) {
   const t = useTranslations();
-  const { court } = useCourt();
   const setAt = (i: number, patch: Partial<AddressBlock>) =>
     onChange(blocks.map((b, k) => (k === i ? { ...b, ...patch } : b)));
 
@@ -183,13 +229,9 @@ export function AddressBlockList({
               optional={policeOptional && !optional}
               help={t("repeatLists_theStationThisAddressFallsUnder")}
             >
-              <ComboField
+              <PoliceStationCombo
                 value={b.police}
                 onChange={(v: string) => setAt(i, { police: v })}
-                items={policeStationsFor(court)}
-                placeholder={t("repeatLists_searchStations")}
-                emptyLabel={t("repeatLists_noStationByThatName")}
-                ariaLabel={t("repeatLists_policeStation")}
               />
             </FormField>
           </HalfWidth>
@@ -228,7 +270,7 @@ export function RepresentativeList({
   advocateMobile?: string;
 }) {
   const t = useTranslations();
-  const { court } = useCourt();
+  const ruleError = useFieldRuleError();
   const setAt = (i: number, patch: Partial<Representative>) =>
     onChange(reps.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
@@ -246,7 +288,12 @@ export function RepresentativeList({
             ) : null}
           </div>
           <FormRow>
-            <FormField label={t("repeatLists_fullName")} name={`reps.${i}.name`} required>
+            <FormField
+              label={t("repeatLists_fullName")}
+              name={`reps.${i}.name`}
+              required
+              error={ruleError(nameIssue(r.name))}
+            >
               <TextField
                 value={r.name}
                 onChange={(v) => setAt(i, { name: v })}
@@ -272,7 +319,12 @@ export function RepresentativeList({
               onChange={(v) => setAt(i, { mobile: v })}
               advocateMobile={advocateMobile}
             />
-            <FormField label={t("repeatLists_emailAddress")} name={`reps.${i}.email`} optional>
+            <FormField
+              label={t("repeatLists_emailAddress")}
+              name={`reps.${i}.email`}
+              optional
+              error={ruleError(emailIssue(r.email))}
+            >
               <TextField
                 type="email"
                 value={r.email}
@@ -297,13 +349,9 @@ export function RepresentativeList({
               required
               help={t("repeatLists_theStationThisAddressFallsUnder")}
             >
-              <ComboField
+              <PoliceStationCombo
                 value={r.police ?? ""}
                 onChange={(v: string) => setAt(i, { police: v })}
-                items={policeStationsFor(court)}
-                placeholder={t("repeatLists_searchStations")}
-                emptyLabel={t("repeatLists_noStationByThatName")}
-                ariaLabel={t("repeatLists_policeStation")}
               />
             </FormField>
           </HalfWidth>

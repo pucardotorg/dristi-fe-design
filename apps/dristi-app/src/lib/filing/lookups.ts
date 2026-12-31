@@ -1,23 +1,21 @@
 "use client";
 
 /**
- * Reference lookups the form offers — real public endpoints, no keys:
+ * Reference lookups the form offers:
  *
- *   - IFSC → bank + branch     https://ifsc.razorpay.com/<code>
- *   - PIN  → district + state  https://api.postalpincode.in/pincode/<pin>
+ *   - IFSC → bank + branch     the case filing repository's `findBankBranch` (the backend's
+ *                              bank locations; the sandbox asks the public IFSC directory)
+ *   - PIN  → district + state  the case filing repository's `findPinArea` (the backend's
+ *                              pincode locations; the sandbox knows a few demo pincodes)
  *
  * Both are best-effort: on a network failure the person just types the value. The bar
- * council has no public registry, so advocate names are typed. Engineering swaps these
- * for the court's own services behind the same signatures.
+ * council has no public registry, so advocate names are typed.
  */
 
-export type IfscResult = {
-  ifsc: string;
-  bank: string;
-  branch: string;
-  city: string;
-  state: string;
-};
+import { getCaseFilingRepository } from "./data";
+import type { BankBranch, PinArea } from "./types";
+
+export type IfscResult = BankBranch;
 
 const ifscCache = new Map<string, Promise<IfscResult | null>>();
 
@@ -46,19 +44,8 @@ export function lookupIfsc(code: string): Promise<IfscResult | null> {
   if (!IFSC_PATTERN.test(ifsc)) return Promise.resolve(null);
   let p = ifscCache.get(ifsc);
   if (!p) {
-    p = fetch(`https://ifsc.razorpay.com/${ifsc}`, { headers: { accept: "application/json" } })
-      .then(async (res) => {
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`IFSC lookup failed (${res.status})`);
-        const j = (await res.json()) as Record<string, string>;
-        return {
-          ifsc,
-          bank: j.BANK ?? "",
-          branch: j.BRANCH ?? "",
-          city: j.CITY ?? "",
-          state: titleCase(j.STATE ?? ""),
-        };
-      })
+    p = getCaseFilingRepository()
+      .findBankBranch(ifsc)
       .catch((e) => {
         ifscCache.delete(ifsc);
         throw e;
@@ -68,7 +55,7 @@ export function lookupIfsc(code: string): Promise<IfscResult | null> {
   return p;
 }
 
-export type PinResult = { pin: string; district: string; state: string; offices: string[] };
+export type PinResult = PinArea & { pin: string };
 
 /** The district and state a resolved PIN lookup should write, with which of the two it wrote. */
 export type PinFillUpdate = {
@@ -105,6 +92,24 @@ export function pinLookupFill(
   };
 }
 
+/**
+ * What to do with the district and state when the pincode now in the field is unknown to the
+ * backend. A value the *previous* lookup filled belonged to that pincode, so it is cleared;
+ * one the filer typed or picked (or a saved address's, which no lookup filled) is theirs and
+ * stays. `null` when there is nothing to clear.
+ */
+export function pinMissClear(
+  current: { district: string; state: string },
+  filled: { pin: string; district: boolean; state: boolean } | null,
+  pin: string,
+): { district: string; state: string } | null {
+  if (!filled || filled.pin === pin) return null;
+  const district = filled.district ? "" : current.district;
+  const state = filled.state ? "" : current.state;
+  if (district === current.district && state === current.state) return null;
+  return { district, state };
+}
+
 const pinCache = new Map<string, Promise<PinResult | null>>();
 
 /** District and state for a 6-digit PIN, `null` when unknown. Throws on network error. */
@@ -113,23 +118,9 @@ export function lookupPin(pin: string): Promise<PinResult | null> {
   if (p6.length !== 6) return Promise.resolve(null);
   let p = pinCache.get(p6);
   if (!p) {
-    p = fetch(`https://api.postalpincode.in/pincode/${p6}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`PIN lookup failed (${res.status})`);
-        const j = (await res.json()) as Array<{
-          Status: string;
-          PostOffice: Array<{ Name: string; District: string; State: string }> | null;
-        }>;
-        const first = j?.[0];
-        if (!first || first.Status !== "Success" || !first.PostOffice?.length) return null;
-        const po = first.PostOffice;
-        return {
-          pin: p6,
-          district: po[0].District,
-          state: po[0].State,
-          offices: po.map((o) => o.Name),
-        };
-      })
+    p = getCaseFilingRepository()
+      .findPinArea(p6)
+      .then((area) => (area ? { pin: p6, ...area } : null))
       .catch((e) => {
         pinCache.delete(p6);
         throw e;
@@ -137,11 +128,4 @@ export function lookupPin(pin: string): Promise<PinResult | null> {
     pinCache.set(p6, p);
   }
   return p;
-}
-
-function titleCase(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/\b([a-z])/g, (m) => m.toUpperCase())
-    .replace(/\bAnd\b/g, "and");
 }

@@ -10,8 +10,9 @@ import * as React from "react";
 import { FileTextIcon } from "lucide-react";
 
 import { ChromeDialogContent } from "@/components/chrome/app-chrome";
+import { StatusLine } from "@/components/feedback";
 
-import { useFilePreview } from "@/lib/filing/files";
+import { isCaseDocumentRefId, parseCaseDocumentRefId, useFilePreview } from "@/lib/filing/files";
 import type { StoredFileRef } from "@/lib/filing/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,10 +26,26 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 
-function FilePreview({ file }: { file: StoredFileRef }) {
+function FilePreview({ file, caseId }: { file: StoredFileRef; caseId?: string | null }) {
   const t = useTranslations();
-  const preview = useFilePreview(file);
+  const docId = isCaseDocumentRefId(file.id) ? parseCaseDocumentRefId(file.id) : null;
+  const source = caseId && docId ? { caseId, caseDocumentId: docId } : null;
+  const preview = useFilePreview(file, source);
   if (preview.status === "loading") return <Skeleton className="h-64 w-full rounded-lg" />;
+  if (preview.status === "failed") {
+    return (
+      <StatusLine
+        tone="error"
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={preview.retry}>
+            {t("filePreviewDialog_tryAgain")}
+          </Button>
+        }
+      >
+        {t("filePreviewDialog_couldNotLoad")}
+      </StatusLine>
+    );
+  }
   if (preview.status === "ready" && preview.imageUrl) {
     return (
       <div className="overflow-hidden rounded-lg bg-surface-sunken">
@@ -60,11 +77,17 @@ type FilePreviewDialogProps = {
   /** What the document is, for the dialog's description. */
   label: string;
   onClose: () => void;
-  onReplace: () => void;
+  /** Left out where the file is only being looked at (Preview): no Replace then. */
+  onReplace?: () => void;
   /** Offered only where a document may be removed. */
   onDelete?: () => void;
   /** Said under the preview — a readability verdict, for one. */
   children?: React.ReactNode;
+  /**
+   * The case the draft belongs to. When the draft was hydrated from the backend the file ref
+   * is a case-document ref; `caseId` lets the preview fetch it from the backend.
+   */
+  caseId?: string | null;
 };
 
 export function FilePreviewDialog({
@@ -74,6 +97,7 @@ export function FilePreviewDialog({
   onReplace,
   onDelete,
   children,
+  caseId,
 }: FilePreviewDialogProps) {
   const t = useTranslations();
   return (
@@ -94,7 +118,7 @@ export function FilePreviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {file ? <FilePreview file={file} /> : null}
+        {file ? <FilePreview file={file} caseId={caseId} /> : null}
         {children}
 
         <DialogFooter className="sm:justify-between">
@@ -104,9 +128,11 @@ export function FilePreviewDialog({
             </Button>
           ) : null}
           <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-            <Button type="button" variant="outline" onClick={onReplace}>
-              {t("filePreviewDialog_replaceFile")}
-            </Button>
+            {onReplace ? (
+              <Button type="button" variant="outline" onClick={onReplace}>
+                {t("filePreviewDialog_replaceFile")}
+              </Button>
+            ) : null}
             <Button type="button" onClick={onClose}>
               {t("filePreviewDialog_done")}
             </Button>

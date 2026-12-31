@@ -2,16 +2,22 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
-  FilesIcon,
+  LockIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
 
+import { readyForSigning } from "@/lib/filing/case-esign";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
+import { useProfile } from "@/lib/filing/profile";
+import { signStepLocked } from "@/lib/filing/sign-readiness";
+import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
+import { signsOnBackend } from "@/lib/filing/signing-package";
 import {
   FILING_STEPS,
   stepFromPathname,
@@ -20,10 +26,15 @@ import {
   type FilingStep,
 } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
+import { useDraftProgress } from "@/lib/filing/use-draft-progress";
+import type { ValidationError } from "@/lib/filing/validation";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
+import { notify } from "@/components/feedback";
+import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog";
 import {
   Sheet,
   SheetContent,
@@ -31,11 +42,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TOP_BAR_HEIGHT, useFilingChrome } from "@/components/filing/chrome";
 import { useFieldPolicy, type HostStep } from "@/components/filing/field-policy";
 import { useLeaveBlocked } from "@/components/filing/leave-guard";
-import { UploadedCountBadge, UploadedDocsDrawer } from "@/components/filing/uploaded-docs-drawer";
 import { useCourtText } from "@/components/court/court-provider";
 import { useTranslations } from "next-intl";
 
@@ -59,10 +68,6 @@ const ROW_ACTIVE = RAIL_ROW_ACTIVE;
 const ROW_PLACEHOLDER = "text-muted-foreground";
 
 /** Where each listed-but-screenless step is really carried out. */
-const PLACEHOLDER_NOTE: Record<string, string> = {
-  "pay-fees": "paid on the sign screen, after signing",
-};
-
 function useActiveStep(): FilingStep | undefined {
   const pathname = usePathname();
   const id = stepFromPathname(pathname);
@@ -115,47 +120,85 @@ export function SectionMark({ state }: { state: SectionState }) {
   );
 }
 
+/**
+ * Opening Sign from the rail. On a draft signed on its backend case, Sign needs the case
+ * checked first, exactly as "Continue to sign" does on Preview: the person stays on their
+ * step while that runs, and an incomplete filing lists what is missing here instead of
+ * opening Sign. `null` where Sign opens as a plain link.
+ */
+type SignEntry = {
+  opening: boolean;
+  open: (href: string, done: () => void) => void;
+};
+
+function useSignEntry(): {
+  entry: SignEntry | null;
+  problems: ValidationError[] | null;
+  closeProblems: () => void;
+} {
+  const router = useRouter();
+  const { draft } = useFiling();
+  const [opening, setOpening] = React.useState(false);
+  const [problems, setProblems] = React.useState<ValidationError[] | null>(null);
+  const caseId = signsOnBackend(draft) ? draft.caseId : undefined;
+
+  const open = React.useCallback(
+    (href: string, done: () => void) => {
+      if (!caseId || opening) return;
+      setOpening(true);
+      readyForSigning(caseId)
+        .then((ready) => {
+          done();
+          if (ready.kind === "incomplete") setProblems(ready.problems);
+          else router.push(href);
+        })
+        // Preview shows the same message under its footer; the rail has no footer of its own.
+        .catch((error: unknown) => notify.error(caseFilingErrorMessage(error)))
+        .finally(() => setOpening(false));
+    },
+    [caseId, opening, router],
+  );
+
+  return {
+    entry: caseId ? { opening, open } : null,
+    problems,
+    closeProblems: () => setProblems(null),
+  };
+}
+
 function StepRow({
   step,
   active,
   onNavigate,
+  signEntry,
 }: {
   step: FilingStep;
   active: boolean;
   onNavigate: () => void;
+  signEntry: SignEntry | null;
 }) {
   const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
+  const { profile } = useProfile();
+  const { progress } = useDraftProgress();
   const blocked = useLeaveBlocked();
   const issues = useFieldPolicy()?.countFor(step.id) ?? 0;
   const Icon = step.icon;
 
-  if (step.placeholder) {
-    return (
-      <li>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-disabled="true"
-              className={cn(ROW, ROW_PLACEHOLDER)}
-            >
-              <Icon aria-hidden />
-              <span className="min-w-0 truncate">{courtText(step.title)}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {courtText(step.title)}:{" "}
-            {PLACEHOLDER_NOTE[step.id] ?? t("sectionsRail_notAScreenOfItsOwn")}
-          </TooltipContent>
-        </Tooltip>
-      </li>
-    );
+  /*
+   * Locked rows: Sign until the filing is complete (issue #82), and Pay fees, which has no
+   * screen of its own and is paid on Sign once everyone has signed. Pressed, a locked row
+   * opens what is left as a dialog; nothing opens under the row on hover, which pushed the
+   * menu about (owner, 2026-12-03).
+   */
+  const signLocked = signStepLocked(draft, profile);
+  if ((step.id === "sign" && !active && signLocked) || step.placeholder) {
+    return <LockedStepRow step={step} onNavigate={onNavigate} />;
   }
 
   const href = hrefFor(step.id);
+  const opensSign = step.id === "sign" && !active ? signEntry : null;
 
   const row = (
     <Button asChild variant="ghost" className={cn(ROW, active && ROW_ACTIVE)}>
@@ -168,22 +211,102 @@ function StepRow({
             event.preventDefault();
             return;
           }
+          if (opensSign) {
+            event.preventDefault();
+            opensSign.open(href, onNavigate);
+            return;
+          }
           onNavigate();
         }}
         aria-current={active ? "page" : undefined}
+        aria-busy={opensSign?.opening || undefined}
       >
         <Icon aria-hidden className={active ? undefined : "text-muted-foreground"} />
         <span className="min-w-0 truncate">{courtText(stepTitle(step.id, draft.caseType))}</span>
-        {issues ? (
+        {opensSign?.opening ? (
+          <>
+            <Spinner aria-hidden className="ml-auto text-muted-foreground" />
+            <span className="sr-only">{t("sectionsRail_checkingTheFiling")}</span>
+          </>
+        ) : issues ? (
           <IssueMark count={issues} />
         ) : (
-          <SectionMark state={sectionState(draft, step.id)} />
+          <SectionMark state={sectionState(draft, step.id, progress)} />
         )}
       </Link>
     </Button>
   );
 
   return <li>{row}</li>;
+}
+
+function LockedStepRow({ step, onNavigate }: { step: FilingStep; onNavigate: () => void }) {
+  const t = useTranslations();
+  const courtText = useCourtText();
+  const { draft, hrefFor } = useFiling();
+  const { profile } = useProfile();
+  const blocked = useLeaveBlocked();
+  const reasonId = React.useId();
+  const [asking, setAsking] = React.useState(false);
+  const sections = useSignGateSections();
+  const Icon = step.icon;
+  /* Pay fees is paid on Sign, so once Sign opens, its row goes there. */
+  const sign = hrefFor("sign");
+  const opensSign = !!step.placeholder && !signStepLocked(draft, profile);
+  const content = (
+    <>
+      <Icon aria-hidden />
+      <span className="min-w-0 truncate">{courtText(step.title)}</span>
+      <LockIcon aria-hidden className="ml-auto" />
+      <span className="sr-only">{t("sectionsRail_locked")}</span>
+    </>
+  );
+  return (
+    <li>
+      {opensSign ? (
+        <Button asChild variant="ghost" className={cn(ROW, ROW_PLACEHOLDER)}>
+          <Link
+            href={sign}
+            aria-describedby={reasonId}
+            onClick={(event) => {
+              if (blocked(sign)) {
+                event.preventDefault();
+                return;
+              }
+              onNavigate();
+            }}
+          >
+            {content}
+          </Link>
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          aria-haspopup="dialog"
+          aria-describedby={step.placeholder ? reasonId : undefined}
+          onClick={() => setAsking(true)}
+          className={cn(ROW, ROW_PLACEHOLDER)}
+        >
+          {content}
+        </Button>
+      )}
+      {step.placeholder ? (
+        <span id={reasonId} className="sr-only">
+          {t("sectionsRail_feesArePaidAfterSigning")}
+        </span>
+      ) : null}
+      <SignGateDialog
+        open={asking}
+        onOpenChange={setAsking}
+        sections={sections}
+        onNavigate={(href) => {
+          if (blocked(href)) return true;
+          onNavigate();
+        }}
+      />
+    </li>
+  );
 }
 
 /** A host's own step (`FieldPolicy.hostSteps`), in the same row as a section. */
@@ -219,22 +342,15 @@ function HostStepRow({ step, onNavigate }: { step: HostStep; onNavigate: () => v
   );
 }
 
-function DocsRow({ onOpen }: { onOpen: () => void }) {
-  const t = useTranslations();
-  return (
-    <Button type="button" variant="ghost" onClick={onOpen} aria-haspopup="dialog" className={ROW}>
-      <FilesIcon aria-hidden className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-left">
-        {t("sectionsRail_viewUploadedDocuments")}
-      </span>
-      <UploadedCountBadge />
-    </Button>
-  );
-}
-
 /* ───────────────────────────── Rail body ───────────────────────────── */
 
-function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDocs: () => void }) {
+function StepList({
+  onNavigate,
+  signEntry,
+}: {
+  onNavigate: () => void;
+  signEntry: SignEntry | null;
+}) {
   const t = useTranslations();
   const courtText = useCourtText();
   const active = useActiveStep();
@@ -257,14 +373,6 @@ function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDo
 
   return (
     <nav aria-label={t("sectionsRail_filingSections")} className="flex flex-col gap-4 px-2">
-      {(policy?.focusRail ?? policy?.focus) ? null : (
-        <ul className="flex w-full flex-col gap-1">
-          <li>
-            <DocsRow onOpen={onOpenDocs} />
-          </li>
-        </ul>
-      )}
-
       {groups.map((g) => (
         <div key={g.group} className="flex w-full flex-col gap-1">
           <h2 className="px-2 text-caption font-medium text-muted-foreground">
@@ -272,7 +380,13 @@ function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDo
           </h2>
           <ul className="flex flex-col gap-1">
             {g.steps.map((s) => (
-              <StepRow key={s.id} step={s} active={active?.id === s.id} onNavigate={onNavigate} />
+              <StepRow
+                key={s.id}
+                step={s}
+                active={active?.id === s.id}
+                onNavigate={onNavigate}
+                signEntry={signEntry}
+              />
             ))}
           </ul>
         </div>
@@ -295,7 +409,8 @@ function StepList({ onNavigate, onOpenDocs }: { onNavigate: () => void; onOpenDo
 function ProgressBlock() {
   const t = useTranslations();
   const { draft, steps } = useFiling();
-  const progress = draftProgress(draft);
+  const { progress: walked } = useDraftProgress();
+  const progress = draftProgress(draft, walked);
   // Progress runs to signing and paying; a host that does those elsewhere (bulk filing)
   // shows its own state on the rows instead of a bar that could never fill.
   if (!steps.includes("sign")) return null;
@@ -314,7 +429,7 @@ function ProgressBlock() {
 /* ───────────────────────────── Rail ────────────────────────────────── */
 
 /**
- * The filing's own navigation: progress, the uploaded documents, and every section
+ * The filing's own navigation: progress and every section
  * grouped as in the court form.
  *
  * Composed from primitives rather than the DS `Sidebar` on purpose — the app's main nav
@@ -329,8 +444,11 @@ function ProgressBlock() {
 export function SectionsRail() {
   const t = useTranslations();
   const { sectionsSheetOpen, setSectionsSheetOpen } = useFilingChrome();
-  const [docsOpen, setDocsOpen] = React.useState(false);
   const closeSheet = () => setSectionsSheetOpen(false);
+  const router = useRouter();
+  const { draft, hrefFor } = useFiling();
+  // Owned here, not by the row, so the dialog outlives the phone sheet the row sits in.
+  const { entry: signEntry, problems, closeProblems } = useSignEntry();
 
   return (
     <>
@@ -347,7 +465,7 @@ export function SectionsRail() {
         </div>
 
         <div className="pb-4">
-          <StepList onNavigate={() => undefined} onOpenDocs={() => setDocsOpen(true)} />
+          <StepList onNavigate={() => undefined} signEntry={signEntry} />
         </div>
       </aside>
 
@@ -365,18 +483,17 @@ export function SectionsRail() {
             <ProgressBlock />
           </div>
           <div className="pb-6">
-            <StepList
-              onNavigate={closeSheet}
-              onOpenDocs={() => {
-                closeSheet();
-                setDocsOpen(true);
-              }}
-            />
+            <StepList onNavigate={closeSheet} signEntry={signEntry} />
           </div>
         </SheetContent>
       </Sheet>
 
-      <UploadedDocsDrawer open={docsOpen} onOpenChange={setDocsOpen} />
+      <MissingDetailsDialog
+        problems={problems}
+        draft={draft}
+        onClose={closeProblems}
+        onGoTo={(step) => router.push(hrefFor(step))}
+      />
     </>
   );
 }

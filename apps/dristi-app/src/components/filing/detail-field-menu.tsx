@@ -21,6 +21,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTranslations } from "next-intl";
@@ -46,7 +47,9 @@ export function DetailFieldMenu({
   const [open, setOpen] = React.useState(false);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // Modal, so the list scrolls inside a window: a dialog's scroll lock otherwise eats
+    // the wheel on this portaled list (stakeholder review A12, 9 Dec 2026).
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -71,25 +74,33 @@ export function DetailFieldMenu({
                 ? t("detailFieldMenu_noFieldByThatName")
                 : `No ${noun} by that name.`}
             </CommandEmpty>
-            {groups.map((group) => (
-              <CommandGroup key={group.label} heading={translateText(t, group.label)}>
-                {group.fields.map((field) => (
-                  <CommandItem
-                    key={field.name}
-                    value={field.name}
-                    onSelect={() => {
-                      onPick(field);
-                      setOpen(false);
-                    }}
-                    className="flex-col items-start gap-0.5"
-                  >
-                    <span className="text-body-compact text-foreground">{field.name}</span>
-                    <span className="w-full truncate text-caption text-muted-foreground">
-                      {describe(field)}
-                    </span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+            {groups.map((group, index) => (
+              <React.Fragment key={group.label}>
+                {/* A hairline between sections, so each group reads as its own block. */}
+                {index > 0 ? <CommandSeparator /> : null}
+                <CommandGroup heading={translateText(t, group.label)}>
+                  {group.fields.map((field) => (
+                    <CommandItem
+                      key={field.name}
+                      value={field.name}
+                      onSelect={() => {
+                        onPick(field);
+                        setOpen(false);
+                      }}
+                    >
+                      {/* The two lines stack inside a block of their own: stacking the item
+                        itself also stacked the DS item's hidden check icon, an empty third
+                        row under every field (owner, 9 Dec 2026). */}
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-body-compact text-foreground">{field.name}</span>
+                        <span className="truncate text-caption text-muted-foreground">
+                          {describe(field)}
+                        </span>
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </React.Fragment>
             ))}
           </CommandList>
         </Command>

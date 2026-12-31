@@ -28,7 +28,7 @@ export const CASE_TYPE = {
   code: "s138",
   short: "S-138, NI Act",
   /** The case-type column's label (owner, 2026-10-08). */
-  label: "S138 of NIA",
+  label: "S-138, NI Act",
   title: "Section 138 of Negotiable Instruments Act",
   offence: "Section 138, Negotiable Instruments Act, 1881",
   /** "Complaint under …" — the screen-length form of the proceeding's title. */
@@ -46,9 +46,8 @@ export const PSS_CASE_TYPE = {
   code: "pss25",
   short: "S-25, PSS Act",
   /** The case-type column's label (owner, 2026-10-08). */
-  label: "S25 of PSA",
-  /** PSS-02's long title. */
-  title: "Section 25 of the Payment and Settlement Systems Act, 2007",
+  label: "S-25, PSS Act",
+  title: "Section 25 of Payment and Settlement Systems Act",
   offence: "options_section25PaymentAndSettlementSystems",
   /** "Complaint under …" — the complaint document's heading (T11). */
   proceedingTitleLong: "options_complaintUnderSection25OfThe",
@@ -188,6 +187,22 @@ export const RETURN_REASONS: Option[] = [
   { value: "stale-cheque", label: "Cheque post-dated / stale" },
 ];
 
+/**
+ * The local return-reason code mapped to the backend's `ReturnReason` enum value. Every
+ * design option now has a backend value (the enum gained `SIGNATURE_DIFFERS` and
+ * `AMOUNT_MISMATCH`), so an unknown code maps to `null` only as a defensive fallback.
+ */
+export const RETURN_REASON_VALUE: Record<string, string> = {
+  "funds-insufficient": "FUNDS_INSUFFICIENT",
+  "exceeds-arrangement": "EXCEEDS_ARRANGEMENT",
+  "account-closed": "ACCOUNT_CLOSED",
+  "payment-stopped": "PAYMENT_STOPPED_BY_DRAWER",
+  "refer-to-drawer": "REFER_TO_DRAWER",
+  "stale-cheque": "POST_DATED_OR_STALE",
+  "signature-differs": "SIGNATURE_DIFFERS",
+  "amount-mismatch": "AMOUNT_MISMATCH",
+};
+
 /** Reasons that squarely attract S-138 — anything else shows the check-applicability warning. */
 export const S138_SAFE_REASONS = new Set(["funds-insufficient", "exceeds-arrangement"]);
 
@@ -226,6 +241,16 @@ export const NATURE_OF_DEBT: Option[] = [
   { value: "other", label: "Other liability" },
 ];
 
+/** Local nature-of-debt code → backend `NatureOfDebt` enum value (every option maps). */
+export const NATURE_OF_DEBT_VALUE: Record<string, string> = {
+  loan: "LOAN_OR_ADVANCE_REPAYMENT",
+  goods: "GOODS_SUPPLIED",
+  services: "SERVICES_RENDERED",
+  business: "BUSINESS_OR_TRADE_TRANSACTION",
+  borrowed: "BORROWED_MONEY_REPAYMENT",
+  other: "OTHER_LIABILITY",
+};
+
 export const MODE_OF_SERVICE: Option[] = [
   { value: "rpad", label: "Registered post (RPAD)" },
   { value: "speed", label: "Speed post" },
@@ -234,6 +259,16 @@ export const MODE_OF_SERVICE: Option[] = [
   { value: "hand", label: "Hand delivery" },
   { value: "fax", label: "Fax" },
 ];
+
+/** Local mode-of-service code → backend `ModeOfService` enum value (every option maps). */
+export const MODE_OF_SERVICE_VALUE: Record<string, string> = {
+  rpad: "REGISTERED_POST",
+  speed: "SPEED_POST",
+  courier: "COURIER",
+  email: "EMAIL",
+  hand: "HAND_DELIVERY",
+  fax: "FAX",
+};
 
 export const NON_DELIVERY_REASONS: Option[] = [
   { value: "not-available", label: "Addressee not available" },
@@ -266,6 +301,12 @@ export const PAYMENT_STATUS: Option[] = [
 
 /* ───────────────────────────── ADR & prayer ────────────────────────── */
 
+/** Local payment-status code → the backend's `PaymentStatus` enum value. */
+export const PAYMENT_STATUS_VALUE: Record<"none" | "part", string> = {
+  none: "NO_PAYMENT_MADE",
+  part: "PART_PAYMENT",
+};
+
 export const INTERIM_RELIEF_TEMPLATE = [
   "<p>It is, therefore, most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
   "<p>Direct the Accused to pay interim compensation to the Complainant under Section 143A of the Negotiable Instruments Act, 1881, during the pendency of the trial, of a sum not exceeding 20% of the cheque amount, within 60 days of the order or such further period not exceeding 30 days as this Hon'ble Court may allow for sufficient cause shown.</p>",
@@ -280,25 +321,18 @@ export const FINAL_RELIEF_TEMPLATE = [
   "<p>(e) Grant such other and further relief(s) as this Hon'ble Court may deem fit and proper in the facts and circumstances of the case.</p>",
 ].join("");
 
-/**
- * PSS Act interim relief (brief §17, template 4 → `PRY-2`). The amount is left blank: which
- * amount the 20% is counted from is still open (brief Q-4).
- */
+/** The prayers of a Section 25 (PSS Act) complaint (PSS PRD §10, `PRY-2` and `PRY-3`). */
 export const PSS_INTERIM_RELIEF_TEMPLATE = [
   "<p>It is, therefore, most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
-  "<p>Direct the Accused to pay interim compensation to the Complainant under Section 143A of the Negotiable Instruments Act, 1881, read with Section 25(5) of the Payment and Settlement Systems Act, 2007, during the pendency of the trial, of a sum not exceeding 20% of the amount of the electronic funds transfer i.e. Rs. ______________, within 60 days of the order or such further period not exceeding 30 days as this Hon'ble Court may allow for sufficient cause shown.</p>",
+  "<p>Direct the Accused to pay interim compensation to the Complainant under Section 143A of the Negotiable Instruments Act, 1881, read with Section 25(5) of the Payment and Settlement Systems Act, 2007, during the pendency of the trial, of a sum not exceeding 20% of the amount of the electronic funds transfer, within 60 days of the order or such further period not exceeding 30 days as this Hon'ble Court may allow for sufficient cause shown.</p>",
 ].join("");
 
-/**
- * PSS Act final relief (brief §17, template 5 → `PRY-3`). The brief's "©" is "(c)"; the
- * interest rate is left for the filer.
- */
 export const PSS_FINAL_RELIEF_TEMPLATE = [
   "<p>It is most respectfully prayed that this Hon'ble Court may be pleased to:</p>",
   "<p>(a) Take cognizance of the offence committed by the Accused under Section 25 of the Payment and Settlement Systems Act, 2007;</p>",
   "<p>(b) Issue process/summons against the Accused;</p>",
   "<p>(c) Upon trial, convict and sentence the Accused under Section 25(1) of the said Act to imprisonment which may extend to two years, or with fine which may extend to twice the amount of the electronic funds transfer, or with both;</p>",
-  "<p>(d) Direct the Accused to pay compensation under Section 395 of the Bharatiya Nagarik Suraksha Sanhita, 2023, equal to the amount of the transfer with interest at ___% per annum from the date of dishonour;</p>",
+  "<p>(d) Direct the Accused to pay compensation under Section 395 of the Bharatiya Nagarik Suraksha Sanhita, 2023, equal to the amount of the transfer with interest at 6% per annum from the date of dishonour;</p>",
   "<p>(e) Grant such other relief as this Hon'ble Court deems fit.</p>",
 ].join("");
 
@@ -527,4 +561,18 @@ export function policeStationsFor(court: CourtId): string[] {
   return court === "punjab-haryana"
     ? [...POLICE_STATIONS, ...PUNJAB_AND_HARYANA_STATIONS]
     : POLICE_STATIONS;
+}
+
+/** Panchkula's pincodes all start 134 (Haryana). */
+const PANCHKULA_PIN = /^134\d{3}$/;
+
+/**
+ * The sandbox's suggestions for an address with this pincode. The backend lists the
+ * stations of the pincode's district; the sandbox has one list, so it offers that for any
+ * pincode, adding Panchkula only for an address in Panchkula. No pincode, no suggestions.
+ */
+export function policeStationsNear(pincode: string): string[] {
+  const pin = pincode.replace(/\D/g, "");
+  if (pin.length !== 6) return [];
+  return PANCHKULA_PIN.test(pin) ? policeStationsFor("punjab-haryana") : POLICE_STATIONS;
 }

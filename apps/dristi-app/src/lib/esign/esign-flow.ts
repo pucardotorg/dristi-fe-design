@@ -23,12 +23,20 @@ export type ProviderForm = {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** Whether a parsed address is on this computer (`URL.hostname` drops the port). */
+export function isLocalHost(url: URL): boolean {
+  return LOCAL_HOSTS.has(url.hostname);
+}
+
 /**
  * The form to post to the provider, or `null` when the address cannot be trusted with a
  * signing request: it must be https (http only on this machine, for a local backend's mock
- * provider), or a path in this app (the sandbox's stand-in page).
+ * provider), or a path in this app (the sandbox's stand-in page). Payments post their
+ * gateway form through it too.
  */
-export function providerForm(request: SigningRequest): ProviderForm | null {
+export function providerForm(
+  request: Pick<SigningRequest, "url" | "method" | "fields">,
+): ProviderForm | null {
   const url = request.url.trim();
   if (url.startsWith("/") && !url.startsWith("//")) {
     return { action: url, method: request.method, entries: Object.entries(request.fields) };
@@ -40,8 +48,7 @@ export function providerForm(request: SigningRequest): ProviderForm | null {
     return null;
   }
   const secure =
-    parsed.protocol === "https:" ||
-    (parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.host.split(":")[0]));
+    parsed.protocol === "https:" || (parsed.protocol === "http:" && isLocalHost(parsed));
   if (!secure) return null;
   return { action: parsed.href, method: request.method, entries: Object.entries(request.fields) };
 }

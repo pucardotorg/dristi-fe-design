@@ -41,10 +41,9 @@ describe("a PSS Act draft's list of documents (brief §8)", () => {
     assert.deepEqual(names(pssDraft()), [
       "Debit mandate *",
       "Return memo *",
-      "Demand notice *",
-      "Proof of dispatch of demand notice (postal receipt) *",
-      "Proof of delivery of demand notice (AD card)",
-      "Reply to the demand notice",
+      "Legal demand notice *",
+      "Proof of dispatch of demand notice *",
+      "Proof of delivery of demand notice (AD card or tracking report)",
       "Loan account statement",
       "Loan agreement or sanction letter",
     ]);
@@ -75,15 +74,10 @@ describe("a PSS Act draft's list of documents (brief §8)", () => {
 
   it("asks an institution complainant for the representative's authority (DCM-P3)", () => {
     const draft = pssDraft();
-    assert.deepEqual(names(draft, "complainant-1"), [
-      "Identity proof: complainant *",
-      "Power of attorney",
-      "Vakalatnama *",
-    ]);
+    assert.deepEqual(names(draft, "complainant-1"), ["ID card *", "Vakalatnama *"]);
     draft.complainants[0].type = "institution";
     assert.deepEqual(names(draft, "complainant-1"), [
-      "Identity proof: complainant *",
-      "Power of attorney",
+      "ID card *",
       "Authority of the representative *",
       "Vakalatnama *",
     ]);

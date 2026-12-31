@@ -35,7 +35,7 @@ function fakeApi() {
       calls.push({ method: "add" });
       return { caseEvidenceId: `ev-${seq}`, evidenceType: "LEGAL_DEMAND_NOTICE", ordinal: seq };
     },
-    async updateEvidence(id: string): Promise<SavedEvidence> {
+    async updateEvidence(_caseId: string, id: string): Promise<SavedEvidence> {
       calls.push({ method: "update", id });
       return { caseEvidenceId: id, evidenceType: "LEGAL_DEMAND_NOTICE", ordinal: 1 };
     },
@@ -91,7 +91,7 @@ describe("saveOneNotice", () => {
         calls.push("add");
         return { caseEvidenceId: "ev-new", evidenceType: "LEGAL_DEMAND_NOTICE", ordinal: 1 };
       },
-      async updateEvidence(id: string): Promise<SavedEvidence> {
+      async updateEvidence(_caseId: string, id: string): Promise<SavedEvidence> {
         calls.push(`update:${id}`);
         throw new ApiError({ kind: "http", status: 404, message: "gone" });
       },
@@ -117,7 +117,7 @@ describe("removeNoticeEvidence", () => {
 
     const deleted: string[] = [];
     const delApi = {
-      async deleteEvidence(id: string) {
+      async deleteEvidence(_caseId: string, id: string) {
         deleted.push(id);
       },
     };
@@ -134,7 +134,7 @@ describe("removeNoticeEvidence", () => {
 
     const deleted: string[] = [];
     const delApi = {
-      async deleteEvidence(id: string) {
+      async deleteEvidence(_caseId: string, id: string) {
         deleted.push(id);
       },
     };

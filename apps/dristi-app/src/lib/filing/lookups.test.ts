@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pinLookupFill } from "./lookups";
+import { pinLookupFill, pinMissClear } from "./lookups";
 
 const STATES = ["Karnataka", "Delhi", "Tamil Nadu"] as const;
 const hit = (pin: string, district: string, state: string) => ({ pin, district, state });
@@ -82,4 +82,26 @@ test("matches the state spelling case- and space-insensitively", () => {
     STATES,
   );
   assert.equal(fill?.state, "Tamil Nadu");
+});
+
+test("an unknown pincode clears what the previous lookup filled", () => {
+  const filled = { pin: "134003", district: true, state: true };
+  assert.deepEqual(pinMissClear({ district: "Ambala", state: "Haryana" }, filled, "999999"), {
+    district: "",
+    state: "",
+  });
+});
+
+test("an unknown pincode leaves what the filer typed or picked", () => {
+  const filled = { pin: "134003", district: true, state: false };
+  assert.deepEqual(pinMissClear({ district: "Ambala", state: "Punjab" }, filled, "999999"), {
+    district: "",
+    state: "Punjab",
+  });
+});
+
+test("an unknown pincode clears nothing when no lookup filled the address", () => {
+  assert.equal(pinMissClear({ district: "Ambala", state: "Haryana" }, null, "999999"), null);
+  const typedOver = { pin: "134003", district: false, state: false };
+  assert.equal(pinMissClear({ district: "X", state: "Y" }, typedOver, "999999"), null);
 });

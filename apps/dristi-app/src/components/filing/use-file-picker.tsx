@@ -3,9 +3,14 @@
 import * as React from "react";
 
 export const ACCEPTED_TYPES = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+/** The upload cap. A stand-in nobody has confirmed (`docs/product/open-questions.md`). */
+export const MAX_UPLOAD_MB = 15;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
 export type PickError = "type" | "size";
+
+/** The chosen file, or why it was refused — with the refused file, to name it. */
+export type PickHandler = (file: File | null, error?: PickError, refused?: File) => void;
 
 /**
  * One hidden `<input type="file">` for a whole screen. `pick(cb)` opens the OS chooser
@@ -14,9 +19,9 @@ export type PickError = "type" | "size";
  */
 export function useFilePicker() {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const handler = React.useRef<((file: File | null, error?: PickError) => void) | null>(null);
+  const handler = React.useRef<PickHandler | null>(null);
 
-  const pick = React.useCallback((cb: (file: File | null, error?: PickError) => void) => {
+  const pick = React.useCallback((cb: PickHandler) => {
     handler.current = cb;
     const el = inputRef.current;
     if (!el) return;
@@ -34,8 +39,8 @@ export function useFilePicker() {
       file.type.startsWith("image/") ||
       file.type === "application/pdf" ||
       /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name);
-    if (!okType) return cb(null, "type");
-    if (file.size > MAX_UPLOAD_BYTES) return cb(null, "size");
+    if (!okType) return cb(null, "type", file);
+    if (file.size > MAX_UPLOAD_BYTES) return cb(null, "size", file);
     cb(file);
   }, []);
 
