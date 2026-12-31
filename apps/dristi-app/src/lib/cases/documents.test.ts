@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { documentsFile, documentTypeShown, withProvisionalIds } from "./documents";
+import {
+  documentsFile,
+  documentTypeShown,
+  evidenceNumberShown,
+  withProvisionalIds,
+} from "./documents";
 import { SandboxCasesRepository } from "./data/sandbox";
 import { findCaseRecord } from "./party-cases";
 
@@ -20,6 +25,21 @@ describe("A document's number is the id it was stored under (DOC-15)", () => {
     assert.doesNotMatch(numbered.provisionalId ?? "", /^DOC-/);
     assert.equal(unnumbered.provisionalId, null);
     assert.equal(bondRow.provisionalId, null);
+  });
+});
+
+describe("The Exhibit number column holds only the exhibit number (DOC-18)", () => {
+  it("is blank until the document is marked, never the document number", () => {
+    const record = findCaseRecord("c-1001");
+    assert.ok(record);
+    const [stored] = withProvisionalIds(
+      documentsFile(record).documents.filter(
+        (document) => document.submissionStatus === "submitted" && document.type !== "bail-bond",
+      ),
+    );
+    assert.ok(stored?.provisionalId);
+    assert.equal(evidenceNumberShown({ ...stored, evidenceNumber: null }), null);
+    assert.equal(evidenceNumberShown({ ...stored, evidenceNumber: "Ex. P-1" }), "Ex. P-1");
   });
 });
 
