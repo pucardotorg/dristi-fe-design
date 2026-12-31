@@ -8,7 +8,6 @@
 
 import * as React from "react";
 
-import { NATIVELY_DIGITAL } from "@/lib/filing/config";
 import { toLongDate } from "@/lib/filing/format";
 import { CASE_TYPE, COURT, PSS_CASE_TYPE, RETURN_REASONS } from "@/lib/filing/options";
 import type { FilingDraft } from "@/lib/filing/types";

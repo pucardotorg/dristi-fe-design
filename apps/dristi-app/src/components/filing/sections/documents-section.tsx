@@ -19,25 +19,10 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { LockIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { uid } from "@/lib/filing/blank";
-import { targetForRow, unsavedRows } from "@/lib/filing/case-documents";
-import { formatBytes } from "@/lib/filing/files";
-import { documentsProgress, findDocumentRow } from "@/lib/filing/selectors";
-import { useFiling } from "@/lib/filing/store";
-import { useCaseDocuments } from "@/lib/filing/use-case-documents";
-import { useFilingSettings } from "@/lib/filing/use-filing-settings";
-import { notify } from "@/components/feedback";
-import { useFieldPolicy } from "@/components/filing/field-policy";
-import type { CaseDocument, DocumentGroup } from "@/lib/filing/types";
-import { REGISTER_CARDS_ONLY, REGISTER_TABLE_ONLY } from "@/components/cases/register-layout";
-import { cn } from "@/lib/utils";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
   checklistProgress,
   documentChecklist,
@@ -48,6 +33,7 @@ import { documentsLocked } from "@/lib/filing/sign-readiness";
 import { useFiling } from "@/lib/filing/store";
 import { defectState } from "@/lib/tasks/defects";
 import { cn } from "@/lib/utils";
+import { notify } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { SlotRow } from "@/components/filing/documents/slot-row";
 import { NamingRow, type Naming } from "@/components/filing/documents/naming-row";
@@ -69,19 +55,18 @@ export function DocumentsSection() {
   const { draft, hrefFor } = useFiling();
   const correction = useCorrection();
   const locked = documentsLocked(draft);
+  const router = useRouter();
+  /* Bulk filing's setup (`guideMissing`): its own heading, and Continue holds until every
+     required document is in, since each case is created from these. */
+  const guide = useFieldPolicy()?.guideMissing === true;
 
   // A host may show only some of the list's groups (bulk filing: the complainants').
   const showGroup = useFieldPolicy()?.documentGroups;
-  const groups = showGroup ? draft.documents.filter((g) => showGroup(g.id)) : draft.documents;
-  const { remaining } = documentsProgress(groups);
-  const { pick, input } = useFilePicker();
-  const { attachFile, clearFile, discard, updateDetails, retry } = useCaseDocuments();
-  // Asked only where the state switches it on (public configuration).
-  const { nativelyDigital } = useFilingSettings();
-  // On a device without this draft's checklist, put the case's documents back in it.
-  const unsaved = unsavedRows(draft, groups);
-  /** A custom row's name as it was when its field took focus, to save only a change. */
-  const nameOnFocus = React.useRef("");
+  const slots = useDocumentSlots();
+  const groups = documentChecklist(draft).filter((g) => !showGroup || showGroup(g.id));
+  const { done, total } = checklistProgress(
+    showGroup ? { documents: draft.documents.filter((g) => showGroup(g.id)) } : draft,
+  );
 
   const [viewing, setViewing] = React.useState<string | null>(null);
   const [naming, setNaming] = React.useState<Naming | null>(null);
@@ -166,7 +151,16 @@ export function DocumentsSection() {
       {slots.live}
       <FilingMain sourceOpen={!!viewing}>
         <div className="flex flex-col gap-2">
-          <FilingPageHeader title={t("documentsSection_documents")} />
+          {guide ? (
+            /* Bulk's setup: the sub-step's own name (audit rule 2), and what these papers
+               are for, since every other document is added per case (BLK-05). */
+            <FilingPageHeader
+              title="Documents for every case"
+              description="These go on every case in the batch. Each case's own documents are added after the batch is created."
+            />
+          ) : (
+            <FilingPageHeader title={t("documentsSection_documents")} />
+          )}
           {/* Without it, rows with no controls would read as broken. */}
           {locked ? (
             <p className="flex items-center gap-2 text-body-compact text-muted-foreground">
@@ -176,160 +170,58 @@ export function DocumentsSection() {
           ) : null}
         </div>
 
-        {nativelyDigital ? (
-          <SectionNotice variant="neutral">
-            {t.rich("documentsSection_tickNativelyDigitalForAnOriginal", {
-              strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
-            })}
-          </SectionNotice>
-        ) : null}
-
-        {unsaved.length > 0 ? (
-          <UnsavedNotice
-            labels={unsaved.map((u) => u.label)}
-            error={unsaved[0].error}
-            noun="file"
-            onRetry={() => retry(unsaved)}
-          />
-        ) : null}
-
-        {groups.map((group) => (
-          <section key={group.id} className="flex flex-col gap-3">
-            <h2 className="text-title-s font-semibold">{group.title}</h2>
-
-            <div className={cn(PANEL_CLASS, "rounded-xl border bg-card")}>
-              {/* Phone and upright tablet: a list. The table's fixed columns need about
-                  830px before the name gets any room; under that they overlapped. */}
-              <ul className={cn(REGISTER_CARDS_ONLY, "divide-y divide-hairline")}>
-                {group.docs.map((doc, index) => {
-                  const cells = docCells(doc, index, group);
-                  return (
-                    /* Phone: the three parts stack. Upright tablet (from `sm`): one row per
-                       document, the name on the left, then "Natively digital", then
-                       the file or Upload in a fixed column on the right, so the list
-                       reads across like the table it stands in for and a row is 64px,
-                       not 140. */
-                    <li
-                      key={doc.id}
-                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-6 sm:py-3"
-                    >
-                      {/* The name leads, numbered as the court's list numbers it. */}
-                      <div className="flex min-w-0 items-start gap-2 sm:flex-1">
-                        <span className="flex h-10 shrink-0 items-center text-body-compact tabular-nums text-muted-foreground">
-                          {index + 1}.
-                        </span>
-                        <div className="min-w-0 flex-1">{cells.name}</div>
-                        {!doc.file && doc.custom ? cells.actions : null}
-                      </div>
-
-                      {doc.file ? (
-                        /* The upload step's filled pill: the file, then what can be done
-                           to it, in one sunken row. */
-                        <div className="flex items-center gap-1 rounded-lg bg-surface-sunken py-1 pr-1 pl-3 sm:order-last sm:w-64 sm:shrink-0">
-                          <div className="min-w-0 flex-1">{cells.file}</div>
-                          {cells.actions}
-                        </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          // Edge to edge on a phone; on a tablet it fills the row's
-                          // right-hand column, the same width a filed document takes.
-                          className="w-full sm:order-last sm:w-64 sm:shrink-0"
-                          onClick={() => uploadDoc(doc.id)}
-                          aria-label={`Upload ${doc.name || `row ${index + 1}`}`}
-                        >
-                          <UploadIcon data-icon="inline-start" aria-hidden />
-                          {t("documentsSection_upload")}
-                        </Button>
-                      )}
-
-                      {nativelyDigital ? (
-                        <label className="flex shrink-0 items-center gap-2 text-body-compact text-muted-foreground">
-                          {cells.digital}
-                          {t("documentsSection_nativelyDigital")}
-                        </label>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className={cn(REGISTER_TABLE_ONLY, "overflow-x-auto")}>
-                <Table className="min-w-3xl table-fixed">
-                  {/* Fixed column widths so the three groups line up as one list. */}
-                  <colgroup>
-                    <col className="w-16" />
-                    <col />
-                    <col className="w-72" />
-                    {nativelyDigital ? <col className="w-40" /> : null}
-                    <col className="w-28" />
-                  </colgroup>
-                  <TableHeader>
-                    <TableRow className="border-hairline">
-                      <TableHead className="px-4">{t("documentsSection_slNo")}</TableHead>
-                      <TableHead>{t("documentsSection_documentName")}</TableHead>
-                      <TableHead>{t("documentsSection_file")}</TableHead>
-                      {nativelyDigital ? (
-                        <TableHead className="text-center">
-                          <span className="inline-flex items-center gap-1">
-                            {t.rich("documentsSection_nativelyDigitalTickOnlyForOriginal", {
-                              labeltip: (chunks) => <LabelTip>{chunks}</LabelTip>,
-                            })}
-                          </span>
-                        </TableHead>
-                      ) : null}
-                      <TableHead className="px-4 text-right">
-                        {t("documentsSection_actions")}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-
-                  <TableBody>
-                    {group.docs.map((doc, index) => {
-                      const cells = docCells(doc, index, group);
-                      return (
-                        <TableRow key={doc.id} className="border-hairline">
-                          <TableCell className="px-4 py-2 align-middle text-muted-foreground tabular-nums">
-                            {index + 1}
-                          </TableCell>
-
-                          <TableCell className="py-2 align-middle whitespace-normal">
-                            {cells.name}
-                          </TableCell>
-
-                          <TableCell className="py-2 align-middle whitespace-normal">
-                            {cells.file}
-                          </TableCell>
-
-                          {nativelyDigital ? (
-                            <TableCell className="py-2 text-center align-middle">
-                              {cells.digital}
-                            </TableCell>
-                          ) : null}
-
-                          <TableCell className="px-4 py-2 align-middle">{cells.actions}</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-
-              <div className="border-t border-hairline p-2">
-                <Button type="button" variant="ghost" onClick={() => addOtherDoc(group.id)}>
-                  <PlusIcon data-icon="inline-start" aria-hidden />
-                  {t("documentsSection_addOtherDocument")}
-                </Button>
-              </div>
-            </div>
-          </section>
-        ))}
+        {groups.map((g) => {
+          const items = g.items.map((x) => row(x, g.kind === "complainant")).filter(Boolean);
+          const adding = canAddOther;
+          if (!items.length && !adding) return null;
+          return (
+            <FormCard key={g.id} title={title(g)} contentClassName="gap-3">
+              {items}
+              {adding ? (
+                naming && naming.id === null && naming.group === g.id ? (
+                  <NamingRow
+                    naming={naming}
+                    onChange={(value) => setNaming({ ...naming, value })}
+                    onCancel={() => setNaming(null)}
+                    // The row stays until a file is taken, so a refusal is said on it.
+                    onSave={() => slots.addOther(naming.value, g.id, () => setNaming(null))}
+                    isNew
+                    slots={slots}
+                  />
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-start max-sm:h-11 max-sm:w-full"
+                    onClick={() => setNaming({ id: null, group: g.id, value: "" })}
+                  >
+                    <PlusIcon data-icon="inline-start" aria-hidden />
+                    {t("documentsSection_addOtherDocument")}
+                  </Button>
+                )
+              ) : null}
+            </FormCard>
+          );
+        })}
       </FilingMain>
 
       <FilingFooter
         backHref={hrefFor("witnesses")}
-        continueHref={hrefFor("affidavit")}
+        continueHref={guide ? undefined : hrefFor("affidavit")}
+        onContinue={
+          guide
+            ? () => {
+                if (total > 0 && done < total) {
+                  notify.warning(
+                    t("missingFields_countDocumentsLeft", { count: String(total - done) }),
+                  );
+                  goToFirstMissingSlot();
+                  return;
+                }
+                router.push(hrefFor("affidavit"));
+              }
+            : undefined
+        }
         // Said as every step's pill says it, "N … left", not as a share done (2026-12-11).
         pill={
           total > 0 && done < total ? (
@@ -342,50 +234,18 @@ export function DocumentsSection() {
         }
       />
 
-      <FilePreviewDialog
-        file={previewFile}
-        label={previewDoc?.name || t("documentsSection_thisDocument")}
-        caseId={draft.caseId}
-        onClose={() => setPreviewId(null)}
-        onReplace={() => {
-          if (previewId) uploadDoc(previewId);
-        }}
-        onDelete={() => {
-          if (previewId) askRemoveDoc(previewId);
-        }}
-      >
-        {previewDoc?.quality === "bad" ? (
-          <Alert variant="warning">
-            <TriangleAlertIcon aria-hidden />
-            <AlertDescription>
-              {t("documentsSection_thisScanLooksBlurryOrCropped")}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {previewDoc?.quality === "good" ? (
-          <Alert variant="success">
-            <CheckIcon aria-hidden />
-            <AlertDescription>
-              {t("documentsSection_thisDocumentIsClearAndReadable")}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-      </FilePreviewDialog>
-
-      <ConfirmDialog
-        note={t("documentsSection_thisCannotBeUndone")}
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={`Remove ${deleteTarget?.name || "this document"}`}
-        description={
-          deleteTarget?.hasFile
-            ? t("documentsSection_areYouSureYouWantTo")
-            : t("documentsSection_areYouSureYouWantToRemove")
-        }
-        confirmLabel={t("documentsSection_yesRemove")}
-        onConfirm={() => {
-          setDeleteOpen(false);
-          if (deleteTarget) removeDoc(deleteTarget.id);
+      {/* The thumbnail opens the section panel's viewer beside the list: the same
+          Replace and Remove, not a second list. */}
+      <SourcePanel
+        viewer
+        items={all.filter((x) => x.file)}
+        slots={slots}
+        accessOf={() => (locked || correction ? "read" : "edit")}
+        activeId={viewing}
+        onActiveChange={setViewing}
+        open={!!viewing}
+        onOpenChange={(open) => {
+          if (!open) setViewing(null);
         }}
       />
     </>

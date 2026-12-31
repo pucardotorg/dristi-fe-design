@@ -19,7 +19,7 @@ describe("caseTypeNames", () => {
   it("names a PSS Act draft by the brief's short title (PSS-02)", () => {
     const names = caseTypeNames("pss25");
     assert.equal(names.short, "S-25, PSS Act");
-    assert.equal(names.label, "S25 of PSA");
+    assert.equal(names.label, "S-25, PSS Act");
   });
 
   it("names a Section 138 draft as before", () => {

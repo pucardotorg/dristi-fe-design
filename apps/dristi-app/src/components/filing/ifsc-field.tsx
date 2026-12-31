@@ -151,7 +151,7 @@ export function IfscField({
 
   return (
     <FormField
-      label={t("ifscField_ifscCode")}
+      label={label ?? t("ifscField_ifscCode")}
       name="ifsc"
       required
       tip={tip}

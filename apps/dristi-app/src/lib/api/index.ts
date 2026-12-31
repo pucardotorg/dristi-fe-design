@@ -7,14 +7,17 @@ export {
   API_BASE_PATH,
   createApiClient,
   DEFAULT_TIMEOUT_MS,
+  subscribeToHttpErrors,
   type ApiClient,
   type ApiClientConfig,
   type ApiResponse,
+  type FailedRequest,
   type HttpMethod,
   type Query,
   type RequestOptions,
 } from "./client";
 export { type Page, type ResponseMeta } from "./envelope";
+export { toProxyUrl } from "./paths";
 export {
   ApiError,
   isApiError,

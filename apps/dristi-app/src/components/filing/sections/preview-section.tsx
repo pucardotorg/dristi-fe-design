@@ -15,7 +15,7 @@ import { CheckIcon, PencilLineIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { joinDot } from "@/lib/filing/format";
-import { CASE_TYPE, COURT } from "@/lib/filing/options";
+import { CASE_TYPE, COURT, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { useProfile } from "@/lib/filing/profile";
 import { sectionComplete, signatories, witnessEntered } from "@/lib/filing/selectors";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
@@ -731,12 +731,20 @@ export function PreviewSection() {
             <FormCard title={t("previewSection_filingSummary")}>
               <KeyValues
                 rows={[
-                  { term: t("previewSection_offence"), value: CASE_TYPE.offence },
-                  { term: t("previewSection_court"), value: courtText(COURT.name) },
                   {
-                    term: t("previewSection_totalChequeAmount"),
-                    value: totalChequeText(draft),
+                    term: t("previewSection_offence"),
+                    value: pss ? t(PSS_CASE_TYPE.offence) : CASE_TYPE.offence,
                   },
+                  { term: t("previewSection_court"), value: courtText(COURT.name) },
+                  pss
+                    ? {
+                        term: t("previewSection_totalTransferAmount"),
+                        value: totalTransferText(draft),
+                      }
+                    : {
+                        term: t("previewSection_totalChequeAmount"),
+                        value: totalChequeText(draft),
+                      },
                   { term: t("previewSection_amountClaimed"), value: amountClaimedText(draft) },
                 ]}
               />
@@ -837,31 +845,80 @@ export function PreviewSection() {
             </PreviewCard>
 
             <PreviewCard id={cardId("cheque")} incomplete={!done("cheque")}>
-              <FormCard
-                title={t("previewSection_chequeReturnMemo")}
-                action={
-                  <CardActions
-                    complete={done("cheque")}
-                    section="cheque and return memo"
-                    onEdit={() => review("cheque")}
-                    fixHref={fixHref("cheque")}
-                  />
-                }
-              >
-                {cheques.map((c) => (
+              {pss ? (
+                /* A PSS Act draft: the mandate once, then each failed debit (brief §8). */
+                <FormCard
+                  title={t("previewSection_mandateFailedDebit")}
+                  action={
+                    <CardActions
+                      complete={done("cheque")}
+                      section="mandate and failed debit"
+                      onEdit={() => review("cheque")}
+                      fixHref={fixHref("cheque")}
+                    />
+                  }
+                >
                   <SubBlock
-                    key={c.key}
-                    title={c.label}
+                    title={t("previewSection_mandate")}
                     rows={[
-                      { term: t("previewSection_amount"), value: c.amount },
-                      { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
-                      { term: t("previewSection_drawersBank"), value: c.drawerBank },
-                      { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
-                      { term: t("previewSection_returned"), value: c.returned },
+                      { term: t("previewSection_typeUmrn"), value: mandate.typeAndUmrn },
+                      { term: t("previewSection_dateOfMandate"), value: mandate.date },
+                      { term: t("previewSection_loanAgreementNumber"), value: mandate.loanNumber },
+                      { term: t("previewSection_accusedsBank"), value: mandate.accusedBank },
+                      { term: t("previewSection_mandateFiled"), value: mandate.filed },
+                      ...(mandate.notFiledReason
+                        ? [
+                            {
+                              term: t("previewSection_reasonNotFiled"),
+                              value: mandate.notFiledReason,
+                            },
+                          ]
+                        : []),
                     ]}
                   />
-                ))}
-              </FormCard>
+                  {debits.map((d) => (
+                    <SubBlock
+                      key={d.key}
+                      title={d.label}
+                      rows={[
+                        { term: t("previewSection_amount"), value: d.amount },
+                        {
+                          term: t("previewSection_presentedDishonoured"),
+                          value: d.presentedAndDishonoured,
+                        },
+                        { term: t("previewSection_bankInformed"), value: d.informedDate },
+                        { term: t("previewSection_reason"), value: d.returnReason },
+                      ]}
+                    />
+                  ))}
+                </FormCard>
+              ) : (
+                <FormCard
+                  title={t("previewSection_chequeReturnMemo")}
+                  action={
+                    <CardActions
+                      complete={done("cheque")}
+                      section="cheque and return memo"
+                      onEdit={() => review("cheque")}
+                      fixHref={fixHref("cheque")}
+                    />
+                  }
+                >
+                  {cheques.map((c) => (
+                    <SubBlock
+                      key={c.key}
+                      title={c.label}
+                      rows={[
+                        { term: t("previewSection_amount"), value: c.amount },
+                        { term: t("previewSection_chequeNoDate"), value: c.numberAndDate },
+                        { term: t("previewSection_drawersBank"), value: c.drawerBank },
+                        { term: t("previewSection_drawersAccountNumber"), value: c.accountNumber },
+                        { term: t("previewSection_returned"), value: c.returned },
+                      ]}
+                    />
+                  ))}
+                </FormCard>
+              )}
             </PreviewCard>
 
             <PreviewCard id={cardId("demand")} incomplete={!done("demand")}>
@@ -906,10 +963,12 @@ export function PreviewSection() {
               >
                 <KeyValues
                   rows={[
-                    {
-                      term: t("previewSection_chequePresentedBy"),
-                      value: jurisdiction.presentedBy,
-                    },
+                    pss
+                      ? { term: t("previewSection_complainantsBank"), value: jurisdiction.bank }
+                      : {
+                          term: t("previewSection_chequePresentedBy"),
+                          value: jurisdiction.presentedBy,
+                        },
                     { term: t("previewSection_policeStation"), value: jurisdiction.police },
                     { term: t("previewSection_causeOfAction"), value: jurisdiction.causeDate },
                     {
@@ -1157,16 +1216,6 @@ export function PreviewSection() {
         file={previewDoc?.file ?? null}
         label={previewDoc?.label ?? ""}
         onClose={() => setPreviewDoc(null)}
-      />
-
-      {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}
-      <SignGateDialog
-        open={!!finish}
-        onOpenChange={(open) => {
-          if (!open) setFinish(null);
-        }}
-        sections={finish?.sections ?? []}
-        unplaced={finish?.unplaced ?? []}
       />
 
       {/* ── Continue to sign was refused: what is left, as the steps menu says it ── */}

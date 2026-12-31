@@ -443,6 +443,15 @@ describe("signing in the sandbox", () => {
     await rejectsWith(api.recordSignature(caseId, participantId, "signed-file-2"), 409);
   });
 
+  it("answers a seeded sample draft, which has no case, with the sample PDF", async (t) => {
+    const api = sandbox();
+    const pdf = new Blob(["%PDF-"], { type: "application/pdf" });
+    t.mock.method(globalThis, "fetch", async () => new Response(pdf));
+    const got = await api.getComplaintPdf("sample-draft-7");
+    assert.equal(got.type, "application/pdf");
+    await rejectsWith(api.getComplaintPdf("not-a-case"), 404);
+  });
+
   const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
 
   it("signs on paper: switch, then the upload alone signs everyone", async () => {

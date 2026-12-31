@@ -17,7 +17,7 @@ import { PlusIcon } from "lucide-react";
 import { jurisdictionCopy } from "@/lib/filing/content";
 import { jurisdictionDetails } from "@/lib/filing/details";
 import { toDisplayDate, toLongDate } from "@/lib/filing/format";
-import { limitationView, noticeServiceDate } from "@/lib/filing/selectors";
+import { futureServedNotice, limitationView, noticeServiceDate } from "@/lib/filing/selectors";
 import { neighbours } from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useContinue } from "@/lib/filing/use-continue";
@@ -131,14 +131,15 @@ export function JurisdictionSection() {
       <IfscField
         value={j.ifsc}
         onChange={editIfsc}
-        onFetched={(hit) =>
+        onFetched={(hit) => {
           update((d) => {
             d.jurisdiction.ifsc = hit.ifsc;
             d.jurisdiction.payeeBankName = hit.bank;
             d.jurisdiction.payeeBankBranch = hit.branch;
             d.jurisdiction.payeeFetched = true;
-          })
-        }
+          });
+          saveChoice();
+        }}
         fetched={j.payeeFetched}
         label={pss ? t("jurisdictionSection_ifscCodeOfThePayees") : undefined}
         tip={
@@ -171,12 +172,10 @@ export function JurisdictionSection() {
           name="payeePolice"
           required
         >
-          <ComboField
+          <PoliceStationCombo
             value={j.payeePolice}
             onChange={(v: string) => set("payeePolice", v)}
-            items={stations}
-            placeholder={t("jurisdictionSection_searchStations")}
-            emptyLabel={t("jurisdictionSection_noStationByThatName")}
+            onSelect={saveChoice}
             ariaLabel={t("jurisdictionSection_policeStationOfBankBranch")}
           />
         </FormField>
@@ -198,35 +197,24 @@ export function JurisdictionSection() {
             title={t("jurisdictionSection_complainantsBank")}
             description={t("jurisdictionSection_theComplainantsBranchWhereTheTransfer")}
           >
-            <YesNoSegmented
-              value={j.deposited}
-              onValueChange={(v) => choose("deposited", v)}
-              ariaLabel={t("jurisdictionSection_didThePayeeDepositTheCheque")}
-            />
-          </FormField>
-
-          <SectionNotice variant="info">
-            {t("jurisdictionSection_jurisdictionFollowsTheBranchWhereThe")}
-          </SectionNotice>
-
-          {j.deposited === "yes" ? (
-            <>
-              <FormSubhead>{t("jurisdictionSection_payeeComplainantBankDetails")}</FormSubhead>
-              <IfscField
-                value={j.ifsc}
-                onChange={editIfsc}
-                onFetched={(hit) => {
-                  update((d) => {
-                    d.jurisdiction.ifsc = hit.ifsc;
-                    d.jurisdiction.payeeBankName = hit.bank;
-                    d.jurisdiction.payeeBankBranch = hit.branch;
-                    d.jurisdiction.payeeFetched = true;
-                  });
-                  saveChoice();
-                }}
-                fetched={j.payeeFetched}
-                tip={t("jurisdictionSection_the11CharacterCodeOfThe")}
-                placeholder={t("jurisdictionSection_eGHdfc0000512")}
+            {payeeBank}
+          </FormCard>
+        ) : (
+          /* Cheque presentation */
+          <FormCard
+            title={t("jurisdictionSection_chequePresentation")}
+            description={t("jurisdictionSection_whereTheChequeWasPresentedDecides")}
+          >
+            <FormField
+              asGroup
+              name="deposited"
+              label={t("jurisdictionSection_didThePayeeComplainantDepositThe")}
+              tip={t("jurisdictionSection_ifThePayeeDepositedItJurisdiction")}
+            >
+              <YesNoSegmented
+                value={j.deposited}
+                onValueChange={(v) => choose("deposited", v)}
+                ariaLabel={t("jurisdictionSection_didThePayeeDepositTheCheque")}
               />
             </FormField>
 
@@ -247,31 +235,16 @@ export function JurisdictionSection() {
                   required
                 >
                   <PoliceStationCombo
-                    value={j.payeePolice}
-                    onChange={(v: string) => set("payeePolice", v)}
+                    value={j.drawerPolice}
+                    onChange={(v: string) => set("drawerPolice", v)}
                     onSelect={saveChoice}
-                    ariaLabel={t("jurisdictionSection_policeStationOfBankBranch")}
+                    ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
                   />
                 </FormField>
               </HalfWidth>
-            </>
-          ) : (
-            <HalfWidth>
-              <FormField
-                label={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
-                name="drawerPolice"
-                required
-              >
-                <PoliceStationCombo
-                  value={j.drawerPolice}
-                  onChange={(v: string) => set("drawerPolice", v)}
-                  onSelect={saveChoice}
-                  ariaLabel={t("jurisdictionSection_policeStationOfDrawerAccusedBank")}
-                />
-              </FormField>
-            </HalfWidth>
-          )}
-        </FormCard>
+            )}
+          </FormCard>
+        )}
 
         {/* Other complaints between the same parties */}
         <FormCard title={t(copy.otherTitle)}>
@@ -279,7 +252,7 @@ export function JurisdictionSection() {
             <YesNoSegmented
               value={j.otherPending}
               onValueChange={(v) => choose("otherPending", v)}
-              ariaLabel={t("jurisdictionSection_anyOtherChequeDishonourComplaintPending")}
+              ariaLabel={t(copy.otherAria)}
             />
           </FormField>
 

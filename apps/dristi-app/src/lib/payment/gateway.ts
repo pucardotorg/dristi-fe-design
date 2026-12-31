@@ -9,9 +9,11 @@ import type { PaymentResult } from "@/lib/tasks/types";
  * payment because of a setup problem on our side (`refused`, E06014). None of the last
  * three reaches the bank, so nothing is taken. Only `offline` is the payer's to fix;
  * trying again can work after `unreachable`, but `refused` fails the same way until the
- * backend is fixed.
+ * backend is fixed. `paid-not-filed` is paid, but the backend could not file the case
+ * yet (its scrutiny or court-routing rules refused it).
  */
-export type GatewayAnswer = PaymentResult | "cancelled" | "offline" | "unreachable" | "refused";
+export type GatewayAnswer =
+  PaymentResult | "cancelled" | "offline" | "unreachable" | "refused" | "paid-not-filed";
 
 /** An answer that did not pay the bill and leaves it to pay again. */
 export type UnpaidAnswer = Extract<

@@ -93,7 +93,11 @@ export function FilingFooter({
   const inCorrection = useInCorrection();
   // What is still empty on the screen, as the way to it, in the floating pill.
   const missingFields = useMissingFields();
-  if (missingFields && missingFields.count > 0 && pill === undefined) {
+  if (
+    missingFields &&
+    (missingFields.count > 0 || missingFields.documents > 0) &&
+    pill === undefined
+  ) {
     pill = <MissingFieldsButton />;
   }
   // A section opened to fix it leads to the next fix, and back to Preview (`useFixRoute`).
@@ -217,7 +221,13 @@ export function FilingFooter({
           /* One quiet line. The save state always sits on the right (owner, Sept 22):
              alone, or closing the line after the step's own statement on the left. At
              the 14px floor, as on wider screens: a count is read, not metadata. */
-          <div className="flex items-center justify-between gap-3 text-body-compact [&_*]:text-body-compact">
+          <div
+            className={cn(
+              "flex justify-between gap-3 text-body-compact [&_*]:text-body-compact",
+              // Two statements don't fit one phone line side by side: they stack.
+              phoneLeft && phoneRight ? "flex-col items-start gap-1" : "items-center",
+            )}
+          >
             {phoneLeft ? (
               <>
                 {/* The count sits in the line here, so it drops its floating lift. */}

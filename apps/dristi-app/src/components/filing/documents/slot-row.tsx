@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { NATIVELY_DIGITAL } from "@/lib/filing/config";
+import { useFilingSettings } from "@/lib/filing/use-filing-settings";
 import type { ChecklistItem } from "@/lib/filing/document-checklist";
 import { formatBytes } from "@/lib/filing/files";
 import { cn } from "@/lib/utils";
@@ -92,6 +92,8 @@ export function SlotRow({
   className,
 }: SlotRowProps) {
   const t = useTranslations();
+  // Asked only where the state switches it on (public configuration).
+  const { nativelyDigital } = useFilingSettings();
   const ids = React.useId();
   const nameId = `${ids}-name`;
   const editable = access === "edit";
@@ -222,7 +224,7 @@ export function SlotRow({
     const quiet = "hover:bg-accent-strong max-sm:h-11";
     actions = (
       <>
-        {NATIVELY_DIGITAL && onDigitalChange && !failed ? (
+        {nativelyDigital && onDigitalChange && !failed ? (
           <DigitalSwitch
             checked={item.digital}
             onChange={onDigitalChange}
@@ -277,7 +279,7 @@ export function SlotRow({
         </span>
       </>
     );
-  } else if (!editable && filled && NATIVELY_DIGITAL && item.digital) {
+  } else if (!editable && filled && nativelyDigital && item.digital) {
     actions = <DigitalReadout />;
   }
 

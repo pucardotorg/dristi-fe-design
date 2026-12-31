@@ -716,10 +716,44 @@ function listedWhen(needed: boolean, group: IntakeGroup | undefined, docType: In
 }
 
 /**
+ * PSS Act: the debit mandate is listed, and required, once the filer says it is filed
+ * with the complaint (`MND-9`, `DCM-P1`). As with the PoA holder's proof, a file already
+ * uploaded keeps its row after the answer changes.
+ */
+export function mandateListed(draft: Pick<FilingDraft, "mandate" | "intake">): boolean {
+  const slot = draft.intake.supporting.find((s) => s.docType === "debit-mandate");
+  return !!slot && (draft.mandate.filed === "yes" || !!slot.file);
+}
+
+function mandateSpec(draft: Pick<FilingDraft, "mandate">, key: string | undefined): DocSpec {
+  return { name: "Debit mandate", required: draft.mandate.filed === "yes", intakeKey: key };
+}
+
+/**
+ * PSS Act: the representative's authority is listed, and required, for an institution
+ * complainant (`DCM-P3`). A file already uploaded keeps its row.
+ */
+export function authorityListed(c: Complainant, party: IntakeGroup | undefined): boolean {
+  const slot = party?.slots.find((s) => s.docType === "representative-authority");
+  return !!slot && (c.type === "institution" || !!slot.file);
+}
+
+function authoritySpec(c: Complainant, party: IntakeGroup | undefined, whose = ""): DocSpec {
+  const key = party?.slots.find((s) => s.docType === "representative-authority")?.key;
+  return {
+    name: `Authority of the representative${whose}`,
+    required: c.type === "institution",
+    intakeKey: key,
+  };
+}
+
+/**
  * The "List of documents", derived from the case: one row per document each cheque,
  * notice and complainant needs (PRD §14, `DCM-1`…`DCM-12`), mirroring the upload slots
  * that hold the files. Names are the PRD's; a record's number is added only when the
- * record repeats, so a single cheque reads "Cheque" (§16.4). Existing rows keep their id,
+ * record repeats, so a single cheque reads "Cheque" (§16.4). A PSS Act draft lists its
+ * mandate, return memos, loan papers and the representative's authority instead
+ * (`DCM-P1`…`DCM-P5`). Existing rows keep their id,
  * digital flag and any file uploaded on that step; custom rows the person added are kept.
  */
 export type DocumentGroupOptions = {
@@ -763,18 +797,48 @@ export function buildDocumentGroups(
 
   const groups: DocumentGroup[] = [];
 
+  const pss = draft.caseType === "pss25";
+  const supportingKey = (docType: IntakeDocType) =>
+    draft.intake.supporting.find((s) => s.docType === docType)?.key;
+
   // Case details — per cheque, then per demand notice (`DCM-1`…`DCM-6`), then the debt.
+  // A PSS Act draft lists the mandate and one return memo per failed debit instead, and
+  // its loan papers after the notices (`DCM-P1`, `DCM-P2`, `DCM-P4`, `DCM-P5`).
   const manyCheques = draft.intake.cheques.length > 1;
   const manyNotices = draft.intake.notices.length > 1;
   const debt = draft.intake.supporting.find((s) => s.docType === "supporting");
+  const instrumentSpecs: DocSpec[] = pss
+    ? [
+        ...(mandateListed(draft) ? [mandateSpec(draft, supportingKey("debit-mandate"))] : []),
+        ...draft.intake.cheques.map((g) => ({
+          name: manyCheques ? `Return memo: failed debit ${g.n}` : "Return memo",
+          required: true,
+          intakeKey: keyIn(g, "return-memo"),
+        })),
+      ]
+    : draft.intake.cheques.flatMap((g) => {
+        const sfx = manyCheques ? ` ${g.n}` : "";
+        return [
+          { name: `Cheque${sfx}`, required: true, intakeKey: keyIn(g, "cheque-front") },
+          { name: `Cheque return memo${sfx}`, required: true, intakeKey: keyIn(g, "return-memo") },
+        ];
+      });
+  const loanSpecs: DocSpec[] = pss
+    ? [
+        {
+          name: "Loan account statement",
+          required: false,
+          intakeKey: supportingKey("loan-statement"),
+        },
+        {
+          name: "Loan agreement or sanction letter",
+          required: false,
+          intakeKey: supportingKey("loan-agreement"),
+        },
+      ].filter((spec) => !!spec.intakeKey)
+    : [];
   const caseSpecs: DocSpec[] = [
-    ...draft.intake.cheques.flatMap((g) => {
-      const sfx = manyCheques ? ` ${g.n}` : "";
-      return [
-        { name: `Cheque${sfx}`, required: true, intakeKey: keyIn(g, "cheque-front") },
-        { name: `Cheque return memo${sfx}`, required: true, intakeKey: keyIn(g, "return-memo") },
-      ];
-    }),
+    ...instrumentSpecs,
     ...draft.intake.notices.flatMap((g, i) => {
       const sfx = manyNotices ? ` ${g.n}` : "";
       const replied = draft.notices[i]?.replied === "yes";
@@ -803,7 +867,8 @@ export function buildDocumentGroups(
           : []),
       ];
     }),
-    // Optional, and always offered (`DCM-7`).
+    ...loanSpecs,
+    // Optional, and always offered (`DCM-7`); a PSS Act draft has its loan papers instead.
     ...(debt ? [{ name: "Proof of debt / liability", required: false, intakeKey: debt.key }] : []),
   ];
   const prevCase = prevGroups.get("case");
@@ -853,6 +918,8 @@ export function buildDocumentGroups(
             },
           ]
         : []),
+      // PSS Act: the representative's authority for an institution (`DCM-P3`).
+      ...(authorityListed(c, party) ? [authoritySpec(c, party, whose)] : []),
       // Not for a complainant who is a party in person (`DCM-12`).
       ...(listedWhen(represented || offer, party, "vakalatnama")
         ? [

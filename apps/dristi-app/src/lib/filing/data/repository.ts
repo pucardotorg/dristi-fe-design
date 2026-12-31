@@ -91,7 +91,7 @@ export type ReturnedFiling = {
   filingNumber: string;
   /** "A vs B" — the cause title. */
   parties: string;
-  /** Short case-type label for the column, e.g. "S138 of NIA". */
+  /** Short case-type label for the column, e.g. "S-138, NI Act". */
   caseType: string;
   /** How many items the officer flagged, for the Defects chip. */
   defectCount: number;
@@ -353,6 +353,18 @@ export interface CaseFilingRepository {
   /** Unfreeze the case for editing: every signature is cleared and the package is dropped. */
   returnToDraft(caseId: string, reason: string): Promise<void>;
 
+  /* Paper signing (`SIG-05`): each complainant, or their PoA holder or authorised
+     representative, confirms the uploaded copy with an OTP sent by SMS to their own number
+     and typed in on the uploader's screen. `signatoryId` is the complainant-side signatory
+     slot (`confirmerSlot`, "sig-c-…"); the case holds the number it is sent to. */
+
+  /**
+   * Send the confirmation OTP to this signatory's number (frozen cases only), and where
+   * the state asks for an oath, their oath link with it, as a separate SMS.
+   */
+  sendSigningOtp(caseId: string, signatoryId: string): Promise<void>;
+  /** Whether `otp` is the one last sent to this signatory: `false` when wrong or expired. */
+  verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean>;
   /*
    * Signing on paper (dristi-be `physical_sign`, efiling SIG-04, SIG-05, SIG-10): everyone
    * signs the printed copy, the filer uploads it, and each signatory confirms it from the

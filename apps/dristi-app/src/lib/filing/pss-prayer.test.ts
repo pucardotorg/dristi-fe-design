@@ -17,7 +17,10 @@ const paragraphs = (html: string) => html.split("</p>").filter(Boolean);
 
 describe("a PSS Act draft's affidavit (PRY-4)", () => {
   it("swears to the failed transfer under Section 25, not to a cheque", () => {
-    const html = affidavitHtml(createBlankDraft("d1", null, "pss25"));
+    const draft = createBlankDraft("d1", null, "pss25");
+    // The "thirty days" line is the one for an unpaid notice (PSS PRD §10).
+    draft.notices[0].paymentStatus = "none";
+    const html = affidavitHtml(draft);
     const facts = paragraphs(html)[1];
     assert.match(facts, /initiated the above electronic funds transfer, through a mandate/);
     assert.match(facts, /within thirty days of the complainant receiving information/);

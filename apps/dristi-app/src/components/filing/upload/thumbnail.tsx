@@ -88,15 +88,12 @@ export function SlotThumbnail({
   onPreview: () => void;
 }) {
   const t = useTranslations();
-  const docId = file && isCaseDocumentRefId(file.id) ? parseCaseDocumentRefId(file.id) : null;
-  const source = caseId && docId ? { caseId, caseDocumentId: docId } : null;
-  const preview = useFilePreview(file, source);
   return (
     <ThumbnailButton
       label={t("thumbnail_previewValue", { value: file?.name ?? label })}
       onPreview={onPreview}
     >
-      <SlotPicture file={file} />
+      <SlotPicture file={file} caseId={caseId} />
     </ThumbnailButton>
   );
 }
@@ -105,9 +102,18 @@ export function SlotThumbnail({
  * The file's first page and nothing else: for a caller whose whole row is already the
  * control that opens it (a slot row), where a second button inside would be nested.
  */
-export function SlotPicture({ file }: { file: StoredFileRef | undefined }) {
+export function SlotPicture({
+  file,
+  caseId,
+}: {
+  file: StoredFileRef | undefined;
+  /** The draft's case id, so a backend case-document ref streams from the backend. */
+  caseId?: string | null;
+}) {
   const t = useTranslations();
-  const preview = useFilePreview(file);
+  const docId = file && isCaseDocumentRefId(file.id) ? parseCaseDocumentRefId(file.id) : null;
+  const source = caseId && docId ? { caseId, caseDocumentId: docId } : null;
+  const preview = useFilePreview(file, source);
   return preview.status === "loading" ? (
     <Skeleton className="size-full rounded-md" />
   ) : preview.status === "ready" && preview.imageUrl ? (

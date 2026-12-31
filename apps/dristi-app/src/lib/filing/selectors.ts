@@ -28,6 +28,7 @@ import {
   NATURE_OF_DEBT,
   PROCESS_OPTIONS,
 } from "./options";
+import { mandateSectionComplete, pssDispatchIssue, pssServiceInFuture } from "./mandate";
 import { sectionOpened, type DraftProgress } from "./draft-progress";
 import { WALK_ORDER } from "./steps";
 import type {
@@ -992,28 +993,6 @@ export function draftBreadcrumbLabel(draft: FilingDraft): string {
  */
 export function incompleteSections(draft: FilingDraft): StepId[] {
   return WALK_ORDER.filter((s) => s !== "preview" && s !== "sign").filter(
-    (s) => !sectionComplete(draft, s),
-  );
-}
-
-/**
- * The unfinished section to go to after `current`: the next one in the walk, wrapping
- * round to the start. `null` when nothing other than `current` is left.
- */
-export function nextToFix(draft: FilingDraft, current: StepId | null): StepId | null {
-  const left = incompleteSections(draft).filter((s) => s !== current);
-  if (left.length === 0) return null;
-  const at = current ? WALK_ORDER.indexOf(current) : -1;
-  return left.find((s) => WALK_ORDER.indexOf(s) > at) ?? left[0];
-}
-
-/**
- * The sections that hold Preview back, not complete yet, in walk order. The upload intake
- * is not one: it never blocks, and the Documents section is where a missing required
- * document holds the filing (e-filing PRD §22, §14).
- */
-export function incompleteSections(draft: FilingDraft): StepId[] {
-  return WALK_ORDER.filter((s) => s !== "upload" && s !== "preview" && s !== "sign").filter(
     (s) => !sectionComplete(draft, s),
   );
 }

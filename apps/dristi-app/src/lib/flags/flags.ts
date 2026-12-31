@@ -30,7 +30,8 @@ export type FlagDefinition = {
 export const FLAGS = {
   FF_BULK_EFILING: {
     source: "alpha-release",
-    description: "Bulk filing: the dashboard card and every /filings/bulk screen.",
+    description:
+      "Bulk filing: the dashboard card, every /filings/bulk screen and every /api/bulk route.",
   },
   FF_PSS_FILING: {
     source: "alpha-release",
@@ -51,6 +52,11 @@ export const FLAGS = {
   FF_CALENDAR: {
     source: "alpha-release",
     description: "Calendar: its rail row (no screen yet).",
+  },
+  FF_HEARINGS: {
+    source: "alpha-release",
+    description:
+      "Hearings: its rail row (in Calendar's place) and the /hearings page, which shows sandbox data.",
   },
   FF_RAISE_APPLICATION: {
     source: "alpha-release",
@@ -112,7 +118,28 @@ export const FLAGS = {
   },
   FF_PROVAKIL_DEMO: {
     source: "alpha-release",
-    description: "The Provakil (demo) section in Settings.",
+    description:
+      "The Provakil demo: its section in Settings, every /provakil screen and its /provakil/api routes. Shown only with FF_BULK_EFILING on too: Provakil pushes through the bulk API.",
+  },
+  FF_BAIL_BOND_LINK: {
+    source: "alpha-release",
+    description:
+      "/bond, the bail bond signing link. Only hidden screens (Cases' bail flow, Sign bail bonds) send people there.",
+  },
+  FF_SUMMONS: {
+    source: "alpha-release",
+    description:
+      "/summons, the demo summons, and the View the original summons button in the sign-in help that opens it.",
+  },
+  FF_FEEDBACK_KIT: {
+    source: "alpha-release",
+    description:
+      "/feedback-kit, a live sample of every feedback piece, not a product screen. Nothing links to it.",
+  },
+  FF_RAIL_PLATE_PICKER: {
+    source: "alpha-release",
+    description:
+      "The Rail plate experiment in the profile menu. Off, the rail also ignores a plate picked earlier and shows the default.",
   },
 
   /* The court side. Kept on: Register cases, Scrutinise cases, Approve registrations —
@@ -172,7 +199,8 @@ export const FLAGS = {
   },
   FF_COURT_SETTINGS: {
     source: "alpha-release",
-    description: "The ⚙ court settings button in the rail footer (Working as, court, rail layout).",
+    description:
+      "Court Settings: its row at the rail's foot and /employee/settings (Working as, court, rail layout).",
   },
 } as const satisfies Record<string, FlagDefinition>;
 

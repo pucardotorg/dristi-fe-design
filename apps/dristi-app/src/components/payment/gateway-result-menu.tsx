@@ -44,17 +44,19 @@ export function GatewayResultMenu({
     labels?.[answer] ??
     (answer === "success"
       ? t("gatewayResultMenu_paid")
-      : answer === "pending"
-        ? t("gatewayResultMenu_stillConfirming")
-        : answer === "failed"
-          ? t("gatewayResultMenu_failed")
-          : answer === "cancelled"
-            ? t("gatewayResultMenu_cancelledAtTheGateway")
-            : answer === "offline"
-              ? t("gatewayResultMenu_noInternet")
-              : answer === "unreachable"
-                ? t("gatewayResultMenu_gatewayUnreachable")
-                : t("gatewayResultMenu_refusedToStart");
+      : answer === "paid-not-filed"
+        ? t("gatewayResultMenu_paidNotFiledYet")
+        : answer === "pending"
+          ? t("gatewayResultMenu_stillConfirming")
+          : answer === "failed"
+            ? t("gatewayResultMenu_failed")
+            : answer === "cancelled"
+              ? t("gatewayResultMenu_cancelledAtTheGateway")
+              : answer === "offline"
+                ? t("gatewayResultMenu_noInternet")
+                : answer === "unreachable"
+                  ? t("gatewayResultMenu_gatewayUnreachable")
+                  : t("gatewayResultMenu_refusedToStart"));
 
   return (
     <DropdownMenu>

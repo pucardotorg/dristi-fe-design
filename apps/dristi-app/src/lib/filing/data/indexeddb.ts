@@ -1385,12 +1385,13 @@ export class SandboxCaseFiling implements CaseFilingRepository {
 
   async getComplaintPdf(caseId: string): Promise<Blob> {
     return this.serial(async () => {
+      /* A seeded sample draft (`sample-drafts.ts`) was never sent to a case, so it has no
+         case id; it asks by its draft id and gets the sample PDF, as a case would. */
+      if (caseId.startsWith(SAMPLE_DRAFT_PREFIX)) return fetchSampleComplaint();
       // As the backend does (devs, 2026-12-02): the PDF renders from the saved case
       // whether or not it is complete; only signing waits for a complete filing.
       await this.forRead(caseId);
-      const response = await fetch(SAMPLE_COMPLAINT_PDF);
-      if (!response.ok) throw refused(500, "The complaint PDF could not be built.", "E04011");
-      return response.blob();
+      return fetchSampleComplaint();
     });
   }
 
@@ -1465,6 +1466,29 @@ export class SandboxCaseFiling implements CaseFilingRepository {
       c.signing = null;
       c.signingOption = "DIGITAL";
       await this.save(c);
+    });
+  }
+
+  /* The sandbox sends nothing: any 6 digits confirms, as demo sign-in does. It still
+     refuses what the backend would: a case that is not frozen for signing. */
+  async sendSigningOtp(caseId: string, signatoryId: string): Promise<void> {
+    return this.serial(async () => {
+      const c = await this.forRead(caseId);
+      if (c.status !== "PENDING_SIGN") {
+        throw refused(409, "The case is not pending signature.", "E07004");
+      }
+      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
+    });
+  }
+
+  async verifySigningOtp(caseId: string, signatoryId: string, otp: string): Promise<boolean> {
+    return this.serial(async () => {
+      const c = await this.forRead(caseId);
+      if (c.status !== "PENDING_SIGN") {
+        throw refused(409, "The case is not pending signature.", "E07004");
+      }
+      if (!signatoryId.trim()) throw refused(400, "Name the signatory.");
+      return /^\d{6}$/.test(otp);
     });
   }
 

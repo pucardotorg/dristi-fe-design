@@ -530,10 +530,15 @@ export function documentSummary(draft: FilingDraft) {
  */
 export function affidavitHtml(draft: FilingDraft): string {
   const notice = noticeAffidavit(draft.notices[0]);
+  if (draft.caseType === "pss25") return pssAffidavitHtml(notice.service, draft.notices[0]);
+  const reason = optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
+  const dishonoured = reason
+    ? `It has been dishonoured, the return memo recording the reason as \u201c${reason}\u201d.`
+    : "It has been dishonoured.";
 
   return [
     "I am the complainant / authorised representative of the complainant in the above case and am fully acquainted with the facts and circumstances of the case. I am competent and authorised to swear to this affidavit.",
-    draft.caseType === "pss25" ? PSS_AFFIDAVIT_FACTS : chequeAffidavitFacts(draft, notice.payment),
+    `The accused issued the above cheque in discharge of a legally enforceable debt or liability. ${dishonoured} ${notice.payment} All other requirements under Section 138 of the Negotiable Instruments Act, 1881 have been complied with.`,
     notice.service,
     "In accordance with Section 225 of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that there is sufficient ground for proceeding against the accused.",
     "In accordance with Section 223 and other relevant provisions of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that the contents of this complaint are true and correct to the best of my knowledge, belief and information.",
@@ -544,22 +549,35 @@ export function affidavitHtml(draft: FilingDraft): string {
     .join("");
 }
 
-/** Section 138: the cheque, its return reason as the memo records it, and the payment. */
-function chequeAffidavitFacts(draft: FilingDraft, payment: string): string {
-  const reason = optionLabel(RETURN_REASONS, draft.cheques[0]?.returnReason ?? "");
-  const dishonoured = reason
-    ? `It has been dishonoured, the return memo recording the reason as \u201c${reason}\u201d.`
-    : "It has been dishonoured.";
-  return `The accused issued the above cheque in discharge of a legally enforceable debt or liability. ${dishonoured} ${payment} All other requirements under Section 138 of the Negotiable Instruments Act, 1881 have been complied with.`;
-}
-
 /**
- * PSS Act: the brief's own paragraph (§17, template 1 → `PRY-4`), in the words of Section
- * 25(1). It states the return reason and the 30- and 15-day limits as the statute requires
- * them, so a filer whose facts differ (another return reason, a late notice) edits it.
+ * The affidavit of a Section 25 (PSS Act) complaint, in the PSS PRD's words (§10). Where
+ * the notice was part paid, or its payment or delivery is not known, the lines that say so
+ * replace the ones the PRD writes for an unpaid notice that was served.
  */
-const PSS_AFFIDAVIT_FACTS =
-  "The accused initiated the above electronic funds transfer, through a mandate given to their bank, in discharge of a legally enforceable debt or liability. The transfer was initiated in accordance with the procedural guidelines of the system provider and was returned unpaid because the amount in the accused\u2019s account was insufficient, or exceeded the amount arranged to be paid. A demand notice was issued to the accused within thirty days of the complainant receiving information of the dishonour from the bank, and the accused failed to pay within fifteen days of its receipt. All other requirements under Section 25 of the Payment and Settlement Systems Act, 2007 have been complied with.";
+function pssAffidavitHtml(service: string, notice: DemandNotice | undefined): string {
+  const unpaid =
+    "A demand notice was issued to the accused within thirty days of the complainant receiving information of the dishonour from the bank, and the accused failed to pay within fifteen days of its receipt.";
+  const partPaid = `A demand notice has been issued to the accused. A part payment has been made, and the balance due remains unpaid. Amount paid: ${orNot(rupees(notice?.partAmount ?? ""))}.`;
+  const unknown =
+    "A demand notice has been issued to the accused. Whether any payment has since been made is not stated in this complaint.";
+  const payment =
+    notice?.paymentStatus === "none"
+      ? unpaid
+      : notice?.paymentStatus === "part"
+        ? partPaid
+        : unknown;
+  return [
+    "I am the complainant / authorised representative of the complainant in the above case and am fully acquainted with the facts and circumstances of the case. I am competent and authorised to swear to this affidavit.",
+    `The accused initiated the above electronic funds transfer, through a mandate given to their bank, in discharge of a legally enforceable debt or liability. The transfer was initiated in accordance with the procedural guidelines of the system provider and was returned unpaid because the amount in the accused's account was insufficient, or exceeded the amount arranged to be paid. ${payment} All other requirements under Section 25 of the Payment and Settlement Systems Act, 2007 have been complied with.`,
+    service,
+    "In accordance with Section 225 of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that there is sufficient ground for proceeding against the accused.",
+    "In accordance with Section 223 and other relevant provisions of the Bharatiya Nagarik Suraksha Sanhita, 2023, I confirm that the contents of this complaint are true and correct to the best of my knowledge, belief and information.",
+    "The physical or electronic records of the documents etc. produced by me with this complaint are in my lawful and proper custody and possession.",
+    "It is therefore humbly prayed that this Hon\u2019ble Court may be pleased to take cognizance of the offence committed by the accused, and issue process to the accused.",
+  ]
+    .map((para) => `<p>${para}</p>`)
+    .join("");
+}
 
 /** What the sheet shows — the filer's edit when there is one, else the standard text. */
 export function affidavitBody(draft: FilingDraft): string {

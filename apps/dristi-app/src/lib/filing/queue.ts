@@ -17,6 +17,8 @@
 import type { FeeSchedule } from "@/lib/court/fees";
 import { CASES } from "@/lib/cases/fixtures";
 import type { CaseRecord } from "@/lib/cases/types";
+import type { Case as TaskCase, Task } from "@/lib/tasks/types";
+import { fixHref } from "@/lib/tasks/routes";
 import type { ReturnedFiling } from "./data/repository";
 
 import { daysBetween, money, toDisplayDate } from "./format";
@@ -30,7 +32,7 @@ import {
   signatories,
   signingComplete,
 } from "./selectors";
-import { CASE_TYPE, PSS_CASE_TYPE } from "./options";
+import { CASE_TYPE, caseTypeNames, PSS_CASE_TYPE } from "./options";
 import { draftBase, NEW_PSS_FILING, payHref, stepHref } from "./steps";
 import type { CaseSummary, FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
@@ -67,7 +69,7 @@ export type QueueRow = {
   info: { lead: string; sub?: string; tone: InfoTone };
   /** A count the info column shows as a chip instead of `info.lead`. Returned rows. */
   count?: number;
-  /** The case type's short label — "S138 of NIA". Every tab. */
+  /** The case type's short label — "S-138, NI Act". Every tab. */
   caseType?: string;
   /** When the draft was last touched. Drafts only. */
   progress?: { savedOn: string };
@@ -113,8 +115,8 @@ export type ColumnId = "ref" | "parties" | "caseType" | "court" | "info" | "prog
 /**
  * What each tab actually shows.
  *
- * Every tab carries a Case type column now that there is more than one (S138 of NIA,
- * S25 of PSA — owner, 2026-10-08). Court is gone from drafts — a draft has not chosen one.
+ * Every tab carries a Case type column now that there is more than one (S-138, NI Act,
+ * S-25, PSS Act — owner, 2026-10-08). Court is gone from drafts — a draft has not chosen one.
  *
  * Drafts split what used to be one "Time to file" cell into two questions a person asks
  * separately: by when (File by — the limitation date, or NA while the clock cannot start)
@@ -279,7 +281,7 @@ function enteredSigning(draft: FilingDraft): boolean {
   return draft.sign.requestedAt !== null || draft.sign.mode === "upload";
 }
 
-/** "S138 of NIA" / "S25 of PSA" — the Case type column, on every tab. */
+/** "S-138, NI Act" / "S-25, PSS Act" — the Case type column, on every tab. */
 function caseTypeLabel(draft: FilingDraft): string {
   return caseTypeNames(draft.caseType).label;
 }
@@ -302,8 +304,9 @@ export function draftRows(drafts: FilingDraft[]): QueueRow[] {
           progress: { savedOn: toDisplayDate(draft.updatedAt.slice(0, 10)) },
           action: {
             label: "Continue filing",
-            // `/filings/<id>` resumes at the step this browser's progress names.
-            href: pss ? NEW_PSS_FILING : draftBase(draft.id),
+            // `/filings/<id>` resumes at the step this browser's progress names. A PSS Act
+            // draft has its own filing flow here, so it resumes the same way.
+            href: draftBase(draft.id),
           },
           // A draft past its window keeps its real date rather than being pushed to the end:
           // it is the most pressing row on the tab, not a finished one.
@@ -470,7 +473,7 @@ export function pendingPaymentRows(
   });
 }
 
-/** "S138 of NIA" / "S25 of PSA" for a listed case. */
+/** "S-138, NI Act" / "S-25, PSS Act" for a listed case. */
 function summaryTypeLabel(c: CaseSummary): string {
   return c.caseType === PSS_CASE_TYPE.code ? PSS_CASE_TYPE.label : CASE_TYPE.label;
 }
@@ -737,6 +740,50 @@ export function returnedFilingRows(filings: ReturnedFiling[]): QueueRow[] {
       haystack: `${parties} ${filing.filingNumber}`.toLowerCase(),
     };
   });
+}
+
+/**
+ * Filings scrutiny sent back, from the task list (the advocate Home's Recent card reads
+ * these). The Filings page reads the backend's returned filings instead
+ * (`returnedFilingRows`). Kept beside it by the weekly-51 merge: engineering to decide
+ * whether Home moves to the backend list.
+ */
+export function returnedRows(tasks: Task[], cases: TaskCase[]): QueueRow[] {
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return tasks
+    .filter(
+      (task) =>
+        task.kind === "returned" &&
+        task.returned !== undefined &&
+        // Only filings made in DRISTI have a draft to correct. A returned application
+        // with no draft would open on a dead end, so it stays on the task list alone.
+        !!task.draftId &&
+        (task.status === "open" || task.status === "draft" || task.status === "ready"),
+    )
+    .map((task) => {
+      const c = byId.get(task.caseId);
+      const count = task.returned?.defects.length ?? 0;
+      const due = task.dueAt ? task.dueAt.slice(0, 10) : "";
+      const parties = c?.parties ?? task.title;
+      return {
+        id: task.id,
+        ref: c?.stNumber || c?.cnr || task.id.toUpperCase(),
+        parties,
+        court: c?.court ?? "",
+        // The column is headed Defects, so the cell is the number alone, as a chip.
+        info: {
+          lead: String(count),
+          sub: due ? `Fix by ${toDisplayDate(due)}` : undefined,
+          tone: "danger" as InfoTone,
+        },
+        count,
+        action: { label: "Fix defects", href: fixHref(task.id) },
+        urgencyAt: due || NO_URGENCY,
+        recencyAt: task.returned?.at.slice(0, 10) ?? task.createdAt.slice(0, 10),
+        caseType: CASE_TYPE.label,
+        haystack: `${parties} ${c?.stNumber ?? ""} ${c?.cnr ?? ""} ${c?.court ?? ""}`.toLowerCase(),
+      };
+    });
 }
 
 /**

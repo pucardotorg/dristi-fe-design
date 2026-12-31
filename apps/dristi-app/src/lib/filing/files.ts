@@ -16,7 +16,8 @@ import * as React from "react";
 import { isApiError } from "@/lib/api";
 
 import { fileRefFor, getCaseFilingRepository, getRepository } from "./data";
-import { type CaseFileSource } from "./intake-read";
+import { caseFileSource, type CaseFileSource } from "./intake-read";
+import { useOptionalFiling } from "./store";
 import type { StoredFileRef } from "./types";
 
 export type { CaseFileSource };
@@ -57,6 +58,11 @@ export function rememberCaseDocument(source: CaseFileSource, blob: Blob) {
 }
 
 /** The read order for a file: case first, then this browser's copy. */
+/** A file inside a draft: from the case when it is saved there, else this browser's store. */
+function readFile(id: string, source: CaseFileSource | null): Promise<Blob | null> {
+  return readCaseThenHere(source ? () => getCaseDocumentBlob(source) : null, () => getFileBlob(id));
+}
+
 export async function readCaseThenHere(
   fromCase: (() => Promise<Blob | null>) | null,
   fromHere: () => Promise<Blob | null>,
@@ -355,45 +361,72 @@ export function renderPdfPageImages(
   return p;
 }
 
-/** A stored file's pages as images: one for an image, every page for a PDF, none otherwise. */
+/**
+ * A stored file's pages as images: one for an image, every page for a PDF, none otherwise.
+ * Read like `useFilePreview`: inside a draft, a file saved on the case comes from the case,
+ * and a read that fails offers `retry` rather than reading as a missing file.
+ */
 export type FilePages =
-  { status: "loading" | "missing" } | { status: "ready"; pages: string[]; fileUrl: string | null };
+  | { status: "loading" | "missing" }
+  | { status: "failed"; retry: () => void }
+  | { status: "ready"; pages: string[]; fileUrl: string | null };
 
 export function useFilePages(ref: StoredFileRef | null | undefined): FilePages {
   const id = ref?.id ?? null;
   const type = ref?.type ?? "";
   const ext = ref?.ext ?? "";
-  const [result, setResult] = React.useState<{ id: string; pages: FilePages } | null>(null);
+  const draft = useOptionalFiling()?.draft ?? null;
+  const source = draft && id ? caseFileSource(draft, id) : null;
+  const sourceCaseId = source?.caseId ?? null;
+  const sourceDocumentId = source?.caseDocumentId ?? null;
+  const [result, setResult] = React.useState<{
+    id: string;
+    attempt: number;
+    pages: FilePages;
+  } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+  const retry = React.useCallback(() => setAttempt((n) => n + 1), []);
 
   React.useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    const onCase =
+      sourceCaseId && sourceDocumentId
+        ? { caseId: sourceCaseId, caseDocumentId: sourceDocumentId }
+        : null;
+    const key = onCase ? caseKey(onCase) : id;
+    const show = (pages: FilePages) => setResult({ id, attempt, pages });
     (async () => {
-      const blob = await getFileBlob(id);
-      if (cancelled) return;
-      if (!blob) {
-        setResult({ id, pages: { status: "missing" } });
+      let blob: Blob | null;
+      try {
+        blob = await readFile(id, onCase);
+      } catch {
+        if (!cancelled) show({ status: "failed", retry });
         return;
       }
-      const fileUrl = await getFileUrl(id);
       if (cancelled) return;
+      if (!blob) {
+        show({ status: "missing" });
+        return;
+      }
+      const fileUrl = urlFor(key, blob);
       const pages = type.startsWith("image/")
-        ? fileUrl
-          ? [fileUrl]
-          : []
+        ? [fileUrl]
         : type === "application/pdf" || ext === "PDF"
-          ? await renderPdfPageImages(blob, { cacheId: id })
+          ? await renderPdfPageImages(blob, { cacheId: key })
           : [];
       if (cancelled) return;
-      setResult({ id, pages: { status: "ready", pages, fileUrl } });
+      show({ status: "ready", pages, fileUrl });
     })();
     return () => {
       cancelled = true;
     };
-  }, [id, type, ext]);
+  }, [id, type, ext, sourceCaseId, sourceDocumentId, attempt, retry]);
 
   if (!id) return { status: "missing" };
-  return result && result.id === id ? result.pages : { status: "loading" };
+  return result && result.id === id && result.attempt === attempt
+    ? result.pages
+    : { status: "loading" };
 }
 
 /**
@@ -413,8 +446,12 @@ export function useFilePreview(
   const id = ref && !isCaseDocumentRefId(ref.id) ? ref.id : null;
   const type = ref?.type ?? "";
   const ext = ref?.ext ?? "";
-  const caseId = source?.caseId ?? null;
-  const docId = source?.caseDocumentId ?? null;
+  // No source given (the Documents step's slot rows): inside a draft, a file saved on the
+  // case is found from the draft, as `useFilePages` does, so a reopened draft still shows it.
+  const draft = useOptionalFiling()?.draft ?? null;
+  const found = source ?? (draft && ref ? caseFileSource(draft, ref.id) : null);
+  const caseId = found?.caseId ?? null;
+  const docId = found?.caseDocumentId ?? null;
   // A local upload is keyed by its file id; a backend document by its case-document id.
   const key = id ?? (docId ? `doc:${docId}` : null);
   // Keyed so a new file reads as "loading" without resetting state in the effect.

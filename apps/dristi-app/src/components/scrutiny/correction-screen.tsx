@@ -25,6 +25,7 @@
  * history that gained a line per keystroke would be a log of the keyboard, not of the work.
  */
 
+import { isOpenedByFlaggedAnswer } from "@/lib/filing/correction-dependents";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -52,7 +53,8 @@ import { useRoomInRem } from "@/hooks/use-min-width";
 import { cn } from "@/lib/utils";
 import { useFiling } from "@/lib/filing/store";
 import { intakeSlot, readTarget, writeTarget } from "@/lib/filing/targets";
-import type { StepId, StoredFileRef } from "@/lib/filing/types";
+import type { FilingDraft, StepId, StoredFileRef } from "@/lib/filing/types";
+import type { DraftUpdate } from "@/lib/filing/use-case-documents";
 import type { Ctx } from "@/lib/tasks/transitions";
 import { refile, resolveDefect } from "@/lib/tasks/transitions";
 import { useProfile } from "@/lib/filing/profile";
@@ -187,7 +189,48 @@ function focusTheAction(scope: HTMLElement): void {
   control?.focus({ preventScroll: true });
 }
 
-export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
+/** One defect's intended resolution, as the screen computes it before writing. */
+export type CorrectionChange = { n: number; resolution: Resolution | undefined };
+
+/**
+ * What the correction screen writes through against the backend (api mode). Absent in the
+ * sandbox, where the screen records resolutions on the task and refiles through the tasks
+ * store as before — so this prop is the only thing that switches the write path.
+ */
+export type CorrectionBackend = {
+  /**
+   * Persist the committed changes: edits saved to the case, keeps explained. `update` lets it
+   * record on the draft what the case now holds (a party written whole).
+   */
+  commit(changes: CorrectionChange[], draft: FilingDraft, update: DraftUpdate): Promise<void>;
+  /**
+   * Submit the corrections; the case goes on to be signed again. Receives the latest pending
+   * changes, draft and updater so it can flush any unsaved edits before calling the backend.
+   */
+  submit(pending: CorrectionChange[], draft: FilingDraft, update: DraftUpdate): Promise<void>;
+};
+
+export function CorrectionScreen({
+  task,
+  kase,
+  backend,
+  openAll,
+  comment,
+  settled,
+  autoUnlocked,
+}: {
+  task: Task;
+  kase: Case;
+  backend?: CorrectionBackend;
+  /** True for a registration send-back (mode="ALL"): all sections open, submit always enabled. */
+  openAll?: boolean;
+  /** The judge's overall comment for a registration send-back. */
+  comment?: string;
+  /** True when the backend reports the case has already been submitted (E07001). */
+  settled?: boolean;
+  /** Form keys of auto-marked chain dates the backend opened for editing (spec 0024 §3.3). */
+  autoUnlocked?: Set<string>;
+}) {
   const tr = useTranslations();
   const courtText = useCourtText();
   const { court } = useCourt();
@@ -210,7 +253,11 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
         .map((d) =>
           d.target.kind === "field" && d.valueAtReturn
             ? { ...d, valueAtReturn: localizeCourtText(d.valueAtReturn, court) }
-            : d,
+            : // A document flagged on the old intake screen is fixed on the Documents step,
+              // where its slot now lives (owner, 2026-12-03).
+              d.target.kind === "doc" && d.target.step === "upload"
+              ? { ...d, target: { ...d.target, step: "documents" as const } }
+              : d,
         )
         .sort(formOrder),
     [task.returned, court],
@@ -236,18 +283,35 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
   const defects = React.useMemo(
     () =>
       recorded.map((d) => {
+        if (backend && d.target.kind === "doc") {
+          // Against the backend nothing writes a resolution back onto the task, so a replaced
+          // document is read off the draft: its slot holds a file other than the one scrutiny saw.
+          const file = intakeSlot(draft, d.target.slotKey)?.file;
+          const next: Resolution | undefined =
+            file && file.id !== d.valueAtReturn
+              ? { how: "replaced", at: d.resolution?.at ?? "", replacement: file }
+              : undefined;
+          return sameResolution(d.resolution, next) ? d : { ...d, resolution: next };
+        }
         const keep = keeps[d.n];
-        if (keep === undefined) return d;
+        // In the sandbox path the task record is updated after each commit, so the
+        // recorded resolution is always current and the early return is correct. In the
+        // backend path the task is never updated — edits go directly to the case — so
+        // the resolution must be derived from the current draft state here, the same way
+        // `pending` does, or Undo never appears after an edit.
+        if (keep === undefined && !backend) return d;
         const next = intendedResolution(
           d,
           readTarget(draft, d.target),
-          keep,
+          // A flag the backend already answered as kept should stay kept even when the
+          // advocate has not pressed Keep in this session (keep is undefined).
+          keep ?? d.resolution?.how === "kept",
           d.resolution?.at ?? "",
           reasons[d.n] ?? d.resolution?.reason,
         );
         return sameResolution(d.resolution, next) ? d : { ...d, resolution: next };
       }),
-    [recorded, keeps, reasons, draft],
+    [recorded, keeps, reasons, draft, backend],
   );
 
   /* ── Where we are ────────────────────────────────────────────────── */
@@ -277,7 +341,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
    * needle-in-haystack read; the toggle in the header brings the rest back, receded,
    * for the advocate who wants the surrounding context (owner, 2026-08-21).
    */
-  const [showAll, setShowAll] = React.useState(false);
+  const [showAll, setShowAll] = React.useState(() => openAll ?? false);
   const nonce = React.useRef(0);
 
   /** Has the advocate chosen to keep the filed value — now, or on the record? */
@@ -321,10 +385,16 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
    */
   const commit = React.useCallback(() => {
     if (pending.length === 0) return;
+    // Against the backend: edits are saved to the case and keeps explained; the case
+    // resolves the flags itself. In the sandbox: record the resolutions on the task.
+    if (backend) {
+      void backend.commit(pending, draft, update);
+      return;
+    }
     void act(task.id, (t, c: Ctx) =>
       pending.reduce((acc, ch) => resolveDefect(acc, c, ch.n, ch.resolution), t),
     );
-  }, [act, pending, task.id]);
+  }, [act, pending, task.id, backend, draft, update]);
 
   /* So a timer and a blur handler both reach the latest one without re-subscribing. */
   const commitRef = React.useRef(commit);
@@ -340,18 +410,40 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
   const commitSoon = React.useRef(false);
 
   /**
+   * The set of defect numbers whose document replacement was already in `pending` on the
+   * previous effect run. Prevents a replaced-doc change from holding the debounce at zero
+   * for the entire session once it has been sent — after the first immediate fire the doc
+   * stays in `pending` until the task records the resolution (api mode does not update the
+   * task), so without this `docLanded` would be permanently true.
+   */
+  const prevDocNs = React.useRef(new Set<number>());
+
+  /**
    * Commit when typing stops. Blur commits too (see `onFrameBlur`), which is the usual
    * path; this catches the advocate who types a value and then reaches for the mouse
    * without leaving the field, and it is what keeps the record honest if the tab is closed.
    */
   React.useEffect(() => {
-    if (pending.length === 0) return;
+    if (pending.length === 0) {
+      prevDocNs.current = new Set();
+      return;
+    }
     /* A replaced document is a finished act the moment the upload lands — no typing to
-       wait out — so it is recorded at once and its card settles without a pause. */
-    const docLanded = pending.some(
-      (ch) => recorded.find((d) => d.n === ch.n)?.target.kind === "doc",
+       wait out — so it is recorded at once and its card settles without a pause. Only the
+       first time it appears in pending triggers the immediate commit; subsequent fires
+       (e.g. every keystroke in api mode where the task is never updated) use the normal
+       debounce. */
+    const prevNs = prevDocNs.current;
+    const docJustLanded = pending.some(
+      (ch) =>
+        ch.resolution?.how === "replaced" &&
+        recorded.find((d) => d.n === ch.n)?.target.kind === "doc" &&
+        !prevNs.has(ch.n),
     );
-    const wait = commitSoon.current || docLanded ? 0 : COMMIT_QUIET_MS;
+    prevDocNs.current = new Set(
+      pending.filter((ch) => ch.resolution?.how === "replaced").map((ch) => ch.n),
+    );
+    const wait = commitSoon.current || docJustLanded ? 0 : COMMIT_QUIET_MS;
     commitSoon.current = false;
     const id = window.setTimeout(() => commitRef.current(), wait);
     return () => window.clearTimeout(id);
@@ -432,11 +524,22 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
   /* ── Progress and the gate ───────────────────────────────────────── */
 
   const { resolved, total } = countResolved(defects, valueOf);
-  const complete = allResolved(defects, valueOf);
+  // A registration send-back (openAll) has no individual flags; submission is always allowed.
+  const complete = (openAll && defects.length === 0) || allResolved(defects, valueOf);
   const items: QueueDefect[] = defects.map((defect) => ({ defect, value: valueOf(defect) }));
   const countFor = React.useCallback(
     (id: StepId) => defects.filter((d) => d.target.step === id).length,
     [defects],
+  );
+  const hasAutoUnlockedStep = React.useCallback(
+    (id: StepId) => {
+      if (!autoUnlocked?.size) return false;
+      for (const key of autoUnlocked) {
+        if (key.startsWith(`${id}:`)) return true;
+      }
+      return false;
+    },
+    [autoUnlocked],
   );
 
   /* ── What the panel's card can do ────────────────────────────────── */
@@ -526,29 +629,59 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
         ? (reason) => {
             setReasons((prev) => ({ ...prev, [defect.n]: reason }));
             setKeep(defect.n, true);
+            // Restore the original filed value in the draft. For evidence fields (demand
+            // notice, cheque) each flag is written individually, so a previous edit in this
+            // session may have already patched the backend to a wrong value. Writing
+            // valueAtReturn here ensures the evidence keep restore in `backend.commit` sends
+            // the correct value and not whatever the user last typed.
+            const target = defect.target;
+            if (
+              target.kind === "field" &&
+              !target.explainOnly &&
+              defect.valueAtReturn !== undefined
+            ) {
+              update((d) => writeTarget(d, target, defect.valueAtReturn ?? ""));
+            }
             setActiveDefect(defect.n);
             commitSoon.current = true;
           }
         : undefined,
-    undo: defect.resolution
-      ? () => {
-          const target = defect.target;
-          if (target.kind === "field") {
-            update((d) => writeTarget(d, target, defect.valueAtReturn ?? ""));
-          } else {
-            /* The filed copy back if it was kept; otherwise the replacement comes off
-               and the card asks for a document again. Either way Undo visibly undoes. */
-            const original = originals.current.get(target.slotKey) ?? null;
-            update((d) => {
-              const slot = intakeSlot(d, target.slotKey);
-              if (slot) slot.file = original;
-            });
+    undo:
+      defect.resolution && !isSent
+        ? () => {
+            const target = defect.target;
+            if (target.kind === "field") {
+              update((d) => writeTarget(d, target, defect.valueAtReturn ?? ""));
+            } else {
+              /* The filed copy back if it was kept; otherwise the replacement comes off
+               and the card asks for a document again. Either way Undo visibly undoes.
+               When a commit already replaced the document the backend soft-deleted the
+               original, so restoring its case-document ref would cause a 404 on the next
+               stream fetch. Use null instead: the card returns to unresolved, asking for
+               a new upload. Keep flaggedDocumentId on correctionReplacement (without
+               fileId) so slotForFlaggedDocument can still locate this slot on a
+               subsequent replace attempt after undo. */
+              const slot = intakeSlot(draft, target.slotKey);
+              const wasCommitted = !!slot?.correctionReplacement;
+              const flaggedDocumentId = slot?.correctionReplacement?.flaggedDocumentId;
+              const original = wasCommitted
+                ? null
+                : (originals.current.get(target.slotKey) ?? null);
+              update((d) => {
+                const s = intakeSlot(d, target.slotKey);
+                if (s) {
+                  s.file = original;
+                  if (wasCommitted) {
+                    s.correctionReplacement = flaggedDocumentId ? { flaggedDocumentId } : undefined;
+                  }
+                }
+              });
+            }
+            setKeep(defect.n, false);
+            setReasons((prev) => ({ ...prev, [defect.n]: "" }));
+            commitSoon.current = true;
           }
-          setKeep(defect.n, false);
-          setReasons((prev) => ({ ...prev, [defect.n]: "" }));
-          commitSoon.current = true;
-        }
-      : undefined,
+        : undefined,
     /* Looked up when pressed, not when the card renders: the picker belongs to the
        document's slot, which is only mounted while its section is on screen. Before,
        Replace did nothing from any other section (owner, 2026-10-12). */
@@ -573,6 +706,17 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
         : undefined,
   });
 
+  /*
+   * An explain-only flag has no field in the form to mark, so on its step the record would show
+   * nothing at all — and the value being asked about is the one thing the filer needs to see.
+   * That step is shown in full, as with "Show full filing", whatever the toggle says.
+   */
+  const wholeStep =
+    showAll ||
+    defects.some(
+      (d) => d.target.kind === "field" && !!d.target.explainOnly && d.target.step === step,
+    );
+
   const correction: CorrectionValue = {
     step,
     defectAt: (s, instance, field) =>
@@ -581,7 +725,9 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
           d.target.kind === "field" &&
           d.target.step === s &&
           (d.target.instance ?? 0) === instance &&
-          d.target.field === field,
+          // A defect on a structured field (the address, `res`) covers each of its parts
+          // (`res.line1`, `res.city` …), which is how the form names them.
+          (d.target.field === field || field.startsWith(`${d.target.field}.`)),
       ) ?? null,
     defectForSlot: (s, slotKey) =>
       defects.find(
@@ -591,7 +737,11 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
     activeDefect,
     setActiveDefect,
     instanceRequest,
-    showAll,
+    showAll: wholeStep,
+    unlockAll: openAll,
+    isAutoUnlocked: (s, instance, field) =>
+      !!autoUnlocked?.has(`${s}:${instance}:${field}`) ||
+      isOpenedByFlaggedAnswer(defects, draft, s, instance, field),
     registerReplace,
     replaceFor,
   };
@@ -604,7 +754,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
    * right for someone who arrived from the task list and wrong for everyone else.
    */
   const origin = useOrigin();
-  const back = origin?.href ?? `/tasks?task=${encodeURIComponent(task.id)}`;
+  const back = origin?.href ?? "/filings?tab=returned";
 
   /*
    * Sending back, in windows over this screen (owner, 2026-10-12: it used to jump to the
@@ -689,6 +839,17 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
   };
 
   const submit = async () => {
+    // Against the backend: submit the corrections and the case goes on to be signed again
+    // (the real signing is its own flow). In the sandbox: run the in-screen signing flow.
+    if (backend) {
+      try {
+        await backend.submit(pending, draft, update);
+        setSent(true);
+      } catch {
+        /* backend.submit reported the failure; stay on the screen to retry. */
+      }
+      return;
+    }
     if (signing) openSigning(signStart);
     else setConfirmSignOpen(true);
   };
@@ -739,9 +900,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
     update((d) => {
       d.scrutinyReturn = { resubmittedAt: new Date().toISOString() };
     });
-    /* No jump: the window says it went, and the advocate leaves when they choose
-       (owner, 2026-10-13). */
-    setSent(true);
+    router.push(back);
   };
 
   /* The roster's footer: while others are still to sign, the sandbox and a reminder;
@@ -821,7 +980,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
 
   const reason = submitReason(resolved, total, online);
   /* Closing the window after the send leaves the advocate here; the screen says it went. */
-  const isSent = sent || task.status === "awaiting-court";
+  const isSent = sent || settled || task.status === "awaiting-court";
   const submitLabel = isSent ? (
     <>
       <CircleCheckIcon data-icon="inline-start" aria-hidden />
@@ -988,16 +1147,20 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
           </p>
         ) : null}
         {/* The record shows only what was flagged; this brings the rest back for context.
-          A switch rather than a button: it is a reading mode, not an action. */}
-        <div className="flex items-center gap-2">
-          <Switch id="show-full-filing" checked={showAll} onCheckedChange={setShowAll} />
-          <Label
-            htmlFor="show-full-filing"
-            className="text-caption font-medium text-muted-foreground"
-          >
-            {tr("correctionScreen_showFullFiling")}
-          </Label>
-        </div>
+          A switch rather than a button: it is a reading mode, not an action.
+          In openAll mode (registration send-back) the full filing is already shown — the
+          toggle has nothing to switch between, so it hides. */}
+        {openAll ? null : (
+          <div className="flex items-center gap-2">
+            <Switch id="show-full-filing" checked={showAll} onCheckedChange={setShowAll} />
+            <Label
+              htmlFor="show-full-filing"
+              className="text-caption font-medium text-muted-foreground"
+            >
+              {tr("correctionScreen_showFullFiling")}
+            </Label>
+          </div>
+        )}
         {railColumn ? null : (
           <Button
             type="button"
@@ -1063,6 +1226,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
                 <SectionRail
                   step={step}
                   countFor={countFor}
+                  hasAutoUnlocked={hasAutoUnlockedStep}
                   onSelect={setStep}
                   onlyFlagged={!showAll}
                 />
@@ -1082,8 +1246,8 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
              */}
             <ResizablePanelGroup
               orientation="horizontal"
-              defaultLayout={savedLayout}
-              onLayoutChanged={rememberLayout}
+              defaultLayout={openAll ? undefined : savedLayout}
+              onLayoutChanged={openAll ? undefined : rememberLayout}
               className="min-h-0 min-w-0 flex-1"
             >
               {/* Centre — the section, as the record.
@@ -1102,7 +1266,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
                 the page itself scrolled — the "random scrolls" bug's root. */}
               <ResizablePanel
                 id="record"
-                defaultSize="53"
+                defaultSize={openAll ? "100" : "53"}
                 minSize="30"
                 className="flex h-full min-w-0 flex-col overflow-hidden"
               >
@@ -1120,19 +1284,31 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
                     /* Full filing: every field scrutiny did not flag steps back, so the
                      flagged ones are what the eye finds. One rule here rather than in each
                      section, because only some sections build their fields with
-                     `FormField` — the rest stayed at full strength (owner, 2026-10-13). */
-                    showAll && "[&_[data-slot=field]]:opacity-45!",
+                     `FormField` — the rest stayed at full strength (owner, 2026-10-13).
+                     In openAll mode (registration send-back) every field is editable —
+                     no receding; the full filing shows at full strength. */
+                    wholeStep && !openAll && "[&_[data-slot=field]]:opacity-45!",
                     // A field inside another field is already receded with it: no second step.
-                    showAll && "[&_[data-slot=field]_[data-slot=field]]:opacity-100!",
+                    wholeStep && !openAll && "[&_[data-slot=field]_[data-slot=field]]:opacity-100!",
                     // A flagged field, or a field holding one, stays at full strength.
-                    showAll && "[&_[data-defect]_[data-slot=field]]:opacity-100!",
-                    showAll && "[&_[data-slot=field]:has([data-defect])]:opacity-100!",
+                    wholeStep && !openAll && "[&_[data-defect]_[data-slot=field]]:opacity-100!",
+                    wholeStep &&
+                      !openAll &&
+                      "[&_[data-slot=field]:has([data-defect])]:opacity-100!",
+                    wholeStep &&
+                      !openAll &&
+                      "[&_[data-auto-unlocked]_[data-slot=field]]:opacity-100!",
+                    wholeStep &&
+                      !openAll &&
+                      "[&_[data-slot=field]:has([data-auto-unlocked])]:opacity-100!",
                     /* Flagged-only mode: the fields hide themselves (`FormField` returns
                      null), and these rules retire what they leave behind — section cards
                      none of them are in, and group headings ("The parties") whose every
                      card just went. An empty white panel is not a shorter form. */
-                    !showAll && "[&_[data-slot=card]:not(:has([data-defect]))]:hidden",
-                    !showAll && "[&_section:not(:has([data-defect]))]:hidden",
+                    !wholeStep &&
+                      "[&_[data-slot=card]:not(:has([data-defect])):not(:has([data-auto-unlocked]))]:hidden",
+                    !wholeStep &&
+                      "[&_section:not(:has([data-defect])):not(:has([data-auto-unlocked]))]:hidden",
                     queueColumn && "px-4 pt-6 sm:px-6",
                   )}
                 >
@@ -1148,23 +1324,34 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
                       here is cheaper than a banner over an unchanged e-filing form. */}
                     <p className="flex items-start gap-2 text-caption text-muted-foreground">
                       <LockIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      {showAll
-                        ? tr("correctionScreen_theFilingAsScrutinyReceivedIt")
-                        : tr("correctionScreen_theFlaggedPartsOfTheFiling")}
+                      {openAll
+                        ? tr("correctionScreen_theEntireFilingIsOpenForEditing")
+                        : wholeStep
+                          ? tr("correctionScreen_theFilingAsScrutinyReceivedIt")
+                          : tr("correctionScreen_theFlaggedPartsOfTheFiling")}
                     </p>
+                    {openAll && comment ? (
+                      <div className="rounded-lg border border-warning-muted bg-warning-muted px-4 py-3 text-body-compact text-warning-muted-foreground">
+                        <p className="font-medium">{tr("correctionScreen_judgesComment")}</p>
+                        <p className="mt-1">{comment}</p>
+                      </div>
+                    ) : null}
                     {/* With only the flagged fields shown, the groups whose fields are all
                       hidden are left empty, and each still took the form's gap — the
                       blank band above "Drawer's bank details" (owner, 2026-10-12). */}
                     <div className="[&_div.grid:empty]:hidden [&_div.w-full:empty]:hidden">
                       <SectionBody step={step} />
                     </div>
+                    {openAll ? <div className="mt-6 max-w-md">{submitBlock}</div> : null}
                   </div>
                 </main>
               </ResizablePanel>
 
               {/* Right — the workbench. A column where it fits; a drawer and a sticky bar
-                below. */}
-              {queueColumn ? (
+                below. In openAll mode (registration send-back) there are no individual
+                flags, so the corrections panel has nothing to show; the submit button
+                moves into the form content instead. */}
+              {queueColumn && !openAll ? (
                 <>
                   <ResizableHandle
                     withHandle
@@ -1201,20 +1388,24 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
           </div>
 
           {/* With the queue folded away it is still the critical action, so it keeps a
-            persistent bar — RESPONSIVE.md rule 7: never hide a critical action. */}
+            persistent bar — RESPONSIVE.md rule 7: never hide a critical action.
+            In openAll mode the corrections panel is gone; the bar keeps only the submit
+            button so the advocate can always reach it without scrolling. */}
           <div
             className={cn(
               "z-30 shrink-0 flex-col gap-3 border-t border-hairline bg-card p-4",
               queueColumn ? "hidden" : "sticky bottom-0 flex",
             )}
           >
-            <div className="flex items-center gap-3">
-              <QueueProgress resolved={resolved} total={total} className="min-w-0 flex-1" />
-              <Button type="button" variant="outline" onClick={() => setQueueOpen(true)}>
-                <ListChecksIcon data-icon="inline-start" aria-hidden />
-                {tr("correctionScreen_corrections")}
-              </Button>
-            </div>
+            {openAll ? null : (
+              <div className="flex items-center gap-3">
+                <QueueProgress resolved={resolved} total={total} className="min-w-0 flex-1" />
+                <Button type="button" variant="outline" onClick={() => setQueueOpen(true)}>
+                  <ListChecksIcon data-icon="inline-start" aria-hidden />
+                  {tr("correctionScreen_corrections")}
+                </Button>
+              </div>
+            )}
             <Button
               type="button"
               size="lg"
@@ -1224,7 +1415,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
             >
               {submitLabel}
             </Button>
-            <p className="text-caption text-muted-foreground">{reason}</p>
+            {openAll ? null : <p className="text-caption text-muted-foreground">{reason}</p>}
           </div>
         </div>
 
@@ -1244,6 +1435,7 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
               <SectionRail
                 step={step}
                 countFor={countFor}
+                hasAutoUnlocked={hasAutoUnlockedStep}
                 onlyFlagged={!showAll}
                 onSelect={(id) => {
                   setStep(id);
@@ -1254,26 +1446,30 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
           </SheetContent>
         </Sheet>
 
-        <Drawer open={queueOpen} onOpenChange={setQueueOpen}>
-          <DrawerContent className="max-h-[85svh]">
-            <DrawerHeader>
-              <DrawerTitle className="text-title-s font-semibold">
-                {tr("correctionScreen_corrections")}
-              </DrawerTitle>
-              {/* The progress line below is the count; §6 cut the second counter that can
-                disagree with the first, so this says what to do, not how many. */}
-              <DrawerDescription className="text-body-compact">
-                {tr("correctionScreen_openOneToSeeWhatScrutiny")}
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-              <div className="flex flex-col gap-4">
-                {queueHead}
-                {queueList}
+        {/* In openAll mode (registration send-back) there are no individual flags, so
+          the corrections drawer has nothing to show. */}
+        {openAll ? null : (
+          <Drawer open={queueOpen} onOpenChange={setQueueOpen}>
+            <DrawerContent className="max-h-[85svh]">
+              <DrawerHeader>
+                <DrawerTitle className="text-title-s font-semibold">
+                  {tr("correctionScreen_corrections")}
+                </DrawerTitle>
+                {/* The progress line below is the count; §6 cut the second counter that can
+                  disagree with the first, so this says what to do, not how many. */}
+                <DrawerDescription className="text-body-compact">
+                  {tr("correctionScreen_openOneToSeeWhatScrutiny")}
+                </DrawerDescription>
+              </DrawerHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+                <div className="flex flex-col gap-4">
+                  {queueHead}
+                  {queueList}
+                </div>
               </div>
-            </div>
-          </DrawerContent>
-        </Drawer>
+            </DrawerContent>
+          </Drawer>
+        )}
 
         {/* ── Sending back: confirm, sign over this screen, then send ── */}
         <ConfirmDialog
@@ -1307,7 +1503,6 @@ export function CorrectionScreen({ task, kase }: { task: Task; kase: Case }) {
               : undefined
           }
           onOpenChange={setSignOpen}
-          onPrint={() => window.print()}
         />
       </CorrectionProvider>
     </FilingChromeContext.Provider>

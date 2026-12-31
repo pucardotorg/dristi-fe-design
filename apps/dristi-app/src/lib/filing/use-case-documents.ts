@@ -338,8 +338,8 @@ export function useCaseDocuments(): CaseDocuments {
       // keeps uploading. The file is held in memory only, and sent to the case.
       const isLatestPick = turn(picks, turnKey(latest(), target));
       const ref = holdUpload(file);
-      // A slot's file is checked at intake; a custom row's is checked here.
-      const quality = target.kind === "row" ? await readability(file) : null;
+      // Is it legible? An advisory only: a poor scan is kept and warned about, never refused.
+      const quality = await readability(file);
       if (!isLatestPick()) {
         forgetFile(ref.id);
         return null;

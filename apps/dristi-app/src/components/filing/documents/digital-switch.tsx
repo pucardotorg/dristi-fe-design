@@ -4,7 +4,8 @@
  * "Natively digital" on a document with a file: the same control on the Documents step's
  * row and in a section panel's file footer, writing the row's one `digital` flag. A
  * Switch, because the change is saved the moment it is made (the DS's rule for a switch
- * over a checkbox). Shown only while `NATIVELY_DIGITAL` is on; the caller decides.
+ * over a checkbox). Shown only where the state asks for it (`useFilingSettings`'s
+ * `nativelyDigital`); the caller decides.
  */
 
 import * as React from "react";

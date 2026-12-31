@@ -6,7 +6,9 @@ import { ArrowLeftRightIcon, BanknoteIcon, ChevronRightIcon, FilePlus2Icon } fro
 
 import { CASE_TYPE, PSS_CASE_TYPE } from "@/lib/filing/options";
 import { NEW_FILING, NEW_PSS_FILING } from "@/lib/filing/steps";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
 import { useFlag } from "@/components/flags/flags-provider";
 import { useTranslations } from "next-intl";
 
@@ -129,8 +131,8 @@ export function EntryOption({
 /** The case types a filing can start from: a bounced cheque (S-138) or a failed electronic debit (S-25, PSS Act). */
 export function StartFilingCard() {
   const t = useTranslations();
-  const titleId = React.useId();
   const pssFiling = useFlag("FF_PSS_FILING");
+  const titleId = React.useId();
   return (
     <Card variant="raised" aria-labelledby={titleId} className="gap-6 p-6">
       <EntryHead
@@ -148,16 +150,18 @@ export function StartFilingCard() {
             title={CASE_TYPE.title}
             caption={t("startFilingCard_dishonouredChequesAbout40Minutes")}
           />
-          {pssFiling ? (
-            <CaseTypeRow
+        </li>
+        {pssFiling ? (
+          <li>
+            <EntryOption
               href={NEW_PSS_FILING}
               icon={ArrowLeftRightIcon}
               title={PSS_CASE_TYPE.title}
-              caption={t("startFilingCard_comingSoon")}
+              caption={t("startFilingCard_dishonouredNachEcsOrUpi")}
             />
-          ) : null}
-        </ul>
-      </CardContent>
+          </li>
+        ) : null}
+      </ul>
     </Card>
   );
 }

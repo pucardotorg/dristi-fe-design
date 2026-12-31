@@ -117,14 +117,15 @@ describe("draftClock — the File by column", () => {
     const [row] = draftRows([draftAt(5)]);
     assert.ok(row.progress, "a draft row carries its save date");
     assert.match(row.progress.savedOn, DATE);
-    assert.equal(row.caseType, "S138 of NIA");
+    assert.equal(row.caseType, "S-138, NI Act");
     assert.doesNotMatch(row.info.lead, /% complete/);
   });
 
-  it("continues a PSS Act draft at its own last step, like any other draft", () => {
+  it("continues a PSS Act draft like any other draft", () => {
     const [row] = draftRows([{ ...draftAt(5), caseType: "pss25", lastStep: "cheque" }]);
-    assert.equal(row.caseType, "S25 of PSA");
-    assert.equal(row.action!.href, "/filings/new/pss-act");
+    assert.equal(row.caseType, "S-25, PSS Act");
+    assert.equal(row.action?.href, "/filings/d1");
+    assert.match(row.haystack, /s-25, pss act/);
   });
 });
 
@@ -318,7 +319,7 @@ describe("pendingSignatureRows and pendingPaymentRows — where a draft goes onc
     assert.ok(unfiled, "a paid case not yet with the court stays on the tab");
     assert.equal(unfiled.amount, undefined, "nothing is owed, so it cannot join a bulk payment");
     assert.equal(unfiled.info.sub, "Paid · not filed yet");
-    assert.equal(unfiled.action.label, "Check filing");
+    assert.equal(unfiled.action?.label, "Check filing");
 
     draft.sign.paidNotFiled = null;
     draft.sign.paid = true;
@@ -424,7 +425,7 @@ describe("returnedFilingRows", () => {
         id: "c-1",
         filingNumber: "F/AHM/1",
         parties: "A vs B",
-        caseType: "S138 of NIA",
+        caseType: "S-138, NI Act",
         defectCount: 3,
       },
     ]);
@@ -436,7 +437,7 @@ describe("returnedFilingRows", () => {
     assert.equal(row.count, 3);
     assert.equal(row.info.lead, "3");
     assert.equal(row.info.tone, "danger");
-    assert.equal(row.caseType, "S138 of NIA");
+    assert.equal(row.caseType, "S-138, NI Act");
     // "Fix defects" navigates by the row id (the case id against the backend).
     assert.equal(row.action!.label, "Fix defects");
     assert.ok(row.action!.href.includes("c-1"));
@@ -444,7 +445,7 @@ describe("returnedFilingRows", () => {
 
   it("falls back to the filing number, then the id, when parties are missing", () => {
     const rows = returnedFilingRows([
-      { id: "c-2", filingNumber: "", parties: "", caseType: "S138 of NIA", defectCount: 0 },
+      { id: "c-2", filingNumber: "", parties: "", caseType: "S-138, NI Act", defectCount: 0 },
     ]);
     assert.equal(rows[0]?.parties, "c-2");
     assert.equal(rows[0]?.ref, "C-2");

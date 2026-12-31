@@ -65,7 +65,12 @@ export type ApiClientConfig = {
   fetchImpl?: typeof fetch;
   getCsrfToken?: () => string | null;
   defaultTimeoutMs?: number;
+  /** Told of every error response before it is thrown, for app-wide reactions to it. */
+  onHttpError?: (error: ApiError, request: FailedRequest) => void;
 };
+
+/** The request an error response answered: `path` as the caller passed it, normalized. */
+export type FailedRequest = { method: HttpMethod; path: string };
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -126,6 +131,7 @@ export function createApiClient(config: ApiClientConfig) {
   const fetchImpl = config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   const getCsrfToken = config.getCsrfToken ?? (() => null);
   const defaultTimeoutMs = config.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const onHttpError = config.onHttpError;
 
   async function request<T>(
     method: HttpMethod,
@@ -199,7 +205,7 @@ export function createApiClient(config: ApiClientConfig) {
       if (!response.ok) {
         const errorBody = await readErrorBody(response);
         const parsed = parseErrorBody(errorBody);
-        throw new ApiError({
+        const error = new ApiError({
           kind: "http",
           status: response.status,
           message: parsed.message,
@@ -210,6 +216,8 @@ export function createApiClient(config: ApiClientConfig) {
           retryAfterSeconds: parseRetryAfter(response.headers.get("retry-after")),
           body: errorBody,
         });
+        onHttpError?.(error, { method, path: normalizePath(path) });
+        throw error;
       }
 
       if (method === "HEAD" || response.status === 204 || response.status === 205) {
@@ -262,5 +270,32 @@ export function createApiClient(config: ApiClientConfig) {
   };
 }
 
+type HttpErrorListener = (error: ApiError, request: FailedRequest) => void;
+const httpErrorListeners = new Set<HttpErrorListener>();
+
+/**
+ * Hear every error response the app's client gets, whoever made the call: how the shell
+ * notices a session that ended mid-use. A listener only observes; the caller still gets
+ * the error and handles it as before. Returns the unsubscribe.
+ */
+export function subscribeToHttpErrors(listener: HttpErrorListener): () => void {
+  httpErrorListeners.add(listener);
+  return () => {
+    httpErrorListeners.delete(listener);
+  };
+}
+
 /** The app's client: same-origin, through the API proxy, with the browser's CSRF token. */
-export const api = createApiClient({ baseUrl: API_BASE_PATH, getCsrfToken: readCsrfToken });
+export const api = createApiClient({
+  baseUrl: API_BASE_PATH,
+  getCsrfToken: readCsrfToken,
+  onHttpError: (error, request) => {
+    for (const listener of httpErrorListeners) {
+      try {
+        listener(error, request);
+      } catch {
+        // A listener's own failure must never replace the error the caller is waiting for.
+      }
+    }
+  },
+});

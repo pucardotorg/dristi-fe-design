@@ -54,6 +54,41 @@ import {
 import { todayIso } from "@/lib/filing/format";
 import { useTranslations } from "next-intl";
 
+/**
+ * The words that name the instrument. A PSS Act notice is about a failed electronic
+ * transfer, not a cheque (brief §5); the fields and their order are the same.
+ */
+const S138_COPY = {
+  subtitle: "demandNoticeSection_detailsOfTheStatutoryDemandNotice",
+  debtCard: "demandNoticeSection_theDebtOrLiabilityTheCheque",
+  debtTip: "demandNoticeSection_theLegallyEnforceableDebtOrLiability",
+  debtOtherHelp: "demandNoticeSection_whatTheChequeWasGivenTo",
+  debtOtherPlaceholder: "demandNoticeSection_eGUnpaidRentForThe",
+  noticeCard: "demandNoticeSection_theStatutoryNoticeDemandingPaymentSent",
+  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithin",
+  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30",
+  paymentCard: "demandNoticeSection_paymentAgainstTheCheque",
+  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidAny",
+  paymentQuestion: "demandNoticeSection_hasTheDrawerAccusedMadeFull",
+  partAmountHelp: "demandNoticeSection_deductedFromTheChequeAmountTo",
+  trackingTip: "demandNoticeSection_consignmentTrackingNumberFromThePostal",
+} as const;
+
+const PSS_COPY = {
+  subtitle: "demandNoticeSection_detailsOfTheStatutoryNoticeTransfer",
+  debtCard: "demandNoticeSection_theDebtOrLiabilityTheTransfer",
+  debtTip: "demandNoticeSection_thePurposeOrUnderlyingTransaction",
+  debtOtherHelp: "demandNoticeSection_whatTheTransferWasMeantTo",
+  debtOtherPlaceholder: "demandNoticeSection_eGOverdueInstalmentsOnA",
+  noticeCard: "demandNoticeSection_theStatutoryNoticeSentAfterDebit",
+  dispatchTip: "demandNoticeSection_theNoticeMustBeSentWithinBank",
+  lateWarning: "demandNoticeSection_demandNoticeNotIssuedWithin30Bank",
+  paymentCard: "demandNoticeSection_paymentAgainstTheTransfer",
+  paymentCardDescription: "demandNoticeSection_whetherTheAccusedHasPaidTransfer",
+  paymentQuestion: "demandNoticeSection_hasTheAccusedMadeFullOr",
+  partAmountHelp: "demandNoticeSection_deductedFromTheTransferAmount",
+  trackingTip: "demandNoticeSection_usedToTrackDelivery",
+} as const satisfies Record<keyof typeof S138_COPY, string>;
 /** Tab ids are notice ids; `null` when a stale id arrives after a removal. */
 function indexOfId(notices: { id: string }[], id: string): number | null {
   const i = notices.findIndex((n) => n.id === id);
@@ -379,7 +414,7 @@ export function DemandNoticeSection() {
                   value={notice.paymentStatus}
                   onValueChange={(v) => choose("paymentStatus", v as DemandNotice["paymentStatus"])}
                   options={dropDowns.paymentStatus}
-                  ariaLabel={t("demandNoticeSection_hasTheDrawerAccusedMadeFull")}
+                  ariaLabel={t(copy.paymentQuestion)}
                 />
               </FormField>
             </HalfWidth>

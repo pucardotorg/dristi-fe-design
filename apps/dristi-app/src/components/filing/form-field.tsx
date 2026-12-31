@@ -121,10 +121,11 @@ export function FormField({
   const { missing, flagged, settled } = useMissingField(
     required && !optional ? (emptyProp ?? inferEmpty(children)) : null,
   );
+  const hostIssue = policy && name ? policy.issueAt(instance, name) : null;
+  // Put right earlier in this visit: it stays where the filer fixed it, saying so.
+  const hostFixed = !hostIssue && !!policy && !!name && !!policy.fixedAt?.(instance, name);
   const error =
-    ownError ??
-    (policy && name ? policy.issueAt(instance, name) : null) ??
-    (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
+    ownError ?? hostIssue ?? (flagged ? (missingError ?? t("formField_requiredError")) : undefined);
   const defect = correction && name ? correction.defectAt(correction.step, instance, name) : null;
   const autoUnlocked =
     correction && name && !defect
@@ -195,6 +196,7 @@ export function FormField({
       )}
       data-invalid={error ? true : undefined}
       data-missing-field={missing || undefined}
+      data-flagged={hostIssue || hostFixed ? true : undefined}
     >
       {asGroup ? (
         <FieldTitle className="text-body-compact">{labelBody}</FieldTitle>
@@ -214,6 +216,12 @@ export function FormField({
         >
           {error}
         </FieldError>
+      ) : null}
+      {hostFixed && !error ? (
+        <p className="flex items-center gap-1.5 text-body-compact text-success-ink">
+          <CheckIcon aria-hidden className="size-4 shrink-0" />
+          Fixed
+        </p>
       ) : null}
     </Field>
   );

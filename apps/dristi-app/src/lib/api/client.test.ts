@@ -178,3 +178,41 @@ describe("api client: failures", () => {
     );
   });
 });
+
+describe("api client: onHttpError", () => {
+  it("is told of an error response, with the request, before the caller gets it", async () => {
+    const seen: { status: number; method: string; path: string }[] = [];
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ code: "E00102", message: "no credentials" }), {
+        status: 403,
+      })) as typeof fetch;
+    const client = createApiClient({
+      baseUrl: "/api/v1",
+      fetchImpl,
+      onHttpError: (error, request) =>
+        seen.push({ status: error.status, method: request.method, path: request.path }),
+    });
+    const error = await rejection(client.get("/cases/abc/"));
+    assert.equal(error.status, 403);
+    assert.deepEqual(seen, [{ status: 403, method: "GET", path: "cases/abc" }]);
+  });
+
+  it("is not told of successes or network failures", async () => {
+    let calls = 0;
+    const ok = createApiClient({
+      baseUrl: "/api/v1",
+      fetchImpl: (async () => new Response(null, { status: 204 })) as typeof fetch,
+      onHttpError: () => calls++,
+    });
+    await ok.delete("sessions");
+    const offline = createApiClient({
+      baseUrl: "/api/v1",
+      fetchImpl: (async () => {
+        throw new TypeError("Failed to fetch");
+      }) as typeof fetch,
+      onHttpError: () => calls++,
+    });
+    await rejection(offline.get("cases"));
+    assert.equal(calls, 0);
+  });
+});

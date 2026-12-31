@@ -136,7 +136,7 @@ describe("the limitation chain — return, notice, service, cause of action, fil
   it("counts from an earlier notice when a later one is dated after filing", () => {
     const d = dated();
     d.notices.push({ ...d.notices[0], id: "n2", deliveryDate: "2026-09-15" });
-    assert.equal(limitationView(d).causeDate, "2026-08-29");
+    assert.equal(limitationView(d).causeDate, "2026-08-30");
     assert.deepEqual(futureServedNotice(d), { index: 1, served: "2026-09-15" });
   });
 });

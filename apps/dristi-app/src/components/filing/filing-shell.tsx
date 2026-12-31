@@ -43,17 +43,24 @@ export function useSourceCollapse(): SourceCollapse {
 export function FilingShell({
   children,
   banner = null,
+  rail = true,
   steps = true,
 }: {
   children: React.ReactNode;
   /** A host's own strip above every section (bulk filing: which case of the batch this is). */
   banner?: React.ReactNode;
   /**
+   * Off where the host carries its own navigation (bulk filing's upload: its step row).
+   * Same effect as `steps={false}`; either one leaves the rail out.
+   */
+  rail?: boolean;
+  /**
    * The Sections rail and its phone trigger. The one-time start screen leaves them out: it
    * is a setup step before the filing's sections, never one of them (owner, 2026-12-03).
    */
   steps?: boolean;
 }) {
+  const showSteps = rail && steps;
   const [slot, setSlot] = React.useState<HTMLElement | null>(null);
   const [sourceCollapsed, setSourceCollapsed] = React.useState(false);
   const collapse = React.useMemo(
@@ -65,17 +72,17 @@ export function FilingShell({
     <LeaveGuardProvider>
       <SourceCollapseContext.Provider value={collapse}>
         <SourceRailSlot.Provider value={slot}>
-          {steps ? <SectionsRail /> : null}
+          {showSteps ? <SectionsRail /> : null}
 
           {/* The canvas tint (see `FilingMain`) runs the full column, not just the form
             card area, so the sticky Sections trigger can float transparently over the
             content that scrolls beneath it instead of masking it behind a band. `FilingMain`
             fills the rest, so this only ever shows in the trigger's own strip. */}
-        <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
-          <SectionsTrigger />
-          {banner}
-          <MissingFieldsProvider>{children}</MissingFieldsProvider>
-        </main>
+          <main className="flex min-w-0 flex-1 flex-col bg-muted dark:bg-background">
+            {showSteps ? <SectionsTrigger /> : null}
+            {banner}
+            <MissingFieldsProvider>{children}</MissingFieldsProvider>
+          </main>
 
           {/* Zero-width until a source or signing rail mounts into it. */}
           <div ref={setSlot} className="flex shrink-0" />

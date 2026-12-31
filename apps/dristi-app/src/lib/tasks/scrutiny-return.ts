@@ -14,6 +14,8 @@ import type { Defect, StoredFileRef } from "./types";
 
 /** The e-filing draft this return corrects. No draft is seeded for it any more. */
 export const SCRUTINY_DRAFT_ID = "draft-scrutiny-sainaba";
+/** The backend case id for the Sainaba demo return. */
+export const SCRUTINY_CASE_ID = "c-sainaba";
 
 /** Intake slot keys the seeded draft uses — the officer's boxes are drawn on these. */
 export const SCRUTINY_FILES = {
@@ -183,7 +185,11 @@ export const SCRUTINY_DEFECTS: Defect[] = [
  * holds.
  */
 export const SCRUTINY_DRAFT_ID_LAKSHMI = "draft-scrutiny-lakshmi";
+/** The backend case id for the Lakshmi demo return. */
+export const SCRUTINY_CASE_ID_LAKSHMI = "c-lakshmi";
 export const SCRUTINY_DRAFT_ID_RAFI = "draft-scrutiny-rafi";
+/** The backend case id for the Rafi demo return. */
+export const SCRUTINY_CASE_ID_RAFI = "c-rafi";
 
 /** Lakshmi Devi v. Thomas Kurian — three field defects, one cheque. */
 export const SCRUTINY_DEFECTS_LAKSHMI: Defect[] = [

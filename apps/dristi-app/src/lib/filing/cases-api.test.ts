@@ -767,7 +767,7 @@ describe("listReturnedFilings", () => {
         id: "c-1",
         filingNumber: "F/1",
         parties: "A vs B",
-        caseType: "S138 of NIA",
+        caseType: "S-138, NI Act",
         defectCount: 3,
       },
     ]);

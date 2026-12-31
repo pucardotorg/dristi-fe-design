@@ -31,10 +31,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   notify,
-  OutcomeAmount,
   OutcomeHeader,
   OutcomeSummary,
   StatusLine,
+  StatusMark,
 } from "@/components/feedback";
 import { MissingDetailsDialog } from "@/components/filing/missing-details-dialog";
 import { signingAllowed, useSigningReadiness } from "@/lib/filing/use-signing-readiness";
@@ -47,17 +47,25 @@ import {
 import {
   BellIcon,
   CheckIcon,
+  CopyIcon,
   FileXIcon,
   FlaskConicalIcon,
+  LifeBuoyIcon,
+  LockIcon,
+  PenOffIcon,
+  SendIcon,
   SignatureIcon,
   UploadIcon,
+  ChevronRightIcon,
 } from "lucide-react";
 
+import { appUrl } from "@/lib/config";
 import { signingRules } from "@/lib/filing/config";
 import {
   lockForSigning,
   readEsignAttempt,
   returnCaseToDraft as reopenCaseOnBackend,
+  type ReturnToDraftResult,
 } from "@/lib/filing/case-esign";
 import { parseEsignOutcome, type EsignOutcome } from "@/lib/filing/esign-outcome";
 import { lockForPaperSigning } from "@/lib/filing/case-paper-signing";
@@ -101,7 +109,9 @@ import type { Payment } from "@/lib/payments/types";
 import { useTasks } from "@/lib/tasks/store";
 import { dateTime } from "@/lib/tasks/format";
 import { refile } from "@/lib/tasks/transitions";
-import type { SignInstrument, Signatory } from "@/lib/filing/types";
+import type { PendingPayment, SignInstrument, Signatory } from "@/lib/filing/types";
+import { SAMPLE_DECLINE_MESSAGE } from "@/lib/payment/gateway";
+import type { GatewayAnswer, UnpaidAnswer } from "@/lib/payment/gateway";
 import { IS_SANDBOX } from "@/lib/data/source";
 import { useFlag } from "@/components/flags/flags-provider";
 import { cn } from "@/lib/utils";
@@ -189,11 +199,14 @@ const PAY_STAGES: readonly PayStage[] = ["bill", "outcome"];
 /** A status check asks about a payment already made: cancelling is no longer possible. */
 const CHECK_ANSWERS: readonly GatewayAnswer[] = [
   "success",
+  "paid-not-filed",
   "pending",
   "failed",
   "offline",
   "unreachable",
 ];
+/** Sandbox: once paid, a check asks only whether the case has reached the court. */
+const FILING_CHECK_ANSWERS: readonly GatewayAnswer[] = ["success", "paid-not-filed"];
 
 /* ───────────────────────────── Signature rail ──────────────────────── */
 
@@ -471,15 +484,32 @@ export function SignSection() {
    */
   const [filedOnCheck, setFiledOnCheck] = React.useState(false);
 
+  const [copied, setCopied] = React.useState(false);
   const remindTimer = React.useRef<number | null>(null);
   const payTimer = React.useRef<number | null>(null);
+  const copyTimer = React.useRef<number | null>(null);
   React.useEffect(
     () => () => {
       if (payTimer.current) window.clearTimeout(payTimer.current);
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
       if (remindTimer.current) window.clearTimeout(remindTimer.current);
     },
     [],
   );
+
+  // Main's Copy link after filing (#198), shown only with FF_FILING_COPY_LINK.
+  const copyLink = () => {
+    if (typeof window !== "undefined") {
+      try {
+        void navigator.clipboard?.writeText(appUrl(hrefFor("preview")));
+      } catch {
+        /* clipboard blocked — the case number is on screen either way */
+      }
+    }
+    setCopied(true);
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+  };
 
   const filed = draft.status === "filed";
   const sign = draft.sign;
@@ -1216,6 +1246,7 @@ export function SignSection() {
     askGateway((result) => {
       setChecking(false);
       if (result === "success") return settlePaid(pending.ref, pending.amount);
+      if (result === "paid-not-filed") return settleNotFiled(pending.ref, pending.amount);
       if (result === "offline" || result === "unreachable") return setCheckFailed(result);
       if (result !== "pending") return settleUnpaid("failed", SAMPLE_DECLINE_MESSAGE);
       const now = new Date().toISOString();
@@ -1397,54 +1428,10 @@ export function SignSection() {
             ? `Waiting on ${pending === 1 ? "one more party" : `${pending} more parties`}.`
             : `Waiting on ${oathsOwed.length === 1 ? "one oath" : `${oathsOwed.length} oaths`}.`;
 
-  /** Prepare the case, then open the signing window on the question, as Preview would have. */
-  const prepareAndSign = async () => {
-    if (!(await prepare())) return;
-    askedThisVisit.current = true;
-    openFlow(onPaper ? "paper" : "choose");
-  };
-
   const signActions = noSignatories ? (
     <p className="text-body-compact text-muted-foreground">
       {tr("signSection_addAComplainantOrAnAdvocate")}
     </p>
-  ) : readiness.status === "checking" ? (
-    /* ── Opened without Continue to sign: reading whether the case has its copy ── */
-    <p className="flex items-center gap-2 text-body-compact text-muted-foreground">
-      <Spinner aria-hidden />
-      {tr("signSection_checkingTheFiling")}
-    </p>
-  ) : readiness.status === "unprepared" ? (
-    /* ── Complete but not prepared: the step's own button prepares it, then asks ── */
-    <div className="flex flex-col gap-3">
-      {prepareError ? (
-        <SectionNotice
-          variant="destructive"
-          announce="assertive"
-          title={tr("signSection_couldntPrepareTheComplaint")}
-        >
-          {caseFilingErrorMessage(prepareError)}
-        </SectionNotice>
-      ) : null}
-      <Button
-        type="button"
-        size="lg"
-        className="w-full"
-        disabled={preparing}
-        onClick={() => void prepareAndSign()}
-      >
-        {preparing ? (
-          <>
-            <Spinner data-icon="inline-start" aria-hidden />
-            {tr("signSection_preparingTheDocument")}
-          </>
-        ) : yourOathAhead ? (
-          tr("signSection_signAndTakeYourOath")
-        ) : (
-          tr("signSection_continueToSigning")
-        )}
-      </Button>
-    </div>
   ) : complete ? (
     /* ── Every signature and oath is in ── */
     <div className="flex flex-col gap-3">
@@ -2196,14 +2183,21 @@ export function SignSection() {
                 {tr("signSection_payMoneyOnline", { money: money(bill.total) })}
               </Button>
 
-          {/*
-            "Change process & address" (which opens the window above) is hidden for now.
-            The backend bills the state's default process rounds at every address of each
-            accused (dristi-be PR 406), and the choice can only be changed while the case
-            is a draft (`PUT /cases/{id}/upfront-processes`, refused once signed). Bring it
-            back, before signing, once upfront process choice is integrated; until then
-            both bills use the defaults.
-          */}
+              {/*
+                "Change process & address" (which opens the window above) is hidden for now.
+                The backend bills the state's default process rounds at every address of each
+                accused (dristi-be PR 406), and the choice can only be changed while the case
+                is a draft (`PUT /cases/{id}/upfront-processes`, refused once signed). Bring it
+                back, before signing, once upfront process choice is integrated; until then
+                both bills use the defaults.
+              */}
+              {IS_SANDBOX ? (
+                <DialogFooter className="flex-row items-center">
+                  <GatewayResultMenu value={gateway} onChange={setGateway} />
+                </DialogFooter>
+              ) : null}
+            </>
+          )}
         </ChromeDialogContent>
       </Dialog>
 

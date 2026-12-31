@@ -166,8 +166,10 @@ const BULK_KIND: Partial<Record<QueueTab, "discard" | "sign" | "pay">> = {
  * promise a signature the batch cannot actually collect.
  */
 function rowBulkable(tab: QueueTab, row: QueueRow): boolean {
+  // A batch is acted on in its own steps, never ticked here with single filings.
+  if (row.batch) return false;
   if (tab === "pendingSignature") return !!row.youPending;
-  if (tab === "pendingPayment") return row.payable !== false;
+  if (tab === "pendingPayment") return row.amount !== undefined && row.payable !== false;
   return true;
 }
 
@@ -556,7 +558,7 @@ export function FilingsQueue({
                       {row.action ? (
                         <Button asChild>
                           <Link href={withOrigin(row.action.href, here)}>
-                            {translateText(t, row.action.label)}
+                            {row.action.label}
                             <ArrowRightIcon data-icon="inline-end" aria-hidden />
                           </Link>
                         </Button>
@@ -950,34 +952,36 @@ export function FilingsQueue({
                 "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-z-10 before:bg-card before:opacity-0 before:transition-[left,right,opacity,box-shadow] before:duration-300 before:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:before:transition-none data-docked:before:-inset-x-8 data-docked:before:opacity-100 data-docked:before:shadow-overlay",
           )}
         >
-          {/* Never a sideways scroll: what does not fit folds into More (owner, Sept 21). */}
-          <OverflowTabsList
-            aria-label={t("filingsQueue_filingStates")}
-            value={view.tab}
-            onSelect={(value) => {
-              if (!isQueueTab(value)) return;
-              go({ tab: value, sort: defaultSortFor(value), page: 1 });
-            }}
-            className="h-10 w-full justify-start rounded-none"
-            triggerClassName="h-10 flex-none gap-2 text-body-compact"
-            attentionLabel={t("filingsQueue_returnedNeedYou", { count: returnedCount })}
-            items={QUEUE_TABS.map((entry) => {
-              const count = ready ? String(data[entry.id].length) : "–";
-              return {
-                value: entry.id,
-                measure: count,
-                // Returned filings are due back the day after they were sent back (FLS-18),
-                // so they must not hide behind More unmarked when the row is narrow.
-                attention: entry.id === "returned" ? returnedCount : 0,
-                label: (
-                  <>
-                    {translateText(t, entry.label)}
-                    <span className="tabular-nums text-muted-foreground">{count}</span>
-                  </>
-                ),
-              };
-            })}
-          />
+          <div className={cn(!cards && "border-b border-hairline px-4", !cards && DESK_GUTTER)}>
+            {/* Never a sideways scroll: what does not fit folds into More (owner, Sept 21). */}
+            <OverflowTabsList
+              aria-label="Filing states"
+              value={view.tab}
+              onSelect={(value) => {
+                if (!isQueueTab(value)) return;
+                switchTab(value);
+              }}
+              className="-ml-3 h-10 w-[calc(100%+--spacing(3))] justify-start rounded-none"
+              triggerClassName="h-10 flex-none gap-2 text-body-compact"
+              items={QUEUE_TABS.map((entry) => {
+                // Each stage's whole count, whatever the Single/Bulk pills pick: the pills
+                // split the open tab, and a count that changed with them changed every
+                // tab's width, so the strip slid sideways on each pick.
+                const count = ready ? String(everything[entry.id].length) : "–";
+                return {
+                  value: entry.id,
+                  measure: count,
+                  label: (
+                    <>
+                      {entry.label}
+                      <span className="tabular-nums text-muted-foreground">{count}</span>
+                    </>
+                  ),
+                };
+              })}
+            />
+          </div>
+          {cards ? null : toolbar}
         </div>
 
         {/* One panel per tab so the tablist actually controls something; only the

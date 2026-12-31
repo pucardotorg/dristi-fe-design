@@ -52,7 +52,6 @@ export function DateField({
       value={isoToDate(value) ?? null}
       onValueChange={(d) => onChange(dateToIso(d))}
       disabled={disabled}
-      maxDate={maxDate ? isoToDate(maxDate) : undefined}
       placeholder={translateText(t, placeholder)}
       /* Locked in a correction round: the same quiet sunken fill as every other locked
          control (the correction screen restores full opacity; see its centre pane). */

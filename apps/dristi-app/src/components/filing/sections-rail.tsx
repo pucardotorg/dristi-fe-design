@@ -7,17 +7,24 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
-  FilesIcon,
   LockIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
 
+import { readyForSigning } from "@/lib/filing/case-esign";
+import { caseFilingErrorMessage } from "@/lib/filing/data/cases-api";
 import { draftProgress, sectionState, type SectionState } from "@/lib/filing/selectors";
 import { useProfile } from "@/lib/filing/profile";
 import { signStepLocked } from "@/lib/filing/sign-readiness";
 import { SignGateDialog, useSignGateSections } from "@/components/filing/sign-gate";
 import { signsOnBackend } from "@/lib/filing/signing-package";
-import { FILING_STEPS, stepFromPathname, stepGroups, type FilingStep } from "@/lib/filing/steps";
+import {
+  FILING_STEPS,
+  stepFromPathname,
+  stepGroups,
+  stepTitle,
+  type FilingStep,
+} from "@/lib/filing/steps";
 import { useFiling } from "@/lib/filing/store";
 import { useDraftProgress } from "@/lib/filing/use-draft-progress";
 import type { ValidationError } from "@/lib/filing/validation";
@@ -170,6 +177,7 @@ function StepRow({
   onNavigate: () => void;
   signEntry: SignEntry | null;
 }) {
+  const t = useTranslations();
   const courtText = useCourtText();
   const { draft, hrefFor } = useFiling();
   const { profile } = useProfile();
@@ -214,7 +222,7 @@ function StepRow({
         aria-busy={opensSign?.opening || undefined}
       >
         <Icon aria-hidden className={active ? undefined : "text-muted-foreground"} />
-        <span className="min-w-0 truncate">{courtText(step.title)}</span>
+        <span className="min-w-0 truncate">{courtText(stepTitle(step.id, draft.caseType))}</span>
         {opensSign?.opening ? (
           <>
             <Spinner aria-hidden className="ml-auto text-muted-foreground" />

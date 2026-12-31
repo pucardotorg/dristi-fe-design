@@ -44,8 +44,13 @@ import { batchRows } from "@/lib/bulk/queue-rows";
 /**
  * The most recent bulk batch, read from the batch store (`/api/bulk/batches`) — a client's
  * API push or an Excel upload. Bulk filing is built (docs/design/features/bulk-filing.md).
+ * Reads nothing while bulk filing is off (`FF_BULK_EFILING`).
  */
-function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: BatchSummary[] } {
+function useLatestBatch(enabled: boolean): {
+  batch: BulkBatch | null;
+  needAction: number;
+  all: BatchSummary[];
+} {
   const t = useTranslations();
   const [batch, setBatch] = React.useState<BulkBatch | null>(null);
   // Every batch, for Your filings' one row per batch (Tej, 2026-11-16).
@@ -53,6 +58,7 @@ function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: B
   // Open batches with any case not yet filed: something in them is waiting on the filer.
   const [needAction, setNeedAction] = React.useState(0);
   React.useEffect(() => {
+    if (!enabled) return;
     bulkFetch("/api/bulk/batches", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then((list: BatchSummary[]) => {
@@ -78,17 +84,8 @@ function useLatestBatch(): { batch: BulkBatch | null; needAction: number; all: B
         });
       })
       .catch(() => undefined);
-  }, [t]);
-  return { batch, needAction, all };
-}
-
-/**
- * The bulk card with the batch it shows. Its own component so that, with bulk filing off
- * (`FF_BULK_EFILING`), not rendering it also skips the `/api/bulk/batches` read.
- */
-function BulkImportPanel() {
-  const { batch, needAction } = useLatestBatch();
-  return <BulkImportCard batch={batch} needAction={needAction} />;
+  }, [t, enabled]);
+  return { batch, needAction, all: enabled ? all : [] };
 }
 
 /**
@@ -105,6 +102,8 @@ export function FilingsDashboard() {
   // What a pending payment costs follows the selected state's schedule (Settings).
   const courtFees = useCourt().profile.fees;
   const bulkFiling = useFlag("FF_BULK_EFILING");
+  // With bulk filing off, no batch is read and none joins the queue below.
+  const { batch: latestBatch, needAction, all: batches } = useLatestBatch(bulkFiling);
   const mounted = useMounted();
   const { profile } = useProfile();
   // Drafts, signing and payment come from every case the person is on the complainant's
@@ -147,13 +146,19 @@ export function FilingsDashboard() {
     const later = new Set([...pendingSignature, ...pendingPayment].map((row) => row.id));
     const scrutinyCases = scrutinyCaseList.status === "ready" ? scrutinyCaseList.cases : [];
     const registeredCases = registeredCaseList.status === "ready" ? registeredCaseList.cases : [];
+    // Bulk batches sit with the single filings, one row each, on the tabs where they
+    // have cases (Tej, 2026-11-16).
+    const bulk = batchRows(batches);
     return {
-      drafts: caseDraftRows(
-        cases.filter((c) => !later.has(c.id)),
-        today,
-      ),
-      pendingSignature,
-      pendingPayment,
+      drafts: [
+        ...caseDraftRows(
+          cases.filter((c) => !later.has(c.id)),
+          today,
+        ),
+        ...(bulk.drafts ?? []),
+      ],
+      pendingSignature: [...pendingSignature, ...(bulk.pendingSignature ?? [])],
+      pendingPayment: [...pendingPayment, ...(bulk.pendingPayment ?? [])],
       scrutiny: scrutinySummaryRows(scrutinyCases, today),
       returned: returnedFilingRows(returnedFilings),
       registered: registeredSummaryRows(registeredCases),
@@ -168,6 +173,7 @@ export function FilingsDashboard() {
     courtFees,
     returnedFilings,
     today,
+    batches,
   ]);
 
   return (
@@ -238,7 +244,7 @@ export function FilingsDashboard() {
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
         <StartFilingCard />
-        {bulkFiling ? <BulkImportPanel /> : null}
+        {bulkFiling ? <BulkImportCard batch={latestBatch} needAction={needAction} /> : null}
       </div>
 
       {/* Gated on the drafts read only. Cases are a static import and the returned-filings
