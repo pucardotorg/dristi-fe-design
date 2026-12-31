@@ -2145,7 +2145,6 @@
   "casesCaseDocuments_clearFilters": "फ़िल्टर हटाएँ",
   "casesCaseDocuments_document": "दस्तावेज़",
   "casesCaseDocuments_documentGroup": "दस्तावेज़ समूह",
-  "casesCaseDocuments_documentId": "दस्तावेज़ ID",
   "casesCaseDocuments_documents": "दस्तावेज़",
   "casesCaseDocuments_documentsCouldNotBeLoaded": "दस्तावेज़ लोड नहीं हो सके",
   "casesCaseDocuments_documentsDocumentsCount": "दस्तावेज़, {documentsCount}",

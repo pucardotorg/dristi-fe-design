@@ -1041,11 +1041,11 @@ function DocumentsItemList({
               <p className="text-caption text-muted-foreground">
                 <SubmittedByCell document={document} peopleById={peopleById} />
               </p>
-              {/* The Evidence number column, as the card's last fact. */}
+              {/* The Exhibit number column, as the card's last fact, once marked. */}
               {evidenceNumberShown(document) ? (
                 <p className="mt-1.5 flex items-center gap-1.5 text-caption text-muted-foreground">
                   {t("casesCaseDocuments_evidenceNumber")}
-                  <EvidenceNumber document={document} copyable={false} />
+                  <EvidenceNumber document={document} />
                 </p>
               ) : null}
             </div>
@@ -1057,43 +1057,29 @@ function DocumentsItemList({
 }
 
 /**
- * The Document number until the court marks it; the evidence number in its
- * place after (DSB-10). A mark is the court's act on the document, so it
- * reads as a badge; the Document number is only an identifier.
+ * The exhibit number once the court marks the document, blank until then
+ * (view-case DOC-18). A mark is the court's act on the document, so it reads as
+ * a badge. The Document number (DOC-15) is a separate attribute, shown on the
+ * document's record, not in this column.
  */
-function EvidenceNumber({
-  document,
-  copyable = true,
-}: {
-  document: CaseDocument;
-  copyable?: boolean;
-}) {
+function EvidenceNumber({ document }: { document: CaseDocument }) {
   const t = useTranslations();
-  if (document.evidenceNumber) {
-    return (
-      <Badge
-        variant="secondary"
-        aria-label={t("casesCaseDocuments_markedAsEvidenceEvidenceNumber", {
-          evidenceNumber: document.evidenceNumber,
-        })}
-      >
-        <Identifier
-          value={document.evidenceNumber}
-          label={t("casesCaseDocuments_evidenceNumberLabel")}
-          copyable={false}
-        />
-      </Badge>
-    );
-  }
-  if (!document.provisionalId) {
+  if (!document.evidenceNumber) {
     return <span className="text-muted-foreground">—</span>;
   }
   return (
-    <Identifier
-      value={document.provisionalId}
-      label={t("casesCaseDocuments_documentId")}
-      copyable={copyable}
-    />
+    <Badge
+      variant="secondary"
+      aria-label={t("casesCaseDocuments_markedAsEvidenceEvidenceNumber", {
+        evidenceNumber: document.evidenceNumber,
+      })}
+    >
+      <Identifier
+        value={document.evidenceNumber}
+        label={t("casesCaseDocuments_evidenceNumberLabel")}
+        copyable={false}
+      />
+    </Badge>
   );
 }
 

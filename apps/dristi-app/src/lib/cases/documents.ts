@@ -679,8 +679,9 @@ export function withProvisionalIds(documents: CaseDocument[]): CaseDocument[] {
   }));
 }
 
-/** The Evidence number column: the evidence number once marked, the
- *  Document number in its place until then. */
+/** The Exhibit number column: the exhibit number once the document is marked as
+ *  evidence, nothing until then (view-case DOC-18). The Document number (DOC-15)
+ *  never stands in for it. */
 export function evidenceNumberShown(document: CaseDocument): string | null {
-  return document.evidenceNumber ?? document.provisionalId;
+  return document.evidenceNumber;
 }
