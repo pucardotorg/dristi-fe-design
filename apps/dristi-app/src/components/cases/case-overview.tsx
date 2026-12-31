@@ -49,9 +49,9 @@ const CONSENT_TASK_ID = "removal-consent";
  * with nothing listed, disposed ones included (OVW-04).
  *
  * **Read by the court** (owner, 2026-10-23), it is the court's overview, not the
- * advocate's: no View All Hearings — its Hearings tab is one press away — Case updates
- * is the grouped case history from the newest line down to the last order issued, and
- * Take action holds the court's own work on the case, never the advocate's.
+ * advocate's: Case updates is the grouped case history from the newest line down to
+ * the last order issued, and Take action holds the court's own work on the case,
+ * never the advocate's.
  */
 export function CaseOverview({ record, now }: { record: CaseRecord; now: number }) {
   const t = useTranslations();

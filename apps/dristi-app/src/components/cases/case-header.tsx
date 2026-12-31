@@ -99,6 +99,7 @@ export function CaseHeader({
         </div>
 
         <CaseHeaderActions
+          record={record}
           accessCase={{
             id: record.id,
             title,

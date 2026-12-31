@@ -95,7 +95,6 @@ import {
 } from "@/components/cases/register-layout";
 import { COLLAPSE_MOTION } from "@/components/cases/motion";
 import { Identifier } from "@/components/chrome/identifier";
-import { SignReviewDialog } from "@/components/cases/sign-review-dialog";
 import { StatusLine } from "@/components/feedback";
 import { useTranslations } from "next-intl";
 
@@ -135,8 +134,6 @@ export function CaseApplications({ record }: { record: CaseRecord }) {
   }
   const [signing, setSigning] = useState<ApplicationRecord[]>([]);
   const [paying, setPaying] = useState<ApplicationRecord[]>([]);
-  /* Several to sign: read them all before one signature covers them. */
-  const [reviewing, setReviewing] = useState<ApplicationRecord[]>([]);
   /* The Raise application form, opened over this tab for a draft or an
      objection: the page under it never changes (owner, Sept 24). */
   const [formFor, setFormFor] = useState<{
@@ -195,7 +192,7 @@ export function CaseApplications({ record }: { record: CaseRecord }) {
 
   /** The step a filing is waiting on: a draft resumes in its form, the rest
    *  open their dialog. Signing starts from what is signed (owner, Oct 8):
-   *  one application opens its record, several open Sign all's review. */
+   *  the application's record opens first. */
   function act(applications: ApplicationRecord[]) {
     const [lead] = applications;
     if (lead.step === "continue" && lead.source.kind === "application") {
@@ -203,8 +200,7 @@ export function CaseApplications({ record }: { record: CaseRecord }) {
     } else if (lead.step === "pay") {
       setPaying(applications);
     } else if (lead.step === "sign") {
-      if (applications.length === 1) setRecordOpen(lead.id);
-      else setReviewing(applications);
+      setRecordOpen(lead.id);
     }
   }
 
@@ -366,21 +362,6 @@ export function CaseApplications({ record }: { record: CaseRecord }) {
           setRecordOpen(null);
         }}
       />
-      <SignReviewDialog
-        record={record}
-        applications={reviewing}
-        onOpenChange={(open) => {
-          if (!open) setReviewing([]);
-        }}
-        onSign={(applications) => {
-          setReviewing([]);
-          sign(applications);
-        }}
-        onEdit={(application) => {
-          setReviewing([]);
-          edit(application);
-        }}
-      />
       <SignAndPayDialogs
         caseId={record.id}
         items={register.applications}
@@ -388,10 +369,7 @@ export function CaseApplications({ record }: { record: CaseRecord }) {
         onSigningChange={setSigning}
         paying={paying}
         onPayingChange={setPaying}
-        onBack={(batch) => {
-          if (batch.length === 1) setRecordOpen(batch[0].id);
-          else setReviewing(batch);
-        }}
+        onBack={(batch) => setRecordOpen(batch[0].id)}
       />
       {formFor ? (
         <RaiseApplicationForm

@@ -16,8 +16,7 @@ import { CaseProcessStatus } from "@/components/cases/case-process-status";
 import { CaseTimeline } from "@/components/cases/case-timeline";
 import { CaseSectionTabs, SectionPending } from "@/components/cases/case-section-tabs";
 import { hearingRecords } from "@/lib/cases/hearing-record";
-import { parseCaseFileDoc, parseCaseFileView } from "@/lib/cases/case-file";
-import { caseFileFormatDoc } from "@/lib/cases/case-file-format";
+import { caseFileDocParam, parseCaseFileView } from "@/lib/cases/case-file";
 import { complaintTree, parseComplaintPart } from "@/lib/cases/complaint";
 import { FIXTURE_TODAY } from "@/lib/cases/fixtures";
 import { partiesLabel, type CaseRecord } from "@/lib/cases/types";
@@ -61,7 +60,7 @@ export function CaseDetail({
   const caseId = record.id;
 
   const section = parseCaseSection(searchParams.section);
-  const docId = caseFileFormatDoc(searchParams.doc) ?? parseCaseFileDoc(searchParams.doc);
+  const docId = caseFileDocParam(searchParams.doc);
   const view = parseCaseFileView(searchParams.view);
   const partId = parseComplaintPart(searchParams.part, complaintTree(record.id));
   const origin = parseCaseOrigin(searchParams.from);
@@ -96,7 +95,12 @@ export function CaseDetail({
           {/* No "Back to cases" row: the trail above already carries that link. */}
           {/* The Pending tasks page's ground, so the white cards stand off it
           (owner, Sept 18). Dark keeps its own background. */}
-          <div className="flex min-w-0 flex-1 flex-col gap-6 bg-muted p-6 md:p-8 dark:bg-background">
+          {/* `data-case-page` is where the pinned header and tab row publish their
+              heights (`usePublishedHeight`), for whatever sticks below them. */}
+          <div
+            data-case-page=""
+            className="flex min-w-0 flex-1 flex-col gap-6 bg-muted p-6 md:p-8 dark:bg-background"
+          >
             <CaseHeader
               record={record}
               hideLongPendingFlag={origin === "long-pending"}
@@ -129,7 +133,7 @@ export function CaseDetail({
                   <CaseDocuments record={record} />
                 </Suspense>
               ) : section === "parties" ? (
-                <CaseParties record={record} selectedId={participantId} />
+                <CaseParties record={record} selectedId={participantId} reader={reader} />
               ) : section === "case-history" ? (
                 <CaseTimeline record={record} />
               ) : (

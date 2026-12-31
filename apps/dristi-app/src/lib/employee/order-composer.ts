@@ -30,6 +30,7 @@ import {
   type OrderField,
   type OrderTemplateId,
 } from "./order-templates";
+import { numberingDefaults, type NumberingContext } from "./order-numbering";
 import {
   defaultProcessRecipients,
   defaultDestinations,
@@ -75,6 +76,11 @@ export type ComposerContext = {
    * of hearing date* moves and takes its purpose from. Absent when nothing is listed.
    */
   scheduledHearing?: { date: string; purpose?: CourtHearingPurposeId };
+  /**
+   * The case's exhibits and witness numbers, for the items that give or change them.
+   * Absent where the order's screen has not read them.
+   */
+  numbering?: NumberingContext;
 };
 
 /* ──────────────────────────────────── ids ──────────────────────────────────── */
@@ -139,6 +145,11 @@ export function fieldWording(
     default:
       return value;
   }
+}
+
+/** Whether a field is asked for at all: some depend on another answer (`OrderField.when`). */
+export function fieldApplies(block: ItemBlock, field: OrderField): boolean {
+  return !field.when || block.values[field.when.field] === field.when.value;
 }
 
 /** Whether a field has been answered. Derived fields answer themselves. */
@@ -236,6 +247,7 @@ export function createItemBlock(
       values.purpose = context.scheduledHearing.purpose;
     }
   }
+  if (context.numbering) Object.assign(values, numberingDefaults(type, context.numbering));
   Object.assign(values, preset.values);
   /* A party choice is either/or, so it opens on an answer rather than none (owner,
      2026-10-13): each unanswered party field takes the first side no other party field
@@ -274,7 +286,12 @@ export function setItemValue(
   value: string,
   context: ComposerContext,
 ): ItemBlock {
-  return rewrite({ ...block, values: { ...block.values, [key]: value } }, context);
+  const values: Record<string, string> = { ...block.values, [key]: value };
+  /* An answer asked for because of another is asked for again when that one changes. */
+  for (const field of orderTemplate(block.type).fields) {
+    if (field.when && field.key !== key) values[field.key] = "";
+  }
+  return rewrite({ ...block, values }, context);
 }
 
 /**
@@ -355,7 +372,7 @@ export function blockGaps(block: ComposerBlock, context: ComposerContext): Block
   const template = orderTemplate(block.type);
   const gaps: BlockGap[] = [];
   for (const field of template.fields) {
-    if (field.derived) continue;
+    if (field.derived || !fieldApplies(block, field)) continue;
     if (field.kind === "recipients") {
       for (const gap of block.recipients
         ? recipientGaps(block.recipients, addressee(block, context))
@@ -392,7 +409,7 @@ export function missingMandatory(block: ComposerBlock, context: ComposerContext)
   const template = orderTemplate(block.type);
   const gaps: BlockGap[] = [];
   for (const field of template.fields) {
-    if (field.derived || !field.required) continue;
+    if (field.derived || !field.required || !fieldApplies(block, field)) continue;
     if (field.kind === "recipients") {
       for (const gap of block.recipients
         ? recipientGaps(block.recipients, addressee(block, context))

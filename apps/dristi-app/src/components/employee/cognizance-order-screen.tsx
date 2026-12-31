@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/empty";
 import {
   cognizanceCaseById,
+  cognizanceCaseRecord,
   primaryActFor,
   tabFor,
   type CognizanceAct,
@@ -103,6 +104,7 @@ export function useCognizanceOrderDoor(matter: CognizanceCase, act: CognizanceAc
     () => cognizanceComposition(matter, act, context),
     [matter, act, context],
   );
+  const caseRecord = React.useMemo(() => cognizanceCaseRecord(matter, today), [matter, today]);
   const initial = React.useMemo(
     () => ({ ...EMPTY_ORDER_DRAFT, blocks: composition.blocks }),
     [composition],
@@ -142,6 +144,7 @@ export function useCognizanceOrderDoor(matter: CognizanceCase, act: CognizanceAc
       caseNumber: matter.caseNumber,
       matter: subjectCauseTitle(subject),
     },
+    caseRecord,
     /* Its filing, so the Case history tab is there here too (owner, 2026-10-23). */
     history: <CaseHistoryList rows={cognizanceHistory(matter, today)} />,
   };

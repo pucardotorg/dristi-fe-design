@@ -33,12 +33,27 @@ export type DocumentTypeId =
   | "evidence"
   | "deposition"
   | "filing"
+  | "vakalatnama"
   | "application"
   | "bail-bond"
+  | "bail-bond-attachment"
+  | "payment-receipt"
   | "court-record";
 
-/** Where a document came from, shown under its title (DSB-22). */
-export type DocumentSourceId = "complaint" | "application" | "submission" | "deposition" | "court";
+/**
+ * The flow a document came in through, shown under its title (view-case
+ * §10.1, DOC-11). Recording statements is the PRD's name for depositions,
+ * whose flow is still to be built; Vakalatnama generation is left out until
+ * that feature exists.
+ */
+export type DocumentSourceId =
+  | "filing"
+  | "application"
+  | "bail-bond"
+  | "submission"
+  | "join-case"
+  | "payment"
+  | "recording-statements";
 
 /**
  * Held for every document, never shown as a column (DSB-05). A draft or one
@@ -63,20 +78,27 @@ export const DOCUMENT_TYPES: {
   { id: "evidence", label: "Evidence", kind: "documents" },
   { id: "deposition", label: "Deposition", kind: "documents" },
   { id: "filing", label: "Filing", kind: "documents" },
+  /* A vakalatnama is "Vakalatnama", however it came in (DOC-12). */
+  { id: "vakalatnama", label: "Vakalatnama", kind: "documents" },
   { id: "application", label: "Application", kind: "documents" },
   { id: "bail-bond", label: "Bail bond", kind: "bail-bonds" },
+  /* A paper filed with a bail bond is a document, typed by its own title
+     (DOC-12), listed with the other documents under source Bail bond. */
+  { id: "bail-bond-attachment", label: "Bail bond attachment", kind: "documents" },
+  /* Nobody submits a receipt: the payment makes it (§10.1, DOC-13). */
+  { id: "payment-receipt", label: "Payment receipt", kind: "documents" },
   { id: "court-record", label: "Court record", kind: "court-records" },
 ];
 
-/** The Type filter: the six of DSB-11, in the PRD's order. */
-export const DOCUMENT_FILTER_TYPES = DOCUMENT_TYPES.filter((item) => item.kind === "documents");
-
+/** In §10.1's order: the Source filter lists them so. */
 export const DOCUMENT_SOURCES: { id: DocumentSourceId; label: string }[] = [
-  { id: "complaint", label: "Complaint" },
+  { id: "filing", label: "Filing" },
   { id: "application", label: "Application" },
+  { id: "bail-bond", label: "Bail bond" },
   { id: "submission", label: "Submitted directly" },
-  { id: "deposition", label: "Deposition" },
-  { id: "court", label: "Court" },
+  { id: "join-case", label: "Join a case" },
+  { id: "payment", label: "Payment" },
+  { id: "recording-statements", label: "Recording statements" },
 ];
 
 export const DOCUMENT_STATUSES: { id: DocumentStatus; label: string }[] = [
@@ -88,6 +110,36 @@ export const DOCUMENT_STATUSES: { id: DocumentStatus; label: string }[] = [
 
 export function documentTypeLabel(id: DocumentTypeId): string {
   return DOCUMENT_TYPES.find((item) => item.id === id)?.label ?? id;
+}
+
+/**
+ * What a document is, as its Type shows it (view-case DOC-12). Vakalatnamas,
+ * bail bonds, payment receipts and recorded statements have a fixed type
+ * however they came in. A document filed with the complaint or attached to an
+ * application or a bail bond is typed
+ * by the upload slot or field it went into, which is also its title there
+ * (case-file §3.1, rows 3 and 6), so the title stands for it. One submitted
+ * directly keeps the type its filer chose.
+ */
+export function documentTypeShown(
+  document: Pick<CaseDocument, "type" | "source" | "title">,
+): string {
+  if (document.type === "deposition") return "Recorded statement";
+  if (
+    document.type === "vakalatnama" ||
+    document.type === "bail-bond" ||
+    document.type === "payment-receipt"
+  ) {
+    return documentTypeLabel(document.type);
+  }
+  if (
+    document.source === "filing" ||
+    document.source === "application" ||
+    document.source === "bail-bond"
+  ) {
+    return document.title;
+  }
+  return documentTypeLabel(document.type);
 }
 
 export function documentKind(type: DocumentTypeId): DocumentKind {
@@ -128,7 +180,7 @@ export type LinkedRecord = {
 
 export type CaseDocument = {
   id: string;
-  /** The registry's own identifier for the filing — what the search matches. */
+  /** The identifier the system gave the document when it was stored. */
   filingId: string;
   title: string;
   type: DocumentTypeId;
@@ -139,8 +191,8 @@ export type CaseDocument = {
   linkedApplication: LinkedRecord | null;
   linkedHearing: LinkedRecord | null;
   /**
-   * DOC-1, DOC-2…, counted within the case, given when the document enters
-   * the record (DSB-15). Null until then. Stays after marking.
+   * The Document number: the stored identifier, shown once the document is
+   * on the record (DOC-15). Null until then. Stays after marking.
    */
   provisionalId: string | null;
   /** P1, P2… or D1, D2…, given at marking (DSB-14). Null until marked. */
@@ -178,20 +230,6 @@ export function submittedByRole(
   peopleById: Map<string, DocumentPerson>,
 ): string {
   return peopleById.get(document.submittedById)?.role ?? "";
-}
-
-/**
- * Table shows the party side. Advocate name is the hover/focus detail.
- * Accused is matched first so "Accused counsel" is not read as complainant.
- */
-export function submittedBySideLabel(
-  document: CaseDocument,
-  peopleById: Map<string, DocumentPerson>,
-): string {
-  const role = peopleById.get(document.submittedById)?.role.toLowerCase() ?? "";
-  if (role.includes("accused")) return "Accused";
-  if (role.includes("complainant")) return "Complainant";
-  return submittedByName(document, peopleById);
 }
 
 export function documentSrc(document: CaseDocument): string | undefined {
@@ -265,12 +303,27 @@ type PackDocumentRow = {
   page?: number;
 };
 
-function documentFromPack(row: PackDocumentRow): CaseDocument {
+/**
+ * A vakalatnama's name in the case file, which this register uses too
+ * (view-case DOC-10, case-file §3.1): "Vakalatnama - [litigant name]". The
+ * demo pack has no litigant on the row, so it is read from the side of the
+ * advocate who filed it.
+ */
+function vakalatnamaTitle(row: PackDocumentRow, parties: CaseRecord["parties"]): string {
+  const accused = /^ADV-A-|-counsel-a-/.test(row.submittedById);
+  return `Vakalatnama - ${accused ? parties.accused : parties.complainant}`;
+}
+
+function documentFromPack(row: PackDocumentRow, parties: CaseRecord["parties"]): CaseDocument {
+  const type = typeFromPack(row.type);
   return {
     id: row.filingId,
     filingId: row.filingId,
-    title: row.title.trim() || documentTypeLabel(typeFromPack(row.type)),
-    type: typeFromPack(row.type),
+    title:
+      type === "vakalatnama"
+        ? vakalatnamaTitle(row, parties)
+        : row.title.trim() || documentTypeLabel(type),
+    type,
     submissionStatus: submissionStatusFromPack(row.submissionStatus),
     submittedOn: row.submittedOn,
     submittedById: row.submittedById,
@@ -292,7 +345,9 @@ function featuredFile(record: CaseRecord): DocumentsFile {
     parties: record.parties,
     court: pack.case.court,
     people: featuredPeople(),
-    documents: (pack.documents as PackDocumentRow[]).map(documentFromPack),
+    documents: (pack.documents as PackDocumentRow[]).map((row) =>
+      documentFromPack(row, record.parties),
+    ),
   };
 }
 
@@ -349,7 +404,7 @@ export function documentsFile(record: CaseRecord): DocumentsFile {
     parties: record.parties,
     court: record.court,
     people: peopleFrom(record),
-    documents: (EXTRA_PACKS[record.id] ?? []).map(documentFromPack),
+    documents: (EXTRA_PACKS[record.id] ?? []).map((row) => documentFromPack(row, record.parties)),
   };
 }
 
@@ -377,7 +432,7 @@ export function selectDocuments(options: {
   kind: DocumentKind;
   typeId: DocumentTypeId | null;
   submittedById: string | null;
-  /** Case-insensitive fragment of the title, DOC-n or evidence number;
+  /** Case-insensitive fragment of the title, document number or evidence number;
    *  empty/whitespace means no search. */
   filingQuery?: string;
   /** A pager size, or any count when the list grows by "Show more". */
@@ -460,7 +515,8 @@ export function documentFromFiling(item: ApplicationRecord): CaseDocument {
   const file = files[0];
   return {
     id: item.id,
-    filingId: item.id,
+    /* The number allotted on submission, as its application shows it. */
+    filingId: item.temporaryId ?? item.id,
     title: item.name,
     type: FILING_TYPE[item.source.type] ?? "evidence",
     submissionStatus: documentStatusFromFiling(item.status),
@@ -490,11 +546,12 @@ export function documentsFromApplication(item: ApplicationRecord): CaseDocument[
   const submittedOn = item.submittedOn ?? item.createdOn;
   const row = (
     id: string,
+    filingId: string,
     title: string,
     files: { label: string; src: string }[],
   ): CaseDocument => ({
     id,
-    filingId: id,
+    filingId,
     title,
     type: "application",
     submissionStatus: "submitted",
@@ -511,6 +568,9 @@ export function documentsFromApplication(item: ApplicationRecord): CaseDocument[
   return (item.source.attachments ?? []).map((attachment, index) =>
     row(
       `${item.id}:attachment-${index}`,
+      /* Demo stand-in: the application's number and the attachment's place
+         in it, until the backend stores attachments with their own id. */
+      `${item.temporaryId ?? item.id}-${index + 1}`,
       attachment.label,
       attachment.files.flatMap((file) =>
         file.href ? [{ label: file.label, src: file.href }] : [],
@@ -603,27 +663,24 @@ export function documentNotSubmitted(document: CaseDocument): boolean {
 }
 
 /**
- * Give every document on the record its DOC-n, in the order it entered the
- * record, counted within the case (DSB-15). Drafts and documents waiting for
- * a signature are not on the record yet and get none. Bail bonds are the
- * tab's sibling population and the court's papers are not listed, so only
- * the Documents list is counted.
+ * Give every document on the record its Document number: the identifier the
+ * system already gave it when it was stored, with no numbering of its own
+ * (DOC-15). Drafts and documents waiting for a signature are not on the
+ * record yet and get none. Bail bonds are the tab's sibling population, so
+ * only the Documents list is numbered.
  */
 export function withProvisionalIds(documents: CaseDocument[]): CaseDocument[] {
-  const order = documents
-    .filter(
-      (document) => !documentNotSubmitted(document) && documentKind(document.type) === "documents",
-    )
-    .sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.id.localeCompare(b.id));
-  const ids = new Map(order.map((document, index) => [document.id, `DOC-${index + 1}`]));
   return documents.map((document) => ({
     ...document,
-    provisionalId: ids.get(document.id) ?? null,
+    provisionalId:
+      !documentNotSubmitted(document) && documentKind(document.type) === "documents"
+        ? document.filingId
+        : null,
   }));
 }
 
-/** The Evidence number column: the evidence number once marked, the DOC-n
- *  in its place until then (DSB-10). */
+/** The Evidence number column: the evidence number once marked, the
+ *  Document number in its place until then. */
 export function evidenceNumberShown(document: CaseDocument): string | null {
   return document.evidenceNumber ?? document.provisionalId;
 }

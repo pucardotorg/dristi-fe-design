@@ -52,7 +52,11 @@ export type OrderTemplateId =
   | "move-out-of-lp-register"
   | "abate-case"
   | "issue-of-miscellaneous-process"
-  | "dismiss-application";
+  | "dismiss-application"
+  | "mark-evidence"
+  | "change-exhibit"
+  | "mark-witness"
+  | "change-witness";
 
 /**
  * Where an order item can be chosen from.
@@ -91,6 +95,13 @@ export type OrderVariable = {
  * - `witness` — the witnesses on the case.
  * - `recipients` — who a process goes to, the channels for each and, on a police
  *   channel, the police station (`ITM-11`; owned by `process-handover.md`).
+ * - `documents` — documents on the case that can be marked, arranged in the order they
+ *   are to be numbered (evidence-marking `EVM-14`).
+ * - `exhibit` — a document on the case that has an exhibit number.
+ * - `unnumbered-party`, `numbered-party` — people on the case without, or with, a witness
+ *   number.
+ * - `exhibit-sequence`, `witness-sequence` — the numbering sequences of the state.
+ * - `number-change` — Unmark or Renumber, as far as the state offers them (`EVM-27`).
  * - `fixed` — read-only: from the application the item was reached from, or worked out
  *   from another field. Never typed.
  */
@@ -104,6 +115,13 @@ export type OrderFieldKind =
   | "choice"
   | "witness"
   | "recipients"
+  | "documents"
+  | "exhibit"
+  | "unnumbered-party"
+  | "numbered-party"
+  | "exhibit-sequence"
+  | "witness-sequence"
+  | "number-change"
   | "fixed";
 
 export type OrderFieldOption = { value: string; label: string };
@@ -125,6 +143,8 @@ export type OrderField = {
    * control; it still fills its token.
    */
   derived?: boolean;
+  /** Asked for only while another field holds this answer: the new sequence of a Renumber. */
+  when?: { field: string; value: string };
 };
 
 export type OrderTemplate = {
@@ -843,6 +863,93 @@ export const ORDER_TEMPLATES: OrderTemplate[] = [
     ],
     slots: ["applicationType", "filerType", "filerName", "filingDate"],
   },
+  /* Evidence marking (evidence-marking.md): the catalogue's #28 to #31. They carry no
+     sentence of their own: the numbers are allotted when the order is triggered, so no
+     text can name them before then (`EVM-03`). */
+  {
+    id: "mark-evidence",
+    number: 28,
+    label: "Mark as evidence",
+    group: "case-management",
+    dropdown: "always",
+    botd: "",
+    ...NO_VARIABLES,
+    fields: [
+      { key: "documents", label: "Documents", kind: "documents", locked: true, required: true },
+      {
+        key: "sequence",
+        label: "Exhibit series",
+        kind: "exhibit-sequence",
+        locked: true,
+        required: true,
+      },
+    ],
+    workflow: "Marks the documents as evidence and gives them their exhibit numbers",
+  },
+  {
+    id: "change-exhibit",
+    number: 29,
+    label: "Unmark/renumber exhibit",
+    group: "case-management",
+    dropdown: "always",
+    botd: "",
+    ...NO_VARIABLES,
+    fields: [
+      { key: "document", label: "Document", kind: "exhibit", locked: true, required: true },
+      { key: "change", label: "Change", kind: "number-change", locked: true, required: true },
+      {
+        key: "sequence",
+        label: "New exhibit series",
+        kind: "exhibit-sequence",
+        locked: true,
+        required: true,
+        when: { field: "change", value: "renumber" },
+      },
+    ],
+    workflow: "Removes the exhibit number, or gives the next one in the new series",
+  },
+  {
+    id: "mark-witness",
+    number: 30,
+    label: "Mark witness",
+    group: "case-management",
+    dropdown: "always",
+    botd: "",
+    ...NO_VARIABLES,
+    fields: [
+      { key: "party", label: "Party", kind: "unnumbered-party", locked: true, required: true },
+      {
+        key: "sequence",
+        label: "Witness number series",
+        kind: "witness-sequence",
+        locked: true,
+        required: true,
+      },
+    ],
+    workflow: "Gives the party their witness number",
+  },
+  {
+    id: "change-witness",
+    number: 31,
+    label: "Unmark/renumber witness",
+    group: "case-management",
+    dropdown: "always",
+    botd: "",
+    ...NO_VARIABLES,
+    fields: [
+      { key: "party", label: "Party", kind: "numbered-party", locked: true, required: true },
+      { key: "change", label: "Change", kind: "number-change", locked: true, required: true },
+      {
+        key: "sequence",
+        label: "New witness number series",
+        kind: "witness-sequence",
+        locked: true,
+        required: true,
+        when: { field: "change", value: "renumber" },
+      },
+    ],
+    workflow: "Removes the witness number, or gives the next one in the new series",
+  },
 ];
 
 /** The catalogue's categories, in its own order (regrouped 2026-09-25). */
@@ -1017,7 +1124,7 @@ export function combinationConflict(
 
 /**
  * The general variables — single-valued facts the drafter never types (`VAR-02`). None of
- * the twenty-six templates uses one today; they stay here because the catalogue makes them
+ * the templates uses one today; they stay here because the catalogue makes them
  * available to every template, and the paper's own furniture (court, cause, case number,
  * date) is drawn from the same facts.
  */

@@ -90,6 +90,11 @@ import {
   type OrderTemplate,
   type OrderTemplateId,
 } from "@/lib/employee/order-templates";
+import {
+  isNumberingItem,
+  numberedDocuments,
+  numberingReason,
+} from "@/lib/employee/order-numbering";
 import { markOrderReady, returnOrderToDraft } from "@/lib/employee/order-signing";
 import {
   moveOrderBackToDraft,
@@ -616,6 +621,8 @@ export function OrderWorkflowFields({
     : null;
 
   function reasonFor(template: OrderTemplate): string | null {
+    const numbering = numberingReason(template.id, context.numbering);
+    if (numbering) return t(numbering);
     return (
       unavailableReason(template, {
         hearingOngoing: inHearing,
@@ -807,7 +814,11 @@ export function OrderWorkflowFields({
         today={today}
         onChange={(block) => setEditing((current) => (current ? { ...current, block } : current))}
         onClose={() => setEditing(null)}
-        description={t("orderEditor_recordedInThisOrdersDataAnd")}
+        description={t(
+          editing?.block.type === "mark-evidence" || editing?.block.type === "mark-witness"
+            ? "orderEditor_numbersAreGivenOnceSigned"
+            : "orderEditor_recordedInThisOrdersDataAnd",
+        )}
         onConfirm={() => {
           if (!editing) return;
           commit(editing.block, editing.mode);
@@ -919,7 +930,10 @@ export function OrderEditorComposer({
   fixedIds,
   applicationItem,
   evidence,
+  startOnData = false,
 }: {
+  /** Open on the order data: what the way in put there is the first thing to see. */
+  startOnData?: boolean;
   /** An order on an application: its Application item in the order data. */
   applicationItem?: ApplicationOutcomeSubject;
   /** The matter, for the catalogue's items in the workflow. */
@@ -952,7 +966,14 @@ export function OrderEditorComposer({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const bands = useBands(rootRef);
   const [panelOpen, setPanelOpen] = React.useState(true);
-  const [view, setView] = React.useState<EditorView>("order");
+  const [view, setView] = React.useState<EditorView>(startOnData ? "workflow" : "order");
+  /* The saved draft arrives only after the page's first render on a reload, so the answer can
+     turn yes then: it is taken once, and the reader's own choice of view stands after. */
+  const [startTaken, setStartTaken] = React.useState(startOnData);
+  if (startOnData && !startTaken) {
+    setStartTaken(true);
+    setView("workflow");
+  }
   const [askOpen, setAskOpen] = React.useState(false);
   const [askDiscard, setAskDiscard] = React.useState(false);
   const [sentOpen, setSentOpen] = React.useState(false);
@@ -977,9 +998,13 @@ export function OrderEditorComposer({
   const unsigned = unsignedCount(recorded);
 
   /* Once there are words, the order is in Pending orders — every order, a hearing's or
-     not (owner, 2026-10-14). */
+     not (owner, 2026-10-14). One that asks for an exhibit or witness number is there from
+     that item, since it holds the document or person from every other order. */
+  const numbers = draft.blocks.some(
+    (block) => block.kind === "item" && isNumberingItem(block.type),
+  );
   React.useEffect(() => {
-    if (empty) return;
+    if (empty && !numbers) return;
     noteOrderDraft({
       key,
       heading: queueHeading,
@@ -988,7 +1013,7 @@ export function OrderEditorComposer({
       title,
       orderHref: window.location.pathname + window.location.search,
     });
-  }, [empty, key, queueHeading, caseNumber, origin, title]);
+  }, [empty, numbers, key, queueHeading, caseNumber, origin, title]);
 
   function finish() {
     if (empty) {
@@ -1012,6 +1037,12 @@ export function OrderEditorComposer({
     markOrderReady(queue.key);
     setSentOpen(true);
   }
+
+  /* Linked by the items on them (evidence-marking `EVM-16`). */
+  const heldDocuments = numberedDocuments(draft.blocks).map((id) => ({
+    id,
+    name: context.numbering?.documents.find((document) => document.id === id)?.name ?? id,
+  }));
 
   return (
     <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col" style={bands}>
@@ -1162,6 +1193,7 @@ export function OrderEditorComposer({
           <OrderCasePanel
             className="lg:sticky lg:top-(--order-panel-top) lg:h-(--order-panel-fill) lg:rounded-b-none lg:border-b-0"
             links={draft.links}
+            held={heldDocuments}
             onLinksChange={(links) => setDraft((current) => ({ ...current, links }))}
             disabled={false}
             historyContent={historyContent}

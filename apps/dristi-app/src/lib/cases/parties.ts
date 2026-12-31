@@ -148,6 +148,13 @@ export type CaseParty = {
   partyInPerson: boolean;
   /** Advocate names on record for this party, resolved from the legal teams. */
   advocates: string[];
+  /**
+   * A party can give evidence too, and then carries a witness number in their
+   * side's series ("PW-1" for a complainant in the box), once an order gives
+   * it (PTY-53). Absent until then. Composed here, as `CaseWitness.number` is.
+   */
+  witnessNumberIndex?: number;
+  witnessNumber?: string;
 };
 
 export type LegalTeam = {
@@ -168,9 +175,13 @@ export type CaseWitness = {
   name: string;
   side: WitnessSideId;
   numberPrefix: WitnessNumberPrefix;
-  numberIndex: number;
+  /**
+   * Absent until an order gives the witness a number (PTY-40, PTY-53): a
+   * listed witness is not yet PW-anything.
+   */
+  numberIndex?: number;
   /** "PW-1" — composed here so no screen builds it from two fields. */
-  number: string;
+  number?: string;
   description?: string;
   /** The party whose evidence this witness speaks to, when there is one. */
   linkedParty?: { id: string; name: string };
@@ -193,6 +204,11 @@ export type SupportPerson = {
   name: string;
   /** "Junior" · "Clerk". */
   role: string;
+  /**
+   * A junior's bar registration ID or a clerk's registration number (PTY-42,
+   * REG-13, REG-13a). Absent when the office register does not hold one.
+   */
+  registrationId?: string;
   /** Every advocate on record this person works under, in team order. */
   advocates: string[];
   /** The sides those advocates appear on. Usually one. */
@@ -289,6 +305,7 @@ type DummyParty = {
   representsPartyId?: string;
   powerOfAttorneyHolder?: string;
   partyInPerson?: boolean;
+  witnessNumberIndex?: number;
 };
 
 type DummyLegalTeam = {
@@ -305,7 +322,7 @@ type DummyWitness = {
   name: string;
   side: string;
   numberPrefix: string;
-  numberIndex: number;
+  numberIndex?: number;
   description?: string;
   linkedPartyId?: string;
   addedBy: string;
@@ -326,6 +343,9 @@ type DummyCase = {
 const REGISTER = pack.partyRegister as Record<string, RegisterRow | undefined>;
 
 const CASE_PACK = pack.cases as Partial<Record<string, DummyCase>>;
+
+/** Office members' IDs, keyed by name, as the party register is. */
+const OFFICE_REGISTER = pack.officeRegister as Partial<Record<string, string>>;
 
 /** How a row names its side. */
 export const PARTY_ROLE_LABEL: Record<PartySideId, string> = {
@@ -359,13 +379,6 @@ export const PARTY_INLINE_LABEL: Record<WitnessAddedBy, string> = {
   complainant: "the complainant",
   accused: "the accused",
   court: "the court",
-};
-
-/** The same actors standing alone — a column header, or a value in a row. */
-export const ADDED_BY_LABEL: Record<WitnessAddedBy, string> = {
-  complainant: "Complainant",
-  accused: "Accused",
-  court: "Court",
 };
 
 /**
@@ -447,8 +460,36 @@ function assertWitnessNumbering(caseId: string, witness: DummyWitness, side: Wit
         `${witness.numberPrefix} — expected ${expected}`,
     );
   }
-  if (!Number.isInteger(witness.numberIndex) || witness.numberIndex < 1) {
-    throw new Error(`${caseId}: witness ${witness.name} has a non-positive number index`);
+  assertNumberIndex(caseId, witness.name, witness.numberIndex);
+}
+
+function assertNumberIndex(caseId: string, name: string, index: number | undefined): void {
+  if (index !== undefined && (!Number.isInteger(index) || index < 1)) {
+    throw new Error(`${caseId}: ${name} has a non-positive witness number index`);
+  }
+}
+
+/** "PW-1", or nothing while no order has given a number. */
+function witnessNumber(side: WitnessSideId, index: number | undefined): string | undefined {
+  return index === undefined ? undefined : `${PREFIX_FOR_SIDE[side]}-${index}`;
+}
+
+/**
+ * One number, one person: a complainant in the box as PW-1 and a listed witness
+ * also PW-1 would be two people the record calls by the same name.
+ */
+function assertUniqueWitnessNumbers(
+  caseId: string,
+  people: { name: string; witnessNumber?: string }[],
+): void {
+  const seen = new Map<string, string>();
+  for (const person of people) {
+    if (!person.witnessNumber) continue;
+    const holder = seen.get(person.witnessNumber);
+    if (holder) {
+      throw new Error(`${caseId}: ${holder} and ${person.name} are both ${person.witnessNumber}`);
+    }
+    seen.set(person.witnessNumber, person.name);
   }
 }
 
@@ -496,6 +537,7 @@ function packParties(record: CaseRecord, entry: DummyCase): CaseParty[] {
     if (!isPartySide(party.side)) {
       throw new Error(`${record.id}: unknown party side "${party.side}"`);
     }
+    assertNumberIndex(record.id, party.name, party.witnessNumberIndex);
     return {
       id: party.id,
       side: party.side,
@@ -506,6 +548,8 @@ function packParties(record: CaseRecord, entry: DummyCase): CaseParty[] {
       powerOfAttorneyHolder: party.powerOfAttorneyHolder,
       partyInPerson: party.partyInPerson ?? false,
       advocates: [],
+      witnessNumberIndex: party.witnessNumberIndex,
+      witnessNumber: witnessNumber(party.side, party.witnessNumberIndex),
     };
   });
 
@@ -672,7 +716,7 @@ function caseWitnesses(
       /* Composed once here so no screen builds it from two fields — and the
          prefix comes from the side that called the witness, never from who
          added them. */
-      number: `${PREFIX_FOR_SIDE[witness.side]}-${witness.numberIndex}`,
+      number: witnessNumber(witness.side, witness.numberIndex),
       description: witness.description,
       linkedParty,
       addedBy: witness.addedBy,
@@ -715,6 +759,7 @@ function supportPeople(teams: LegalTeam[]): SupportPerson[] {
         id: `${team.id}-support-${index}`,
         name: person.name,
         role: person.role,
+        registrationId: OFFICE_REGISTER[person.name],
         advocates: [team.advocate],
         sides: [team.side],
         clients,
@@ -770,6 +815,10 @@ export function participantsFile(record: CaseRecord): ParticipantsFile {
 
   const teams = legalTeams(record, parties, entry);
   const witnesses = caseWitnesses(record, parties, entry);
+  assertUniqueWitnessNumbers(record.id, [
+    ...parties,
+    ...witnesses.map((witness) => ({ name: witness.name, witnessNumber: witness.number })),
+  ]);
   const support = supportPeople(teams);
 
   /* Advocates hang off the team, so the party reads them back rather than
@@ -806,13 +855,35 @@ export function participantsFile(record: CaseRecord): ParticipantsFile {
   };
 }
 
+/**
+ * Everyone who can hold a witness number, parties before witnesses, with the sample number
+ * they open with (`openingWitnessNumbers`). A case with no parties on file has nobody.
+ */
+export function numberedPeople(
+  record: CaseRecord,
+): { id: string; side: WitnessSideId; numberIndex?: number }[] {
+  try {
+    const file = participantsFile(record);
+    return [
+      ...file.litigants.map(({ id, side, witnessNumberIndex }) => ({
+        id,
+        side,
+        numberIndex: witnessNumberIndex,
+      })),
+      ...file.witnesses.map(({ id, side, numberIndex }) => ({ id, side, numberIndex })),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Selection                                                            */
 /* ------------------------------------------------------------------ */
 
 /**
  * Every row in the master list, in render order: the litigants in cause-title
- * order, then the witnesses. One flat list because one `?selected=` addresses
+ * order, then the witnesses, then the office members. One flat list because one `?selected=` addresses
  * all of it — a row's id says which group it belongs to without the URL
  * having to.
  */
@@ -820,6 +891,7 @@ export function participantIds(file: ParticipantsFile): string[] {
   return [
     ...file.litigants.map((litigant) => litigant.id),
     ...file.witnesses.map((witness) => witness.id),
+    ...file.supportPeople.map((person) => person.id),
   ];
 }
 
@@ -837,16 +909,4 @@ export function resolveSelection(
   const ids = participantIds(file);
   if (ids.length === 0) return undefined;
   return requested && ids.includes(requested) ? requested : ids[0];
-}
-
-/**
- * The witnesses whose evidence speaks to this litigant.
- *
- * Derived, and deliberately the *only* cross-reference on a litigant's pane
- * that is not already in its own section: it is what connects the two groups
- * of the master list, and a reader on a party can jump straight to the person
- * giving evidence about them.
- */
-export function witnessesForLitigant(file: ParticipantsFile, litigantId: string): CaseWitness[] {
-  return file.witnesses.filter((witness) => witness.linkedParty?.id === litigantId);
 }

@@ -12,6 +12,7 @@ import type { ApplicationOutcomeSubject } from "@/components/employee/applicatio
 import { CausePostingContext } from "@/components/employee/cause-posting";
 import { useReaderPostsNextHearing } from "@/components/employee/use-next-hearing-entry";
 import { useHearingSession } from "@/components/employee/use-hearing-session";
+import { useOrderNumbering } from "@/components/employee/use-order-numbering";
 import { useOrderDraft } from "@/components/employee/use-order-draft";
 import {
   courtHearingPurposeLabel,
@@ -28,6 +29,7 @@ import {
 import type { ComposerContext } from "@/lib/employee/order-composer";
 import { orderDraftKey, orderInitialDraft } from "@/lib/employee/order-door";
 import { withCausePosting, type Appearance, type OrderDraft } from "@/lib/employee/order-draft";
+import type { CaseRecord } from "@/lib/cases/types";
 import { useTranslations } from "next-intl";
 
 /**
@@ -59,6 +61,13 @@ export type OrderDoor = {
   today: string;
   /** What the order as paper names. */
   document: { caseNumber: string; matter: string };
+  /**
+   * The case's own record, where the order is on one: its people are who a witness number
+   * is given to. A hearing's listing has none, and its people come from `context`.
+   */
+  caseRecord?: CaseRecord;
+  /** Opens on the order data while there is an item in it and no words yet. */
+  startOnData?: boolean;
   /** Where the order comes from, as the steno's queue says it ("Cognizance"). */
   origin?: string;
   /** Only on a hearing: the roll, the applications on the listing, what it was for. */
@@ -97,11 +106,12 @@ export function OrderDoorScreen({ door }: { door: OrderDoor }) {
 function OrderDoorBody({ door }: { door: OrderDoor }) {
   const t = useTranslations();
   const courtText = useCourtText();
-  const { hearing, context, today } = door;
+  const { hearing, today } = door;
   const appearances = hearing?.appearances;
   const initial = React.useMemo(() => orderInitialDraft(door.initial), [door.initial]);
   const [stored, setDraft] = useOrderDraft(orderDraftKey(door.draftKey), initial);
   const draft = useCausePosting(door, stored);
+  const context = useOrderNumbering(door, draft);
   const [openApplication, setOpenApplication] = React.useState<ListingApplication | null>(null);
 
   const listing = hearing?.applications ?? [];
@@ -152,6 +162,7 @@ function OrderDoorBody({ door }: { door: OrderDoor }) {
         signatory: courtText(t("orderDoorScreen_judicialMagistrateOfTheFirstClass")),
       }}
       today={today}
+      startOnData={door.startOnData && draft.blocks.length > 0 && !draft.body?.text.trim()}
       draft={draft}
       setDraft={setDraft}
       appearances={appearances}

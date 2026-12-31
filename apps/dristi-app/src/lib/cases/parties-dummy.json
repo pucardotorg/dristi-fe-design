@@ -627,7 +627,34 @@
     },
     "Suresh Babu P": {
       "kind": "individual"
+    },
+    "Anjali Nair": {
+      "kind": "individual"
+    },
+    "Kiran Motors": {
+      "kind": "entity",
+      "entityType": "Proprietorship"
+    },
+    "Harbour Fisheries": {
+      "kind": "entity",
+      "entityType": "Partnership firm"
+    },
+    "Leela Nair": {
+      "kind": "individual"
+    },
+    "Sree Durga Traders": {
+      "kind": "entity",
+      "entityType": "Proprietorship"
     }
+  },
+  "officeRegister": {
+    "Suresh Kumar": "CLK/0412/2021",
+    "Adv. Joel Mathew": "K/2214/2022",
+    "Latha S.": "CLK/0187/2016",
+    "Adv. Nikhil Raj": "K/1968/2021",
+    "Binu George": "CLK/0533/2023",
+    "Adv. Devika Menon": "K/2470/2023",
+    "Reji K.": "CLK/0298/2018"
   },
   "cases": {
     "c-1001": {
@@ -742,7 +769,6 @@
           "name": "Rajan Kuriakose",
           "side": "accused",
           "numberPrefix": "DW",
-          "numberIndex": 2,
           "description": "Supplier",
           "linkedPartyId": "pty-1001-a1",
           "addedBy": "accused"
@@ -763,7 +789,8 @@
         {
           "id": "pty-1005-c1",
           "side": "complainant",
-          "name": "Ayesha Rahman"
+          "name": "Ayesha Rahman",
+          "witnessNumberIndex": 1
         },
         {
           "id": "pty-1005-a1",
@@ -829,6 +856,50 @@
         }
       ],
       "witnesses": []
+    },
+    "lt-2201": {
+      "parties": [
+        {
+          "id": "pty-2201-c1",
+          "side": "complainant",
+          "name": "Anjali Nair",
+          "partyInPerson": true
+        },
+        {
+          "id": "pty-2201-a1",
+          "side": "accused",
+          "name": "Kiran Motors"
+        }
+      ]
+    },
+    "lt-2202": {
+      "parties": [
+        {
+          "id": "pty-2202-c1",
+          "side": "complainant",
+          "name": "Harbour Fisheries"
+        },
+        {
+          "id": "pty-2202-a1",
+          "side": "accused",
+          "name": "Anjali Nair"
+        }
+      ]
+    },
+    "lt-2203": {
+      "parties": [
+        {
+          "id": "pty-2203-c1",
+          "side": "complainant",
+          "name": "Leela Nair",
+          "powerOfAttorneyHolder": "Anjali Nair"
+        },
+        {
+          "id": "pty-2203-a1",
+          "side": "accused",
+          "name": "Sree Durga Traders"
+        }
+      ]
     }
   }
 }

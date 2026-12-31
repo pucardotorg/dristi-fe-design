@@ -32,16 +32,30 @@ export function RegisterFilter({
   values,
   onChange,
   options,
+  allLabel = "All",
+  showAllLabel,
+  matchTriggerWidth = false,
+  className,
 }: {
   label: string;
   values: string[];
   onChange: (values: string[]) => void;
   options: { value: string; label: string }[];
+  /** What the trigger says with nothing ticked. */
+  allLabel?: string;
+  /**
+   * Instead of "Clear <label>": an "everything" item that always sits under
+   * the divider, ticked while nothing narrows the list (owner, Dec 7).
+   */
+  showAllLabel?: string;
+  /** The menu takes the trigger's width rather than its own. */
+  matchTriggerWidth?: boolean;
+  className?: string;
 }) {
   const t = useTranslations();
   const summary =
     values.length === 0
-      ? "All"
+      ? allLabel
       : values.length === 1
         ? (options.find((item) => item.value === values[0])?.label ?? "1")
         : `${values.length} selected`;
@@ -55,7 +69,10 @@ export function RegisterFilter({
           size="sm"
           // On a phone or a tablet held upright the filter fills its grid cell (see `REGISTER_FILTER_ROW`),
           // label and value at the start, chevron at the far end.
-          className="h-10 w-full max-w-full justify-between gap-1.5 font-normal md:pointer-fine:h-9 md:pointer-fine:w-auto md:pointer-fine:justify-center md:landscape:h-9 md:landscape:w-auto md:landscape:justify-center"
+          className={cn(
+            "h-10 w-full max-w-full justify-between gap-1.5 font-normal md:pointer-fine:h-9 md:pointer-fine:w-auto md:pointer-fine:justify-center md:landscape:h-9 md:landscape:w-auto md:landscape:justify-center",
+            className,
+          )}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="text-muted-foreground">{label}</span>
@@ -66,7 +83,10 @@ export function RegisterFilter({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-80 w-max min-w-44 overflow-y-auto whitespace-nowrap"
+        className={cn(
+          "max-h-96 overflow-y-auto whitespace-nowrap",
+          matchTriggerWidth ? "w-(--radix-dropdown-menu-trigger-width)" : "w-max min-w-44",
+        )}
       >
         {options.map((item) => (
           <DropdownMenuCheckboxItem
@@ -82,7 +102,18 @@ export function RegisterFilter({
             {item.label}
           </DropdownMenuCheckboxItem>
         ))}
-        {values.length > 0 ? (
+        {showAllLabel ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={values.length === 0}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={() => onChange([])}
+            >
+              {showAllLabel}
+            </DropdownMenuCheckboxItem>
+          </>
+        ) : values.length > 0 ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onChange([])}>

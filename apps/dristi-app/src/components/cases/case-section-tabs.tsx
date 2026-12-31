@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { CaseLink as Link } from "@/components/cases/case-reader";
 import { useCaseRouter } from "@/components/cases/case-reader";
 import { HourglassIcon } from "lucide-react";
@@ -12,6 +12,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import {
+  CASE_TABS_HEIGHT_VAR,
+  DESK_STICKY,
+  usePublishedHeight,
+} from "@/components/cases/case-header-parts";
 import { OverflowTabsList } from "@/components/chrome/overflow-tabs";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
@@ -22,9 +27,52 @@ import {
   type CaseSection,
 } from "@/lib/cases/sections";
 import { cn } from "@/lib/utils";
+import { useStuck } from "@/hooks/use-stuck";
 import { useTranslations } from "next-intl";
 
 const STRIP_LABEL = "caseSectionTabs_caseFileSections";
+
+/**
+ * Pins the tab row under the top bar on the desk layout (owner, Dec 2; the
+ * header above it scrolls away, lead designer, Dec 7): content scrolls away
+ * beneath the row's divider, so the way to the other sections never leaves
+ * the screen. The page ground behind it reaches the column's edges, so
+ * content passing under it is cut off cleanly, and 16px above the row, so
+ * the pinned row has headroom under the top bar (owner, Dec 7: 24px was a
+ * little much). At rest that headroom is part of the column's 24px gap above
+ * the tabs (`SECTION_FRAME` takes it back),
+ * so nothing moves before it pins.
+ *
+ * Once the row has pinned, content is under it, so it takes the DS's resting
+ * lift (`shadow-raised`) to show it passing beneath (owner, Dec 2). Until
+ * then, while the header is still scrolling away, it lies flat. The lift sits on
+ * the ruled row, not the page-wide ground behind it, and is clipped to fall
+ * only below, so it spans exactly the divider's width.
+ */
+function PinnedStrip({ children }: { children: ReactNode }) {
+  const ref = usePublishedHeight<HTMLDivElement>(CASE_TABS_HEIGHT_VAR);
+  const stuck = useStuck(ref);
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        DESK_STICKY,
+        "bg-muted dark:bg-background md:pointer-fine:top-14 md:landscape:top-14 md:pointer-fine:-mx-8 md:landscape:-mx-8 md:pointer-fine:px-8 md:landscape:px-8 md:pointer-fine:pt-4 md:landscape:pt-4",
+      )}
+    >
+      <div
+        className={cn(
+          STRIP_ROW,
+          "transition-shadow",
+          stuck &&
+            "md:pointer-fine:shadow-raised md:landscape:shadow-raised md:pointer-fine:[clip-path:inset(0_0_-0.5rem_0)] md:landscape:[clip-path:inset(0_0_-0.5rem_0)]",
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 /** The scrolling gutter the row sits in, and the rule under it. Exported so
  *  a tab row inside a section (Notice/Process Status's people) is this row. */
@@ -84,6 +132,62 @@ const STRIP_LINK = cn(
  * resting and focus treatment, off the constants above — so nothing shifts
  * when you cross the branch.
  */
+/**
+ * The tab row and its section, on the desk layout:
+ * - `-mt-4` takes back the part of the column's gap above the tabs that the
+ *   row's own headroom now fills (`PinnedStrip`).
+ * - At least the window's height under the top bar, less the page's bottom
+ *   padding, so every section is tall enough for the row to stay pinned.
+ *   Without it a short section, or one still loading, shortened the page
+ *   under a reader scrolled past the header, and the browser dropped them
+ *   back to the top on every switch (owner, Dec 7).
+ */
+const SECTION_FRAME =
+  "flex min-w-0 flex-col gap-4 md:pointer-fine:-mt-4 md:landscape:-mt-4 md:pointer-fine:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))] md:landscape:min-h-[calc(100svh-theme(spacing.14)-theme(spacing.8))]";
+
+/**
+ * Switching sections with the tab row pinned keeps it pinned, and opens the
+ * new section at its own top, right under the row (owner, Dec 7). Scrolled
+ * less far than that, the page stays where it is. `frame` is the section's
+ * frame (`SECTION_FRAME`): its top is where the row rests, so the row pins
+ * when the frame's top reaches the row's sticky offset.
+ */
+function useKeepPinnedOnSwitch(section: CaseSection) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const pinAt = useRef<number | null>(null);
+  const beforeSwitch = () => {
+    const frame = frameRef.current;
+    const strip = frame?.firstElementChild;
+    if (!frame || !(strip instanceof HTMLElement)) return;
+    /* `auto` where the row does not pin (held upright, phones): nothing to keep. */
+    const stickyTop = Number.parseFloat(getComputedStyle(strip).top);
+    const top = frame.getBoundingClientRect().top;
+    if (Number.isFinite(stickyTop) && top <= stickyTop + 0.5) {
+      pinAt.current = window.scrollY + top - stickyTop;
+    }
+  };
+  useLayoutEffect(() => {
+    const top = pinAt.current;
+    if (top === null) return;
+    pinAt.current = null;
+    window.scrollTo({ top });
+  }, [section]);
+  /* No scroll anchoring on a case page. Swapping sections, the browser kept
+     its anchor in place as the new section loaded in, and pulled the page
+     away from the top the switch put it at, often to the very bottom. The
+     anchor is picked across the whole document, so it is switched off there,
+     for as long as the case page is open. */
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.overflowAnchor;
+    root.style.overflowAnchor = "none";
+    return () => {
+      root.style.overflowAnchor = before;
+    };
+  }, []);
+  return { frameRef, beforeSwitch };
+}
+
 export function CaseSectionTabs({
   caseId,
   section,
@@ -95,11 +199,17 @@ export function CaseSectionTabs({
 }) {
   const t = useTranslations();
   const router = useCaseRouter();
+  const { frameRef, beforeSwitch } = useKeepPinnedOnSwitch(section);
+  const switchTo = (value: string) => {
+    if (!isCaseSection(value)) return;
+    beforeSwitch();
+    router.replace(caseSectionHref(caseId, value), { scroll: false });
+  };
 
   if (!isNavSection(section)) {
     return (
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className={STRIP_ROW}>
+      <div ref={frameRef} className={SECTION_FRAME}>
+        <PinnedStrip>
           {/* `gap-1` and the transparent fill are the line TabsList's own
               metrics, so both rows land on the same grid. */}
           <nav
@@ -116,31 +226,21 @@ export function CaseSectionTabs({
               </Link>
             ))}
           </nav>
-        </div>
+        </PinnedStrip>
         {children}
       </div>
     );
   }
 
   return (
-    <Tabs
-      value={section}
-      onValueChange={(value) => {
-        if (!isCaseSection(value)) return;
-        router.replace(caseSectionHref(caseId, value), { scroll: false });
-      }}
-      className="flex min-w-0 flex-col gap-4"
-    >
-      <div className={STRIP_ROW}>
+    <Tabs ref={frameRef} value={section} onValueChange={switchTo} className={SECTION_FRAME}>
+      <PinnedStrip>
         {/* The sections that fit stay in the row; the rest fold under More
             (owner, Sept 21), so nine destinations never scroll sideways. */}
         <OverflowTabsList
           aria-label={t(STRIP_LABEL)}
           value={section}
-          onSelect={(value) => {
-            if (!isCaseSection(value)) return;
-            router.replace(caseSectionHref(caseId, value), { scroll: false });
-          }}
+          onSelect={switchTo}
           className={STRIP_LIST}
           triggerClassName={STRIP_TRIGGER}
           items={CASE_NAV_SECTIONS.map((item) => ({
@@ -148,7 +248,7 @@ export function CaseSectionTabs({
             label: item.label,
           }))}
         />
-      </div>
+      </PinnedStrip>
 
       {/* Panels for the strip's own members only. An unlisted section never
           reaches here — it took the branch above. */}

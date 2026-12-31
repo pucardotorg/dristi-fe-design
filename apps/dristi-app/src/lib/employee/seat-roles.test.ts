@@ -54,13 +54,8 @@ describe("seat roles follow court-roles §3", () => {
       "order-drafter",
       "order-data-filler",
       "next-hearing-setter",
-      "evidence-marker",
     ]);
-    assert.deepEqual(rolesOf("typist", "gujarat"), [
-      "order-drafter",
-      "order-data-filler",
-      "evidence-marker",
-    ]);
+    assert.deepEqual(rolesOf("typist", "gujarat"), ["order-drafter", "order-data-filler"]);
     /* Punjab & Haryana's Typist / Steno: one person, drafting only. */
     assert.deepEqual(rolesOf("typist", "punjab-haryana"), ["order-drafter"]);
   });
@@ -114,15 +109,17 @@ describe("seat roles follow court-roles §3", () => {
     }
   });
 
-  it("marks evidence from the bench, never the scrutiny officer, post officer or Ahlmad", () => {
+  it("lets the seats that draft or sign orders mark evidence, and no other (EVM-26)", () => {
+    const marks = (seat: Parameters<typeof seatHolds>[0], court: Parameters<typeof seatHolds>[1]) =>
+      seatHolds(seat, court, "order-drafter") || seatHolds(seat, court, "order-signer");
     for (const court of ["kerala", "gujarat", "punjab-haryana"] as const) {
-      assert.equal(seatHolds("magistrate", court, "evidence-marker"), true);
-      assert.equal(seatHolds("bench-clerk", court, "evidence-marker"), true);
-      assert.equal(seatHolds("scrutiny-officer", court, "evidence-marker"), false);
-      assert.equal(seatHolds("post-officer", court, "evidence-marker"), false);
+      for (const seat of ["magistrate", "bench-clerk", "typist"] as const) {
+        assert.equal(marks(seat, court), true, `${court} ${seat}`);
+      }
+      assert.equal(marks("post-officer", court), false);
     }
-    assert.equal(seatHolds("ahlmad", "punjab-haryana", "evidence-marker"), false);
-    assert.equal(seatHolds("typist", "punjab-haryana", "evidence-marker"), false);
+    assert.equal(marks("scrutiny-officer", "kerala"), false);
+    assert.equal(marks("ahlmad", "punjab-haryana"), false);
   });
 });
 

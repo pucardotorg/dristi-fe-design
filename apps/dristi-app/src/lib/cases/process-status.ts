@@ -258,7 +258,8 @@ function withParticipants(record: CaseRecord, seeds: ProcessPersonSeed[]): Proce
     );
   }
   for (const witness of file.witnesses) {
-    roleOf.set(witness.id, { name: witness.name, role: witness.number });
+    /* A witness with no number yet is still a witness on the record. */
+    roleOf.set(witness.id, { name: witness.name, role: witness.number ?? "Witness" });
   }
   return seeds.flatMap((seed) => {
     const participant = roleOf.get(seed.participantId);

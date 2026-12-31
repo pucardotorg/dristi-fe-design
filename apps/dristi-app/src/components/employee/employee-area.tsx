@@ -8,6 +8,7 @@ import { CourtSearchProvider } from "@/components/employee/court-search";
 import { EmployeeNav } from "@/components/employee/employee-nav";
 import { EmployeeTopBar } from "@/components/employee/employee-top-bar";
 import { ApplicationOrderTriggers } from "@/components/employee/application-order-triggers";
+import { NumberingTriggers } from "@/components/employee/numbering-triggers";
 import { FeedbackToaster } from "@/components/ui/feedback-toaster";
 
 /**
@@ -18,7 +19,7 @@ import { FeedbackToaster } from "@/components/ui/feedback-toaster";
  * the same width (owner, 2026-10-08: the side nav "in a collapsed state").
  */
 function railAreaOf(pathname: string): "rail" | "flow" {
-  return /^\/employee\/hearings\/[^/]+\/order(?:\/|$)/.test(pathname) ||
+  return /^\/employee\/(?:hearings|cases)\/[^/]+\/order(?:\/|$)/.test(pathname) ||
     /^\/employee\/applications\/[^/]+(?:\/|$)/.test(pathname)
     ? "flow"
     : "rail";
@@ -90,6 +91,8 @@ export function EmployeeArea({ children }: { children: React.ReactNode }) {
         {/* A triggered order decides the applications in its workflow, wherever it was
           signed or completed (owner, 2026-10-14). */}
         <ApplicationOrderTriggers />
+        {/* And gives the exhibit and witness numbers its items ask for (EVM-03, EVM-21). */}
+        <NumberingTriggers />
       </ChromeShell>
     </CourtSearchProvider>
   );
