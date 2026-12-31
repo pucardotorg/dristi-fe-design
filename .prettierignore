@@ -14,3 +14,6 @@ apps/dristi-app/scripts/extraction-report.md
 .claude/skills
 .cursor/rules
 .cursor/skills
+
+# The prototype tour is one hand-written HTML page served as is by src/app/tour/route.ts.
+apps/dristi-app/src/app/tour/tour.html

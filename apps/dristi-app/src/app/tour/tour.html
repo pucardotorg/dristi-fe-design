@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DRISTI prototype tour</title>
+<meta name="claude:search" content="A guided tour of the DRISTI court platform prototype for newcomers and volunteer developers. Pick a role tab, sign in once with the listed login, and tick off tasks grouped by case stage, opening a short explanation of each stage in place. Includes the stages of a cheque-bounce case, notes on how states differ and an alphabetical glossary. Works like an onboarding checklist or product walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#11141b);--ink:light-dark(#1d2330,#e9ecf2);--mute:light-dark(#4f5666,#b0b6c3);--zone:light-dark(#f1f3f7,#181c25);--soft:light-dark(#e6ecf8,#1e2638);--line:light-dark(#d4d9e2,#353b48);--bink:light-dark(#2c4a9e,#a8bcf2);--ok:light-dark(#1f7a4d,#7dd3a6);--warn:light-dark(#c98a1a,#e0a948);--warnbg:light-dark(#fff6e5,#2a2215);--tip:light-dark(#1d2330,#e9ecf2);--tipink:light-dark(#fff,#11141b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-weight:600;line-height:1.2;margin:0;letter-spacing:-.01em}
+h2{font-size:clamp(20px,2.2vw,24px);margin-bottom:8px}
+h3{font-size:18px}
+h4{font-size:16px}
+a{color:var(--bink)}
+p{margin:0 0 10px}
+code{font:500 .92em Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;background:var(--zone);border:1px solid var(--line);border-radius:5px;padding:1px 6px;overflow-wrap:anywhere}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+.lede{max-width:68ch;color:var(--mute);font-size:15px}
+.scroll{overflow-x:auto;scrollbar-width:thin}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--bink);outline-offset:2px}
+
+/* header */
+header{background:light-dark(#2f4170,#26324f);color:#fff}
+header a{color:#fff}
+header h1{font-size:clamp(26px,3vw,34px);line-height:1.15;max-width:18ch}
+header .lede{margin-top:12px;font-size:16px;color:#dfe5f2}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:36px;padding:0 18px;border-radius:8px;font-weight:500;font-size:14px;text-decoration:none;border:1px solid var(--bink)}
+.btn.solid{background:#fff;color:#2f4170;border-color:#fff}
+.btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.deploy{display:grid;gap:8px}
+.deploy div{display:grid;grid-template-columns:9.5em minmax(0,1fr);align-items:baseline;gap:10px;padding:12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:8px}
+.deploy b{font-size:15px;font-weight:600}
+.deploy span{color:#d0d8ea;font-size:13px}
+.deploy strong{display:block;color:#fff;font-size:14px;font-weight:600}
+.deploy .here{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4);box-shadow:inset 3px 0 0 #fff}
+nav.band{padding-block:6px;border-bottom:1px solid var(--line)}
+nav .in{display:flex;gap:24px}
+nav a{flex:none;padding:10px 0;text-decoration:none;color:var(--ink);font-weight:500;font-size:14px;border-bottom:2px solid transparent}
+nav a:hover{color:var(--bink);border-bottom-color:var(--bink)}
+
+/* before you start */
+.setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:16px}
+.setup div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px}
+.setup b{display:block;margin-bottom:4px}
+.setup p{margin:0;color:var(--mute);font-size:14px}
+
+/* lifecycle */
+.life{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:0;counter-reset:s}
+.life li{display:grid;grid-template-columns:2.4em minmax(0,13em) minmax(0,1fr) minmax(0,auto);gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line);counter-increment:s}
+.life li::before{content:counter(s);display:grid;place-items:center;width:2em;height:2em;border-radius:50%;background:var(--soft);color:var(--bink);font:600 13px Inter,system-ui,sans-serif}
+.life b{font-size:15px;font-weight:600}
+.life p{margin:0;color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.chip{min-height:28px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:500}
+.chip:hover{border-color:var(--bink);color:var(--bink)}
+/* case flow diagram */
+#flow{margin-top:20px}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch;margin:6px 0 4px}
+.fb{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--bg)}
+.fb b{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.fb p{margin:0;font-size:13px;color:var(--mute)}
+.fb.pre{background:var(--zone)}
+.ar{display:grid;place-items:center;color:var(--mute);font-size:18px}
+.ar.dn{height:28px}
+.loop{height:28px;padding:0 calc((100% - 28px)/4)}
+.loop span{display:block;position:relative;height:16px;border:1.5px solid var(--mute);border-top:0;border-radius:0 0 8px 8px}
+.loop span::before{content:"";position:absolute;left:-5px;top:-1px;width:7px;height:7px;border:solid var(--mute);border-width:1.5px 0 0 1.5px;transform:rotate(45deg)}
+.fb.med{margin:0 calc((100% - 28px)/4)}
+.fb .mob{display:none;margin-top:6px;color:var(--bink)}
+@media(max-width:900px){
+ .flow{grid-template-columns:minmax(0,1fr)}
+ .flow > *{grid-area:auto!important}
+ .ar{height:24px;font-size:0}
+ .ar::after{content:"↓";font-size:16px}
+ .loop,.br{display:none}
+ .fb .mob{display:block}
+ .fb.med{margin:0;border-style:dashed}
+}
+
+/* checklist */
+.tabs{display:flex;gap:6px;padding-bottom:4px;margin-top:18px}
+.tab{flex:none;display:grid;gap:2px;text-align:left;min-height:36px;padding:6px 12px;border-radius:8px 8px 0 0;border:1px solid var(--line);border-bottom:0;background:var(--zone)}
+.tab b{font-size:14px;font-weight:600}
+.tab small{color:var(--mute);font-size:13px}
+.tab[aria-selected=true]{background:var(--bg);color:var(--bink);box-shadow:inset 0 3px 0 var(--bink)}
+.tab.complete small{color:var(--ok)}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:clamp(16px,3vw,28px)}
+.rhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:16px 28px;align-items:start}
+.rhead p{color:var(--mute);margin:6px 0 0;max-width:60ch}
+.logins{display:grid;gap:6px;justify-items:start}
+.logins > span{font-size:13px;color:var(--mute)}
+.cred{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--bink);font-weight:600;font-variant-numeric:tabular-nums;font-size:15px}
+.cred.done{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.alt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.alt .cred{min-height:30px;font-size:13px;padding:0 8px}
+.big .cred{min-height:0;padding:1px 7px;font-size:13px;border-radius:5px}
+.prog{display:flex;align-items:center;gap:12px;margin:18px 0 4px;font-size:13px;color:var(--mute)}
+.bar{flex:1;height:8px;border-radius:99px;background:var(--zone);border:1px solid var(--line);overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.sg{margin-top:26px}
+.sgh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.sgh h4{display:flex;align-items:baseline;gap:10px}
+.sgh h4 small{font:500 13px Inter,sans-serif;color:var(--mute)}
+.sg > h4{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.howbtn{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--bink);background:var(--bg);color:var(--bink);font-size:13px;font-weight:600}
+.howbtn:hover,.howbtn[aria-expanded=true]{background:var(--soft)}
+.howbtn::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.howbtn[aria-expanded=true]::after{transform:translateY(1px) rotate(-135deg)}
+.howbox{margin:10px 0 6px;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding-top:8px}
+details.how{margin:10px 0 6px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+details.how > summary,details.big > summary{cursor:pointer;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 10px 0 14px;font-weight:500;font-size:14px;color:var(--bink);list-style:none;border-radius:8px}
+details.how > summary::-webkit-details-marker,details.big > summary::-webkit-details-marker{display:none}
+details.how > summary:hover,details.big > summary:hover{background:color-mix(in srgb,var(--bink) 8%,transparent)}
+.sh{flex:none;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--bink);background:var(--bg);font-size:13px;font-weight:600}
+.sh::before{content:"Show"}
+.sh::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+details[open] > summary .sh::before{content:"Hide"}
+details[open] > summary .sh::after{transform:translateY(1px) rotate(-135deg)}
+.howbody{padding:4px 16px 16px;font-size:14px}
+h5{font:600 14px Inter,system-ui,sans-serif;margin:14px 0 6px}
+.howbody ul,.howbody ol{margin:0 0 10px;padding-left:20px}
+.howbody li{margin-bottom:4px}
+.ph{background:var(--bg);border-left:3px solid var(--bink);padding:8px 12px;border-radius:0 6px 6px 0;margin:12px 0 8px}
+.prds{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;align-items:center}
+.prds span{color:var(--mute)}
+.lane{list-style:none;padding:0;margin:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+.lane li{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0}
+.lane small{display:block;color:var(--bink);font-weight:600;font-size:13px}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:8px 0}
+.ways > div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}
+.tasks{list-style:none;margin:6px 0 0;padding:0}
+.task{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.task input{width:18px;height:18px;accent-color:var(--ok);margin:2px 0 0;cursor:pointer}
+.task label{font-weight:600;cursor:pointer}
+.task.on label{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--ok)}
+.task p{margin:3px 0 0;font-size:14px;color:var(--mute)}
+.task .who{font-size:13px;color:var(--mute);margin-left:6px}
+.task .also{font-size:13px}
+.task .next{font-size:13px;color:var(--ink);background:var(--zone);border-radius:6px;padding:6px 10px;margin-top:8px}
+.rolego{border:0;background:none;padding:0;color:var(--bink);font-weight:600;text-decoration:underline;min-height:24px}
+.alsolist{list-style:none;padding:0;margin:8px 0 0;font-size:14px}
+.alsolist li{padding:6px 0;border-bottom:1px dashed var(--line)}
+.remind{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:0 8px 8px 0;background:var(--warnbg);font-size:14px;max-width:80ch}
+.remind b{display:block;margin-bottom:2px;font-size:15px}
+.remind .cred{min-height:0;padding:1px 7px;font-size:13px;border-radius:5px}
+.reset{min-height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);font-size:13px}
+
+/* states */
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:14px}
+td:first-child{font-weight:600}
+td.hl,th.hl{background:var(--soft)}
+details.big{margin-top:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+details.big > summary{font-size:15px;font-weight:600}
+details.big > div{padding:0 16px 16px;font-size:14px}
+
+/* dev + glossary */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+.card h4{margin-bottom:6px}
+.card p{font-size:14px;color:var(--mute);margin:0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px;margin:16px 0 0}
+dl div{padding:10px 0;border-bottom:1px solid var(--line)}
+dt{font-weight:600}
+dd{margin:2px 0 0;color:var(--mute);font-size:14px}
+.t{border-bottom:1.5px dotted currentColor;cursor:help}
+#tip{position:absolute;z-index:9;max-width:min(320px,90vw);background:var(--tip);color:var(--tipink);padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#tip b{display:block}
+footer{font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+
+@media(max-width:760px){
+ .hgrid,.rhead{grid-template-columns:minmax(0,1fr)}
+ .life li{grid-template-columns:2.4em minmax(0,1fr)}
+ .life li p,.life li .chips{grid-column:2}
+ .chips{justify-content:flex-start}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+ <div class="in hgrid">
+  <div>
+   <h1>A tour of the DRISTI prototype</h1>
+   <p class="lede">DRISTI runs cheque-bounce cases under <span class="t" data-g="s138">Section 138</span> of the Negotiable Instruments Act online, from the advocate's first filing to the court's orders. It is one national core with a configured copy for each state. This tour walks the prototype as Punjab &amp; Haryana: pick a role, sign in once, and work through what that person does.</p>
+   <div class="ctas"><a class="btn solid" href="/" target="_blank" rel="noopener">Open the prototype ↗</a><a class="btn ghost" href="#checklist">Go to the checklist</a></div>
+  </div>
+  <div class="deploy" aria-label="Where DRISTI runs">
+   <div class="here"><b>Punjab &amp; Haryana</b><span><strong>24×7 ON Court</strong>One court under the High Court, run as OnCourts. This tour.</span></div>
+   <div><b>Gujarat</b><span><strong>SARAS</strong>Banks and finance companies, up to 1,000+ cases a day.</span></div>
+   <div><b>Kerala</b><span><strong>24×7 ON Court, Kollam</strong>Where DRISTI was first piloted. Mostly individuals and small companies.</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="band" aria-label="Sections"><div class="in scroll">
+ <a href="#start">Before you start</a><a href="#stages">How a case moves</a><a href="#checklist">Checklist by role</a><a href="#states">Additional Details</a><a href="#glossary">Glossary</a>
+</div></nav>
+
+<section class="band zone" id="start">
+ <div class="in">
+  <h2>Before you start</h2>
+  <div class="setup">
+   <div><b>Nothing is real</b><p>Any password works, any 6 digits work as an OTP, and signing and payment are simulated.</p></div>
+   <div><b>Each screen has its own sample cases</b><p>A case you file won't reach the scrutiny officer's list. That's expected: do each task on the case it names.</p></div>
+   <div><b>Two doors on the home page</b><p>Advocates, litigants and clerks sign in with a mobile number. Court staff use the second door, with a username; the usernames are listed there too.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="stages">
+ <div class="in">
+  <h2>How a case moves</h2>
+  <p class="lede">The stages of a §138 case, and who acts at each. Pick a role to open its checklist.</p>
+  <ol class="life">
+   <li><b>Getting an account</b><p>Anyone joins with a mobile number. Advocates and clerks give a Bar or clerk ID, which the court checks.</p><span class="chips" data-roles="advocate ahlmad litigant"></span></li>
+   <li><b>Filing a case</b><p>The advocate uploads the cheque, return memo and demand notice; every party signs; the fees are paid.</p><span class="chips" data-roles="advocate litigant"></span></li>
+   <li><b>Scrutiny &amp; registration</b><p>An officer checks each field against the documents, sends back what's wrong, and registers a clean complaint.</p><span class="chips" data-roles="scrutiny advocate"></span></li>
+   <li><b>Cognizance</b><p>The magistrate decides whether the case goes ahead, from a summary of the key dates.</p><span class="chips" data-roles="magistrate"></span></li>
+   <li><b>Summons &amp; warrants</b><p>An order to summon someone becomes process: paid for, signed, sent and its outcome recorded.</p><span class="chips" data-roles="reader magistrate postofficer"></span></li>
+   <li><b>Joining a case</b><p>The accused and their advocate join with the case number and a six-digit access code from the summons.</p><span class="chips" data-roles="litigant advocate"></span></li>
+   <li><b>Hearings &amp; orders</b><p>The cause list runs the day. Every hearing ends in an order: text that is signed, and data that sets things moving.</p><span class="chips" data-roles="reader steno ahlmad magistrate"></span></li>
+   <li><b>Applications</b><p>Either side asks the court for something: bail, a later date, adding a witness. The decision is an order.</p><span class="chips" data-roles="advocate reader magistrate"></span></li>
+  </ol>
+  <details class="big" id="flow">
+   <summary><span>The whole case flow, from the bounced cheque to judgment</span><span class="sh" aria-hidden="true"></span></summary>
+   <div>
+    <div class="flow" role="img" aria-label="Case flow: pre-case filing, case filing, scrutiny (which can send the case back to filing), registration and cognizance, appearance, accused joins the case, trial, judgment. Mediation or settlement is a branch once the accused has joined.">
+     <div class="fb pre" style="grid-area:1/1"><b>Pre-case filing</b><p>The cheque bounces and a legal demand notice is sent. Once it is delivered, the complainant waits for repayment.</p></div>
+     <span class="ar" style="grid-area:1/2">→</span>
+     <div class="fb" style="grid-area:1/3"><b>Case filing</b><p>The case is submitted to the court.</p></div>
+     <span class="ar" style="grid-area:1/4">→</span>
+     <div class="fb" style="grid-area:1/5"><b>Scrutiny</b><p>An officer checks the case for errors.</p><p class="mob">↺ Can send the case back to filing.</p></div>
+     <span class="ar" style="grid-area:1/6">→</span>
+     <div class="fb" style="grid-area:1/7"><b>Registration and cognizance</b><p>A clean complaint is registered and gets its case number. The magistrate then decides whether the case goes ahead.</p></div>
+     <div class="loop" style="grid-area:2/3/3/6" title="Scrutiny can send the case back to filing"><span></span></div>
+     <span class="ar dn" style="grid-area:2/7">↓</span>
+     <div class="fb" style="grid-area:3/7"><b>Appearance</b><p>Trying to get the accused before the court: summons and warrants.</p></div>
+     <span class="ar" style="grid-area:3/6">←</span>
+     <div class="fb" style="grid-area:3/5"><b>Accused joins the case</b><p>Getting access to the case file, taking bail, entering a plea.</p></div>
+     <span class="ar" style="grid-area:3/4">←</span>
+     <div class="fb" style="grid-area:3/3"><b>Trial</b><p>Arguments, depositions and evidence.</p></div>
+     <span class="ar" style="grid-area:3/2">←</span>
+     <div class="fb" style="grid-area:3/1"><b>Judgment</b><p>The magistrate decides the case.</p></div>
+     <span class="ar dn br" style="grid-area:4/4">↓</span>
+     <div class="fb med" style="grid-area:5/3/6/6"><b>Mediation or settlement</b><p>A branch the case can take once the accused has joined.</p></div>
+    </div>   </div>
+  </details>
+ </div>
+</section>
+
+
+<section class="band zone" id="checklist">
+ <div class="in">
+  <h2>Checklist by role</h2>
+  <p class="lede">Each tab is one login. Tasks are grouped by stage; open “How it works” on any stage to read about it without leaving the list. Your ticks stay in this browser only.</p>
+  <div class="remind" role="note"><b>First, switch the prototype to Punjab &amp; Haryana.</b> It opens as Kerala. Sign in as the advocate (<button class="cred" type="button">8009460966</button>), open Settings (the gear, bottom left), and pick Punjab &amp; Haryana from the court icon beside the page title. It sticks for this browser, court side included, so you only do it once.</div>
+  <div class="prog"><div class="bar"><span id="allbar"></span></div><span id="allcount"></span><button type="button" class="reset" id="reset">Clear ticks</button></div>
+  <div class="tabs scroll" role="tablist" id="tabs" aria-label="Roles"></div>
+  <div id="panels"></div>
+ </div>
+</section>
+
+<section class="band" id="states">
+ <div class="in">
+  <h2>Additional Details</h2>
+  <p class="lede">States differ by configuration: which staff hold which role, delivery channels, fees, number formats, registration. Each stage's “How it works” notes what applies in Punjab &amp; Haryana.</p>
+  <details class="big">
+   <summary><span>The day's record in each state</span><span class="sh" aria-hidden="true"></span></summary>
+   <div>
+    <p>Every order carries a short record of what happened that day. Each state names it differently and treats signing differently.</p>
+    <ul>
+     <li><b>Kerala:</b> A-Diary text, signed once a day in the A-Diary.</li>
+     <li><b>Gujarat:</b> Roznama, each signed on its own by the magistrate.</li>
+     <li><b>Punjab &amp; Haryana:</b> Summary, kept and shown but never signed.</li>
+    </ul>
+   </div>
+  </details>
+
+  <details class="big">
+   <summary><span>Bulk filing (Gujarat)</span><span class="sh" aria-hidden="true"></span></summary>
+   <div>
+    <p>Banks and finance companies file hundreds of cases at once from one spreadsheet. The prototype offers sample sheets to try. Opening it switches the prototype to Gujarat; switch back in Settings afterwards.</p>
+    <div class="prds"><span>PRD</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suP10hYG" target="_blank" rel="noopener">Bulk filing</a></div>
+   </div>
+  </details>
+
+  <details class="big">
+   <summary><span>How the Roznama works in Gujarat</span><span class="sh" aria-hidden="true"></span></summary>
+   <div>
+    <p>Every order has a type and carries one diary entry: a short record of the day. By default it is the order text word for word; whoever fills the order data can type a shorter one. The type changes nothing else: an order of any type has order text and order data, is signed as an order, and sets off its order items the same way. An order started from a hearing or an application opens as Roznama; a cognizance order opens as Order. The drafter can change the type until it is signed.</p>
+    <div class="ways">
+     <div><h5>Roznama-type order: the order is the Roznama</h5><p>Typical of a routine hearing. It is drafted, signed, filled and triggered like any order, comes for signature once, and never comes back.</p></div>
+     <div><h5>Normal order: it has a Roznama of its own</h5><p>An order that decides something. Once the order is signed and its data complete, it triggers, and only then does its shorter Roznama appear in Pending orders › Awaiting signature. Signing it sets nothing off. Until then its text stays editable, the only part of an order that does after triggering.</p></div>
+    </div>
+    <h5>To see it</h5>
+    <ul>
+     <li>Switch to Gujarat in Settings. Court staff become <button class="cred" type="button">michaelGeorgeJudge</button> (magistrate) and <button class="cred" type="button">sreelathaTypist</button> (drafts orders, fills order data).</li>
+     <li>As the magistrate, Pending orders › Awaiting signature counts orders and Roznamas separately. Kiran Mathew v. Harbour Line Shipping and Ganesh Iyer v. Backwater Marine are Roznamas of triggered orders: edit the text, then Sign Roznama.</li>
+     <li>Sign Rajeev Thakkar v. Ferns Interiors, a normal order with complete data. It moves to Triggered and its Roznama appears in its place.</li>
+     <li>Sunil Rathod and Thomas Vaghela are Roznama-type orders still waiting on data; they never return as Roznamas.</li>
+     <li>Today's hearings, item 9, Fathima Ben v. Tushar Jose: the Type switch sits above the order text.</li>
+    </ul>
+    <p class="note">Not built yet: the Roznama's number, its signed PDF, and diary entries in the case history.</p>
+    <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suzPbig0" target="_blank" rel="noopener">Order generation</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suj_LFi4" target="_blank" rel="noopener">A-Diary</a></div>
+   </div>
+  </details>
+ </div>
+</section>
+
+
+<section class="band zone" id="glossary">
+ <div class="in">
+  <h2>Glossary</h2>
+  <p class="lede">Dotted terms on this page open these definitions in place.</p>
+  <dl id="gloss">
+   <div><dt id="g-code">Access code</dt><dd>The six-digit code printed on the summons that lets a person join a case.</dd></div>
+   <div><dt id="g-ahlmad">Ahlmad</dt><dd>Court staff who keep the case records. In Punjab &amp; Haryana the Ahlmad fills order data and approves new accounts.</dd></div>
+   <div><dt id="g-causelist">Cause list</dt><dd>The list of cases a court will hear on a given day; the court's board.</dd></div>
+   <div><dt id="g-cognizance">Cognizance</dt><dd>The magistrate's decision to take up a registered complaint and proceed with it.</dd></div>
+   <div><dt id="g-notice">Demand notice</dt><dd>The notice the complainant sends the accused asking for payment. A case can be filed only after it goes unanswered.</dd></div>
+   <div><dt id="g-epost">e-Post</dt><dd>Process sent through the post office's electronic service, handled by the post officer.</dd></div>
+   <div><dt id="g-magistrate">Magistrate</dt><dd>The judicial officer who hears the case, decides and signs orders.</dd></div>
+   <div><dt id="g-nact">NACT number</dt><dd>The case number given at registration in Punjab &amp; Haryana. It stays the same through cognizance.</dd></div>
+   <div><dt id="g-item">Order item</dt><dd>One thing an order sets moving, such as issuing summons or accepting an application.</dd></div>
+   <div><dt id="g-ordertext">Order text and order data</dt><dd>The two halves of an order. The text is the words the magistrate signs. The data is what the order sets moving: its order items, attendance, the next hearing and the Summary.</dd></div>
+   <div><dt id="g-poa">PoA holder</dt><dd>Someone holding a power of attorney to act for a party in the case.</dd></div>
+   <div><dt id="g-process">Process</dt><dd>A summons, notice or warrant to be delivered to one person, by one channel, at one address.</dd></div>
+   <div><dt id="g-reader">Reader</dt><dd>Court staff who run the day's board. In Punjab &amp; Haryana the reader also signs and sends most process.</dd></div>
+   <div><dt id="g-memo">Return memo</dt><dd>The bank's slip saying the cheque was returned unpaid, and why.</dd></div>
+   <div><dt id="g-rpad">RPAD</dt><dd>Registered Post with Acknowledgement Due: post that comes back with proof of delivery.</dd></div>
+   <div><dt id="g-scrutiny">Scrutiny</dt><dd>The court's check of a filing against its documents before the complaint is registered.</dd></div>
+   <div><dt id="g-s138">Section 138</dt><dd>The offence, under the Negotiable Instruments Act, of a cheque that bounces for lack of funds and is not paid after a demand notice. Every case in DRISTI is one.</dd></div>
+   <div><dt id="g-steno">Steno</dt><dd>The court's stenographer, who types orders.</dd></div>
+   <div><dt id="g-vakalat">Vakalatnama</dt><dd>The document by which a party appoints an advocate to act for them.</dd></div>
+   <div><dt id="g-zimni">Zimni</dt><dd>The second order type in Punjab &amp; Haryana, beside Order, for recording a day's proceedings. Gujarat's equivalent is the Roznama.</dd></div>
+  </dl>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="in">
+  <p>Prototype at <a href="/" target="_blank" rel="noopener">dristi-fe-design.vercel.app</a>. Case names and list positions come from its sample data and can change as it is updated. Last updated 29 December 2026.</p>
+ </div>
+</footer>
+
+<!-- "How it works" for each stage, shown inside the role tabs -->
+<template id="how-account">
+ <p>Anyone joins with their mobile number. Litigants can use the account straight away. Advocates and clerks give their Bar or clerk ID, and the court checks it before they can file.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>The number is checked before anything else, so nobody types a password for an account that doesn't exist.</li>
+  <li>Litigants skip verification entirely.</li>
+  <li>The officer checks the ID photo against what was typed, and a rejection carries one message the applicant sees on every step.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the <span class="t" data-g="ahlmad">Ahlmad</span> approves new accounts.</p>
+ <div class="prds"><span>PRD</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suPgtqan" target="_blank" rel="noopener">Account creation</a></div>
+</template>
+
+<template id="how-filing">
+ <p>The advocate uploads the cheque, the bank's <span class="t" data-g="memo">return memo</span> and the <span class="t" data-g="notice">demand notice</span>, and the prototype reads them to fill the complaint. Every party then signs with their own Aadhaar OTP or digital signature, and the advocate pays the court fee and the cost of delivering the summons.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>Anything read from a document can be checked against the document itself, beside the form.</li>
+  <li>Drafts are sorted by the filing deadline, and the form opens a delay section when a complaint is late.</li>
+  <li>Signatures are tracked per person. The complainant signs on their own phone; nobody signs for them.</li>
+  <li>The fee bill changes with how each accused is to be served.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, every case goes to the one 24×7 ON Court, and there is no oath at signing.</p>
+ <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_surxMn-4" target="_blank" rel="noopener">E-filing</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suA2odq0" target="_blank" rel="noopener">Signing methods</a></div>
+</template>
+
+<template id="how-scrutiny">
+ <p>Before a complaint becomes a case, a scrutiny officer checks each field against the filed documents. Anything wrong goes back to the advocate, who can change only what was flagged, and everyone signs again. A clean complaint is registered, which gives it its case number.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>The officer works with the fields, the documents and their index side by side.</li>
+  <li>A flag can sit on one field or on a whole document, with a note for the advocate.</li>
+  <li>Case history keeps every earlier round of send-backs.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the scrutiny officer registers the case directly, with no separate registration desk, and scrutiny runs without machine reading of documents. The case gets its <span class="t" data-g="nact">NACT number</span>.</p>
+ <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_sucM70_A" target="_blank" rel="noopener">Scrutiny and registration</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suyidPZD" target="_blank" rel="noopener">Court roles</a></div>
+</template>
+
+<template id="how-cognizance">
+ <p>Registering a complaint only puts it on the register. The magistrate then decides whether the case goes ahead (<span class="t" data-g="cognizance">cognizance</span>). A summary of the key dates (cheque, return memo, demand notice) lets them decide without opening the whole file.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>Each decision opens a draft order with the matching items already added, such as cognizance, summons and a hearing date. Any of them can be removed.</li>
+  <li>Late notices and jurisdiction problems are called out on the summary.</li>
+  <li>View case opens the full case file when the summary isn't enough.</li>
+  <li>Complaints filed after the one-month limit sit under With delay, where the choice is to issue notice on the delay, or dismiss.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the case number stays the same through cognizance. The NACT number given at registration is the one it keeps.</p>
+ <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suu_ENev" target="_blank" rel="noopener">Cognizance cheat sheet</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_sutqnIPh" target="_blank" rel="noopener">Case lifecycle</a></div>
+</template>
+
+<template id="how-hearings">
+ <p>On a hearing day, the <span class="t" data-g="causelist">cause list</span> is the court's board. Every hearing ends in an order, and an order has two halves worked by different people: the <span class="t" data-g="ordertext">order text</span>, the words that get signed, and the order data, what the order sets moving.</p>
+ <ol class="lane">
+  <li><small>reader · magistrate</small><b>Run the hearing</b><br>Start, end or pass over; set the next date.</li>
+  <li><small>steno · reader · magistrate</small><b>Write the order text</b><br>Type it and send it for signing.</li>
+  <li><small>ahlmad · reader</small><b>Fill the order data</b><br>Add <span class="t" data-g="item">order items</span>, mark it complete.</li>
+  <li><small>magistrate</small><b>Sign</b><br>Several can be signed at once.</li>
+ </ol>
+ <p>Filling and signing run side by side. <b>Nothing goes out until the order is both signed and its data complete</b>, in either order. At that point it is triggered: summons are issued and the next date is announced.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>The order data never writes into the order text. The two are typed and filled separately.</li>
+  <li>Attendance is marked on the order itself, and anyone skipped is left off the printed order.</li>
+  <li>Ending a hearing doesn't need its order to be finished. The order follows on its own path.</li>
+  <li>Discard draft removes an unsent order entirely; nothing is issued or recorded.</li>
+ </ul>
+ <h5>The day's record: the Summary</h5>
+ <p>Every order carries a short entry recording the day, called the Summary here. By default it is the order text word for word; whoever fills the order data can write a shorter one. It is kept and shown, never signed, and never sets anything off. There is no Sign A-Diary in Punjab &amp; Haryana.</p>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the Steno types orders and the Ahlmad fills the order data. Order types are Order or <span class="t" data-g="zimni">Zimni</span>. The next hearing is set on the cause list, not on the order.</p>
+ <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suzPbig0" target="_blank" rel="noopener">Order generation</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suwGLrKj" target="_blank" rel="noopener">Order item catalogue</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suyidPZD" target="_blank" rel="noopener">Court roles</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suj_LFi4" target="_blank" rel="noopener">A-Diary</a></div>
+</template>
+
+<template id="how-process">
+ <p>An order to summon or arrest someone becomes <span class="t" data-g="process">process</span>: one for each person, each way of delivering it, and each address. Every process is paid for, signed, sent, and its outcome recorded, each step on its own.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>Signing and sending are separate steps, often by different people.</li>
+  <li>For posted process (<span class="t" data-g="rpad">RPAD</span>), the court waits for the party's envelope before it can go.</li>
+  <li>Paper returns are recorded in bulk; electronic channels report back by themselves.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the magistrate signs warrants and the reader signs everything else. The reader sends process and records the outcome, except <span class="t" data-g="epost">e-Post</span>, which the post officer handles.</p>
+ <div class="prds"><span>PRD</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suOHaaSJ" target="_blank" rel="noopener">Process</a></div>
+</template>
+
+<template id="how-join">
+ <p>The complainant is on the case from the moment it is filed. Everyone else joins it: the accused, the accused's advocate, a <span class="t" data-g="poa">PoA holder</span>, or an advocate who comes in later on either side. Joining needs the case and its six-digit <span class="t" data-g="code">access code</span>, printed on the summons; anyone already on the case can pass it on.</p>
+ <div class="ways">
+  <div><h5>From the summons</h5><p>The summons carries a QR code and a link unique to that person. Before any sign-in it opens a five-step walkthrough in plain language: your papers (being named is not being found guilty), your choices (pay, settle or contest), your date, getting free legal aid, then sign in. The join then opens with the case already found.</p></div>
+  <div><h5>From inside the app</h5><p>Anyone signed in uses Join a case: the case number, then the access code. Until the code is right they see only the title, number and court. An advocate handed a client's summons can open its link too and gets the advocate's flow, with the accused side picked.</p></div>
+ </div>
+ <h5>Then, by who is joining</h5>
+ <ul>
+  <li><b>The accused</b> pick which accused they are, then how they will appear: find a lawyer, already have one, or represent themselves (only while no advocate is on record, and with an affidavit). Access is immediate.</li>
+  <li><b>A PoA holder</b> picks the side and parties, uploads an authorisation for each, and gives each party's mobile if the system lacks it. Access is immediate; a magistrate's approval is planned for later.</li>
+  <li><b>An advocate</b> picks the side and parties, gives each new client's mobile, uploads the <span class="t" data-g="vakalat">vakalatnama</span> and names any co-advocates. Access comes once the fee is paid; leaving before paying leaves a task to pay.</li>
+ </ul>
+ <h5>What to notice</h5>
+ <ul>
+  <li>The registered name needn't match the case record; the flow states which name in the case the person is being linked to.</li>
+  <li>A mobile number typed in for someone else isn't trusted until that person confirms it at their next sign-in.</li>
+  <li>When the accused joins, the last screen tells them to give their advocate the code. It is the advocate's way in.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the walkthrough is in English and Hindi, and the vakalatnama carries one flat fee however many advocates it names.</p>
+ <div class="prds"><span>PRDs</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_sumHU5wu" target="_blank" rel="noopener">Join a case</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suOHaaSJ" target="_blank" rel="noopener">Process</a></div>
+</template>
+
+<template id="how-applications">
+ <p>During a case, either side can ask the court for something: bail, a later date, condoning a delay, adding a witness. The court first takes the application on file, then decides it, and the decision is an order the magistrate signs.</p>
+ <h5>What to notice</h5>
+ <ul>
+  <li>The types offered depend on the side and the case: bail only for the accused, postponing only when a hearing is set.</li>
+  <li>A clerk can draft and pay for an application but cannot sign it.</li>
+  <li>Accept or Reject opens a draft order, which then goes the same way as any other order.</li>
+ </ul>
+ <p class="ph"><b>In Punjab &amp; Haryana</b>, the magistrate and the reader can take every step on an application. Only the magistrate signs the order.</p>
+ <div class="prds"><span>PRD</span><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suFlV5mk" target="_blank" rel="noopener">Application lifecycle</a></div>
+</template>
+
+<template id="how-around">
+ <p>Not stages of a case, but how people work with one.</p>
+ <ul>
+  <li><b>The advocate's day.</b> Home shows the day's hearings, Cases opens each case in full, and Take action collects everything waiting: things to sign, pay for or fix. <span class="prds"><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_sul-Ocso" target="_blank" rel="noopener">View case</a><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suhW_t8M" target="_blank" rel="noopener">Pending tasks</a></span></li>
+  <li><b>Documents and bail bonds.</b> Make filings, inside a case, submits an affidavit, memo or evidence, or generates a bail bond for sureties to sign. The court signs bonds in Sign bail bonds. <span class="prds"><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suaTjEeJ" target="_blank" rel="noopener">Document submission</a></span></li>
+  <li><b>The advocate's office.</b> Clerks and juniors are added, and each is given the cases they can open. <span class="prds"><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suhfnjuv" target="_blank" rel="noopener">Office management</a></span></li>
+  <li><b>Writing a vakalatnama.</b> Built from scratch, ready to sign, for an advocate with none to upload. <span class="prds"><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_sumHU5wu" target="_blank" rel="noopener">Join a case</a></span></li>
+  <li><b>The court at a glance.</b> The Dashboard shows where the court's cases stand; every count opens the cases behind it. All cases and the statutory Registers sit beside it. <span class="prds"><a href="https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suzgVqck" target="_blank" rel="noopener">Dashboards</a></span></li>
+ </ul>
+</template>
+
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+{
+const ROLES = [
+ { id:'advocate', name:'Advocate', login:'8009460966', about:'Anjali Beniwal, with cases at every stage. Files cases, fixes what scrutiny sends back, joins cases for clients and raises applications.', alt:[['9000000002','new advocate, nothing yet'],['9999999999','rejected applicant']] },
+ { id:'scrutiny', name:'Scrutiny officer', login:'scrutiny', about:'Checks each filing against its documents, sends back what is wrong, and registers clean complaints.' },
+ { id:'magistrate', name:'Magistrate', login:'magistrate', about:'Decides whether a case goes ahead, signs orders and warrants, and decides applications.' },
+ { id:'steno', name:'Steno', login:'steno', about:'Types each hearing’s order, records statements and sends orders to the magistrate to sign. Cannot sign.' },
+ { id:'reader', name:'Reader', login:'reader', about:'Runs the day’s cause list: starts, passes over and ends hearings and sets the next date. Also signs and sends most summons, and takes applications on file.' },
+ { id:'ahlmad', name:'Ahlmad', login:'ahlmad', about:'Fills in each order’s data after the hearing, so the order can go out, and approves new advocates’ and clerks’ accounts.' },
+ { id:'postofficer', name:'Post officer', login:'postofficer', about:'Sends e-Post process once it is signed.' },
+ { id:'litigant', name:'Litigant', login:'7007663437', about:'A person with a case: here, the accused joining from the summons, and a complainant signing a filing.', alt:[['9000000001','complainant asked to sign']] }
+];
+const STAGES = [['account','Getting an account'],['filing','Filing a case'],['scrutiny','Scrutiny & registration'],['cognizance','Cognizance'],['process','Summons & warrants'],['join','Joining a case'],['hearings','Hearings & orders'],['applications','Applications'],['around','Around the case']];
+
+/* role: whose tab · stage · who: a login other than the tab's · also: other roles who can do it · next: the hand-off */
+const TASKS = [
+ { id:'ac1', role:'advocate', stage:'account', task:'Create an advocate account', who:'any new number', where:'On the home page, Create an account. Choose Advocate, enter the mobile number and give a Bar ID. The account can’t file cases until the court has checked the ID.', next:['ahlmad','checks and approves it.'] },
+ { id:'ac3', role:'advocate', stage:'account', task:'See what a rejected applicant is asked to fix', who:'9999999999', where:'This applicant’s Bar ID was turned down. Sign in to see the court’s reason, correct what it names and send it again.' },
+ { id:'fi1', role:'advocate', stage:'filing', task:'Start a Section 138 filing from real papers', where:'File a case. Upload a cheque, its return memo and the demand notice; the prototype reads them and fills in the complaint. Check each filled field against the document shown beside it. You can also type everything in by hand.' },
+ { id:'fi3', role:'advocate', stage:'filing', task:'Send the complaint to the complainant to sign', where:'Every party signs the complaint before it can be paid for and filed. Open Ragini Goyal vs Pavithran Beniwal, under Pending signature; the flask icon opens the link the complainant would receive.', next:['litigant','signs on their own phone as 9000000001.'] },
+ { id:'fi4', role:'advocate', stage:'filing', task:'Pay the court fee and the cost of sending summons', where:'The last step before the complaint reaches the court. Zeenath Devi vs Manoj Kadian, under Pending payment, is already signed by everyone. Payment is simulated.' },
+ { id:'sc2', role:'advocate', stage:'scrutiny', task:'Fix a filing the court sent back', where:'When the scrutiny officer finds a mistake, the filing comes back to the advocate. File a case › More › Returned from scrutiny. Each one opens on just its corrections; everything else is locked.' },
+ { id:'jo2', role:'advocate', stage:'join', task:'Join a case as the accused’s advocate', where:'Once the accused has a summons, their advocate can join with it. Open the summons link (dristi-fe-design.vercel.app/join/demo) and sign in: the accused side is already picked. Upload the vakalatnama and pay the fee; access comes once it is paid.' },
+ { id:'jo3', role:'advocate', stage:'join', task:'Join a case without a summons', where:'For anyone with just the case number and its access code, such as an advocate brought in later. Join a case, in the left menu. Any case number containing a digit finds the sample case, and any six digits pass as the code. A number with no digits shows the “not in the system yet” message.', also:['litigant'] },
+ { id:'ap1', role:'advocate', stage:'applications', task:'Raise an application and pay for it', where:'During a case, ask the court for something, such as bail or a later date. Raise application: pick a case and a type, generate the document and sign it. Pay from the case’s Applications tab.', next:['reader','takes it on file.'] },
+ { id:'ar1', role:'advocate', stage:'around', task:'Look at the advocate’s day', where:'Home lists today’s hearings, Cases opens each case in full, and Take action collects everything waiting on the advocate. Sign in as 9000000002 to compare an advocate with no cases yet.' },
+ { id:'ar2', role:'advocate', stage:'around', task:'Generate a bail bond for sureties to sign', where:'Once bail is granted, the people standing surety for the accused sign a bond. Open a case › Make filings.' },
+ { id:'ar3', role:'advocate', stage:'around', task:'Add a clerk and choose their cases', where:'People, in the left menu. Add a clerk or junior, then pick which of the advocate’s cases they can open.' },
+ { id:'ar5', role:'advocate', stage:'around', task:'Write a vakalatnama from scratch', where:'For an advocate with no signed vakalatnama to upload. Vakalatnama, in the left menu, builds one ready to sign.' },
+
+ { id:'sc1', role:'scrutiny', stage:'scrutiny', task:'Flag a mistake and send a filing back', where:'Every new filing is checked against its documents before it becomes a case. Scrutinise submitted cases: open any filing, flag a field or a whole document and add a note for the advocate. Watch the final action change once something is flagged.', next:['advocate','fixes what was flagged.'] },
+ { id:'sc3', role:'scrutiny', stage:'scrutiny', task:'Register a clean filing', where:'When nothing needs fixing, register the case from the same screen. It gets its NACT number and goes to the magistrate.', next:['magistrate','decides whether it goes ahead.'] },
+
+ { id:'co1', role:'magistrate', stage:'cognizance', task:'Take cognizance of a complaint', where:'Once a case is registered, the magistrate decides whether it goes ahead. Take cognizance › Monika v. Sector 8 Furniture. Deciding opens a draft order with items such as summons already added; remove any you don’t want.' },
+ { id:'co2', role:'magistrate', stage:'cognizance', task:'Decide a late complaint', where:'A complaint filed after the one-month limit needs its delay dealt with first. Take cognizance › With delay: issue notice on the delay, or dismiss.' },
+ { id:'he8', role:'magistrate', stage:'hearings', task:'Sign an order whose data is already filled in', where:'An order goes out only once it is both signed and its data filled in, in either order. Pending orders › Awaiting signature › Rajeev Goyal v. Ferns Interiors: its data is done, so tick it and Sign and it moves straight to Triggered. Tick several rows to sign them together.' },
+ { id:'he9', role:'magistrate', stage:'hearings', task:'Sign an order still waiting on its data', where:'Awaiting signature › Sunil Massey v. Anand Traders. Once signed it leaves Awaiting signature but stays under Order data to fill until the Ahlmad finishes it.', next:['ahlmad','fills in the data, and the order goes out.'] },
+ { id:'ap3', role:'magistrate', stage:'applications', task:'Decide an application the other side objects to', where:'After the reader takes an application on file, the magistrate decides it. Review Applications › Advance in Vinod Sharma v. Aggarwal Motors. Accept or Reject opens a draft order, which goes the same way as any other order.', also:['reader'] },
+ { id:'ar4', role:'magistrate', stage:'around', task:'Look at the court at a glance', where:'Dashboard, All cases and Registers, at the top of the left menu. Every count on the Dashboard opens the cases behind it.', also:['reader','steno','ahlmad','scrutiny'] },
+
+ { id:'he2', role:'steno', stage:'hearings', task:'Write the order: type, attendance and text', where:'Every hearing ends in an order, and the steno types it during or after the hearing. On Today’s hearings, open item 13, Priya Goyal v. Deepak Textiles, with the document icon in the Orders column. Choose Order or Zimni, mark each person Present, Absent or Skip (or Mark all present), and type the text. Type / for saved shortcuts; the side panel shows the case file, history and data flags.', also:['magistrate','reader'] },
+ { id:'he4', role:'steno', stage:'hearings', task:'Record a statement made at the hearing', where:'On the same order, Record statements. Choose the kind of statement and who made it, then type it.', also:['magistrate','reader'] },
+ { id:'he5', role:'steno', stage:'hearings', task:'Send the order to the magistrate to sign', where:'Send for signing (an empty order can’t be sent). The steno can send an order but not sign it. It now waits in two places under Pending orders: Awaiting signature, for the magistrate, and Order data to fill, for the Ahlmad.', also:['magistrate','reader'], next:['ahlmad','fills in its order data.'] },
+ { id:'st2', role:'steno', stage:'hearings', task:'Jump to the next hearing’s order', where:'On the order screen, Next case opens the next ongoing hearing’s order without going back to the list.', also:['magistrate','reader'] },
+
+ { id:'pr2', role:'reader', stage:'process', task:'Follow a summons from payment to delivery', where:'Once an order goes out, each summons or warrant it calls for becomes process to prepare, sign and send. Sign process has a tab for each step: RPAD collection (waiting for the party’s envelope), Issuance (signing and sending) and Service (recording whether it was delivered).', also:['magistrate'], next:['postofficer','sends the e-Post ones.'] },
+ { id:'he1', role:'reader', stage:'hearings', task:'Start a hearing', where:'On a hearing day the cause list is the court’s board, and the reader calls each case in turn. Today’s hearings has 23 matters, all Scheduled. Item 13, Priya Goyal v. Deepak Textiles (NACT/254/2026) › Start hearing. It turns Ongoing.', also:['magistrate'], next:['steno','writes its order.'] },
+ { id:'he7', role:'reader', stage:'hearings', task:'Pass over a hearing', where:'When a case isn’t ready, it is set aside and called again later the same day. The arrow beside a hearing’s button › Pass over.', also:['magistrate'] },
+ { id:'he6', role:'reader', stage:'hearings', task:'Set the next date and end the hearing', where:'When the hearing is over, the reader fixes the next date on the cause list. On Today’s hearings, click the row itself (not its button), set the next hearing date and purpose, then End hearing. It turns Heard. The order doesn’t have to be finished first.', also:['magistrate'] },
+ { id:'rd1', role:'reader', stage:'hearings', task:'End or pass over several hearings at once', where:'On Today’s hearings, select several rows to end or pass over together. Edit columns adds a Next hearing column.', also:['magistrate'] },
+ { id:'ap2', role:'reader', stage:'applications', task:'Take an application on file', where:'When a party raises an application, the court first accepts it onto the case file; only then is it decided. Review Applications › Postpone in Sunil Massey v. Anand Traders.', also:['magistrate'], next:['magistrate','decides it.'] },
+
+ { id:'ac2', role:'ahlmad', stage:'account', task:'Approve a new advocate’s or clerk’s account', where:'New advocates and clerks can’t file until the court checks their ID. Approve registrations lists who is waiting. Check the ID photo against what was typed, then approve, or reject with a reason.' },
+ { id:'he3', role:'ahlmad', stage:'hearings', task:'Add what the order sets moving', where:'After a hearing, the Ahlmad fills in the order’s data: what the court has directed, such as summons to be sent. Open an order from Pending orders › Order data to fill. On its Order data tab, under Items, search “summons” › Issue of summons, then choose who it is for, how it is sent (SMS, email, RPAD, e-Post, police) and which side takes steps. “Likely at this hearing” suggests items.', also:['reader','magistrate'] },
+ { id:'he10', role:'ahlmad', stage:'hearings', task:'Finish the data on an order the magistrate has signed', where:'This order is signed and only waiting on its data before it can go out. Pending orders › Order data to fill › Ayesha Rahman v. Krishan P › Fill order data › Complete and trigger. It moves to Triggered and its summons are issued. On an order not yet signed, the button reads Mark complete, and it goes out when the magistrate signs.', also:['reader'] },
+ { id:'he11', role:'ahlmad', stage:'hearings', task:'Write a Summary shorter than the order', where:'The Summary is the short record of the day kept with every order. By default it copies the order text. In Order data, untick “the same as the order text” and type a shorter one.', also:['reader'] },
+
+ { id:'pr3', role:'postofficer', stage:'process', task:'Send e-Post summons', where:'Summons to be delivered by e-Post come to the post officer once they are signed. They wait here, ready to send.' },
+
+ { id:'li1', role:'litigant', stage:'filing', task:'Sign a complaint as the complainant', who:'9000000001', where:'Before a complaint can be filed, the complainant signs it on their own phone; nobody can sign for them. Open the signing link from the advocate’s Ragini Goyal vs Pavithran Beniwal (the flask icon) and sign in.' },
+ { id:'pr1', role:'litigant', stage:'join', task:'Read the summons the accused receives', who:'no sign-in', where:'After cognizance, the accused is sent a summons. Open the sample at dristi-fe-design.vercel.app/summons?court=punjab-haryana: South Indian Bank Ltd. v. Rajan Goyal Beniwal. Page 1 has the QR code and the access code, 472905; page 2 sets out the accused’s options.' },
+ { id:'jo1', role:'litigant', stage:'join', task:'Join the case as the accused, from the summons', where:'Open dristi-fe-design.vercel.app/join/demo, where the summons’ QR code leads. Go through the walkthrough, sign in, enter 472905 and join as the accused. Suresh Babu P has already joined, so picking him is blocked.', next:['advocate','joins with the code you pass on.'] }
+];
+const KEY = 'dristi-tour-v1', TABKEY = 'dristi-tour-tab';
+
+let done = {};
+try { done = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { done = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const role = id => ROLES.find(r => r.id === id);
+const goBtn = (id, label) => `<button type="button" class="rolego" data-role="${id}">${esc(label || role(id).name)}</button>`;
+
+/* lifecycle chips */
+document.querySelectorAll('.chips').forEach(el => {
+ el.innerHTML = el.dataset.roles.split(' ').map(id => `<button type="button" class="chip" data-role="${id}">${esc(role(id).name)}</button>`).join('');
+});
+
+
+/* tabs and panels */
+document.getElementById('tabs').innerHTML = ROLES.map(r =>
+ `<button type="button" class="tab" role="tab" id="tab-${r.id}" aria-controls="panel-${r.id}" data-role="${r.id}"><b>${esc(r.name)}</b><small data-count="${r.id}"></small></button>`).join('');
+
+const taskRow = t => {
+ const who = t.who ? `<span class="who">as <code>${esc(t.who)}</code></span>` : '';
+ const also = t.also ? `<p class="also">Also possible as ${t.also.map(a => goBtn(a)).join(', ')}.</p>` : '';
+ const next = t.next ? `<p class="next">Next: the ${goBtn(t.next[0])} ${esc(t.next[1])}</p>` : '';
+ return `<li class="task" data-t="${t.id}"><input type="checkbox" id="c-${t.id}" data-id="${t.id}"><div><label for="c-${t.id}">${esc(t.task)}</label>${who}<p>${esc(t.where)}</p>${also}${next}</div></li>`;
+};
+
+document.getElementById('panels').innerHTML = ROLES.map(r => {
+ const mine = TASKS.filter(t => t.role === r.id);
+ const groups = STAGES.filter(s => mine.some(t => t.stage === s[0])).map(s =>
+  `<section class="sg"><div class="sgh"><h4>${esc(s[1])}<small data-sg="${r.id}-${s[0]}"></small></h4><button type="button" class="howbtn" aria-expanded="false" aria-controls="how-${r.id}-${s[0]}">How it works</button></div>
+   <div class="howbox" id="how-${r.id}-${s[0]}" hidden><div class="howbody" data-tpl="${s[0]}"></div></div>
+   <ul class="tasks">${mine.filter(t => t.stage === s[0]).map(taskRow).join('')}</ul></section>`).join('');
+ const others = TASKS.filter(t => t.role !== r.id && (t.also || []).includes(r.id));
+ const alsoBlock = others.length ? `<section class="sg"><h4>Also open to the ${esc(r.name.toLowerCase())}</h4><ul class="alsolist">${others.map(t => `<li>${esc(t.task)} · in the ${goBtn(t.role)} tab</li>`).join('')}</ul></section>` : '';
+ const alt = r.alt ? `<span class="alt">Also: ${r.alt.map(a => `<button class="cred" type="button">${esc(a[0])}</button> ${esc(a[1])}`).join(' ')}</span>` : '';
+ return `<div class="panel" role="tabpanel" id="panel-${r.id}" aria-labelledby="tab-${r.id}" hidden>
+  <div class="rhead"><div><h3>${esc(r.name)}</h3><p>${esc(r.about)}</p></div>
+   <div class="logins"><span>Sign in with · click to copy</span><button class="cred" type="button">${esc(r.login)}</button>${alt}</div></div>
+  <div class="prog"><div class="bar"><span data-bar="${r.id}"></span></div><span data-rc="${r.id}"></span></div>
+  ${groups}${alsoBlock}</div>`;
+}).join('');
+
+document.querySelectorAll('.howbody').forEach(el => {
+ const tpl = document.getElementById('how-' + el.dataset.tpl);
+ if (tpl) el.appendChild(tpl.content.cloneNode(true));
+});
+
+/* glossary terms to underline */
+const TERMS = [
+ ['s138', /Section 138|§138/], ['memo', /return memo/i], ['notice', /demand notice/i], ['code', /access code/i],
+ ['causelist', /cause list/i], ['nact', /NACT number/], ['poa', /PoA holder/], ['ordertext', /order (text|data)/i],
+ ['item', /order items?/i], ['vakalat', /vakalatnama/i], ['cognizance', /\bcognizance\b/i], ['scrutiny', /\bscrutiny\b/i],
+ ['magistrate', /\bmagistrate\b/i], ['reader', /\breader\b/i], ['steno', /\bsteno\b/i], ['ahlmad', /\bAhlmad\b/],
+ ['process', /\bprocess\b/i], ['rpad', /\bRPAD\b/], ['epost', /\be-Post\b/], ['zimni', /\bZimni\b/]
+];
+const skip = n => n.parentElement.closest('.t, button, code, a, label') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+/* underline each term only the first two times it appears, in reading order */
+document.querySelectorAll('.t').forEach(el => el.replaceWith(document.createTextNode(el.textContent)));
+document.body.normalize();
+const used = {};
+const ORDER = ['header .lede', '.setup p', '.life p', '.rhead p, .task p', '.howbody p, .howbody li', '.big p, .big li'];
+ORDER.forEach(sel => document.querySelectorAll(sel).forEach(root => {
+ TERMS.forEach(([g, re]) => {
+  if (!document.getElementById('g-' + g) || (used[g] || 0) >= 2) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: skip });
+  let n;
+  while ((n = w.nextNode())) {
+   const m = re.exec(n.data);
+   if (!m) continue;
+   const hit = n.splitText(m.index);
+   hit.splitText(m[0].length);
+   const sp = document.createElement('span');
+   sp.className = 't'; sp.dataset.g = g; sp.textContent = hit.data;
+   hit.replaceWith(sp);
+   used[g] = (used[g] || 0) + 1;
+   break;
+  }
+ });
+}));
+
+/* glossary terms */
+const tip = document.getElementById('tip');
+document.querySelectorAll('.t').forEach(el => { el.tabIndex = 0; el.setAttribute('role', 'button'); });
+const showTip = el => {
+ const dt = document.getElementById('g-' + el.dataset.g);
+ if (!dt) return;
+ tip.innerHTML = '<b></b><span></span>';
+ tip.querySelector('b').textContent = dt.textContent;
+ tip.querySelector('span').textContent = dt.nextElementSibling.textContent;
+ tip.hidden = false;
+ const r = el.getBoundingClientRect(), w = tip.offsetWidth;
+ const left = Math.max(8, Math.min(r.left + scrollX, scrollX + document.documentElement.clientWidth - w - 8));
+ tip.style.left = left + 'px';
+ tip.style.top = (r.bottom + scrollY + 6) + 'px';
+};
+
+/* progress */
+const update = () => {
+ document.querySelectorAll('input[data-id]').forEach(b => {
+  b.checked = !!done[b.dataset.id];
+  const row = b.closest('.task');
+  if (row) row.classList.toggle('on', b.checked);
+ });
+ let all = 0;
+ ROLES.forEach(r => {
+  const mine = TASKS.filter(t => t.role === r.id), n = mine.filter(t => done[t.id]).length;
+  all += n;
+  const txt = n + ' of ' + mine.length;
+  document.querySelector(`[data-count="${r.id}"]`).textContent = txt + (n === mine.length ? ' · done' : '');
+  document.getElementById('tab-' + r.id).classList.toggle('complete', n === mine.length);
+  document.querySelector(`[data-rc="${r.id}"]`).textContent = txt + ' done';
+  document.querySelector(`[data-bar="${r.id}"]`).style.width = (100 * n / mine.length) + '%';
+  STAGES.forEach(s => {
+   const el = document.querySelector(`[data-sg="${r.id}-${s[0]}"]`);
+   if (!el) return;
+   const st = mine.filter(t => t.stage === s[0]);
+   el.textContent = st.filter(t => done[t.id]).length + ' of ' + st.length;
+  });
+ });
+ document.getElementById('allcount').textContent = all + ' of ' + TASKS.length + ' done across all roles';
+ document.getElementById('allbar').style.width = (100 * all / TASKS.length) + '%';
+};
+
+const showRole = (id, scroll) => {
+ if (!role(id)) return;
+ ROLES.forEach(r => {
+  const on = r.id === id;
+  document.getElementById('tab-' + r.id).setAttribute('aria-selected', on);
+  document.getElementById('tab-' + r.id).tabIndex = on ? 0 : -1;
+  document.getElementById('panel-' + r.id).hidden = !on;
+ });
+ try { localStorage.setItem(TABKEY, id); } catch (e) {}
+ if (location.hash.slice(1) !== id && (role(location.hash.slice(1)) || scroll)) history.replaceState(null, '', '#' + id);
+ if (scroll) document.getElementById('checklist').scrollIntoView();
+};
+
+document.addEventListener('change', e => {
+ const id = e.target.dataset && e.target.dataset.id;
+ if (!id) return;
+ if (e.target.checked) done[id] = true; else delete done[id];
+ save(); update();
+});
+
+document.addEventListener('click', e => {
+ const t = e.target.closest('.t');
+ if (t) { showTip(t); return; }
+ tip.hidden = true;
+ const tab = e.target.closest('.tab');
+ if (tab) { showRole(tab.dataset.role, false); return; }
+ const hb = e.target.closest('.howbtn');
+ if (hb) {
+  const open = hb.getAttribute('aria-expanded') !== 'true';
+  hb.setAttribute('aria-expanded', open);
+  document.getElementById(hb.getAttribute('aria-controls')).hidden = !open;
+  return;
+ }
+ const go = e.target.closest('.rolego, .chip');
+ if (go) { showRole(go.dataset.role, true); return; }
+ const cred = e.target.closest('.cred');
+ if (cred) {
+  const text = cred.textContent;
+  const flash = () => { cred.classList.add('done'); cred.textContent = 'Copied'; setTimeout(() => { cred.classList.remove('done'); cred.textContent = text; }, 1200); };
+  try { navigator.clipboard.writeText(text).then(flash, () => {}); } catch (err) {}
+ }
+});
+
+document.addEventListener('keydown', e => {
+ if (e.key === 'Escape') tip.hidden = true;
+ if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('t')) { e.preventDefault(); showTip(e.target); }
+ if (e.target.classList && e.target.classList.contains('tab') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+  const i = ROLES.findIndex(r => r.id === e.target.dataset.role);
+  const n = ROLES[(i + (e.key === 'ArrowRight' ? 1 : ROLES.length - 1)) % ROLES.length].id;
+  showRole(n, false); document.getElementById('tab-' + n).focus();
+ }
+});
+
+document.getElementById('reset').addEventListener('click', () => { done = {}; save(); update(); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (role(h)) showRole(h, true); });
+
+let start = location.hash.slice(1);
+if (!role(start)) { try { start = localStorage.getItem(TABKEY); } catch (e) { start = null; } }
+showRole(role(start) ? start : 'advocate', false);
+if (role(location.hash.slice(1))) document.getElementById('checklist').scrollIntoView();
+update();
+}
+</script>
+</body>
+</html>
