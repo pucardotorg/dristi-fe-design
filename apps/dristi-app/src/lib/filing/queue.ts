@@ -36,6 +36,7 @@ import { CASE_TYPE, caseTypeNames, PSS_CASE_TYPE } from "./options";
 import { draftBase, NEW_PSS_FILING, payHref, stepHref } from "./steps";
 import type { CaseSummary, FilingDraft, Signatory, UserProfile } from "./types";
 import { caseSearchKey } from "@/lib/court/localize";
+import { IS_SANDBOX } from "@/lib/data/source";
 
 /** Tab names say what the filing is waiting on, in the advocate's words (owner, 2026-10-09). */
 export const QUEUE_TABS = [
@@ -860,4 +861,23 @@ export function pageWindow(page: number, pageCount: number): (number | "gap")[] 
   return visible.flatMap((entry, index) =>
     index > 0 && entry - visible[index - 1] > 1 ? (["gap", entry] as const) : [entry],
   );
+}
+
+/**
+ * This browser's drafts that the case list does not show, for the Drafts tab: the sample
+ * filings the sandbox seeds, and a draft not saved to a case yet. `listed` names the
+ * cases already on a tab, so none shows twice.
+ */
+export function browserDraftRows(drafts: FilingDraft[], listed: ReadonlySet<string>): QueueRow[] {
+  return draftRows(drafts.filter((draft) => !listed.has(draft.id)));
+}
+
+/**
+ * The sandbox's sample cases in scrutiny and registered, beside the ones the case list
+ * holds. The sandbox case list has only the cases filed in this browser, so without these
+ * the two tabs would be empty in a demo. Nothing outside the sandbox.
+ */
+export function sandboxCaseRows(today: string): { scrutiny: QueueRow[]; registered: QueueRow[] } {
+  if (!IS_SANDBOX) return { scrutiny: [], registered: [] };
+  return { scrutiny: scrutinyRows(today), registered: registeredRows(today) };
 }

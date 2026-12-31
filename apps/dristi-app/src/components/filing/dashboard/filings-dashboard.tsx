@@ -7,10 +7,12 @@ import { StatusLine } from "@/components/feedback";
 
 import { Button } from "@/components/ui/button";
 import {
+  browserDraftRows,
   caseDraftRows,
   pendingRows,
   registeredSummaryRows,
   returnedFilingRows,
+  sandboxCaseRows,
   scrutinySummaryRows,
   type QueueRow,
   type QueueTab,
@@ -149,19 +151,20 @@ export function FilingsDashboard() {
     // Bulk batches sit with the single filings, one row each, on the tabs where they
     // have cases (Tej, 2026-11-16).
     const bulk = batchRows(batches);
+    const drafting = cases.filter((c) => !later.has(c.id));
+    const shown = new Set([...later, ...drafting.map((c) => c.id)]);
+    const samples = sandboxCaseRows(today);
     return {
       drafts: [
-        ...caseDraftRows(
-          cases.filter((c) => !later.has(c.id)),
-          today,
-        ),
+        ...caseDraftRows(drafting, today),
+        ...browserDraftRows(drafts, shown),
         ...(bulk.drafts ?? []),
       ],
       pendingSignature: [...pendingSignature, ...(bulk.pendingSignature ?? [])],
       pendingPayment: [...pendingPayment, ...(bulk.pendingPayment ?? [])],
-      scrutiny: scrutinySummaryRows(scrutinyCases, today),
+      scrutiny: [...scrutinySummaryRows(scrutinyCases, today), ...samples.scrutiny],
       returned: returnedFilingRows(returnedFilings),
-      registered: registeredSummaryRows(registeredCases),
+      registered: [...registeredSummaryRows(registeredCases), ...samples.registered],
     };
   }, [
     drafts,
