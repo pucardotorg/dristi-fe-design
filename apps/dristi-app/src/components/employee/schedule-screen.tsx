@@ -4,6 +4,7 @@ import * as React from "react";
 import { CalendarCheck2Icon, SearchXIcon } from "lucide-react";
 
 import { CounselCell } from "@/components/employee/counsel-cell";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { ListFooter } from "@/components/employee/list-footer";
 import { QueueAnnouncer } from "@/components/employee/queue-announcer";
 import { CourtFilters, CourtSortSelect } from "@/components/employee/court-filters";
@@ -27,10 +28,10 @@ import {
   filterSchedulingCases,
   CASE_STAGES,
   EMPTY_SCHEDULE_FILTERS,
-  SCHEDULING_QUEUE,
   type ScheduleFilters,
   type SchedulingCase,
 } from "@/lib/employee/schedule";
+import { useSchedulingCases } from "@/lib/employee/use-court-data";
 import { Identifier } from "@/components/chrome/identifier";
 import { caseSorts, sortOptions, sortRows, type CourtSortSpec } from "@/lib/employee/court-sort";
 import { useTranslations } from "next-intl";
@@ -61,6 +62,7 @@ const SCHEDULE_SORTS: CourtSortSpec<SchedulingCase, ScheduleSort>[] = (() => {
  */
 export function ScheduleScreen() {
   const t = useTranslations();
+  const { data: waiting, status, reload } = useSchedulingCases();
   /* One state, not a draft and an applied one: the list answers the controls as they
      are used — every one of them, so the screen has a single rule rather than a live
      one and a deferred one. Every change resets to page one; the old Search button did
@@ -75,7 +77,7 @@ export function ScheduleScreen() {
 
   const [sort, setSort] = React.useState<ScheduleSort>("oldest");
 
-  const rows = sortRows(filterSchedulingCases(SCHEDULING_QUEUE, filters), SCHEDULE_SORTS, sort);
+  const rows = sortRows(filterSchedulingCases(waiting, filters), SCHEDULE_SORTS, sort);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -101,13 +103,15 @@ export function ScheduleScreen() {
         {/* The count is the whole point of the queue, so the supporting line carries it
             rather than restating the title. Singular is spelled out because "1 matters"
             is the kind of thing a court notices. */}
-        <p className="text-body text-muted-foreground">
-          {SCHEDULING_QUEUE.length === 1
-            ? t("scheduleScreen_1MatterIsWaitingForA")
-            : t("scheduleScreen_lengthMattersAreWaitingForA", {
-                length: String(SCHEDULING_QUEUE.length),
-              })}
-        </p>
+        {status === "ready" ? (
+          <p className="text-body text-muted-foreground">
+            {waiting.length === 1
+              ? t("scheduleScreen_1MatterIsWaitingForA")
+              : t("scheduleScreen_lengthMattersAreWaitingForA", {
+                  length: String(waiting.length),
+                })}
+          </p>
+        ) : null}
       </header>
 
       {/* One panel: filters, list and footer are one unit of work, so they share one
@@ -132,9 +136,15 @@ export function ScheduleScreen() {
         />
 
         {/* Mounted whatever the list is doing, including empty — see `QueueAnnouncer`. */}
-        <QueueAnnouncer from={start + 1} to={start + pageRows.length} total={rows.length} />
+        <QueueAnnouncer
+          from={start + 1}
+          to={start + pageRows.length}
+          total={status === "ready" ? rows.length : null}
+        />
 
-        {pageRows.length === 0 ? (
+        {status !== "ready" ? (
+          <CourtDataState status={status} onRetry={reload} />
+        ) : pageRows.length === 0 ? (
           <ScheduleEmpty isFiltered={isFiltered} onClear={clearFilters} />
         ) : (
           <div className="flex min-w-0 flex-col gap-4">

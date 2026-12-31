@@ -16,6 +16,8 @@ import { useTranslations } from "next-intl";
  *   live region has to be in the DOM *before* the change to be reliably read out at all, so
  *   this one is mounted for every state of the list, including the empty one.
  * - **It fired on every keystroke.** Assistive tech would read the count once per letter.
+ * - **While the list loads** it stays mounted and says nothing (`total` null), for the
+ *   same reason.
  *
  * So the sentence waits for a pause. The *filtering* does not — the table redraws on the
  * keystroke as everyone else sees it, and only the spoken copy is held back until the
@@ -37,19 +39,22 @@ export function QueueAnnouncer({
   /** First row showing, 1-based. Ignored when `total` is 0. */
   from: number;
   to: number;
-  total: number;
+  /** How many there are; null while the list has not loaded. */
+  total: number | null;
 }) {
   const t = useTranslations();
   /* The same words the footer prints, so what is spoken and what is drawn agree. The
      empty case has no footer to agree with, and says the thing the empty panel says. */
   const sentence =
-    total === 0
-      ? t("queueAnnouncer_noResults")
-      : t("queueAnnouncer_showingFromToOfTotal", {
-          from: String(from),
-          to: String(to),
-          total: String(total),
-        });
+    total === null
+      ? ""
+      : total === 0
+        ? t("queueAnnouncer_noResults")
+        : t("queueAnnouncer_showingFromToOfTotal", {
+            from: String(from),
+            to: String(to),
+            total: String(total),
+          });
   const settled = useDebouncedValue(sentence, QUIET_MS);
 
   return (

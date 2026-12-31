@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarX2Icon, ExternalLinkIcon } from "lucide-react";
 
 import { Identifier } from "@/components/chrome/identifier";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { GroupedCaseHistory } from "@/components/employee/grouped-case-history";
 import { OrderDataFlags } from "@/components/employee/order-data-flags";
 import { useHearingSession } from "@/components/employee/use-hearing-session";
@@ -32,7 +33,6 @@ import {
   courtHearingPurposeLabel,
   courtHearingStatusLabel,
   courtHearingStatusVariant,
-  hearingById,
   withHearingSession,
   type CourtHearing,
 } from "@/lib/employee/hearings";
@@ -43,6 +43,7 @@ import {
   hearingCaseExtras,
   type HearingCaseExtras,
 } from "@/lib/employee/hearing-overview";
+import { useHearing } from "@/lib/employee/use-court-data";
 import { useTranslations } from "next-intl";
 
 /**
@@ -120,8 +121,15 @@ const BODY: Record<HearingOverviewSurface, string> = {
  */
 export function HearingOverviewScreen({ hearingId }: { hearingId: string }) {
   const session = useHearingSession();
-  const listed = hearingById(hearingId);
+  const { data: listed, status, reload } = useHearing(hearingId);
 
+  if (status !== "ready") {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col p-6 md:p-8">
+        <CourtDataState status={status} onRetry={reload} />
+      </div>
+    );
+  }
   if (!listed) return <HearingMissing />;
 
   /* The fixture's status is the day's starting position, not where the sitting has

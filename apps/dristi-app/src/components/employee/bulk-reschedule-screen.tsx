@@ -13,6 +13,7 @@ import { DiscardQuestion, useDiscardGuard } from "@/components/chrome/discard-gu
 import { StagedOverlay, useStagedFlow } from "@/components/chrome/staged-overlay";
 
 import { BulkRescheduleTable } from "@/components/employee/bulk-reschedule-table";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import { NewDateFilterField } from "@/components/employee/new-date-filter";
 import { QueueAnnouncer } from "@/components/employee/queue-announcer";
 import { QueueSearchField } from "@/components/employee/queue-search-field";
@@ -46,6 +47,7 @@ import {
   type ReschedulableHearing,
   type RescheduledDay,
 } from "@/lib/employee/bulk-reschedule";
+import { useReschedulableHearings } from "@/lib/employee/use-court-data";
 import {
   courtCaseStageLabel,
   courtHearingPurposeLabel,
@@ -201,6 +203,7 @@ function nextRangeFromPick(
 export function BulkRescheduleScreen() {
   const t = useTranslations();
   const today = React.useSyncExternalStore(NEVER_CHANGES, readToday, readToday);
+  const { data: listed, status, reload } = useReschedulableHearings();
 
   /* One applied state, which is what the board answers. The search reaches it as it is
      typed — free text is never half-formed and a letter at a time is how a bench finds a
@@ -258,7 +261,7 @@ export function BulkRescheduleScreen() {
    */
   const [shownDay, setShownDay] = React.useState<string | null>(null);
 
-  const board = boardAfterMoves(today, moved);
+  const board = boardAfterMoves(listed, moved);
 
   /**
    * The two lists, split by the one fact that tells them apart — and **only one of them
@@ -483,7 +486,9 @@ export function BulkRescheduleScreen() {
                   {/* How much is standing here, inheriting the trigger's colour so the
                       count and its label read as one thing rather than as a badge stuck
                       to a tab (ui-craft §2). */}
-                  <span className="font-normal tabular-nums">{count}</span>
+                  {status === "ready" ? (
+                    <span className="font-normal tabular-nums">{count}</span>
+                  ) : null}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -494,9 +499,15 @@ export function BulkRescheduleScreen() {
                 `QueueAnnouncer`. This screen paginates nothing, so the whole range is
                 what is showing. One per tab, because switching tabs changes the answer
                 and the inactive pane is unmounted. */}
-            <QueueAnnouncer from={1} to={unscheduled.length} total={unscheduled.length} />
+            <QueueAnnouncer
+              from={1}
+              to={unscheduled.length}
+              total={status === "ready" ? unscheduled.length : null}
+            />
 
-            {unscheduled.length === 0 ? (
+            {status !== "ready" ? (
+              <CourtDataState status={status} onRetry={reload} />
+            ) : unscheduled.length === 0 ? (
               <NothingToMove
                 range={filters}
                 isSearched={isSearched}
@@ -562,7 +573,7 @@ export function BulkRescheduleScreen() {
       {tab === "unscheduled" ? (
         <CommitBar
           selected={selectedRows}
-          total={unscheduled.length}
+          total={status === "ready" ? unscheduled.length : null}
           today={today}
           range={filters}
           onReschedule={reschedule}
@@ -1296,7 +1307,8 @@ function CommitBar({
   onReturnFocus,
 }: {
   selected: ReschedulableHearing[];
-  total: number;
+  /** How many are listed in the range; null while the board has not loaded. */
+  total: number | null;
   today: string;
   range: Span;
   onReschedule: (day: string, moving: ReschedulableHearing[]) => void;
@@ -1355,11 +1367,13 @@ function CommitBar({
           className="mr-auto text-body-compact text-muted-foreground tabular-nums outline-none"
           aria-live="polite"
         >
-          {total === 0
-            ? t("bulkRescheduleScreen_nothingListedInThisRange")
-            : count === 0
-              ? t("bulkRescheduleScreen_selectTheMattersToMove")
-              : `${count} of ${total} ${plural(total, "matter", "matters")} selected`}
+          {total === null
+            ? null
+            : total === 0
+              ? t("bulkRescheduleScreen_nothingListedInThisRange")
+              : count === 0
+                ? t("bulkRescheduleScreen_selectTheMattersToMove")
+                : `${count} of ${total} ${plural(total, "matter", "matters")} selected`}
         </p>
 
         <Dialog

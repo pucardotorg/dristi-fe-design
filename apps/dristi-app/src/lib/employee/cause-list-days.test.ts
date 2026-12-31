@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  causeListAsListed,
   causeListForDay,
   NEARBY_COUNT,
   NEARBY_RADIUS,
   nearbySittingDays,
   stepSittingDay,
 } from "./cause-list-days";
-import { EMPTY_SESSION } from "./hearing-session";
+import { EMPTY_SESSION, type HearingSession } from "./hearing-session";
 import { CAUSE_LIST, isSittingDay } from "./hearings";
 import { listingLoad } from "./listing-load";
 
@@ -16,15 +17,22 @@ const TODAY = "2026-10-22";
 const AHEAD = "2026-10-26";
 const BEHIND = "2026-10-20";
 
+/** The list a screen shows: what the court has listed, with this sitting laid over it. */
+const listFor = (day: string, session: HearingSession) =>
+  causeListForDay(day, TODAY, session, {
+    todays: causeListAsListed(TODAY, TODAY),
+    onDay: causeListAsListed(day, TODAY),
+  });
+
 describe("causeListForDay", () => {
   it("lists a day ahead as many matters as the Next hearing calendar counts on it", () => {
     const load = listingLoad(TODAY, EMPTY_SESSION.postings).get(AHEAD);
     assert.ok(load && load.total > 0);
-    assert.equal(causeListForDay(AHEAD, TODAY, EMPTY_SESSION).length, load.total);
+    assert.equal(listFor(AHEAD, EMPTY_SESSION).length, load.total);
   });
 
   it("numbers a day's items from one, and nothing on a day ahead has been heard", () => {
-    const list = causeListForDay(AHEAD, TODAY, EMPTY_SESSION);
+    const list = listFor(AHEAD, EMPTY_SESSION);
     assert.deepEqual(
       list.map((hearing) => hearing.item),
       list.map((_, index) => index + 1),
@@ -33,7 +41,7 @@ describe("causeListForDay", () => {
   });
 
   it("shows a past day as heard", () => {
-    const list = causeListForDay(BEHIND, TODAY, EMPTY_SESSION);
+    const list = listFor(BEHIND, EMPTY_SESSION);
     assert.ok(list.length > 0);
     assert.ok(list.every((hearing) => hearing.status === "completed"));
   });
@@ -46,8 +54,8 @@ describe("causeListForDay", () => {
         [posted.id]: { next: "list" as const, nextDate: AHEAD, nextPurpose: "arguments" as const },
       },
     };
-    const before = causeListForDay(AHEAD, TODAY, EMPTY_SESSION).length;
-    const list = causeListForDay(AHEAD, TODAY, session);
+    const before = listFor(AHEAD, EMPTY_SESSION).length;
+    const list = listFor(AHEAD, session);
     assert.equal(list.length, before + 1);
     const entry = list.find((hearing) => hearing.caseNumber === posted.caseNumber);
     assert.equal(entry?.purpose, "arguments");
@@ -55,7 +63,7 @@ describe("causeListForDay", () => {
 
   it("keeps today as the live board", () => {
     assert.equal(
-      causeListForDay(TODAY, TODAY, EMPTY_SESSION).length,
+      listFor(TODAY, EMPTY_SESSION).length,
       CAUSE_LIST.filter(
         (hearing) => hearing.status !== "rescheduled" && hearing.status !== "abandoned",
       ).length,

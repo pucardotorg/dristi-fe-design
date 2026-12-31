@@ -6,6 +6,7 @@ import { CalendarX2Icon, SearchXIcon, VideoIcon } from "lucide-react";
 
 import { PILL_COUNT, PILL_ITEM, PILL_ROW } from "@/components/chrome/pill-plate";
 import { CounselCell } from "@/components/employee/counsel-cell";
+import { CourtDataState } from "@/components/employee/court-data-state";
 import {
   CauseListBulkBar,
   hasBulkActs,
@@ -81,6 +82,7 @@ import {
   type HearingsPageSize,
   type TodaysCauseStatus,
 } from "@/lib/employee/hearings";
+import { useCauseLists } from "@/lib/employee/use-court-data";
 import { Identifier } from "@/components/chrome/identifier";
 import { QueueItemRow } from "@/components/employee/queue-item-row";
 import { CourtFilters, CourtSortSelect } from "@/components/employee/court-filters";
@@ -159,7 +161,17 @@ export function HearingsScreen() {
   /* Today's board is live; a past day this browser worked is shown closed, with what
      was left unheard Abandoned (`HRG-05`, `boardForDay`); any other day is read from the
      demo court (`cause-list-days.ts`). */
-  const listed = causeListForDay(activeDay, today, session);
+  const todaysLists = useCauseLists(today, today);
+  const dayLists = useCauseLists(activeDay, activeDay);
+  const todays = todaysLists.data[today] ?? [];
+  const { status, reload } = todaysLists.status === "ready" ? dayLists : todaysLists;
+  const listed =
+    status === "ready"
+      ? causeListForDay(activeDay, today, session, {
+          todays,
+          onDay: dayLists.data[activeDay] ?? [],
+        })
+      : [];
   /* Only today's list is sat on. Another day — ahead or behind — is for reading: nothing
      on it can be started, ended, passed over, posted or drafted. */
   const otherDay = activeDay !== today;
@@ -435,8 +447,8 @@ export function HearingsScreen() {
           className="lg:hidden"
           day={activeDay}
           today={today}
-          countFor={(cell) =>
-            cell === activeDay ? listed.length : causeListForDay(cell, today, session).length
+          countFor={(cell, onDay) =>
+            causeListForDay(cell, today, session, { todays, onDay }).length
           }
           onSelectDay={chooseDay}
         />
@@ -465,11 +477,15 @@ export function HearingsScreen() {
                   statuses: status === "all" ? [] : [status as TodaysCauseStatus],
                 })
               }
-              total={listed.length}
+              /* No number until the list has loaded: a 0 would say the day is empty. */
+              total={status === "ready" ? listed.length : null}
               options={HEARING_PILLS.map((pill) => ({
                 value: pill.id,
                 label: pill.label,
-                count: listed.filter((hearing) => hearing.status === pill.id).length,
+                count:
+                  status === "ready"
+                    ? listed.filter((hearing) => hearing.status === pill.id).length
+                    : null,
               }))}
             />
           }
@@ -502,9 +518,15 @@ export function HearingsScreen() {
         />
 
         {/* Mounted whatever the list is doing, including empty — see `QueueAnnouncer`. */}
-        <QueueAnnouncer from={start + 1} to={start + pageRows.length} total={rows.length} />
+        <QueueAnnouncer
+          from={start + 1}
+          to={start + pageRows.length}
+          total={status === "ready" ? rows.length : null}
+        />
 
-        {pageRows.length === 0 ? (
+        {status !== "ready" ? (
+          <CourtDataState status={status} onRetry={reload} />
+        ) : pageRows.length === 0 ? (
           <HearingsEmpty day={activeDay} isFiltered={isFiltered} onClear={clearFilters} />
         ) : (
           <div className="flex min-w-0 flex-col gap-4">
@@ -930,8 +952,8 @@ function StatusPills({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  total: number;
-  options: { value: string; label: string; count: number; hint?: string }[];
+  total: number | null;
+  options: { value: string; label: string; count: number | null; hint?: string }[];
 }) {
   const t = useTranslations();
   return (
@@ -972,7 +994,8 @@ function Pill({
 }: {
   value: string;
   label: string;
-  count: number;
+  /** Null while the list has not loaded. */
+  count: number | null;
   hint?: string;
   disabled?: boolean;
 }) {
@@ -980,13 +1003,15 @@ function Pill({
     <ToggleGroupItem
       value={value}
       disabled={disabled}
-      aria-label={`${label}, ${count}`}
+      aria-label={count === null ? label : `${label}, ${count}`}
       className={PILL_ITEM}
     >
       <span>{label}</span>
-      <span aria-hidden className={PILL_COUNT}>
-        {count}
-      </span>
+      {count === null ? null : (
+        <span aria-hidden className={PILL_COUNT}>
+          {count}
+        </span>
+      )}
     </ToggleGroupItem>
   );
   if (!hint) return item;

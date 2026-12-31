@@ -90,7 +90,7 @@ describe("a board with this session's moves written over it", () => {
   const board = reschedulableHearings(TODAY);
   const first = board[0];
   const NEW_DAY = addDays(TODAY, 60);
-  const moved = boardAfterMoves(TODAY, { [first.id]: NEW_DAY });
+  const moved = boardAfterMoves(reschedulableHearings(TODAY), { [first.id]: NEW_DAY });
   const row = moved.find((candidate) => candidate.id === first.id)!;
 
   it("keeps the day the matter was listed on beside the day it moves to", () => {
@@ -114,7 +114,7 @@ describe("a board with this session's moves written over it", () => {
   });
 
   it("does not mark a move onto the day the matter is already on", () => {
-    const same = boardAfterMoves(TODAY, { [first.id]: first.date });
+    const same = boardAfterMoves(reschedulableHearings(TODAY), { [first.id]: first.date });
     assert.equal(same.find((c) => c.id === first.id)!.newDate, undefined);
   });
 
@@ -212,9 +212,9 @@ describe("the order a bulk move is passed by", () => {
     /* A second move is measured from the day the first one put it on, not from the
        fixture's day — otherwise the order would recite a date the board left behind. */
     const first = board[0];
-    const once = boardAfterMoves(TODAY, { [first.id]: addDays(TODAY, 2) }).find(
-      (row) => row.id === first.id,
-    )!;
+    const once = boardAfterMoves(reschedulableHearings(TODAY), {
+      [first.id]: addDays(TODAY, 2),
+    }).find((row) => row.id === first.id)!;
     const order = buildRescheduleOrder([once], addDays(TODAY, 9), TODAY);
     const asListed = buildRescheduleOrder(
       [{ ...first, date: addDays(TODAY, 2) }],
@@ -273,7 +273,7 @@ describe("the record of a session's moves", () => {
 
   /* Two acts in one afternoon, the way a court actually works it: a day's board to one
      date, and then a later stretch to another. */
-  const moved = boardAfterMoves(TODAY, {
+  const moved = boardAfterMoves(reschedulableHearings(TODAY), {
     [board[0].id]: SOON,
     [board[1].id]: SOON,
     [board[2].id]: LATER,
@@ -311,7 +311,7 @@ describe("the record of a session's moves", () => {
   });
 
   it("offers one day when one act moved everything to it", () => {
-    const onePlace = boardAfterMoves(TODAY, {
+    const onePlace = boardAfterMoves(reschedulableHearings(TODAY), {
       [board[0].id]: SOON,
       [board[1].id]: SOON,
     });

@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { addDays } from "@/lib/employee/bulk-reschedule";
-import { isoDay, isSittingDay, parseIsoDay } from "@/lib/employee/hearings";
+import { isoDay, isSittingDay, parseIsoDay, type CourtHearing } from "@/lib/employee/hearings";
+import { useCauseLists } from "@/lib/employee/use-court-data";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 
@@ -53,8 +54,8 @@ export function CauseListWeek({
   /** The day in view. */
   day: string;
   today: string;
-  /** How many matters `day` lists. */
-  countFor: (day: string) => number;
+  /** How many matters `day` lists, given what the court has listed on it. */
+  countFor: (day: string, onDay: CourtHearing[]) => number;
   onSelectDay: (day: string) => void;
   className?: string;
 }) {
@@ -70,6 +71,9 @@ export function CauseListWeek({
   const [pickerOpen, setPickerOpen] = React.useState(false);
 
   const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  /* The strip pages weeks on its own, so it reads the week it is showing. Until that week
+     has loaded, and where it can't be read, its days say no number rather than a wrong one. */
+  const { data: lists, status } = useCauseLists(week[0], week[6]);
   const awayFromToday = day !== today || !week.includes(today);
 
   function choose(next: string) {
@@ -89,15 +93,19 @@ export function CauseListWeek({
           const isToday = cell === today;
           const isSelected = cell === day;
           const sits = isSittingDay(cell) || isToday;
-          const count = sits ? countFor(cell) : 0;
+          const count = sits && status === "ready" ? countFor(cell, lists[cell] ?? []) : null;
           return (
             <li key={cell} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={isSelected}
                 disabled={!sits}
-                aria-label={`${SPOKEN_DAY.format(parseIsoDay(cell))}${isToday ? ", today" : ""}, ${
-                  sits ? `${casesLine(count)} listed` : "court does not sit"
+                aria-label={`${SPOKEN_DAY.format(parseIsoDay(cell))}${isToday ? ", today" : ""}${
+                  !sits
+                    ? ", court does not sit"
+                    : count === null
+                      ? ""
+                      : `, ${casesLine(count)} listed`
                 }`}
                 onClick={() => choose(cell)}
                 className={cn(
@@ -120,7 +128,11 @@ export function CauseListWeek({
                   {parseIsoDay(cell).getDate()}
                 </span>
                 <span aria-hidden className="text-caption tabular-nums">
-                  {sits ? (
+                  {!sits ? (
+                    "–"
+                  ) : count === null ? (
+                    "\u00a0"
+                  ) : (
                     <>
                       {count}
                       <span className="hidden sm:inline">
@@ -128,8 +140,6 @@ export function CauseListWeek({
                         {count === 1 ? t("causeListWeek_case") : t("causeListWeek_cases")}
                       </span>
                     </>
-                  ) : (
-                    "–"
                   )}
                 </span>
               </button>
